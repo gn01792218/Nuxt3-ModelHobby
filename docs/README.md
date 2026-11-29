@@ -11,3 +11,4 @@
 - [gallery-detail.md](gallery-detail.md)：展示頁資料來源與「探索更多」同類別/品牌/比例隨機清單規則。
 - [model-filter.md](model-filter.md)：模型品牌/類型/比例/題材篩選共用邏輯（`useModelFilter`）。
 - [finish-info-description.md](finish-info-description.md)：完成資訊「描述」欄位的富文本編輯（`RichTextEditor`/`RichTextViewer`）與 HTML 清洗規則。
+- [plans/shop.md](plans/shop.md)：自營購物（上架、結帳、金流、訂單）需求規劃，尚未實作，含待確認問題。
