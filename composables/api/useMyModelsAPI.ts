@@ -1,5 +1,5 @@
 import { type Model, type ModelSize, type PurchaseInfo, type ModelFinishInfo } from "~/types/model";
-import { type CreatePurchaseInfoRequest, type UpdatePurchaseInfoRequest } from "@/types/purchaseInfo"
+import { type CreatePurchaseInfoRequest, type UpdatePurchaseInfoRequest, type SplitPurchaseInfoRequest, type SplitPurchaseInfoResponse } from "@/types/purchaseInfo"
 import useApiBase from "./useApiBase";
 
 export default () => {
@@ -18,8 +18,9 @@ export default () => {
     const model = await fetchApiBase(`/api/myModels/MyModel/${id}`,"get");
     return model as Model;
   }
-  async function addMyModel(payload: Model) {
-    const model = await fetchApiBase("/api/myModels","post",payload);
+  //模型與第一筆購買資訊一起建立，任一失敗都不會留下模型
+  async function addMyModel(payload: Model, purchaseInfo: CreatePurchaseInfoRequest) {
+    const model = await fetchApiBase("/api/myModels","post",{ ...payload, purchase_info: purchaseInfo });
     return model as Model;
   }
   async function updateMyModel(modelId:number ,payload: Model) {
@@ -69,6 +70,10 @@ export default () => {
     const purchaseInfo = await fetchApiBase(`/api/myModels/PurchaseInfo/${purchaseInfoId}`, "delete");
     return purchaseInfo as PurchaseInfo;
   }
+  async function splitMyModelPurchaseInfo(purchaseInfoId: number, payload: SplitPurchaseInfoRequest) {
+    const result = await fetchApiBase(`/api/myModels/PurchaseInfo/split/${purchaseInfoId}`, "post",payload);
+    return result as SplitPurchaseInfoResponse;
+  }
    //ModelFinishInfo API
   async function getModelFinishInfo(modelId: number) {
     const finishInfo = await fetchApiBase(`/api/myModels/ModelFinishInfo/${modelId}`,"get");
@@ -104,6 +109,7 @@ export default () => {
     updateMyModelPurchaseInfo,
     updateMyModelUserId,
     deleteMyModelPurchaseInfo,
+    splitMyModelPurchaseInfo,
     getModelFinishInfo,
     addMyModelFinishInfo,
     updateMyModelFinishInfo,

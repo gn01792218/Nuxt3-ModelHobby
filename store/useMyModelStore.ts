@@ -1,5 +1,6 @@
 import { type Model, ModelStatus, SearchModelType } from "../types/model";
 import { hasFinishedGallery } from "../utils/modelShowcase";
+import { filterModelsByStatus, sumStatusAmount, sumTotalAmount, isAllInStatus } from "../utils/modelStatus";
 
 // 使用composition API模式定义store
 export const useMyModelStore = defineStore("MyMOdelsStore", () => {
@@ -37,27 +38,19 @@ export const useMyModelStore = defineStore("MyMOdelsStore", () => {
   const myModelList = computed(() =>
     allModelList.value.filter((model) => model.userId === user.value?.id)
   )
-  const unStockInModels = computed(() =>
-    myModelList.value?.filter((model) => model.status === ModelStatus.未入庫)
-  );
-  const unFinishedModels = computed(() =>
-    myModelList.value?.filter((model) => model.status <= ModelStatus.未組裝)
-  );
-  const finishedModels = computed(() =>
-    myModelList.value?.filter((model) => {
-      return model.status === ModelStatus.已組裝;
-    })
-  );
-  const selledModels = computed(() =>
-    myModelList.value?.filter((model) => {
-      return model.status === ModelStatus.已賣出;
-    })
-  );
-  const allfinishedModels = computed(() =>
-    allModelList.value.filter((model) => {
-      return model.status === ModelStatus.已組裝;
-    })
-  );
+  //狀態記在每筆購買資訊上，模型只要該狀態有件數就會出現在對應分類
+  const unStockInModels = computed(() => filterModelsByStatus(myModelList.value, ModelStatus.未入庫));
+  const unFinishedModels = computed(() => filterModelsByStatus(myModelList.value, ModelStatus.未組裝));
+  const finishedModels = computed(() => filterModelsByStatus(myModelList.value, ModelStatus.已組裝));
+  const selledModels = computed(() => filterModelsByStatus(myModelList.value, ModelStatus.已賣出));
+  //各狀態件數（購買資訊數量加總）
+  const myModelCount = computed(() => sumTotalAmount(myModelList.value));
+  const unStockInCount = computed(() => sumStatusAmount(myModelList.value, ModelStatus.未入庫));
+  const unFinishedCount = computed(() => sumStatusAmount(myModelList.value, ModelStatus.未組裝));
+  const finishedCount = computed(() => sumStatusAmount(myModelList.value, ModelStatus.已組裝));
+  const selledCount = computed(() => sumStatusAmount(myModelList.value, ModelStatus.已賣出));
+  //展示用：只看有沒有完成照，不看狀態
+  const allfinishedModels = computed(() => allModelList.value.filter(hasFinishedGallery));
   const myFavoriteModels = computed(() =>
     allModelList.value.filter((model) =>
       model.favorites?.some((favorite) => favorite.userId === user.value?.id)
@@ -77,7 +70,7 @@ export const useMyModelStore = defineStore("MyMOdelsStore", () => {
       .slice(0, 10)
   );
   const thisMonthFinishedModels = computed(() => {
-    return myModelList.value?.filter(model=> model.status !== ModelStatus.完成品).filter((model) =>
+    return myModelList.value?.filter(model=> !isAllInStatus(model, ModelStatus.完成品)).filter((model) =>
       model.finish_infos.some((info) =>
         isThisMoth(info.finished_date!, targetDate.value)
       )
@@ -175,6 +168,11 @@ export const useMyModelStore = defineStore("MyMOdelsStore", () => {
     unFinishedModels,
     finishedModels,
     selledModels,
+    myModelCount,
+    unStockInCount,
+    unFinishedCount,
+    finishedCount,
+    selledCount,
     allfinishedModels,
     myFavoriteModels,
     favoritedFinishedModels,

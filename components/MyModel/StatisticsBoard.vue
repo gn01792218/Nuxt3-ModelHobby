@@ -1,11 +1,11 @@
 <template>
     <div>
         <p>總花費 : <span class="text-acent-500">{{ totalCoast }}</span>台幣（四捨五入）</p>
-        <p>目前共有{{ myModelList.length }} 個模型-賣出{{selledModels.length}} = {{myModelList.length - selledModels.length}}</p>
-        <p>未入庫:{{ unStockInModels.length }}個</p>
-        <p>未組裝:{{ unFinishedModels.length }}個</p>
-        <p>已組裝:{{ finishedModels.length }}個</p>
-        <p class="cursor-pointer" @click="openModelsDetailModal(selledModels, true)">已賣出: {{selledModels.length}}個(共賣出{{ selledAmount }}元，毛利<span :class="profitClass(totalProfit)">{{ profitText(totalProfit) }}</span>元)</p>
+        <p>目前共有{{ myModelCount }} 個模型-賣出{{ selledCount }} = {{ myModelCount - selledCount }}</p>
+        <p>未入庫:{{ unStockInCount }}個</p>
+        <p>未組裝:{{ unFinishedCount }}個</p>
+        <p>已組裝:{{ finishedCount }}個</p>
+        <p class="cursor-pointer" @click="openModelsDetailModal(selledModels, true)">已賣出: {{ selledCount }}個(共賣出{{ selledAmount }}元，毛利<span :class="profitClass(totalProfit)">{{ profitText(totalProfit) }}</span>元)</p>
         <SearchBar class="mt-3" :search-sorce="myModelList" :search-type="SearchModelType.MyModel" place-holder="個人模型搜尋"/>
     </div>
     <UDivider>
@@ -28,16 +28,18 @@
 </template>
 
 <script setup lang="ts">
-import { ModelStatus, SearchModelType, type Model } from '~/types/model'
+import { SearchModelType, type Model } from '~/types/model'
 import { useMyModelStore } from '~/store/useMyModelStore'
 import type { PurchaseInfo } from '~/types/purchaseInfo';
 const {
     targetDate,
     myModelList,
-    unStockInModels,
-    unFinishedModels,
-    finishedModels,
     selledModels,
+    myModelCount,
+    unStockInCount,
+    unFinishedCount,
+    finishedCount,
+    selledCount,
     thisMonthFinishedModels,
     thisMonthFinishedCount,
     thisMonthPurchaseModels,
@@ -47,8 +49,8 @@ const {
 
 const { setOpenSearchPanel, setSearchResult, setTargetDate, setSearchModelType } = useMyModelStore()
 const { sortDateArray, formateDateYYYYMM } = useDate()
-const { toTWD } = useExchange()
-const { getModelProfit, profitText, profitClass } = useProfit()
+const { profitText, profitClass } = useProfit()
+const { getTotalCost, getSoldAmount, getTotalSoldProfit } = useModelStatistics()
 
 const purchaseInfos = computed<PurchaseInfo[]>(()=>{
     const purchaseInfos:PurchaseInfo[] = []
@@ -66,26 +68,9 @@ const purchaseDateSelects = computed<string[] | Date[]>(()=>{
     return sortDateArray(Array.from(set))
 })
 
-const totalCoast = computed(()=>{
-    let total =0
-    if(!myModelList.value) return
-    myModelList.value.filter(m=>m.status !== ModelStatus.已賣出).forEach((model:Model)=>{
-        model.purchase_infos?.forEach(info=>{
-            total += toTWD(info.currency, info.price, info.amount, info.exchangeRate)
-        })
-    })
-    return Math.round(total)
-})
-const selledAmount = computed(()=>{
-  let total = 0
-  selledModels.value.forEach(m=>m.purchase_infos?.forEach(i=>total += toTWD(i.sellingCurrency, i.sellingPrice, i.amount, i.sellingExchangeRate)))
-  return total
-})
-const totalProfit = computed(()=>{
-  let total = 0
-  selledModels.value.forEach(m=>total += getModelProfit(m) ?? 0)
-  return Math.round(total)
-})
+const totalCoast = computed(()=>getTotalCost(myModelList.value))
+const selledAmount = computed(()=>getSoldAmount(selledModels.value))
+const totalProfit = computed(()=>getTotalSoldProfit(selledModels.value))
 function openModelsDetailModal(models:Model[], showProfit = false){
     setOpenSearchPanel(true)
     setSearchModelType(SearchModelType.MyModel)

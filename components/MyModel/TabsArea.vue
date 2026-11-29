@@ -10,32 +10,32 @@
             <div class="flex justify-end mb-2">
                 <MyInput v-model="filterKeyword" icon="i-heroicons-magnifying-glass" placeholder="搜尋此分類" class="w-full sm:w-64" />
             </div>
-            <MyModelCardGroup :group-title="item.label" :card-list="filteredUnFinishedModels" />
+            <MyModelCardGroup :group-title="item.label" :card-list="filteredUnFinishedModels" :status="ModelStatus.未組裝" />
         </template>
         <template #已組裝="{ item }">
             <div class="flex justify-end mb-2">
                 <MyInput v-model="filterKeyword" icon="i-heroicons-magnifying-glass" placeholder="搜尋此分類" class="w-full sm:w-64" />
             </div>
-            <MyModelCardGroup :group-title="item.label" :card-list="filteredFinishedModels" />
+            <MyModelCardGroup :group-title="item.label" :card-list="filteredFinishedModels" :status="ModelStatus.已組裝" />
         </template>
         <template #未入庫="{ item }">
             <div class="flex justify-end mb-2">
                 <MyInput v-model="filterKeyword" icon="i-heroicons-magnifying-glass" placeholder="搜尋此分類" class="w-full sm:w-64" />
             </div>
-            <MyModelCardGroup :group-title="item.label" :card-list="filteredUnStockInModels" />
+            <MyModelCardGroup :group-title="item.label" :card-list="filteredUnStockInModels" :status="ModelStatus.未入庫" />
         </template>
         <template #已賣出="{ item }">
             <div class="flex justify-end mb-2">
                 <MyInput v-model="filterKeyword" icon="i-heroicons-magnifying-glass" placeholder="搜尋此分類" class="w-full sm:w-64" />
             </div>
-            <MyModelCardGroup :group-title="item.label" :card-list="filteredSelledModels" show-profit />
+            <MyModelCardGroup :group-title="item.label" :card-list="filteredSelledModels" :status="ModelStatus.已賣出" />
         </template>
     </UTabs>
 </template>
 
 <script setup lang="ts">
 import { useMyModelStore } from "~/store/useMyModelStore"
-import { type Model } from "~/types/model"
+import { type Model, ModelStatus } from "~/types/model"
 
 const props = defineProps<{
     unFinishedModels: Model[],
@@ -45,7 +45,7 @@ const props = defineProps<{
 }>()
 
 const { setCurrentModelStatusTab } = useMyModelStore()
-const { currentModeStatusTab } = storeToRefs(useMyModelStore())
+const { currentModeStatusTab, unFinishedCount, finishedCount, unStockInCount, selledCount } = storeToRefs(useMyModelStore())
 const { filterModelsByKeyword } = useModelKeywordFilter()
 
 const filterKeyword = ref('')
@@ -57,22 +57,22 @@ const tabItems = computed(() => [//這裡的順序影響tab的排列順序
     {
         slot: '未組裝',
         label: '未組裝',
-        count: props.unFinishedModels.length
+        count: unFinishedCount.value
     },
     {
         slot: '已組裝',
         label: '已組裝',
-        count: props.finishedModels.length
+        count: finishedCount.value
     },
     {
         slot: '未入庫',
         label: '未入庫',
-        count: props.unStockInModels.length
+        count: unStockInCount.value
     },
     {
         slot: '已賣出',
         label: '已賣出',
-        count: props.selledModels.length
+        count: selledCount.value
     },
 ])
 function onTabChange(index: number) {

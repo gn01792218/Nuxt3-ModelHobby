@@ -1,5 +1,6 @@
 import type { PurchaseInfo } from "~/types/purchaseInfo";
-import type { Model } from "~/types/model";
+import { ModelStatus, type Model } from "~/types/model";
+import { getPurchaseInfosByStatus } from "~/utils/modelStatus";
 import useExchange from "./useExchange";
 
 export default () => {
@@ -12,9 +13,9 @@ export default () => {
     const priceTWD = toTWD(purchaseInfo.currency, purchaseInfo.price, amount, purchaseInfo.exchangeRate)!
     return Math.round(sellingPriceTWD - priceTWD)
   }
-  // 單一模型所有購買資訊（乘上數量）的毛利加總；全部算不出毛利時回傳 null
-  function getModelProfit(model: Model) {
-    const profits = (model.purchase_infos ?? [])
+  // 單一模型「已賣出」購買資訊（乘上數量）的毛利加總；全部算不出毛利時回傳 null
+  function getModelSoldProfit(model: Model) {
+    const profits = getPurchaseInfosByStatus(model, ModelStatus.已賣出)
       .map(info => getProfit(info, true))
       .filter((profit): profit is number => profit !== null)
     if (!profits.length) return null
@@ -32,7 +33,7 @@ export default () => {
   return {
     //methods
     getProfit,
-    getModelProfit,
+    getModelSoldProfit,
     profitText,
     profitClass,
   };

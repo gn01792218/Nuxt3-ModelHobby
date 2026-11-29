@@ -11,6 +11,6 @@ const props = defineProps<{
     model: Model
 }>()
 
-const { getModelProfit, profitText, profitClass } = useProfit()
-const modelProfit = computed(() => getModelProfit(props.model))
+const { getModelSoldProfit, profitText, profitClass } = useProfit()
+const modelProfit = computed(() => getModelSoldProfit(props.model))
 </script>

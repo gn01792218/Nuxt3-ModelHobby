@@ -19,10 +19,6 @@
                   <MyFormGroup label="展示名稱">
                      <MyInput placeholder="展示名稱（未填則顯示中文名稱）" v-model="model.display_name" />
                   </MyFormGroup>
-                  <MyFormGroup label="選擇狀態">
-                     <MySelect v-model="model.status" :options="statusOptions" option-attribute="label"
-                        value-attribute="value" placeholder="選擇狀態" />
-                  </MyFormGroup>
                   <MyFormGroup label="品牌">
                      <MySelect v-model="model.brand" :options="brandOptions" placeholder="選擇品牌" />
                   </MyFormGroup>
@@ -58,6 +54,9 @@
                      <MyInput type="number" step="0.0001" placeholder="高度" v-model="(modelSize.height)" />
                   </MyFormGroup>
                   <UDivider label="購買訊息" />
+                  <MyFormGroup label="選擇狀態">
+                     <ModelStatusSelect v-model="modelPurchaseInfo.status" />
+                  </MyFormGroup>
                   <MyFormGroup label="購買平台">
                      <MySelect v-model="modelPurchaseInfo.e_commerce_name" :options="ecommerceOptions" placeholder="選擇購買平台" />
                   </MyFormGroup>
@@ -148,7 +147,7 @@ import { useMyModelStore } from '~/store/useMyModelStore'
 
 const { fetchALlModels } = useFetchMyModels()
 const { handleUploadMutipleImgs } = useUploadImage()
-const { addMyModel, addMyModelsSize, addMyModelPurchaseInfo, addMyModelFinishInfo } = useMyModelsAPI()
+const { addMyModel, addMyModelsSize, addMyModelFinishInfo } = useMyModelsAPI()
 const {
    myModelList,
    unStockInModels,
@@ -170,6 +169,7 @@ const modelSize = ref<ModelSize>({
    height: 0
 })
 const modelPurchaseInfo = ref<CreatePurchaseInfoRequest>({
+   status: ModelStatus.未入庫,
    e_commerce_name: Ecommerce.淘寶,
    currency: Currency.RMB,
    price: 0,
@@ -183,7 +183,6 @@ const modelFinishInfo = ref<Partial<ModelFinishInfo>>({
    gallery: []
 })
 const model: Model = {
-   status: ModelStatus.未入庫,
    name_zh: '',
    name_en: '',
    display_name: '',
@@ -196,10 +195,6 @@ const previewProcessImgs = ref<string[]>([])
 const previewGalleryImgs = ref<string[]>([])
 const main_img_file = ref<FileList | null>(null)
 const process_imgs_file_list = ref<FileList | null>(null)
-const statusOptions = Object.keys(ModelStatus).filter(key => isNaN(Number(key))).map(key => ({
-   value: ModelStatus[key as keyof typeof ModelStatus],
-   label: key
-}))
 const brandOptions = Object.values(ModelBrand)
 const typeOptions = Object.values(ModelType)
 const scaleOptions = Object.values(ModelScale)
@@ -217,21 +212,19 @@ async function fetchAddMyModel() {
    model.userId = user.value?.id //紀錄userId
    let myModel:Model | null = null
    try{
-      myModel = await addMyModel(model)
+      //模型與購買明細一起建立，購買明細失敗時模型也不會被建立
+      myModel = await addMyModel(model, modelPurchaseInfo.value)
    }catch{
       sendToast({
       title: 'error',
-      description: '添加模型失敗，請稍後再試'
+      description: '添加模型或購買資訊失敗，請稍後再試'
       })
       await removeImageFromS3Storage({bucketName: StorageBucket.images, url:main_img})
       processRemoveFinishInfoImgs(process_imgs, gallery)
    }
-   if(!myModel) return 
+   if(!myModel) return setLoadingState(false)
    //添加尺寸
-   const size = addMyModelsSize(myModel.id, modelSize.value)
-   //添加購買明細
-   const purchaseInfo = addMyModelPurchaseInfo(myModel.id, modelPurchaseInfo.value)
-   await Promise.allSettled([size, purchaseInfo])
+   await Promise.allSettled([addMyModelsSize(myModel.id, modelSize.value)])
    //添加完成資訊
    try{
       await addMyModelFinishInfo(myModel.id, modelFinishInfo.value)

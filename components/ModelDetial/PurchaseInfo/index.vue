@@ -5,6 +5,9 @@
             <UCard v-for="purchaseInfo in currentModel?.purchase_infos" :key="purchaseInfo.id"
                 class="shrink-0 w-[85vw] snap-center sm:w-auto sm:shrink">
                 <p>
+                    狀態 : {{ getStatusLabel(purchaseInfo.status) }}
+                </p>
+                <p>
                     購買平台 : {{ purchaseInfo?.e_commerce_name }}
                 </p>
                 <p>
@@ -34,6 +37,7 @@
                     <span v-else>????/??/??</span>
                 </p>
                 <UButton class="mr-5" label="修改" color="primary" @click="openUpdatePanel(purchaseInfo)" />
+                <UButton v-if="purchaseInfo.amount > 1" class="mr-5" label="拆分" color="primary" variant="outline" @click="openSplitPanel(purchaseInfo)" />
                 <UButton label="刪除" color="red" variant="outline" @click="fetchDeletePurchaseInfo(purchaseInfo.id)" />
             </UCard>
         </div>
@@ -41,6 +45,9 @@
             <UButton label="新增購買資訊" color="primary" @click="showAddPurchaseInfoPanel = !showAddPurchaseInfoPanel" />
             <UModal v-model="showAddPurchaseInfoPanel">
             <div class="p-4">
+                <MyFormGroup label="狀態">
+                    <ModelStatusSelect v-model="createPurchaseInfo.status" />
+                </MyFormGroup>
                 <MyFormGroup label="購買平台">
                     <MySelect v-model="createPurchaseInfo.e_commerce_name" :options="ecommerceOptions" placeholder="選擇購買平台" />
                 </MyFormGroup>
@@ -77,6 +84,19 @@
                 <UButton class="mr-5" label="確認" color="primary" @click="fetchAddModelPurchaseInfo" />
             </div>
             </UModal>
+            <UModal v-model="showSplitPanel">
+            <div class="p-4" v-if="splitTarget">
+                <p class="mb-2">從數量 {{ splitTarget.amount }} 的紀錄拆出一筆新紀錄，其他欄位沿用原紀錄</p>
+                <MyFormGroup label="拆出數量">
+                    <MyInput type="number" placeholder="拆出數量" v-model="splitForm.amount" />
+                </MyFormGroup>
+                <MyFormGroup label="新紀錄狀態">
+                    <ModelStatusSelect v-model="splitForm.status" />
+                </MyFormGroup>
+                <p v-if="splitForm.status === splitTarget.status" class="mb-2 text-sm text-acent-500">新紀錄狀態需與原紀錄不同</p>
+                <UButton label="確認拆分" color="primary" :disabled="!isValidSplit(splitTarget, Number(splitForm.amount), splitForm.status)" @click="fetchSplitPurchaseInfo" />
+            </div>
+            </UModal>
         </div>
     </section>
     <ModelDetialPurchaseInfoUpdateModal
@@ -90,21 +110,24 @@
 
 <script setup lang="ts">
 import useMyModelsAPI from "~/composables/api/useMyModelsAPI"
-import { Ecommerce, Currency, type Model } from "~/types/model"
+import { Ecommerce, Currency, ModelStatus, type Model } from "~/types/model"
 import { useMyModelStore } from '~/store/useMyModelStore';
-import { type PurchaseInfo, type CreatePurchaseInfoRequest } from "~/types/purchaseInfo";
+import { type PurchaseInfo, type CreatePurchaseInfoRequest, type SplitPurchaseInfoRequest } from "~/types/purchaseInfo";
+import { getStatusLabel, isValidSplit } from "~/utils/modelStatus";
+import { replaceItemById } from "~/utils/replaceItemById";
 import useMyToast from "~/composables/useMyToast";
 const props = defineProps<{
     currentModel:Model
 }>()
 const { sendToast } = useMyToast()
 const { setLoadingState } = useMyModelStore()
-const { updateMyModelPurchaseInfo, addMyModelPurchaseInfo, deleteMyModelPurchaseInfo} = useMyModelsAPI()
+const { updateMyModelPurchaseInfo, addMyModelPurchaseInfo, deleteMyModelPurchaseInfo, splitMyModelPurchaseInfo } = useMyModelsAPI()
 const { getProfit, profitText, profitClass } = useProfit()
 const { toTWD } = useExchange()
 const showAddPurchaseInfoPanel = ref(false)
 const showUpdatePurchaseInfoPanel = ref(false)
 const createPurchaseInfo = ref<CreatePurchaseInfoRequest>({
+    status: ModelStatus.未入庫,
     e_commerce_name: Ecommerce.淘寶,
     currency: Currency.RMB,
     price: 0,
@@ -114,6 +137,9 @@ const createPurchaseInfo = ref<CreatePurchaseInfoRequest>({
     sellingExchangeRate: null,
     amount:1
 })
+const showSplitPanel = ref(false)
+const splitTarget = ref<PurchaseInfo>()
+const splitForm = ref<SplitPurchaseInfoRequest>({ amount: 1, status: ModelStatus.已賣出 })
 const updatePurchaseInfo = ref<PurchaseInfo>()
 const originUpdatePurchaseInfo = ref<PurchaseInfo>()
 const ecommerceOptions = Object.values(Ecommerce)
@@ -127,9 +153,7 @@ async function openUpdatePanel(purchaseInfo: PurchaseInfo) {
 async function fetchUpdate() {
     setLoadingState(true)
     const purchaseInfo = await updateMyModelPurchaseInfo(updatePurchaseInfo.value?.id!, updatePurchaseInfo.value!)
-    const infoList = props.currentModel?.purchase_infos
-    const targetIndex = infoList?.findIndex((info: PurchaseInfo) => info.id === purchaseInfo.id)
-    if (infoList && targetIndex !== undefined && targetIndex >= 0) infoList[targetIndex] = purchaseInfo
+    replaceItemById(props.currentModel?.purchase_infos, purchaseInfo)
     setLoadingState(false)
     showUpdatePurchaseInfoPanel.value = false
     sendToast({
@@ -167,11 +191,39 @@ async function fetchDeletePurchaseInfo(purchaseInfoId:number){
     })
     setLoadingState(false)
 }
-function resetData(originPurchaseInfoId:number) {
+function openSplitPanel(purchaseInfo: PurchaseInfo) {
+    splitTarget.value = purchaseInfo
+    //新狀態必須與原紀錄不同，預設拆成已賣出；原紀錄本身已賣出時由使用者另選
+    splitForm.value = { amount: 1, status: ModelStatus.已賣出 }
+    showSplitPanel.value = true
+}
+async function fetchSplitPurchaseInfo() {
+    setLoadingState(true)
+    try {
+        const { origin, created } = await splitMyModelPurchaseInfo(splitTarget.value!.id, {
+            amount: Number(splitForm.value.amount),
+            status: splitForm.value.status
+        })
+        replaceItemById(props.currentModel?.purchase_infos, origin)
+        props.currentModel?.purchase_infos?.push(created)
+        showSplitPanel.value = false
+        sendToast({
+            title: '拆分成功',
+            icon: "i-heroicons-information-circle",
+            color: "green",
+            description: `拆出 ${created.amount} 件為「${getStatusLabel(created.status)}」`
+        })
+    } catch {
+        sendToast({
+            title: 'error',
+            description: '拆分購買資訊失敗，請確認數量後再試'
+        })
+    } finally {
+        setLoadingState(false)
+    }
+}
+function resetData() {
     showUpdatePurchaseInfoPanel.value = false
-    const infoList = props.currentModel?.purchase_infos
-    const targetDataIndex = infoList?.findIndex((info:PurchaseInfo) => info.id === originPurchaseInfoId)
-    if(targetDataIndex === undefined || targetDataIndex < 0) return
-    if(infoList) infoList[targetDataIndex] = originUpdatePurchaseInfo.value!
+    replaceItemById(props.currentModel?.purchase_infos, originUpdatePurchaseInfo.value!)
 }
 </script>

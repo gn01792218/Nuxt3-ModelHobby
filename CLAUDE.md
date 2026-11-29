@@ -46,6 +46,7 @@ Nuxt 3 模型收藏/購入管理系統。資料庫用 Prisma，認證/儲存用 
 
 ## 測試
 測試放在 `test/`，目錄結構鏡射 `composables/`/`utils/`（例如 `composables/useExchange.ts` → `test/composables/useExchange.test.ts`、`utils/favorite.ts` → `test/utils/favorite.test.ts`）。用 `npm run test` (vitest) 執行。新增/修改 composable 或 util 的計算邏輯時，應同步補上或更新對應測試；若邏輯依賴 `useUser`/Pinia store 等 Nuxt runtime，先拆成不依賴 runtime 的純函式放 `utils/` 再測，不要直接測需要 Nuxt context 的 composable。
+- 多個測試共用的假資料放 `test/fixtures/`，不要在各測試檔各寫一份。
 
 ## 慣例
 - `composables/` 底下的檔案用 Nuxt 的 auto-import，不需手動 import。但 Pinia store（`useMyModelStore`）**沒有**被自動 import，任何檔案要用都必須手動 `import { useMyModelStore } from '~/store/useMyModelStore'`，漏了會在執行期才噴 `useMyModelStore is not defined`。

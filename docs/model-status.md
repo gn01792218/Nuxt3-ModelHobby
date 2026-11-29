@@ -1,0 +1,24 @@
+# 模型狀態（記在每筆購買資訊）
+
+- 狀態（`ModelStatus`）存在 `PurchaseInfo.status`，`MyModel` 本身沒有狀態欄位；同一模型的不同購買紀錄可以是不同狀態。
+- 購買資訊是模型的必要資料：新增模型時呼叫 `addMyModel` 一併帶入第一筆購買資訊，由 [server/api/myModels/index.post.ts](../server/api/myModels/index.post.ts) 用 Prisma nested create 一起建立，購買資訊失敗模型就不會被建立；不要拆成先建模型再補購買資訊。
+- 伺服器端寫入購買資訊前，日期欄位一律經過 [server/utils/purchaseInfo.ts](../server/utils/purchaseInfo.ts) 的 `normalizePurchaseInfoDates` 轉換。
+- 狀態判斷、件數計算一律用 [utils/modelStatus.ts](../utils/modelStatus.ts)，不要在元件裡自己 filter `status`：
+  - `isInStatus`：頁籤/統計分類，「未組裝」包含「未入庫」，其他狀態完全相等才算。
+  - `getStatusAmount`/`sumStatusAmount`/`sumTotalAmount`：件數一律是購買資訊 `amount` 加總，不是模型個數。
+  - `filterModelsByStatus`：模型只出現在該狀態件數大於 0 的分類。
+  - `getStatusAmounts`：列出模型各狀態（完全相等）件數，用於顯示狀態組成（例如搜尋彈窗卡片）。
+  - `getTabStatusAmounts`：只列出屬於某頁籤分類的各實際狀態件數，頁籤卡片用這個，所以未組裝頁籤會如實顯示「未入庫」。
+- Store 的 `unStockInModels`/`unFinishedModels`/`finishedModels`/`selledModels` 與對應的 `xxxCount` 件數 getter 都建立在上述 util 上；頁籤括號數字與統計區數量用件數 getter。
+- 「我的模型」頁籤卡片傳入 `status`，[Card.vue](../components/MyModel/Card.vue) 依 `getTabStatusAmounts` 逐行顯示各實際狀態件數；已賣出時另顯示毛利（見 [profit-and-currency.md](profit-and-currency.md)）。
+- 卡片上「狀態 ×件數」的行一律用共用元件 [components/MyModel/StatusAmounts.vue](../components/MyModel/StatusAmounts.vue)，傳入 `getTabStatusAmounts` 或 `getStatusAmounts` 的結果。
+- 頁籤內的群組標題（[CardGroup.vue](../components/MyModel/CardGroup.vue)）同時顯示「N 款 / M 件」，件數與頁籤括號數字同一口徑；搜尋框過濾後兩者會跟著過濾結果變。
+- 統計區的總花費、已賣出金額、已賣出毛利總和一律用 [composables/useModelStatistics.ts](../composables/useModelStatistics.ts)：總花費只算非已賣出的購買紀錄；已賣出金額與毛利只算已賣出的購買紀錄。
+- 「本月完成」排除所有購買紀錄都是「完成品」的模型。
+- 展示用途（首頁、展示頁、Header 輪播，store 的 `allfinishedModels`）只看有沒有完成照，不看狀態。
+- 狀態下拉選單一律用共用元件 [components/ModelStatusSelect.vue](../components/ModelStatusSelect.vue)。
+- 各狀態組合的情境假資料與預期顯示結果見 [model-status-scenarios.md](model-status-scenarios.md)。
+- 拆分購買紀錄：[server/api/myModels/PurchaseInfo/split/[Id].post.ts](../server/api/myModels/PurchaseInfo/split/[Id].post.ts) 在同一個 transaction 內扣原紀錄數量並複製其他欄位建立新狀態紀錄：
+  - 合法性用 `isValidSplit` 前後端共用：拆出數量為正整數且原紀錄至少留 1 件、新狀態是合法的 `ModelStatus` 且與原紀錄不同；不合法回 400。
+  - 扣數量用條件式 `decrement`（剩餘數量仍大於拆出數量才扣），避免同時拆分互相覆蓋；條件不成立回 409。
+  - 前端拆分視窗預設新狀態為已賣出，失敗時關閉 loading 並提示錯誤。

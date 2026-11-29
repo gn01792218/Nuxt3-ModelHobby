@@ -1,0 +1,42 @@
+import { describe, it, expect } from 'vitest'
+import useModelStatistics from '@/composables/useModelStatistics'
+import useProfit from '@/composables/useProfit'
+import { filterModelsByStatus } from '@/utils/modelStatus'
+import { ModelStatus } from '~/types/model'
+import { myModels, mixed, soldAtLoss, soldWithoutPrice } from '../fixtures/myModels'
+
+const soldModels = filterModelsByStatus(myModels, ModelStatus.已賣出)
+
+describe('useModelStatistics（以 fixtures/myModels 情境驗證統計區）', () => {
+  it('總花費只算尚未賣出的購買紀錄', () => {
+    const { getTotalCost } = useModelStatistics()
+    // 虎式 500 + 豹式 900 + 零戰已組裝 800 + 零戰未組裝 800 + 大和號 1200 + 四號 300 × 2
+    expect(getTotalCost(myModels)).toBe(4800)
+  })
+
+  it('已賣出金額只算已賣出紀錄的售價乘數量', () => {
+    const { getSoldAmount } = useModelStatistics()
+    // 零戰 1000 + 鋼彈 800 × 2 + 雪曼 0
+    expect(getSoldAmount(soldModels)).toBe(2600)
+  })
+
+  it('已賣出毛利總和，算不出毛利的模型以 0 計', () => {
+    const { getTotalSoldProfit } = useModelStatistics()
+    // 零戰 +200、鋼彈 −160、雪曼算不出
+    expect(getTotalSoldProfit(soldModels)).toBe(40)
+  })
+
+  it('已賣出卡片的單一模型毛利與顏色', () => {
+    const { getModelSoldProfit, profitText, profitClass } = useProfit()
+    expect(getModelSoldProfit(mixed)).toBe(200)
+    expect(profitText(200)).toBe('+200')
+    expect(profitClass(200)).toBe('text-red-500')
+
+    expect(getModelSoldProfit(soldAtLoss)).toBe(-160)
+    expect(profitText(-160)).toBe('-160')
+    expect(profitClass(-160)).toBe('text-green-500')
+
+    // 顯示「毛利 -」
+    expect(getModelSoldProfit(soldWithoutPrice)).toBeNull()
+  })
+})

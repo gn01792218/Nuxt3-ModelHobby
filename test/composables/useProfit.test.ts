@@ -1,11 +1,12 @@
 import { describe, it, expect } from 'vitest'
 import useProfit from '@/composables/useProfit'
-import { Currency, type Model } from '~/types/model'
+import { Currency, ModelStatus, type Model } from '~/types/model'
 import type { PurchaseInfo } from '~/types/purchaseInfo'
 
 function createPurchaseInfo(overrides: Partial<PurchaseInfo> = {}): PurchaseInfo {
   return {
     id: 1,
+    status: ModelStatus.已賣出,
     currency: Currency.TW,
     price: 100,
     sellingCurrency: Currency.TW,
@@ -35,29 +36,39 @@ describe('useProfit', () => {
     })
   })
 
-  describe('getModelProfit', () => {
-    it('should sum profits of all purchase infos multiplied by amount', () => {
-      const { getModelProfit } = useProfit()
+  describe('getModelSoldProfit', () => {
+    it('should sum profits of sold purchase infos multiplied by amount', () => {
+      const { getModelSoldProfit } = useProfit()
       const model = createModel([
         createPurchaseInfo({ amount: 2 }), // +100
         createPurchaseInfo({ currency: Currency.RMB, price: 20, sellingPrice: 80 }), // 80 - 90 = -10
       ])
-      expect(getModelProfit(model)).toBe(90)
+      expect(getModelSoldProfit(model)).toBe(90)
+    })
+
+    it('should ignore purchase infos that are not sold', () => {
+      const { getModelSoldProfit } = useProfit()
+      const model = createModel([
+        createPurchaseInfo(), // +50
+        createPurchaseInfo({ status: ModelStatus.已組裝, amount: 3 }),
+      ])
+      expect(getModelSoldProfit(model)).toBe(50)
     })
 
     it('should skip purchase infos whose profit cannot be calculated', () => {
-      const { getModelProfit } = useProfit()
+      const { getModelSoldProfit } = useProfit()
       const model = createModel([
         createPurchaseInfo(),
         createPurchaseInfo({ sellingPrice: 0 }),
       ])
-      expect(getModelProfit(model)).toBe(50)
+      expect(getModelSoldProfit(model)).toBe(50)
     })
 
-    it('should return null when no purchase info has a profit', () => {
-      const { getModelProfit } = useProfit()
-      expect(getModelProfit(createModel())).toBeNull()
-      expect(getModelProfit(createModel([createPurchaseInfo({ sellingPrice: 0 })]))).toBeNull()
+    it('should return null when no sold purchase info has a profit', () => {
+      const { getModelSoldProfit } = useProfit()
+      expect(getModelSoldProfit(createModel())).toBeNull()
+      expect(getModelSoldProfit(createModel([createPurchaseInfo({ sellingPrice: 0 })]))).toBeNull()
+      expect(getModelSoldProfit(createModel([createPurchaseInfo({ status: ModelStatus.已組裝 })]))).toBeNull()
     })
   })
 

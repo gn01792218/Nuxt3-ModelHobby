@@ -13,7 +13,6 @@ datasource db {
 
 model MyModel {
   id             Int              @id @unique @default(autoincrement())
-  status         Int
   name_zh        String
   name_en        String?
   display_name   String?
@@ -45,6 +44,7 @@ model ModelSize {
 
 model PurchaseInfo {
   id              Int       @id @unique @default(autoincrement())
+  status          Int       @default(0)
   e_commerce_name String
   currency        String
   price           Float

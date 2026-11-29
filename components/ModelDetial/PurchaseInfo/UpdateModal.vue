@@ -1,6 +1,9 @@
 <template>
     <UModal v-model="isOpen">
         <div class="p-4" v-if="editPurchaseInfo">
+            <MyFormGroup label="狀態">
+                <ModelStatusSelect v-model="editPurchaseInfo.status" />
+            </MyFormGroup>
             <MyFormGroup label="購買平台">
                 <MySelect v-model="editPurchaseInfo.e_commerce_name" :options="ecommerceOptions" placeholder="選擇購買平台" />
             </MyFormGroup>

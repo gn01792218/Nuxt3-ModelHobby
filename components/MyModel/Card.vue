@@ -4,7 +4,8 @@
       <p>{{ modelData.name_zh }}</p>
       <p>{{ modelData.name_en }}</p>
       <p v-if="modelData.scale">{{ modelData.scale }}</p>
-      <MyModelProfitText v-if="showProfit" :model="modelData" />
+      <MyModelStatusAmounts v-if="status !== undefined" :items="getTabStatusAmounts(modelData, status)" />
+      <MyModelProfitText v-if="status === ModelStatus.已賣出" :model="modelData" />
     </template>
     <div>
       <div class="w-full h-200px md:h-[250px] cursor-pointer object-contain flex justify-center" @click="navergateToMyModelDetial(modelData.id)">
@@ -28,7 +29,8 @@
 </template>
 
 <script setup lang="ts">
-import { type Model } from "~/types/model"
+import { type Model, ModelStatus } from "~/types/model"
+import { getTabStatusAmounts } from "~/utils/modelStatus"
 import { StorageBucket } from "~/types/storage"
 import useFetchMyModels from "~/composables/api/useMyModelsAPI"
 
@@ -37,7 +39,7 @@ const { navergateToMyModelDetial, setLoadingState, setAllModelList, allModelList
 
 const props = defineProps<{
   modelData: Model,
-  showProfit?: boolean
+  status?: ModelStatus
 }>()
 const { getModelMainImagePublicUrl } = useMyModelImg()
 const { removeImageFromS3Storage, processRemoveFinishInfoImgs } = useS3()

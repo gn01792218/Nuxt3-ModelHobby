@@ -13,10 +13,6 @@
             <UButton label="修改" color="primary" @click="showEditPanelHandel()" />
             <UModal v-model="showEditPanel">
             <div class="p-4">
-                <MyFormGroup label="狀態">
-                    <MySelect v-model="editModel.status" :options="statusOptions" option-attribute="label"
-                        value-attribute="value" placeholder="選擇狀態" />
-                </MyFormGroup>
                 <MyFormGroup label="中文名稱">
                     <MyInput placeholder="中文名稱" v-model="editModel.name_zh" />
                 </MyFormGroup>
@@ -55,7 +51,7 @@
 
 <script setup lang="ts">
 import useMyModelsAPI from "~/composables/api/useMyModelsAPI"
-import { type Model, ModelStatus, ModelBrand, ModelType, ModelScale, ModelTheme } from "~/types/model"
+import { type Model, ModelBrand, ModelType, ModelScale, ModelTheme } from "~/types/model"
 import { useMyModelStore } from '~/store/useMyModelStore';
 import { StorageBucket } from "~/types/storage";
 const props = defineProps<{
@@ -76,10 +72,6 @@ const editModel = ref<Model>({
 })
 const previewImg = ref<string[]>([])
 const main_img_file = ref<FileList | null>(null)
-const statusOptions = Object.keys(ModelStatus).filter(key => isNaN(Number(key))).map(key => ({
-    value: ModelStatus[key as keyof typeof ModelStatus],
-    label: key
-}))
 const brandOptions = Object.values(ModelBrand)
 const typeOptions = Object.values(ModelType)
 const scaleOptions = Object.values(ModelScale)
