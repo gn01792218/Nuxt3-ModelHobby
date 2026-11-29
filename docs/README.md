@@ -11,4 +11,5 @@
 - [gallery-detail.md](gallery-detail.md)：展示頁資料來源與「探索更多」同類別/品牌/比例隨機清單規則。
 - [model-filter.md](model-filter.md)：模型品牌/類型/比例/題材篩選共用邏輯（`useModelFilter`）。
 - [finish-info-description.md](finish-info-description.md)：完成資訊「描述」欄位的富文本編輯（`RichTextEditor`/`RichTextViewer`）與 HTML 清洗規則。
-- [plans/shop.md](plans/shop.md)：自營購物（上架、結帳、金流、訂單）需求規劃，尚未實作，含待確認問題。
+- [plans/shop.md](plans/shop.md)：自營購物需求規劃（銀行轉帳/面交現金、7-11/全家運費級距、購物車、蝦皮同步、退款還原庫存、Gmail 通知信、0 成本評估），尚未實作。
+- [plans/shop-user-stories.md](plans/shop-user-stories.md)：自營購物的使用者故事與上架、購物、訂單狀態、庫存、蝦皮同步流程圖。
