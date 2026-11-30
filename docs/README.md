@@ -11,7 +11,8 @@
 - [gallery-detail.md](gallery-detail.md)：展示頁資料來源與「探索更多」同類別/品牌/比例隨機清單規則。
 - [model-filter.md](model-filter.md)：模型品牌/類型/比例/題材篩選共用邏輯（`useModelFilter`）。
 - [finish-info-description.md](finish-info-description.md)：完成資訊「描述」欄位的富文本編輯（`RichTextEditor`/`RichTextViewer`）、HTML 清洗規則與描述插圖的 R2 清檔規則（`useDescriptionImageCleanup`）。
+- [performance.md](performance.md)：效能規則（Prisma JOIN、哪些頁面不在 SSR 載入全部模型列表）與尚未實作的優化建議（Functions 區域、公開資料快取等）。
 - [security.md](security.md)：資安規則（站長身分判斷、公開 API 不外流進價、安全標頭、註冊蜂蜜罐、收藏頻率限制）與待處理風險清單。
-- [shop.md](shop.md)：自營購物已實作部分的規則（商品綁定未組裝購買紀錄、可買數量計算、商品 API 權限、商品頁/上架管理、上架基礎設置（常用上架訊息、各狀態商品狀況文字、聯絡資訊）、購物車開放前的轉帳匯款提示與防詐聲明、運費設定）。
+- [shop.md](shop.md)：自營購物已實作部分的規則（商品綁定未組裝購買紀錄、可買數量計算、商品 API 權限、商品頁/上架管理、上架基礎設置（常用上架訊息、各狀態商品狀況文字、聯絡資訊）、購物車開放前的轉帳匯款提示與防詐聲明、商品頁「更多商品」分類推薦、運費設定）。
 - [plans/shop.md](plans/shop.md)：自營購物需求規劃（銀行轉帳/面交現金、購物車、訂單、蝦皮同步、退款還原庫存、Gmail 通知信、0 成本評估），上架與商品頁已實作，其餘尚未實作。
 - [plans/shop-user-stories.md](plans/shop-user-stories.md)：自營購物的使用者故事與上架、購物、訂單狀態、庫存、蝦皮同步流程圖。

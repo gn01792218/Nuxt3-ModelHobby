@@ -32,6 +32,9 @@
 - 商品頁標題旁的收藏按鈕就是收藏對應的模型（沿用 `FavoriteButton`，模型取自 store 的 `allModelList`），與展示頁共用收藏數，也是「大家都想買」的排序依據；商品沒有獨立的收藏。
 - 首頁「出清中」區塊 [components/Home/ShopSection.vue](../components/Home/ShopSection.vue) 由 [components/MyHeader/index.vue](../components/MyHeader/index.vue) 在首頁渲染：手機放在輪播圖上方，md 以上絕對定位疊在輪播圖上緣（不放在 `pages/index.vue`），用 `GlowBorder` 外框包住無限跑馬燈，列出全部上架中商品（最新上架在前，數量少時重複補滿一輪），滑鼠移入/按住/鍵盤聚焦時暫停；卡片用橫向小卡 [components/Shop/ListingMiniCard.vue](../components/Shop/ListingMiniCard.vue)。
 - 首頁「熱門排行」有「大家都想買」頁籤列出上架商品，規則見 [favorites.md](favorites.md)。
+- 商品頁底部「更多商品」依同類別、同品牌、同比例、同題材分區列出其他上架商品（[utils/relatedListings.ts](../utils/relatedListings.ts) 的 `pickRelatedListings`，各隨機取 8 筆、排除目前商品，讓每個商品都有曝光機會），四區都沒有時改列「其他商品」（`pickOtherListings`）；資料沿用 `useListings` 的 SSR 列表，不另打 API。
+- SSR 頁面需要隨機時，用 `useState` 產生隨機種子（伺服器產生、隨頁面傳到瀏覽器）再用 `seededPick` 洗牌，不要直接 `Math.random()` 排序，避免伺服器與瀏覽器結果不一致。
+- 商品要顯示收藏或依收藏數處理時，用 `getListingFavoriteModel` 取 store 中帶收藏的模型，不要各自重寫查找邏輯。
 - 展示頁的販售中按鈕用 [components/Shop/SaleButton.vue](../components/Shop/SaleButton.vue)。
 - 商品卡片 [components/Shop/ListingCard.vue](../components/Shop/ListingCard.vue) 用於 `/shop` 列表；列表篩選沿用 `useModelFilter`（先篩模型再保留對應商品，選項只列上架商品實際有的值），排序用 `sortListings`；完全沒有商品時隱藏篩選區，只顯示「目前沒有商品」。
 - 實拍照上傳到 `StorageBucket.model_finish_info_images`（檔名前綴 `shop_listing_img`），顯示用 `getModelFinishImagePublicUrl`；卡片代表圖依序實拍照 → 完成照 → 主圖 → 佔位圖。刪除商品或移除照片時一併清 R2（含描述內嵌圖）。

@@ -6,9 +6,9 @@ export default () => {
   const { fetchApiBase, useFetchApi } = useApiBase()
   const { user } = useUser()
   //MyModel API
-  //公開模型列表（SSR），購買紀錄只有狀態與件數
-  async function getAllModels() {
-    return await useFetchApi(`/api/myModels`,"get");
+  //公開模型列表，購買紀錄只有狀態與件數；server 為 false 時不在 SSR 抓，改在瀏覽器端載入（不擋頁面渲染）
+  async function getAllModels(options: { server?: boolean } = {}) {
+    return await useFetchApi(`/api/myModels`,"get", undefined, { key: 'all-models', ...options });
     // return models as Model[];
   }
   //站長專用：完整模型列表（含進價等購買紀錄欄位）

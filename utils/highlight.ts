@@ -2,6 +2,7 @@ import type { Model } from "~/types/model"
 import type { PublicListing } from "~/types/shop"
 import { getModelDisplayName } from "./modelShowcase"
 import { getListingTitle } from "./shopListing"
+import { getListingFavoriteModel } from "./relatedListings"
 
 // 首頁熱門排行的項目：模型頁籤與商品頁籤共用同一套輪播卡牌/排行列
 export interface HighlightItem {
@@ -22,11 +23,11 @@ export function modelToHighlightItem(model: Model): HighlightItem {
   }
 }
 
-// 商品 API 的 model 不帶收藏，收藏數改用 models（store 的全部模型）中同 id 的模型；找不到時退回商品本身的 model（收藏數視為 0）
+// 收藏數與代表圖用 store 中同 id 的模型（見 getListingFavoriteModel）
 export function listingToHighlightItem(listing: PublicListing, models: Model[]): HighlightItem {
   return {
     key: `listing-${listing.id}`,
-    model: models.find(model => model.id === listing.modelId) ?? listing.model,
+    model: getListingFavoriteModel(listing, models),
     title: getListingTitle(listing),
     to: `/shop/${listing.id}`,
     imgSrc: listing.imgs[0],

@@ -14,11 +14,17 @@ export default () => {
     if (models) setAllModelList(models)
   }
 
-  async function fetchALlModels() {
+  //server 為 false 時不在 SSR 抓（用於不需要模型列表才能渲染的頁面，例如商店），資料在瀏覽器端載入後才寫進 store
+  async function fetchALlModels(options: { server?: boolean } = {}) {
     //站長在瀏覽器端直接載完整版（新增模型後重新拉取也走這裡）
     if (import.meta.client && isOwner.value) return await loadOwnerModels()
-    const {data} = await getAllModels();
-    setAllModelList(data.value as Model[]);
+    const {data} = await getAllModels(options);
+    if (data.value) return setAllModelList(data.value as Model[]);
+    const stop = watch(data, (models) => {
+      if (!models) return
+      setAllModelList(models as Model[])
+      stop()
+    })
   }
 
   return {

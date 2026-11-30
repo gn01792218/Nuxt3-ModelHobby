@@ -3,14 +3,22 @@
         <NuxtLink to="/shop" class="mb-3 inline-flex items-center gap-1 text-sm text-steel-300 hover:text-steel-100">
             <UIcon name="i-heroicons-arrow-left" /> 回商品列表
         </NuxtLink>
-        <div class="grid gap-6 md:grid-cols-2">
-            <section>
-                <SwiperThumbs v-if="sliderImages.length" :slider-items="sliderImages" />
+        <!-- md 以上：主圖在左欄、商品資訊在右欄，縮圖列在第二列橫跨兩欄（圖片區用 md:contents 讓主圖與縮圖直接成為格線項目）；手機依序主圖→縮圖→資訊 -->
+        <!-- grid-cols-1 與各區塊的 min-w-0：欄寬不被 Swiper 內部很寬的軌道撐開，避免手機版超出螢幕 -->
+        <div class="grid grid-cols-1 gap-6 md:grid-cols-2">
+            <section class="min-w-0" :class="sliderImages.length ? 'md:contents' : ''">
+                <SwiperThumbs
+                    v-if="sliderImages.length"
+                    :slider-items="sliderImages"
+                    main-class="min-w-0 md:col-start-1 md:row-start-1 md:mb-0"
+                    thumbs-class="min-w-0 md:col-span-2 md:row-start-2"
+                    :thumbs-per-view-md="6"
+                />
                 <div v-else class="relative aspect-[4/3] w-full overflow-hidden rounded-md bg-olive-950">
                     <ModelCoverImage :model="listing.model" :alt="title" />
                 </div>
             </section>
-            <section class="space-y-4">
+            <section class="min-w-0 space-y-4 md:col-start-2 md:row-start-1">
                 <div class="flex items-start justify-between gap-3">
                     <h1 class="text-xl sm:text-2xl font-black text-steel-50">{{ title }}</h1>
                     <FavoriteButton v-if="favoriteModel" class="shrink-0 pt-1 text-steel-100" :model="favoriteModel" />
@@ -53,6 +61,16 @@
             <h2 class="mb-3 mt-6 text-lg font-bold text-steel-100">交易安全與防詐</h2>
             <ShopAntiFraudNotice />
         </section>
+
+        <section v-if="relatedSections.length" class="mt-8">
+            <SectionTitle title="更多商品" icon="i-heroicons-sparkles" />
+            <div v-for="(section, index) in relatedSections" :key="section.key" :class="index === 0 ? 'mt-4' : 'mt-6'">
+                <p class="mb-2 text-sm font-bold text-steel-300">{{ section.label }}</p>
+                <div class="grid grid-cols-2 gap-1 sm:grid-cols-3 lg:grid-cols-4 lg:gap-6">
+                    <ShopListingCard v-for="item in section.listings" :key="item.id" :listing="item" />
+                </div>
+            </div>
+        </section>
     </main>
     <div v-else-if="error" class="py-20 text-center text-steel-300">
         <p class="mb-4">找不到這個商品，可能已經下架。</p>
@@ -65,16 +83,42 @@ import useShopAPI from "~/composables/api/useShopAPI"
 import { useMyModelStore } from "~/store/useMyModelStore"
 import { SHOP_RULES } from "~/data/shop"
 import type { Model } from "~/types/model"
+import type { ListingCategoryField } from "~/utils/relatedListings"
 
 const listingId = Number(useRoute().params.listingId)
-const { useListing } = useShopAPI()
-const { data: listing, error } = await useListing(listingId)
+const { useListing, useListings } = useShopAPI()
+const [{ data: listing, error }, { data: allListings }] = await Promise.all([useListing(listingId), useListings()])
 
 const title = computed(() => listing.value ? getListingTitle(listing.value) : '')
 const available = computed(() => listing.value ? getListingAvailable(listing.value) : 0)
 // 收藏商品＝收藏對應的模型：商品 API 的 model 不帶收藏，改用 store 全部模型中同 id 的模型（toggleFavorite 也是更新 store）
 const { allModelList } = storeToRefs(useMyModelStore())
 const favoriteModel = computed(() => allModelList.value.find(model => model.id === listing.value?.modelId))
+// 更多商品：同類別/品牌/比例/題材的其他上架商品，各隨機取 8 筆讓每個商品都有曝光機會；都沒有時改列其他商品
+// 隨機種子用 useState 產生：SSR 時在伺服器產生並隨頁面傳到瀏覽器，兩邊洗牌結果一致，每次開頁都不同
+const relatedSeed = useState(`shop-related-seed-${listingId}`, () => Math.floor(Math.random() * 2 ** 32))
+const RELATED_FIELDS: { field: ListingCategoryField, label: string }[] = [
+    { field: 'type', label: '同類別' },
+    { field: 'brand', label: '同品牌' },
+    { field: 'scale', label: '同比例' },
+    { field: 'theme', label: '同題材' },
+]
+const relatedSections = computed(() => {
+    const current = listing.value
+    const listings = allListings.value ?? []
+    if (!current) return []
+    //每區用不同的種子偏移，避免各區洗出相同順序
+    const sections = RELATED_FIELDS
+        .map(({ field, label }, index) => ({
+            key: field,
+            label: `${label}商品（${current.model[field]}）`,
+            listings: pickRelatedListings(listings, current, field, relatedSeed.value + index),
+        }))
+        .filter(section => section.listings.length)
+    if (sections.length) return sections
+    const others = pickOtherListings(listings, current, relatedSeed.value)
+    return others.length ? [{ key: 'others', label: '其他商品', listings: others }] : []
+})
 const hasGallery = computed(() => !!listing.value && hasFinishedGallery(listing.value.model as Model))
 // 實拍照優先，沒有實拍照時用模型的完成照
 const sliderImages = computed(() => {

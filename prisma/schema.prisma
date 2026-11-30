@@ -2,7 +2,9 @@
 // learn more about it in the docs: https://pris.ly/d/prisma-schema
 
 generator client {
-  provider = "prisma-client-js"
+  provider        = "prisma-client-js"
+  // 關聯資料用 JOIN 一次查完（relationLoadStrategy: "join"），避免每種關聯各打一次資料庫；資料庫在東京，每次往返延遲高
+  previewFeatures = ["relationJoins"]
 }
 
 datasource db {
