@@ -1,0 +1,51 @@
+# 自營購物：上架與商品頁
+
+- 尚未實作的部分（購物車、結帳、訂單、通知信）規劃見 [plans/shop.md](plans/shop.md)。
+
+## 商品（`Listing`）與庫存來源
+- 一個商品綁定一筆購買紀錄（`purchaseInfoId` 唯一），庫存以該購買紀錄為準。
+- 購買紀錄或模型底下有商品（不論商品狀態）時，刪除 API 回 409 要求先到上架管理刪除商品，讓刪除一律走商品的保留數量檢查與 R2 清檔；不要依賴資料庫的 cascade 連帶刪除商品。前端刪除流程要等 API 成功才清 R2 圖片。
+- 狀態為未組裝、已組裝、完成品的購買紀錄能上架（未入庫、已賣出不行），清單是 [utils/shopListing.ts](../utils/shopListing.ts) 的 `LISTABLE_STATUSES`，判斷一律呼叫 `canListPurchaseInfo`，不要用 `isInStatus`（它的未組裝分類包含未入庫）。
+- 剩餘可買數量一律呼叫 `getListingAvailable`：以購買紀錄目前件數為上限、扣掉 `reserved`，購買紀錄變成不可上架的狀態時為 0；是否可購買用 `isListingPurchasable`。
+- 上架/編輯的欄位檢查（售價正整數、數量不低於 `reserved`；狀態為上架中時數量不超過購買紀錄件數且購買紀錄狀態必須可上架）寫在 `validateListingInput`，前端表單與 server API 共用；非上架中不檢查件數上限，購買紀錄拆分後仍能下架。
+- 上架彈窗編輯既有商品時保留原狀態（已售完的商品選單多一個已售完），不要把狀態預設回上架中。
+- 商品標題用 `getListingTitle`（自訂標題 → `getModelDisplayName`）。
+- 商品狀況文字（`ListingConditionText`）依購買紀錄狀態各設一段（富文本、不開放插圖），同狀態的商品共用；在上架管理的「上架基礎設置 → 商品狀況文字」設定（[components/Shop/ConditionTextModal.vue](../components/Shop/ConditionTextModal.vue)），存檔內容空白即刪除該狀態設定。沒設定的狀態在商品頁不顯示「商品狀況」。公開明細 API 依購買紀錄**目前**狀態帶出 `conditionText`；後台共用 [composables/useListingConditionTexts.ts](../composables/useListingConditionTexts.ts)，API 在 `/api/shop/conditions`，限 owner。
+- 上架/編輯彈窗的售價欄下方顯示該購買紀錄的單件購買價格（`toTWD` 換算台幣、四捨五入），進價從 store 的 `myModelList` 依購買紀錄 id 取，不要為此讓商品 API 帶出進價。
+- 上架管理頁的上架相關設定按鈕一律收在「上架基礎設置」收合區，新增設定時加進這裡，不另外散放在頁面上。
+- 我的模型詳細頁的每張購買資訊卡片也能上架（[components/ModelDetial/PurchaseInfo/index.vue](../components/ModelDetial/PurchaseInfo/index.vue)），只對 owner 顯示：已有商品時不論商品狀態都顯示商品狀態標籤＋「編輯商品」，沒有商品時只有可上架的狀態才顯示「上架」；共用同一個上架彈窗 [components/Shop/ListingFormModal.vue](../components/Shop/ListingFormModal.vue)。
+- 商品狀態標籤顏色一律用 `getListingStatusBadgeColor`。
+
+## API 與權限
+- 公開：`GET /api/shop/listings`（只回上架中且有剩餘數量，可帶 `modelId`）、`GET /api/shop/listings/[id]`（已下架回 404）。回傳前一律經 `toPublicListing` 拿掉 owner 內部欄位（`purchaseInfoId`、`alsoOnShopee`），前台元件的型別用 `PublicListing`；新增公開商品 API 時比照處理。
+- owner：`GET /api/shop/admin/listings`（可帶 `modelId` 只取該模型的商品）、`POST`/`PUT`/`DELETE /api/shop/listings`，第一行呼叫 `requireOwner`；有 `reserved` 時不能刪除。
+- 回傳的關聯資料統一用 [server/utils/shopListing.ts](../server/utils/shopListing.ts) 的 `listingInclude`，購買紀錄只帶 `id`/`status`/`amount`，不外流進價；表單解析與描述 HTML 清洗用 `parseListingBody`。
+- 前端呼叫集中在 [composables/api/useShopAPI.ts](../composables/api/useShopAPI.ts)：首頁區塊、商品列表、明細走 `useFetchApi`（SSR），其餘用 `fetchApiBase`。
+
+## 頁面與元件
+- `/shop` 列表、`/shop/[listingId]` 明細、首頁 [components/Home/ShopSection.vue](../components/Home/ShopSection.vue)、`/User/MyModel/Shop` 上架管理、`/terms`、`/privacy`；NavBar 有「商店」與 owner 的「上架管理」。
+- 商品描述常用訊息範本（`ListingTemplate`）：上架管理頁「上架基礎設置」裡的「常用上架訊息」按鈕開啟列表彈窗 [components/Shop/TemplateListModal.vue](../components/Shop/TemplateListModal.vue) 新增/編輯/刪除，上架彈窗可新增/編輯並點選插入描述游標位置（沒點過編輯區時加在最後）；兩處共用 [composables/useListingTemplates.ts](../composables/useListingTemplates.ts) 的同一份清單，編輯彈窗為 [components/Shop/TemplateEditorModal.vue](../components/Shop/TemplateEditorModal.vue)。插入的是內容複本，改/刪範本不影響已上架商品；範本不開放插圖，避免刪商品時清掉範本共用的圖片。API 在 `/api/shop/templates`，限 owner。
+- 上架管理的商品依狀態分「上架中／已下架／已售完」分頁（預設上架中，分頁內依建立時間新到舊）；商品不論狀態都佔用其購買紀錄，刪除商品後該購買紀錄才回到「可上架的購買紀錄」。
+- 上架管理的商品篩選用 `ModelFilterPanel` + `useModelFilter`，三個分頁共用同一組條件、分頁數量為篩選後筆數；品牌/類型/比例/題材比對商品的模型，關鍵字同時比對模型欄位與商品標題。
+- 上架管理的「可上架的購買紀錄」依購買紀錄狀態分「已組裝／未組裝／完成品」分頁（預設已組裝），用共用的 `ModelFilterPanel` + `useModelFilter` 篩選（選項只列可上架模型實際有的值），三個分頁共用同一組條件、分頁數量為篩選後筆數；資料來自 store 的 `myModelList`，不另打 API。
+- 展示頁有上架中商品時顯示「此模型販售中」按鈕，多筆時連到最低價那筆。
+- 商品頁標題旁的收藏按鈕就是收藏對應的模型（沿用 `FavoriteButton`，模型取自 store 的 `allModelList`），與展示頁共用收藏數，也是「大家都想買」的排序依據；商品沒有獨立的收藏。
+- 首頁「出清中」區塊 [components/Home/ShopSection.vue](../components/Home/ShopSection.vue) 由 [components/MyHeader/index.vue](../components/MyHeader/index.vue) 在首頁渲染：手機放在輪播圖上方，md 以上絕對定位疊在輪播圖上緣（不放在 `pages/index.vue`），用 `GlowBorder` 外框包住無限跑馬燈，列出全部上架中商品（最新上架在前，數量少時重複補滿一輪），滑鼠移入/按住/鍵盤聚焦時暫停；卡片用橫向小卡 [components/Shop/ListingMiniCard.vue](../components/Shop/ListingMiniCard.vue)。
+- 首頁「熱門排行」有「大家都想買」頁籤列出上架商品，規則見 [favorites.md](favorites.md)。
+- 展示頁的販售中按鈕用 [components/Shop/SaleButton.vue](../components/Shop/SaleButton.vue)。
+- 商品卡片 [components/Shop/ListingCard.vue](../components/Shop/ListingCard.vue) 用於 `/shop` 列表；列表篩選沿用 `useModelFilter`（先篩模型再保留對應商品，選項只列上架商品實際有的值），排序用 `sortListings`；完全沒有商品時隱藏篩選區，只顯示「目前沒有商品」。
+- 實拍照上傳到 `StorageBucket.model_finish_info_images`（檔名前綴 `shop_listing_img`），顯示用 `getModelFinishImagePublicUrl`；卡片代表圖依序實拍照 → 完成照 → 主圖 → 佔位圖。刪除商品或移除照片時一併清 R2（含描述內嵌圖）。
+- 商品描述插圖的清檔沿用 `useDescriptionImageCleanup`（規則見 [finish-info-description.md](finish-info-description.md)），刪除商品時也只刪編輯器上傳的描述圖。
+- 商品沒上傳實拍照時，顯示的是模型既有的完成照/主圖（直接引用 DB 路徑），不會另外複製上傳；這些共用圖片在任何商品流程都不能刪。
+- 下單須知 [components/Shop/OrderNotice.vue](../components/Shop/OrderNotice.vue) 與運費表 [components/Shop/ShippingFeeTable.vue](../components/Shop/ShippingFeeTable.vue) 是明細頁、條款頁（之後的結帳頁）共用的唯一來源，文案裡的數字從 `SHOP_RULES` 帶入。
+
+## 轉帳匯款（購物車開放前）
+- 匯款帳號不存進系統、不顯示在網站上，一律由賣家在買家聯絡後私下提供；網站只存賣家聯絡資訊。
+- 聯絡資訊存 `ShopContactInfo`（LINE ID、Email、電話；全站一筆、id 固定 1），在上架管理「上架基礎設置 → 聯絡資訊」編輯（[components/Shop/ContactInfoModal.vue](../components/Shop/ContactInfoModal.vue)）。
+- 欄位整理與檢查用 [utils/shopContactInfo.ts](../utils/shopContactInfo.ts)：`normalizeContactInfo` 整理輸入、`validateContactInfo` 前後端共用（全部留空即清除設定）、是否有設定一律用 `isContactInfoConfigured`（至少一種聯絡方式）。
+- API：`GET /api/shop/contact-info` 需登入（未登入 401），`PUT` 限 owner；聯絡資訊不放進公開 API 或 SSR 內容，公開明細 API 只帶 `hasContactInfo` 布林。
+- 商品頁購物車按鈕下方用 [components/Shop/BankTransferNotice.vue](../components/Shop/BankTransferNotice.vue) 顯示提示，商品有剩餘數量且 `hasContactInfo` 為 true 才顯示；點「轉帳匯款」開彈窗時才抓資料，未登入顯示前往登入。
+- 交易安全與防詐聲明 [components/Shop/AntiFraudNotice.vue](../components/Shop/AntiFraudNotice.vue) 是轉帳匯款彈窗、商品明細頁、條款頁共用的唯一來源，調整文案只改這裡。
+
+## 運費
+- 費率表放 [data/shop.ts](../data/shop.ts) 的 `SHIPPING_FEE_TABLE`，計算用 [utils/shippingFee.ts](../utils/shippingFee.ts) 的 `getShippingFee`（面交免運、超商依商品總額級距整筆收一次），表格顯示用 `getShippingFeeRows`；超商調價只改設定檔。

@@ -29,6 +29,7 @@ model MyModel {
   purchase_infos PurchaseInfo[]
   finish_infos    ModelFinishInfo[]
   favorites      Favorite[]
+  listings       Listing[]
   userId String?  @db.Uuid
 }
 
@@ -58,6 +59,7 @@ model PurchaseInfo {
   sellingDate     DateTime?
   modelId         Int
   model           MyModel   @relation(fields: [modelId], references: [id], onDelete: Cascade)
+  listing         Listing?
 }
 
 model ModelFinishInfo {
@@ -78,6 +80,50 @@ model Favorite {
   model     MyModel  @relation(fields: [modelId], references: [id], onDelete: Cascade)
 
   @@unique([userId, modelId])
+}
+// 自營購物上架商品：綁定一筆「未組裝」購買紀錄當庫存來源，一筆購買紀錄只能有一個商品
+model Listing {
+  id             Int          @id @default(autoincrement())
+  purchaseInfoId Int          @unique
+  purchaseInfo   PurchaseInfo @relation(fields: [purchaseInfoId], references: [id], onDelete: Cascade)
+  modelId        Int
+  model          MyModel      @relation(fields: [modelId], references: [id], onDelete: Cascade)
+  title          String?
+  price          Int
+  quantity       Int
+  reserved       Int          @default(0)
+  description    String?
+  imgs           String[]     @default([])
+  meetupOnly     Boolean      @default(false)
+  alsoOnShopee   Boolean      @default(false)
+  status         Int          @default(0)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@index([modelId])
+  @@index([status])
+}
+// 上架時可插入商品描述的常用訊息範本
+model ListingTemplate {
+  id        Int      @id @default(autoincrement())
+  title     String
+  content   String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+// 商品狀況文字：依購買紀錄狀態各一段，同狀態的商品共用；沒設定的狀態不顯示商品狀況
+model ListingConditionText {
+  status    Int      @id
+  content   String
+  updatedAt DateTime @updatedAt
+}
+// 賣家聯絡資訊：全站只有一筆（id 固定為 1），購物車開放前買家聯絡賣家後由賣家私下提供匯款帳號
+model ShopContactInfo {
+  id        Int      @id @default(1)
+  lineId    String   @default("")
+  email     String   @default("")
+  phone     String   @default("")
+  updatedAt DateTime @updatedAt
 }
 // 定義 Profiles 表
 model Profile {

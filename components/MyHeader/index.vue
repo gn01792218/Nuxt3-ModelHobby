@@ -1,6 +1,6 @@
 <template>
     <section>
-        <header :class="[isScrolling? 'bg-main-500/50 transition-all ease-in duration-1000 text-main-200': 'bg-main']" class="p-5 w-full flex flex-col flex-wrap items-center sm:flex-row sm:justify-between fixed z-[10]">
+        <header ref="headerRef" :class="[isScrolling? 'bg-main-500/50 transition-all ease-in duration-1000 text-main-200': 'bg-main']" class="p-5 w-full flex flex-col flex-wrap items-center sm:flex-row sm:justify-between fixed z-[10]">
             <NavBar />
             <div class="flex mt-2 sm:mt-0">
                 <SearchBar :search-sorce="globalFinishedModel" :search-type="SearchModelType.Gallery" place-holder="藝廊搜尋" />
@@ -15,8 +15,14 @@
                 </UButton>
             </div>
         </header>
-        <div class="w-full h-[140px] xs:h-[112px] sm:h-[72px]"></div>
-        <SwiperBase v-if="route.path === '/'" :slider-items="bannerItems" />
+        <!-- header 是 fixed，用同高度的佔位把內容往下推；量到實際高度前先用預估值 -->
+        <div v-if="headerHeight" class="w-full" :style="{ height: `${headerHeight}px` }"></div>
+        <div v-else class="w-full h-[140px] xs:h-[112px] sm:h-[72px]"></div>
+        <div v-if="route.path === '/'" class="relative">
+            <!-- 首頁出清跑馬燈：手機排在輪播圖上方，md 以上絕對定位疊在輪播圖上緣；左右間距對齊首頁內容。外層不要用 flex，Swiper 在 flex 容器內寬度會算錯 -->
+            <HomeShopSection class="px-4 py-4 sm:px-10 md:absolute md:inset-x-0 md:top-0 md:z-[5] md:py-0" />
+            <SwiperBase :slider-items="bannerItems" />
+        </div>
     </section>
 </template>
 
@@ -34,6 +40,9 @@ const { logout } = useAuth()
 const { allModelList, allfinishedModels } = storeToRefs(useMyModelStore())
 //基本資料
 const isScrolling = ref(false)
+const headerRef = ref<HTMLElement | null>(null)
+const headerHeight = ref(0)
+let headerResizeObserver: ResizeObserver | null = null
 const globalFinishedModel = computed(()=>{
     return allModelList.value.filter((m:Model)=>{
         return m.finish_infos.some((f:ModelFinishInfo)=>{
@@ -44,9 +53,17 @@ const globalFinishedModel = computed(()=>{
 
 onMounted(() => {
     window.addEventListener('scroll', handleScrolling)
+    //header 高度會隨 NavBar 項目、登入狀態、螢幕寬度改變，佔位高度跟著實際高度走
+    if (headerRef.value) {
+        headerResizeObserver = new ResizeObserver(([entry]) => {
+            headerHeight.value = (entry.target as HTMLElement).offsetHeight
+        })
+        headerResizeObserver.observe(headerRef.value)
+    }
 })
 onBeforeUnmount(() => {
     window.removeEventListener('scroll', handleScrolling)
+    headerResizeObserver?.disconnect()
 })
 
 //背景顏色

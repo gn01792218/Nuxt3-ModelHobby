@@ -5,6 +5,10 @@
             <MyInput class="w-full mb-2" type="email" placeholder="帳號" v-model="email" required />
             <MyInput class="w-full mb-2" type="password" placeholder="密碼" v-model="password" autocomplete="true" required />
             <MyInput class="w-full mb-2" type="text" placeholder="名稱(非必填)" v-model="name" />
+            <!-- 蜂蜜罐：移出畫面、不可聚焦，真人不會填；自動填表的機器人填了就不送出註冊 -->
+            <div class="absolute -left-[9999px] h-px w-px overflow-hidden" aria-hidden="true">
+                <label>網站<input v-model="honeypot" type="text" name="website" tabindex="-1" autocomplete="off"></label>
+            </div>
             <UButton class="w-full flex items-center justify-center mb-5" label="註冊" color="primary" @click="signUp" />
             <p class="text-gray-500 mt-1 mb-5">
                 已經有帳號了?
@@ -42,5 +46,9 @@
 definePageMeta({
     layout: "login"
 })
-const { signUp, login, loginWithGoogle, email, password, name } = useAuth()
+const { signUp, login, loginWithGoogle, email, password, name, honeypot, formStartedAt } = useAuth()
+//記錄表單開始填寫的時間，太快送出視為機器人
+onMounted(() => {
+    formStartedAt.value = Date.now()
+})
 </script>

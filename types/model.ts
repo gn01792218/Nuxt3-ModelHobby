@@ -28,7 +28,7 @@ export enum ModelBrand{
     UNIMODEL = 'UM_Unimodel',
     VESPID = '黃蜂_Vespid',
     DRAGON = '威龍_Dragon',
-    MOTOR_NUCLEAR = '摩動核',
+    MOTOR_NUCLEAR = '摩動核_MOTOR_NUCLEAR',
     SPECIALHOBBY = 'SpecialHobby',
     LS = "株式會社LS_Sun Light",
     BANDAI = '萬代_Bandai',

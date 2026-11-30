@@ -7,6 +7,9 @@
             <FavoriteButton :model="currentModel" />
         </div>
         <p class="text-center text-xs text-primary-500 mb-3">作者：{{ authorName }}</p>
+        <div v-if="saleListing" class="mb-4 flex justify-center">
+            <ShopSaleButton :to="`/shop/${saleListing.id}`" :label="`此模型販售中 NT$ ${saleListing.price.toLocaleString('en-US')}`" />
+        </div>
         <section v-for="finish_info, index in currentModel.finish_infos" :key="finish_info.id" class="mb-5">
             <p class="text-black font-bold text-lg mb-2 text-center bg-primary-300">
                 <span v-if="finish_info.title">
@@ -49,8 +52,19 @@
 <script setup lang="ts">
 import GallerySkeketon from '~/components/MyModel/GallerySkeketon.vue'
 
+import useShopAPI from '~/composables/api/useShopAPI'
+import { ListingSort, type PublicListing } from '~/types/shop'
+
 const { formateDateYYYYMM } = useDate()
-const { currentModel, sameTypeModels, sameBrandModels, sameScaleModels } = useMyModel()
+const { modelId, currentModel, sameTypeModels, sameBrandModels, sameScaleModels } = useMyModel()
 const { loadSkeleton } = useSkeleton()
 const { authorName } = useModelAuthor()
+const { getModelListings } = useShopAPI()
+
+// 該模型有上架中的商品時顯示販售中按鈕，多筆時連到最低價那筆
+const saleListing = ref<PublicListing>()
+onMounted(async () => {
+    const listings = await getModelListings(modelId)
+    saleListing.value = sortListings(listings, ListingSort.價格低到高)[0]
+})
 </script>

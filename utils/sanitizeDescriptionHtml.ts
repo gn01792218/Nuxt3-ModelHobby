@@ -31,3 +31,10 @@ export function sanitizeDescriptionHtml(html: string | null | undefined): string
     }
   })
 }
+
+// 富文本是否沒有任何文字內容（例如編輯器清空後留下的 <p></p>）；有圖片不算空白
+export function isBlankRichText(html: string | null | undefined): boolean {
+  if (!html) return true
+  if (/<img\b/i.test(html)) return false
+  return !html.replace(/<[^>]*>/g, "").replace(/&nbsp;/g, " ").trim()
+}

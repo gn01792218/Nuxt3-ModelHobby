@@ -1,0 +1,30 @@
+# 資安規則與待處理風險
+
+- 資安是開發流程的最高指導原則（見 [CLAUDE.md](../CLAUDE.md)「最高指導原則：資安優先」），本文件記錄具體規則；開發中發現的新風險一律加進「待處理風險」，處理完就從清單刪除並把作法寫進對應規則章節。
+
+## 權限與身分
+- 所有寫入 API（含 R2 上傳/刪除）第一行呼叫 `requireOwner`；開放一般會員寫入的例外只有收藏（見 [favorites.md](favorites.md)）。
+- 站長 email 只放在 server 端的 `runtimeConfig.ownerEmail`（環境變數 `OWNER_EMAIL`），不准放進 `runtimeConfig.public`；server 判斷用 [server/utils/requireOwner.ts](../server/utils/requireOwner.ts) 的 `isOwnerRequest`/`requireOwner`。
+- 前端判斷站長用 [composables/useOwner.ts](../composables/useOwner.ts) 的 `isOwner`，結果來自 `GET /api/auth/owner`（只回布林值），依登入者 id 快取；全域路由守衛 [middleware/auth.global.ts](../middleware/auth.global.ts) 每次換頁呼叫 `ensureOwnerStatus`，[app.vue](../app.vue) 在換帳號時重新確認。
+
+## 資料外流
+- 公開 API 與 SSR 內容不准帶出進價等內部資料：模型列表 `GET /api/myModels` 的購買紀錄只帶 `id`/`modelId`/`status`/`amount`（[server/utils/myModel.ts](../server/utils/myModel.ts) 的 `publicModelInclude`）；完整購買紀錄走限站長的 `GET /api/myModels/admin`（`ownerModelInclude`），其餘回傳完整購買紀錄的讀取 API 也限站長。
+- store 的 `allModelList` 一律先載公開版，站長在瀏覽器端改載完整版（[composables/useFetchMyModels.ts](../composables/useFetchMyModels.ts)）；前台畫面只能用公開欄位，進價、賣出價、購買商家/平台、日期只能在後台畫面使用。
+- 公開商品 API 的規則見 [shop.md](shop.md)（`toPublicListing`、聯絡資訊需登入）。
+
+## 輸入與輸出
+- 富文本一律經 [utils/sanitizeDescriptionHtml.ts](../utils/sanitizeDescriptionHtml.ts) 前後端都清洗，`v-html` 只透過 `RichTextViewer` 輸出。
+- 路由/query 的 id 用 `parsePositiveInt` 解析（見 CLAUDE.md「API 呼叫方式」）。
+
+## 濫用防護
+- 安全標頭設在 [nuxt.config.ts](../nuxt.config.ts) 的 `routeRules`（禁止被其他網站嵌入、`nosniff`、Referrer/Permissions Policy）；新增第三方嵌入或需要相機等權限時要同步調整。
+- 註冊頁用前端蜂蜜罐（隱藏欄位＋太快送出）擋簡單機器人，判斷在 [utils/botTrap.ts](../utils/botTrap.ts)；疑似機器人時假裝註冊成功、不送出。
+- 收藏/取消收藏依登入帳號限制頻率（[server/utils/favoriteRateLimit.ts](../server/utils/favoriteRateLimit.ts) 的 `FAVORITE_RATE_LIMIT`，兩個動作合併計次），超過回 429；計數存在伺服器記憶體（[utils/rateLimit.ts](../utils/rateLimit.ts)），serverless 多實例時各自計算，屬於基本防護。新增其他一般會員可寫入的 API 時比照加上頻率限制。
+
+## 待處理風險
+- 依賴套件弱點：`yarn audit` 正式依賴有嚴重/高風險弱點，執行期相關的是 `h3`（request smuggling，需 ≥1.15.5）、`sharp`/libvips（處理上傳圖片）、`@aws-sdk/client-s3` 內的 `fast-xml-parser`、`nuxt-swiper` 內的 `swiper`（prototype pollution）。需升級 `nuxt`、`@nuxt/image`、`@aws-sdk/client-s3`、`sharp`、`nuxt-swiper` 並做回歸測試。
+- Supabase Storage：程式已不再上傳到 Supabase Storage，需到 Supabase 後台確認舊 bucket 的 policies 沒有開放匿名上傳/刪除，並移除 [composables/useSupabase.ts](../composables/useSupabase.ts) 未使用的上傳/刪除函式。
+- 註冊防機器人只有前端蜂蜜罐，直接呼叫 Supabase API 的機器人擋不住；要完整防護需在 Supabase 開啟 CAPTCHA（建議 Cloudflare Turnstile），註冊與帳密登入帶 `captchaToken`。
+- R2 上傳/刪除 API（`/api/S3`）信任前端傳入的 bucket 名稱與檔名（限站長），可加 bucket 白名單作為額外防線。
+- 尚未設定完整的 Content-Security-Policy（目前只有 `frame-ancestors`），需盤點 Supabase、R2、Google 登入等外部來源後再加。
+- 部分舊的 `myModels` API 仍用 `parseInt` 解析 id，非數字時回 500，可改用 `parsePositiveInt`。

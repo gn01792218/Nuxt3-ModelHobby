@@ -1,0 +1,53 @@
+<template>
+    <NuxtImg
+        v-if="src"
+        class="absolute inset-0 h-full w-full object-cover"
+        loading="lazy"
+        :modifiers="{rotate: null}"
+        format="webp"
+        :src="getModelFinishImagePublicUrl(src)"
+        :alt="alt"
+    />
+    <NuxtImg
+        v-else-if="model.finish_infos?.[0]?.gallery?.[0]"
+        class="absolute inset-0 h-full w-full object-cover"
+        loading="lazy"
+        :modifiers="{rotate: null}"
+        format="webp"
+        :src="getModelFinishImagePublicUrl(model.finish_infos[0].gallery[0])"
+        :alt="alt"
+    />
+    <NuxtImg
+        v-else-if="model.main_img"
+        class="absolute inset-0 h-full w-full object-cover"
+        loading="lazy"
+        :modifiers="{rotate: null}"
+        format="webp"
+        :src="getModelMainImagePublicUrl(model.main_img)"
+        :alt="alt"
+    />
+    <NuxtImg
+        v-else
+        class="absolute inset-0 h-full w-full object-cover opacity-50"
+        loading="lazy"
+        :modifiers="{rotate: null}"
+        src="/imagePlaceHolder.jpg"
+        format="webp"
+        alt="沒有上傳圖片"
+    />
+</template>
+
+<script setup lang="ts">
+import { type Model } from "~/types/model"
+
+// 模型代表圖：src（例如商品實拍照，存在完成資訊 bucket）→ 完成照 → 主圖 → 佔位圖
+// 外層需是 relative 且有固定比例的容器
+const props = defineProps<{
+    model: Pick<Model, 'finish_infos' | 'main_img' | 'name_zh' | 'display_name'>
+    src?: string
+    alt?: string
+}>()
+
+const { getModelMainImagePublicUrl, getModelFinishImagePublicUrl } = useMyModelImg()
+const alt = computed(() => props.alt ?? getModelDisplayName(props.model))
+</script>

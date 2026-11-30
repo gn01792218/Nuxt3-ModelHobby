@@ -5,6 +5,17 @@
 ## 專案概觀
 Nuxt 3 模型收藏/購入管理系統。資料庫用 Prisma，認證/儲存用 Supabase，圖片存放 S3(R2)。
 
+## 最高指導原則：資安優先
+資安優先於本文件所有其他準則，也優先於功能需求、開發速度與使用者體驗；任何規則或需求與資安衝突時，以資安為準並向使用者說明取捨。詳細規則與待處理風險見 [docs/security.md](docs/security.md)。
+- grill 需求時就把資安列入必問項目：需求涉及新 API、新資料欄位、檔案上傳、使用者輸入、第三方服務或權限變動時，先釐清誰能讀、誰能寫、資料會出現在哪裡、可能被怎麼濫用，有疑慮先問再動工。
+- 新增/修改 server API 時：寫入一律第一行呼叫 `requireOwner`；開放一般會員寫入的 API，userId 只取自 token 且要加頻率限制；路由參數與 query 用 `parsePositiveInt` 驗證；回給使用者的錯誤不帶出內部資訊。
+- 公開 API、SSR 輸出與前端程式碼裡，不准出現進價/賣出價/購買商家等內部欄位、站長或其他使用者的個資、金鑰與只給站長的設定；新增欄位預設不公開，確認前台真的需要才開放，公開回傳一律用明確的 select 或轉換函式過濾。
+- 機密（金鑰、連線字串、站長 email）只放 `.env` 與 server 端 `runtimeConfig`，不准寫死在程式、不准放進 `runtimeConfig.public`、不准 commit。
+- 使用者輸入的 HTML 一律前後端都經 `sanitizeDescriptionHtml` 清洗，不新增其他 `v-html`。
+- 刪檔（R2）等不可逆操作只在 API 成功後執行，且只刪確定屬於該筆資料、由該流程上傳的檔案。
+- 開發中發現既有的資安問題，即使不在本次範圍也要主動回報，並記入 [docs/security.md](docs/security.md) 的待處理風險，不要默默略過。
+- 收工前檢查本次改動的資安影響（權限、資料外流、輸入驗證、濫用與頻率），在總結中說明結果；新增或調整資安規則時同步更新 [docs/security.md](docs/security.md)。
+
 ## 基本準則：撰寫文件（CLAUDE.md / README / SKILL.md / docs）
 適用於本文件與 README.md、SKILL.md、docs/** 等所有文件：
 - 只描述目前的現狀與規則，不寫流水帳、不記錄開發過程或現況演變（例如「目前仍分散在...」「這是先前發生過...的問題」都不要寫）。
@@ -43,6 +54,8 @@ Nuxt 3 模型收藏/購入管理系統。資料庫用 Prisma，認證/儲存用 
 - `useFetchApi`：需要 SSR 的請求（例如首頁模型列表）才用這個。
 
 新增 API 呼叫前先判斷是否需要 SSR，不要自己用裸的 `fetch`/`$fetch`。
+- server API 要回給使用者看的中文錯誤訊息，`createError` 用 `message` 帶，不要放 `statusMessage`（h3 會濾掉非 ASCII 字元）。
+- server API 解析路由參數或 query 的 id 時用 [utils/parsePositiveInt.ts](utils/parsePositiveInt.ts) 的 `parsePositiveInt`，不合法就回 400/404，不要直接 `Number()` 丟給 Prisma（NaN 會變 500）；更新/刪除單筆資料要處理「不存在」回 404，不要讓 Prisma 的 P2025 變成 500。
 
 ## 測試
 測試放在 `test/`，目錄結構鏡射 `composables/`/`utils/`（例如 `composables/useExchange.ts` → `test/composables/useExchange.test.ts`、`utils/favorite.ts` → `test/utils/favorite.test.ts`）。用 `npm run test` (vitest) 執行。新增/修改 composable 或 util 的計算邏輯時，應同步補上或更新對應測試；若邏輯依賴 `useUser`/Pinia store 等 Nuxt runtime，先拆成不依賴 runtime 的純函式放 `utils/` 再測，不要直接測需要 Nuxt context 的 composable。
@@ -52,6 +65,11 @@ Nuxt 3 模型收藏/購入管理系統。資料庫用 Prisma，認證/儲存用 
 - `composables/` 底下的檔案用 Nuxt 的 auto-import，不需手動 import。但 Pinia store（`useMyModelStore`）**沒有**被自動 import，任何檔案要用都必須手動 `import { useMyModelStore } from '~/store/useMyModelStore'`，漏了會在執行期才噴 `useMyModelStore is not defined`。
 - Pinia store 用 composition API 寫法（`defineStore(name, () => {...})`），不是 options API。
 - 顏色一律用 [tailwind.config.ts](tailwind.config.ts) 已定義的色階（`main` 藍、`acent` 粉紅、`earth` 大地棕、`olive` 軍綠、`steel` 銀灰），不要在元件裡寫死 hex 或用 Tailwind 內建色；新增色系也要補滿 `50`~`950` 完整色階。
-- 卡片/列表要顯示模型代表圖時，依序 `finish_infos[0].gallery[0]`（完成照）→ `main_img`（主圖）→ `/imagePlaceHolder.jpg`（佔位圖），呼叫 [composables/useMyModelImg.ts](composables/useMyModelImg.ts) 的 `getModelFinishImagePublicUrl`/`getModelMainImagePublicUrl`，不要只讀 `main_img`。範例：[components/MyModel/GalleryCard.vue](components/MyModel/GalleryCard.vue)。
+- 卡片/列表要顯示模型代表圖時，依序 `finish_infos[0].gallery[0]`（完成照）→ `main_img`（主圖）→ `/imagePlaceHolder.jpg`（佔位圖），直接用共用元件 [components/ModelCoverImage.vue](components/ModelCoverImage.vue)（可用 `src` 指定優先顯示的圖，例如商品實拍照），不要只讀 `main_img` 或自己重寫三段判斷。範例：[components/MyModel/GalleryCard.vue](components/MyModel/GalleryCard.vue)。
 - 展示用途（展示頁標題、首頁卡片/輪播、排行榜）要顯示模型名稱時，呼叫 [utils/modelShowcase.ts](utils/modelShowcase.ts) 的 `getModelDisplayName`（有 `display_name` 用展示名稱，否則退回 `name_zh`），不要直接讀 `name_zh`；後台管理用的卡片與表單維持顯示原本的中英文名稱。
+- 分頁標籤要顯示「名稱＋(數量)」時用共用元件 [components/CountTabs.vue](components/CountTabs.vue)（items 帶 `label`、`count`，其餘 slot 原樣轉給 `UTabs`），不要在各處重寫標籤 slot 與高度設定；範例：[components/MyModel/TabsArea.vue](components/MyModel/TabsArea.vue)、[pages/User/MyModel/Shop.vue](pages/User/MyModel/Shop.vue)。
+- 文字過長要截斷時用共用元件 [components/TruncateText.vue](components/TruncateText.vue)（文字用 `text` 傳入，其餘 class 照常加），不要直接寫 `truncate`；可懸停裝置一行＋截斷時滑鼠移入顯示全文，觸控裝置預設最多兩行，空間不夠的地方（例如跑馬燈小卡）用 `touch-lines` 改成一行。
+- 需要吸睛效果（旋轉漸層外框＋呼吸光暈）時用共用元件 [components/GlowBorder.vue](components/GlowBorder.vue)，不要各自重寫外框動畫；範例：[components/Shop/SaleButton.vue](components/Shop/SaleButton.vue)。新增的動畫一律在 `prefers-reduced-motion: reduce` 時停用。
+- 前端要判斷登入者是否為站長（owner）來顯示 owner 限定功能時，用 [composables/useOwner.ts](composables/useOwner.ts) 的 `isOwner`；站長 email 只能放 server 端 runtimeConfig，不准放進 `public` 或前端程式，實際權限仍由 server 的 `requireOwner` 把關。- 刪除富文本描述（`RichTextEditor`）裡的圖片時，用 [utils/extractImageFileNamesFromHtml.ts](utils/extractImageFileNamesFromHtml.ts) 的 `extractUploadedDescriptionImageFileNames` 只取編輯器自己上傳的圖（檔名前綴 `DESCRIPTION_IMG_FILE_PREFIX`），不要把描述裡所有 `<img>` 都刪掉，避免誤刪貼進描述的完成照等共用圖片；有描述編輯器的表單用 [composables/useDescriptionImageCleanup.ts](composables/useDescriptionImageCleanup.ts) 處理取消/失敗時的孤兒圖；R2 清檔一律等 API 成功後才做。
+- 需要使用者確認的操作（例如刪除）用共用元件 [components/ConfirmModal.vue](components/ConfirmModal.vue)，不要用瀏覽器原生的 `confirm()`/`alert()`；用法見 [components/Shop/TemplateListModal.vue](components/Shop/TemplateListModal.vue)。
 - 手機瀏覽器 focus 時會放大頁面的規則已在 [assets/css/style.css](assets/css/style.css) 用全域 CSS（`input`、`textarea`、`select`、`[contenteditable="true"]` 選擇器）解決，任何新增的表單元素或 contenteditable 編輯區都會自動套用，不需為個別元件另外處理。

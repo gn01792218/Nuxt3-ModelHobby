@@ -12,14 +12,14 @@
             </ToggleChip>
         </div>
         <div v-if="activeCategory" class="max-w-3xl mx-auto flex flex-col md:flex-row md:items-center gap-6 md:gap-16">
-            <SwiperFavorites class="flex-shrink-0" :slider-items="carouselModels" />
+            <SwiperFavorites class="flex-shrink-0" :slider-items="carouselItems" />
             <ul class="flex-1 w-full space-y-1 min-w-0">
                 <li
-                    v-for="(model, index) in rankingModels"
-                    :key="model.id"
+                    v-for="(item, index) in rankingItems"
+                    :key="item.key"
                     class="flex items-center gap-3 cursor-pointer rounded-md p-2 transition-colors hover:bg-white/10"
                     :class="rankTiers[index]?.rowClass"
-                    @click="navergateToGallery(model.id)"
+                    @click="navigateTo(item.to)"
                 >
                     <span class="flex-shrink-0 flex flex-col items-center">
                         <span v-if="rankTiers[index]" class="flex flex-col items-center leading-none">
@@ -38,16 +38,14 @@
                             {{ index + 1 }}
                         </span>
                     </span>
-                    <NuxtImg
-                        class="w-12 h-12 object-cover rounded-md flex-shrink-0"
-                        :class="rankTiers[index]?.imgRingClass"
-                        :modifiers="{rotate: null}"
-                        format="webp"
-                        :src="getModelFinishImagePublicUrl(model.finish_infos[0].gallery[0])"
-                        :alt="getModelDisplayName(model)"
-                    />
-                    <p class="flex-1 min-w-0 truncate text-white" :class="rankTiers[index] ? 'font-bold' : ''">{{ getModelDisplayName(model) }}</p>
-                    <FavoriteBadge class="flex-shrink-0 text-white" :model="model" variant="flame" />
+                    <div class="relative w-12 h-12 overflow-hidden rounded-md flex-shrink-0 bg-olive-950" :class="rankTiers[index]?.imgRingClass">
+                        <ModelCoverImage :model="item.model" :src="item.imgSrc" :alt="item.title" />
+                    </div>
+                    <div class="flex-1 min-w-0">
+                        <TruncateText class="text-white" :class="rankTiers[index] ? 'font-bold' : ''" :text="item.title" />
+                        <ShopPrice v-if="item.price !== undefined" :price="item.price" />
+                    </div>
+                    <FavoriteBadge class="flex-shrink-0 text-white" :model="item.model" variant="flame" />
                 </li>
             </ul>
         </div>
@@ -59,16 +57,23 @@ import { ModelType } from "~/types/model"
 import { groupMostFavoritedByType } from "~/utils/favorite"
 import { enumToArray } from "~/utils/enumToArray"
 import { useMyModelStore } from "~/store/useMyModelStore"
+import useShopAPI from "~/composables/api/useShopAPI"
+import { listingToHighlightItem, modelToHighlightItem, type HighlightItem } from "~/utils/highlight"
 
-const { navergateToGallery } = useMyModel()
-const { getModelFinishImagePublicUrl } = useMyModelImg()
 const { favoriteCount } = useFavorite()
-const { mostFavoritedModels, favoritedFinishedModels, latestFinishedModels } = storeToRefs(useMyModelStore())
+const { allModelList, mostFavoritedModels, favoritedFinishedModels, latestFinishedModels } = storeToRefs(useMyModelStore())
+// 與首頁「出清中」區塊共用同一份 SSR 商品列表（同 key），只含上架中且有剩餘數量的商品，依上架時間新到舊
+const { useListings } = useShopAPI()
+const { data: listings } = await useListings()
 
-const categories = computed(() => [
-    { key: 'top', label: '人氣收藏', items: mostFavoritedModels.value },
-    { key: 'latest', label: '最新創作', items: latestFinishedModels.value },
-    ...groupMostFavoritedByType(favoritedFinishedModels.value, enumToArray(ModelType)),
+const toModelItems = (models: typeof allModelList.value) => models.map(modelToHighlightItem)
+const categories = computed<{ key: string, label: string, items: HighlightItem[] }[]>(() => [
+    { key: 'top', label: '人氣收藏', items: toModelItems(mostFavoritedModels.value) },
+    // 全部上架商品都列（收藏數 0 也列），同收藏數時維持新上架在前
+    { key: 'wanted', label: '大家都想買', items: (listings.value ?? []).map(listing => listingToHighlightItem(listing, allModelList.value)) },
+    { key: 'latest', label: '最新創作', items: toModelItems(latestFinishedModels.value) },
+    ...groupMostFavoritedByType(favoritedFinishedModels.value, enumToArray(ModelType))
+        .map(category => ({ ...category, items: toModelItems(category.items) })),
 ].filter((category) => category.items.length > 0))
 
 const selectedCategoryKey = ref('')
@@ -78,10 +83,10 @@ const activeCategory = computed(() =>
 // 輪播卡牌跟排行榜不管在哪個頁籤，一律依收藏數排序；頁籤本身只決定候選名單（例如「最新創作」只從最近完成的作品裡選）
 const sortedCategoryItems = computed(() => {
     const items = activeCategory.value?.items ?? []
-    return [...items].sort((a, b) => favoriteCount(b) - favoriteCount(a))
+    return [...items].sort((a, b) => favoriteCount(b.model) - favoriteCount(a.model))
 })
-const rankingModels = computed(() => sortedCategoryItems.value.slice(0, 5))
-const carouselModels = computed(() => sortedCategoryItems.value.slice(0, 10))
+const rankingItems = computed(() => sortedCategoryItems.value.slice(0, 5))
+const carouselItems = computed(() => sortedCategoryItems.value.slice(0, 10))
 
 // 前三名用軍階徽章凸顯：條紋數代表名次高低，1st用acent、2nd用earth、3rd用olive做出區隔
 const rankTiers = [

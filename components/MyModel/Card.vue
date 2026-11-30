@@ -56,9 +56,11 @@ function fetchDeleteImg() {
 }
 async function fetchDeleteMyModel() {
   setLoadingState(true)
-  fetchDeleteImg()
-  await deleteMyModel(props.modelData.id!)
-  setAllModelList(allModelList.value.filter(model => model.id !== props.modelData.id))
+  const deleted = await deleteMyModel(props.modelData.id!)
   setLoadingState(false)
+  //刪除成功才清 R2 圖片（例如模型還有商品時 server 會擋下，圖片不能先刪）
+  if (!deleted) return
+  fetchDeleteImg()
+  setAllModelList(allModelList.value.filter(model => model.id !== props.modelData.id))
 }
 </script>

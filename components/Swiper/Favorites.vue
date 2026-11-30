@@ -22,42 +22,33 @@
         >
             <SwiperSlide
                 v-for="slide in sliderItems"
-                :key="slide.id"
+                :key="slide.key"
                 class="relative cursor-pointer overflow-hidden rounded-[1.75rem] bg-olive-950 ring-4 ring-olive-700 shadow-xl shadow-black/40"
-                @click="handleClick(slide.id)"
+                @click="navigateTo(slide.to)"
             >
-                <NuxtImg
-                    class="absolute inset-0 w-full h-full object-cover"
-                    :modifiers="{rotate: null}"
-                    format="webp"
-                    :src="getModelFinishImagePublicUrl(slide.finish_infos[0].gallery[0])"
-                    :alt="getModelDisplayName(slide)"
-                />
+                <ModelCoverImage :model="slide.model" :src="slide.imgSrc" :alt="slide.title" />
                 <div class="absolute inset-x-0 top-0 h-16 bg-gradient-to-b from-black/50 to-transparent pointer-events-none" />
                 <div class="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-black/75 to-transparent pointer-events-none" />
 
                 <!-- 軍牌金屬打凸邊框 -->
                 <div class="pointer-events-none absolute inset-0 z-20 rounded-[1.75rem] ring-2 ring-inset ring-olive-300/30 shadow-[inset_0_2px_3px_rgba(255,255,255,0.25),inset_0_-3px_6px_rgba(0,0,0,0.45)]" />
 
-                <span class="absolute top-3 left-4 z-10 text-[10px] font-mono uppercase tracking-widest text-olive-200/80 drop-shadow">NO.{{ String(slide.id).padStart(4, '0') }}</span>
+                <span class="absolute top-3 left-4 z-10 text-[10px] font-mono uppercase tracking-widest text-olive-200/80 drop-shadow">NO.{{ String(slide.model.id).padStart(4, '0') }}</span>
 
-                <FavoriteBadge class="absolute top-3 right-3 z-10 bg-white/90 backdrop-blur-sm rounded-full px-2.5 py-1 shadow-sm" :model="slide" variant="flame" />
+                <FavoriteBadge class="absolute top-3 right-3 z-10 bg-white/90 backdrop-blur-sm rounded-full px-2.5 py-1 shadow-sm" :model="slide.model" variant="flame" />
 
-                <p class="absolute bottom-3 inset-x-3 text-white font-black uppercase tracking-wide drop-shadow text-overflow-ellipsis">{{ getModelDisplayName(slide) }}</p>
+                <TruncateText class="absolute bottom-3 inset-x-3 text-white font-black uppercase tracking-wide drop-shadow" :text="slide.title" />
             </SwiperSlide>
         </Swiper>
     </div>
 </template>
 
 <script setup lang="ts">
-import { type Model } from "~/types/model"
+import type { HighlightItem } from "~/utils/highlight"
 
 defineProps<{
-    sliderItems: Model[]
+    sliderItems: HighlightItem[]
 }>()
-
-const { getModelFinishImagePublicUrl } = useMyModelImg()
-const { navergateToGallery } = useMyModel()
 
 // 軍牌掛孔上方的鍊條主幹，沿直線（x=20, y:10~56）等距排列的珠鍊座標
 const chainBeads = [
@@ -69,8 +60,4 @@ const chainBeads = [
     { x: 20, y: 47 },
     { x: 20, y: 54 },
 ]
-
-function handleClick(id: number) {
-    navergateToGallery(id)
-}
 </script>

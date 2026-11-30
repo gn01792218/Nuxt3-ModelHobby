@@ -1,11 +1,5 @@
 <template>
-    <UTabs :items="tabItems" @change="onTabChange" v-model="currentModeStatusTab" :ui="tabsUi">
-        <template #default="{ item }">
-            <span class="flex flex-col items-center leading-tight">
-                <span>{{ item.label }}</span>
-                <span class="text-xs opacity-75">({{ item.count }})</span>
-            </span>
-        </template>
+    <CountTabs :items="tabItems" @change="onTabChange" v-model="currentModeStatusTab">
         <template #未組裝="{ item }">
             <div class="flex justify-end mb-2">
                 <MyInput v-model="filterKeyword" icon="i-heroicons-magnifying-glass" placeholder="搜尋此分類" class="w-full sm:w-64" />
@@ -30,7 +24,7 @@
             </div>
             <MyModelCardGroup :group-title="item.label" :card-list="filteredSelledModels" :status="ModelStatus.已賣出" />
         </template>
-    </UTabs>
+    </CountTabs>
 </template>
 
 <script setup lang="ts">
@@ -77,13 +71,5 @@ const tabItems = computed(() => [//這裡的順序影響tab的排列順序
 ])
 function onTabChange(index: number) {
     setCurrentModelStatusTab(index)
-}
-const tabsUi = {
-    list: {
-        height: 'h-14',
-        tab: {
-            height: 'h-14'
-        }
-    }
 }
 </script>

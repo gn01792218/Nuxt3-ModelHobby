@@ -34,10 +34,10 @@ interface NavItem {
     childs?: NavItem[]
 }
 const { user } = useUser()
-const { ownerEmail } = useRuntimeConfig().public
+const { isOwner } = useOwner()
 
 function isNavVisible(nav: NavItem) {
-    if (nav.authority === Authority.SUPER) return user.value?.email === ownerEmail
+    if (nav.authority === Authority.SUPER) return isOwner.value
     return true
 }
 
@@ -50,6 +50,12 @@ const navs: NavItem[] = [
         label: '首頁',
         to: '/',
         icon: 'i-heroicons-home-solid',
+        authority: Authority.All
+    },
+    {
+        label: '商店',
+        to: '/shop',
+        icon: 'i-heroicons-shopping-bag-solid',
         authority: Authority.All
     },
     {
@@ -66,6 +72,11 @@ const navs: NavItem[] = [
             {
                 label:'我的模型',
                 to:'/User/MyModel',
+                authority:Authority.SUPER
+            },
+            {
+                label:'上架管理',
+                to:'/User/MyModel/Shop',
                 authority:Authority.SUPER
             },
         ]

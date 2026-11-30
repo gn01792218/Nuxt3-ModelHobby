@@ -1,0 +1,201 @@
+import { describe, it, expect } from 'vitest'
+import {
+  canListPurchaseInfo,
+  getListingTitle,
+  getListingAvailable,
+  isListingPurchasable,
+  validateListingInput,
+  isValidListingStatus,
+  getListablePurchaseInfos,
+  toListingForm,
+  sortListings,
+  getListingStatusBadgeColor,
+  toPublicListing,
+} from '@/utils/shopListing'
+import { ModelStatus, type Model } from '~/types/model'
+import { ListingSort, ListingStatus } from '~/types/shop'
+import { buildListing } from '../fixtures/shopListings'
+import { myModels, unFinished, mixed, allCompleted, unStockInAndUnFinished } from '../fixtures/myModels'
+
+describe('shopListing', () => {
+  describe('canListPurchaseInfo', () => {
+    it('should allow 未組裝, 已組裝, 完成品 but not 未入庫 or 已賣出', () => {
+      expect(canListPurchaseInfo({ status: ModelStatus.未組裝 })).toBe(true)
+      expect(canListPurchaseInfo({ status: ModelStatus.已組裝 })).toBe(true)
+      expect(canListPurchaseInfo({ status: ModelStatus.完成品 })).toBe(true)
+      expect(canListPurchaseInfo({ status: ModelStatus.未入庫 })).toBe(false)
+      expect(canListPurchaseInfo({ status: ModelStatus.已賣出 })).toBe(false)
+    })
+  })
+
+  describe('getListingTitle', () => {
+    it('should use custom title first, then model display name, then name_zh', () => {
+      expect(getListingTitle(buildListing({ title: '  自訂標題 ' }))).toBe('自訂標題')
+      expect(getListingTitle(buildListing({ title: '', model: { name_zh: '虎式', display_name: '虎式展示' } as Model }))).toBe('虎式展示')
+      expect(getListingTitle(buildListing({ title: null, model: { name_zh: '虎式' } as Model }))).toBe('虎式')
+    })
+  })
+
+  describe('getListingAvailable', () => {
+    it('should subtract reserved from quantity', () => {
+      expect(getListingAvailable(buildListing({ quantity: 3, reserved: 1 }))).toBe(2)
+    })
+
+    it('should be capped by the purchase info amount', () => {
+      const listing = buildListing({ quantity: 3, reserved: 1, purchaseInfo: { id: 1, status: ModelStatus.未組裝, amount: 2 } })
+      expect(getListingAvailable(listing)).toBe(1)
+    })
+
+    it('should keep availability when the purchase info changes to another listable status', () => {
+      const listing = buildListing({ quantity: 3, purchaseInfo: { id: 1, status: ModelStatus.已組裝, amount: 3 } })
+      expect(getListingAvailable(listing)).toBe(3)
+    })
+
+    it('should be 0 when the purchase info becomes 已賣出', () => {
+      const listing = buildListing({ purchaseInfo: { id: 1, status: ModelStatus.已賣出, amount: 3 } })
+      expect(getListingAvailable(listing)).toBe(0)
+    })
+
+    it('should never be negative', () => {
+      expect(getListingAvailable(buildListing({ quantity: 1, reserved: 3 }))).toBe(0)
+    })
+  })
+
+  describe('isListingPurchasable', () => {
+    it('should require 上架中 and remaining quantity', () => {
+      expect(isListingPurchasable(buildListing())).toBe(true)
+      expect(isListingPurchasable(buildListing({ status: ListingStatus.已下架 }))).toBe(false)
+      expect(isListingPurchasable(buildListing({ quantity: 2, reserved: 2 }))).toBe(false)
+    })
+  })
+
+  describe('validateListingInput', () => {
+    const purchaseInfo = { status: ModelStatus.未組裝, amount: 3 }
+    const valid = { price: 1000, quantity: 2, status: ListingStatus.上架中 }
+
+    it('should accept valid input', () => {
+      expect(validateListingInput(valid, purchaseInfo)).toBeNull()
+      expect(validateListingInput({ ...valid, quantity: 3 }, purchaseInfo)).toBeNull()
+    })
+
+    it('should reject non-positive or non-integer price', () => {
+      expect(validateListingInput({ ...valid, price: 0 }, purchaseInfo)).not.toBeNull()
+      expect(validateListingInput({ ...valid, price: 99.5 }, purchaseInfo)).not.toBeNull()
+      expect(validateListingInput({ ...valid, price: NaN }, purchaseInfo)).not.toBeNull()
+    })
+
+    it('should reject quantity out of range', () => {
+      expect(validateListingInput({ ...valid, quantity: 0 }, purchaseInfo)).not.toBeNull()
+      expect(validateListingInput({ ...valid, quantity: 4 }, purchaseInfo)).not.toBeNull()
+      expect(validateListingInput({ ...valid, quantity: 1.5 }, purchaseInfo)).not.toBeNull()
+    })
+
+    it('should allow quantity over purchase info amount when not 上架中 (e.g. 下架 after split)', () => {
+      expect(validateListingInput({ ...valid, quantity: 4, status: ListingStatus.已下架 }, purchaseInfo)).toBeNull()
+      expect(validateListingInput({ ...valid, quantity: 4, status: ListingStatus.已售完 }, purchaseInfo)).toBeNull()
+    })
+
+    it('should reject quantity lower than reserved', () => {
+      expect(validateListingInput({ ...valid, quantity: 1 }, purchaseInfo, 2)).not.toBeNull()
+      expect(validateListingInput({ ...valid, quantity: 2 }, purchaseInfo, 2)).toBeNull()
+    })
+
+    it('should reject 上架中 when purchase info status is not listable, but allow 已下架', () => {
+      const unStockIn = { status: ModelStatus.未入庫, amount: 3 }
+      expect(validateListingInput(valid, unStockIn)).not.toBeNull()
+      expect(validateListingInput({ ...valid, status: ListingStatus.已下架 }, unStockIn)).toBeNull()
+    })
+
+    it('should reject invalid status', () => {
+      expect(validateListingInput({ ...valid, status: 99 as ListingStatus }, purchaseInfo)).not.toBeNull()
+    })
+  })
+
+  describe('isValidListingStatus', () => {
+    it('should accept only defined statuses', () => {
+      expect(isValidListingStatus(ListingStatus.已售完)).toBe(true)
+      expect(isValidListingStatus(3)).toBe(false)
+      expect(isValidListingStatus('0')).toBe(false)
+    })
+  })
+
+  describe('getListablePurchaseInfos', () => {
+    it('should list 未組裝/已組裝/完成品 purchase infos that are not listed yet', () => {
+      const result = getListablePurchaseInfos(myModels, [])
+      const ids = result.map(item => item.purchaseInfo.id)
+      expect(ids).toEqual([
+        unFinished.purchase_infos![0].id,
+        mixed.purchase_infos![0].id,
+        mixed.purchase_infos![2].id,
+        allCompleted.purchase_infos![0].id,
+        unStockInAndUnFinished.purchase_infos![1].id,
+      ])
+      expect(result[0].model).toBe(unFinished)
+    })
+
+    it('should exclude purchase infos already listed', () => {
+      const listedId = unFinished.purchase_infos![0].id
+      const ids = getListablePurchaseInfos(myModels, [listedId]).map(item => item.purchaseInfo.id)
+      expect(ids).not.toContain(listedId)
+      expect(ids).toHaveLength(4)
+    })
+  })
+
+  describe('toListingForm', () => {
+    it('should keep editable fields and drop relations', () => {
+      const listing = buildListing({ title: '標題', imgs: ['a.webp'], meetupOnly: true })
+      const form = toListingForm(listing)
+      expect(form).toEqual({
+        purchaseInfoId: listing.purchaseInfoId,
+        title: '標題',
+        price: listing.price,
+        quantity: listing.quantity,
+        description: null,
+        imgs: ['a.webp'],
+        meetupOnly: true,
+        alsoOnShopee: false,
+        status: ListingStatus.上架中,
+      })
+    })
+  })
+
+  describe('toPublicListing', () => {
+    it('should drop owner-only fields but keep fields needed for available count', () => {
+      const listing = buildListing({ alsoOnShopee: true, quantity: 2, reserved: 1 })
+      const result = toPublicListing(listing)
+      expect(result).not.toHaveProperty('alsoOnShopee')
+      expect(result).not.toHaveProperty('purchaseInfoId')
+      expect(result).toMatchObject({ id: listing.id, quantity: 2, reserved: 1, purchaseInfo: listing.purchaseInfo })
+      expect(listing).toHaveProperty('alsoOnShopee', true)
+    })
+  })
+
+  describe('getListingStatusBadgeColor', () => {
+    it('should map 上架中 to green, 已售完 to gray, 已下架 to amber', () => {
+      expect(getListingStatusBadgeColor(ListingStatus.上架中)).toBe('green')
+      expect(getListingStatusBadgeColor(ListingStatus.已售完)).toBe('gray')
+      expect(getListingStatusBadgeColor(ListingStatus.已下架)).toBe('amber')
+    })
+  })
+
+  describe('sortListings', () => {
+    const older = buildListing({ price: 500, createdAt: '2026-10-01T00:00:00.000Z' })
+    const newer = buildListing({ price: 1500, createdAt: '2026-11-15T00:00:00.000Z' })
+    const middle = buildListing({ price: 1000, createdAt: '2026-11-01T00:00:00.000Z' })
+    const listings = [older, newer, middle]
+
+    it('should sort by newest first', () => {
+      expect(sortListings(listings, ListingSort.最新上架)).toEqual([newer, middle, older])
+    })
+
+    it('should sort by price', () => {
+      expect(sortListings(listings, ListingSort.價格低到高)).toEqual([older, middle, newer])
+      expect(sortListings(listings, ListingSort.價格高到低)).toEqual([newer, middle, older])
+    })
+
+    it('should not mutate the input', () => {
+      sortListings(listings, ListingSort.價格低到高)
+      expect(listings).toEqual([older, newer, middle])
+    })
+  })
+})

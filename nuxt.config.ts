@@ -5,8 +5,19 @@ export default defineNuxtConfig({
     redirect: false, //true的話就會設置路由守衛，自動把尚未登入者導到login
   },
   runtimeConfig: {
-    public: {
-      ownerEmail: process.env.OWNER_EMAIL, //只有這個帳號能新增/修改/刪除模型
+    //只有這個帳號能新增/修改/刪除模型；只放 server 端，不能移到 public（會出現在每個頁面的原始碼）
+    ownerEmail: process.env.OWNER_EMAIL,
+  },
+  routeRules: {
+    //基本安全標頭：禁止被其他網站用 iframe 嵌入（防點擊劫持）、禁止瀏覽器猜測檔案類型、限制 Referer 與裝置權限
+    "/**": {
+      headers: {
+        "X-Frame-Options": "SAMEORIGIN",
+        "Content-Security-Policy": "frame-ancestors 'self'",
+        "X-Content-Type-Options": "nosniff",
+        "Referrer-Policy": "strict-origin-when-cross-origin",
+        "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+      },
     },
   },
   devtools: { enabled: true },

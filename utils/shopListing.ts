@@ -1,0 +1,90 @@
+import { ModelStatus, type Model } from "~/types/model"
+import type { PurchaseInfo } from "~/types/purchaseInfo"
+import { ListingSort, ListingStatus, type Listing, type ListingFormRequest } from "~/types/shop"
+import { getModelDisplayName } from "./modelShowcase"
+
+// 可上架的購買紀錄狀態（未入庫、已賣出不能上架）；不能用 isInStatus，它的未組裝分類包含未入庫
+export const LISTABLE_STATUSES: ModelStatus[] = [ModelStatus.未組裝, ModelStatus.已組裝, ModelStatus.完成品]
+
+export function canListPurchaseInfo(purchaseInfo: Pick<PurchaseInfo, 'status'>): boolean {
+  return LISTABLE_STATUSES.includes(purchaseInfo.status)
+}
+
+export function getListingTitle(listing: Pick<Listing, 'title' | 'model'>): string {
+  return listing.title?.trim() || getModelDisplayName(listing.model)
+}
+
+// 剩餘可買數量：以綁定的購買紀錄目前件數為上限（狀態不可上架時為 0），扣掉未完成訂單保留的數量
+export function getListingAvailable(listing: Pick<Listing, 'quantity' | 'reserved' | 'purchaseInfo'>): number {
+  if (!canListPurchaseInfo(listing.purchaseInfo)) return 0
+  return Math.max(0, Math.min(listing.quantity, listing.purchaseInfo.amount) - listing.reserved)
+}
+
+export function isListingPurchasable(listing: Pick<Listing, 'status' | 'quantity' | 'reserved' | 'purchaseInfo'>): boolean {
+  return listing.status === ListingStatus.上架中 && getListingAvailable(listing) > 0
+}
+
+// 上架/編輯商品的檢查，回傳錯誤訊息，合法時回傳 null
+export function validateListingInput(
+  input: Pick<ListingFormRequest, 'price' | 'quantity' | 'status'>,
+  purchaseInfo: Pick<PurchaseInfo, 'status' | 'amount'>,
+  reserved = 0
+): string | null {
+  if (!isValidListingStatus(input.status)) return '商品狀態不正確'
+  if (!Number.isInteger(input.price) || input.price <= 0) return '售價必須是大於 0 的整數'
+  if (!Number.isInteger(input.quantity) || input.quantity <= 0) return '數量必須是大於 0 的整數'
+  //購買紀錄拆分/減少件數後商品數量可能超過件數，只有要上架中才擋，讓下架等操作不被卡住（剩餘可買數量本來就以件數為上限）
+  if (input.status === ListingStatus.上架中 && input.quantity > purchaseInfo.amount) return `數量不能超過購買紀錄的件數（${purchaseInfo.amount}）`
+  if (input.quantity < reserved) return `數量不能低於訂單保留中的件數（${reserved}）`
+  if (input.status === ListingStatus.上架中 && !canListPurchaseInfo(purchaseInfo)) return '只有狀態為未組裝、已組裝、完成品的購買紀錄可以上架'
+  return null
+}
+
+export function isValidListingStatus(status: unknown): status is ListingStatus {
+  return typeof status === 'number' && Number.isInteger(status) && ListingStatus[status] !== undefined
+}
+
+// 上架管理：列出還沒上架過、狀態可上架的購買紀錄
+export function getListablePurchaseInfos(models: Model[], listedPurchaseInfoIds: number[]): { model: Model, purchaseInfo: PurchaseInfo }[] {
+  const listed = new Set(listedPurchaseInfoIds)
+  return models.flatMap(model =>
+    (model.purchase_infos ?? [])
+      .filter(info => canListPurchaseInfo(info) && !listed.has(info.id))
+      .map(purchaseInfo => ({ model, purchaseInfo }))
+  )
+}
+
+// 商品轉成上架表單送出格式，用於只改部分欄位（例如快速上下架）
+export function toListingForm(listing: Listing): ListingFormRequest {
+  return {
+    purchaseInfoId: listing.purchaseInfoId,
+    title: listing.title ?? null,
+    price: listing.price,
+    quantity: listing.quantity,
+    description: listing.description ?? null,
+    imgs: listing.imgs,
+    meetupOnly: listing.meetupOnly,
+    alsoOnShopee: listing.alsoOnShopee,
+    status: listing.status,
+  }
+}
+
+// 公開 API 回傳前拿掉 owner 內部欄位（購買紀錄 id、是否同時掛蝦皮）；剩餘數量計算需要的 quantity/reserved 保留
+export function toPublicListing<T extends Pick<Listing, 'purchaseInfoId' | 'alsoOnShopee'>>(listing: T): Omit<T, 'purchaseInfoId' | 'alsoOnShopee'> {
+  const { purchaseInfoId: _purchaseInfoId, alsoOnShopee: _alsoOnShopee, ...publicListing } = listing
+  return publicListing
+}
+
+// 商品狀態標籤（UBadge）顏色：上架中綠、已售完灰、已下架琥珀
+export function getListingStatusBadgeColor(status: ListingStatus): 'green' | 'gray' | 'amber' {
+  if (status === ListingStatus.上架中) return 'green'
+  if (status === ListingStatus.已售完) return 'gray'
+  return 'amber'
+}
+
+export function sortListings<T extends Pick<Listing, 'price' | 'createdAt'>>(listings: T[], sort: ListingSort): T[] {
+  const sorted = [...listings]
+  if (sort === ListingSort.價格低到高) return sorted.sort((a, b) => a.price - b.price)
+  if (sort === ListingSort.價格高到低) return sorted.sort((a, b) => b.price - a.price)
+  return sorted.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+}

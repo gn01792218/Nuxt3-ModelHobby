@@ -6,7 +6,7 @@
                 <MyInput placeholder="標題" v-model="finishInfo.title" />
             </MyFormGroup>
             <MyFormGroup label="描述">
-                <RichTextEditor v-model="finishInfo.description" :model-id="props.modelId" />
+                <RichTextEditor v-model="finishInfo.description" :model-id="props.modelId" @image-uploaded="onDescriptionImageUploaded" />
             </MyFormGroup>
             <MyFormGroup label="完成日期">
                 <VDatePicker v-model="finishInfo.finished_date" />
@@ -32,7 +32,7 @@
             </MyFormGroup>
             <div class="ml-auto flex">
                 <UButton class="block mr-5" label="確認修改" @click="fetchCreateFinishInfo" color="primary" />
-                <UButton class="block" label="取消" @click="$emit('close')" color="secondary" variant="outline" />
+                <UButton class="block" label="取消" @click="cancel" color="secondary" variant="outline" />
             </div>
         </div>
     </UModal>
@@ -77,10 +77,26 @@ function resetData(){
     previewGalleryImgs.value = []
 }   
 
+//描述插圖的孤兒檔清理：新增時沒有原描述，取消時這次上傳的描述圖全刪，成功時刪掉插了又移除的
+const { reset: resetDescriptionImgs, onImageUploaded: onDescriptionImageUploaded, cleanup: cleanupDescriptionImgs } = useDescriptionImageCleanup()
+watch(isOpen, (open) => {
+    if (open) resetDescriptionImgs()
+}, { immediate: true })
+
+function cancel() {
+    cleanupDescriptionImgs(null)
+    finishInfo.value.description = ''
+    emit('close')
+}
+
 async function fetchCreateFinishInfo() {
     setLoadingState(true);
     await fetchUploadImageToCloud();
-    emit('success', await addMyModelFinishInfo(props.modelId, finishInfo.value))
+    const created = await addMyModelFinishInfo(props.modelId, finishInfo.value)
+    //失敗時錯誤訊息由 API 層 toast，面板保持開啟可重試或取消
+    if (!created) return setLoadingState(false)
+    cleanupDescriptionImgs(created.description)
+    emit('success', created)
     resetData()
 }
 

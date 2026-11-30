@@ -6,7 +6,7 @@
                 :class="btn.isActive ? 'bg-main-200 text-main-900' : 'text-steel-700'" @click="btn.action">
                 <UIcon :name="btn.icon" class="w-4 h-4" />
             </button>
-            <label class="flex items-center justify-center w-8 h-8 rounded hover:bg-steel-200 text-steel-700 cursor-pointer">
+            <label v-if="allowImage" class="flex items-center justify-center w-8 h-8 rounded hover:bg-steel-200 text-steel-700 cursor-pointer">
                 <UIcon name="i-heroicons-photo" class="w-4 h-4" />
                 <input type="file" accept="image/*" class="hidden" @change="handleImageUpload">
             </label>
@@ -42,13 +42,20 @@ import StarterKit from '@tiptap/starter-kit'
 import Underline from '@tiptap/extension-underline'
 import Link from '@tiptap/extension-link'
 import Image from '@tiptap/extension-image'
+import { DESCRIPTION_IMG_FILE_PREFIX } from '~/utils/extractImageFileNamesFromHtml'
 import { StorageBucket } from '~/types/storage'
 
-const props = defineProps<{
+// allowImage：是否顯示插入圖片按鈕（內容會被多處重複使用時關掉，避免刪除其中一處時把共用圖片一起清掉）
+const props = withDefaults(defineProps<{
     modelId: number
-}>()
+    allowImage?: boolean
+}>(), {
+    allowImage: true
+})
 
 const modelValue = defineModel<string>({ default: '' })
+// 插圖上傳到 R2 後通知父層檔名，讓父層在取消/儲存失敗時能清掉這次上傳的孤兒圖
+const emit = defineEmits<{ 'image-uploaded': [fileName: string] }>()
 
 const { uploadMultipleImagesToS3 } = useS3()
 const { getModelFinishImagePublicUrl } = useMyModelImg()
@@ -103,7 +110,19 @@ const editor = useEditor({
     onUpdate: ({ editor }) => {
         modelValue.value = editor.getHTML()
     },
+    onFocus: () => {
+        hasFocused.value = true
+    },
 })
+
+//記錄使用者是否點進過編輯區：點過就插在最後的游標位置（失焦後仍保留選取位置），沒點過就加在最後
+const hasFocused = ref(false)
+function insertContent(html: string) {
+    const e = editor.value
+    if (!e) return
+    e.chain().focus(hasFocused.value ? undefined : 'end').insertContent(html).run()
+}
+defineExpose({ insertContent })
 
 const showColorPicker = ref(false)
 
@@ -154,9 +173,10 @@ async function handleImageUpload(e: Event) {
     const [imgPath] = await uploadMultipleImagesToS3([compressedFile], {
         bucketName: StorageBucket.model_finish_info_images,
         modelId: props.modelId,
-        fileNameTitle: 'model_description_img',
+        fileNameTitle: DESCRIPTION_IMG_FILE_PREFIX,
     })
     if (!imgPath) return
+    emit('image-uploaded', imgPath.split('/').pop()!)
 
     const publicUrl = getModelFinishImagePublicUrl(imgPath)
     editor.value?.chain().focus().setImage({ src: publicUrl }).run()

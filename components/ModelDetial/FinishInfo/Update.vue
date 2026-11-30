@@ -6,7 +6,7 @@
                 <MyInput placeholder="標題" v-model="finishInfo.title" />
             </MyFormGroup>
             <MyFormGroup label="描述">
-                <RichTextEditor v-model="finishInfo.description" :model-id="props.modelId" />
+                <RichTextEditor v-model="finishInfo.description" :model-id="props.modelId" @image-uploaded="onDescriptionImageUploaded" />
             </MyFormGroup>
             <MyFormGroup label="完成日期">
                 <VDatePicker v-model="finishInfo.finished_date" />
@@ -32,7 +32,7 @@
             </MyFormGroup>
             <div class="ml-auto flex">
                 <UButton class="block mr-5" label="確認修改" @click="fetchUpdateFinishInfo" color="primary" />
-                <UButton class="block" label="取消" @click="$emit('close')" color="secondary" variant="outline" />
+                <UButton class="block" label="取消" @click="cancel" color="secondary" variant="outline" />
             </div>
         </div>
     </UModal>
@@ -71,11 +71,24 @@ const { updateMyModelFinishInfo } = useMyModelsAPI()
 const { uploadMultipleImagesToS3, processRemoveFinishInfoImgs } = useS3()
 
 const isOpen = computed(() => props.isOpen)
-const originalDescription = ref('') //記錄修改前的描述，用來比對哪些描述圖片被移除了
+const originalDescription = ref('') //記錄修改前的描述：取消時還原，並用來判斷哪些描述圖片要清掉
+const { reset: resetDescriptionImgs, onImageUploaded: onDescriptionImageUploaded, cleanup: cleanupDescriptionImgs } = useDescriptionImageCleanup()
 onMounted(()=>{
     finishInfo.value = props.finishInfo!
-    originalDescription.value = props.finishInfo?.description ?? ''
 })
+//每次打開面板重新記錄原描述與描述圖片候選
+watch(isOpen, (open) => {
+    if (!open) return
+    originalDescription.value = props.finishInfo?.description ?? ''
+    resetDescriptionImgs(originalDescription.value)
+}, { immediate: true })
+
+//取消：描述還原成原本內容（編輯是直接改這筆資料），並清掉這次插入的描述圖片
+function cancel() {
+    if (props.finishInfo) props.finishInfo.description = originalDescription.value
+    cleanupDescriptionImgs(originalDescription.value)
+    emit('close')
+}
 
 watch(() => props.finishInfo, () => {  //更新previewImg
     if(!props.finishInfo) return alert('注意:沒有更新資料')
@@ -87,17 +100,21 @@ async function fetchUpdateFinishInfo() {
     if(!props.finishInfo) return alert('注意:沒有更新資料')
     setLoadingState(true);
     await fetchUploadImageToSupabaseStorage();
-    await updateMyModelFinishInfo(props.finishInfo.id, props.finishInfo)
+    const updated = await updateMyModelFinishInfo(props.finishInfo.id, props.finishInfo)
+    //失敗時錯誤訊息由 API 層 toast，被移除的圖片與描述圖片都先不刪，面板保持開啟可重試或取消
+    if (!updated) return setLoadingState(false)
+    //更新成功才清 R2：被移除的製作/完成圖片，以及沒被新描述引用的描述圖片（只限編輯器上傳的）
+    processRemoveFinishInfoImgs(deleteProcessImgs.value, deleteGalleryImgs.value)
+    deleteProcessImgs.value = []
+    deleteGalleryImgs.value = []
+    cleanupDescriptionImgs(props.finishInfo.description)
+    originalDescription.value = props.finishInfo.description ?? ''
     emit('success')
 }
 
 async function fetchUploadImageToSupabaseStorage() {
     if(!props.finishInfo) return
-    //先處理要被刪除的圖片(含描述欄位裡被移除的圖片)
-    const removedDescriptionImgs = extractImageFileNamesFromHtml(originalDescription.value)
-        .filter(fileName => !extractImageFileNamesFromHtml(props.finishInfo?.description).includes(fileName))
-    processRemoveFinishInfoImgs(deleteProcessImgs.value, deleteGalleryImgs.value, removedDescriptionImgs)
-    //再看看有沒有要新上傳  的圖片
+    //上傳新增的製作/完成圖片（被移除的圖片等更新成功後才刪）
     const promises:Promise<string[]>[] = []
     if (process_imgs_file_list.value?.length) {
         promises.push(uploadMultipleImagesToS3(process_imgs_file_list.value, {

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { sanitizeDescriptionHtml } from '@/utils/sanitizeDescriptionHtml'
+import { sanitizeDescriptionHtml, isBlankRichText } from '@/utils/sanitizeDescriptionHtml'
 
 describe('sanitizeDescriptionHtml', () => {
   it('should return empty string for empty input', () => {
@@ -66,5 +66,19 @@ describe('sanitizeDescriptionHtml', () => {
     expect(result).not.toContain('evil-class')
     expect(result).not.toContain('style=')
     expect(result).not.toContain('onclick')
+  })
+})
+
+describe('isBlankRichText', () => {
+  it('should treat empty or tag-only html as blank', () => {
+    expect(isBlankRichText(null)).toBe(true)
+    expect(isBlankRichText('')).toBe(true)
+    expect(isBlankRichText('<p></p>')).toBe(true)
+    expect(isBlankRichText('<p>&nbsp; </p><p><br></p>')).toBe(true)
+  })
+
+  it('should not treat text or images as blank', () => {
+    expect(isBlankRichText('<p>盒況良好</p>')).toBe(false)
+    expect(isBlankRichText('<p><img src="https://a/b.webp"></p>')).toBe(false)
   })
 })

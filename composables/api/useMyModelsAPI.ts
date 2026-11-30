@@ -6,9 +6,15 @@ export default () => {
   const { fetchApiBase, useFetchApi } = useApiBase()
   const { user } = useUser()
   //MyModel API
+  //公開模型列表（SSR），購買紀錄只有狀態與件數
   async function getAllModels() {
     return await useFetchApi(`/api/myModels`,"get");
     // return models as Model[];
+  }
+  //站長專用：完整模型列表（含進價等購買紀錄欄位）
+  async function getOwnerModels() {
+    const models = await fetchApiBase(`/api/myModels/admin`, "get");
+    return models as Model[] | null;
   }
   async function getMyModels() {
     const models = await fetchApiBase(`/api/myModels/${user.value?.id}`,"get");
@@ -32,8 +38,8 @@ export default () => {
     return model as Model;
   }
   async function deleteMyModel(modelId: number) {
-    const model = await fetchApiBase(`/api/myModels/MyModel/${modelId}}`, "delete");
-    return model as Model;
+    const model = await fetchApiBase(`/api/myModels/MyModel/${modelId}`, "delete");
+    return model as Model | null;
   }
   //Model Size API
   async function getModelSize(modelId: number) {
@@ -67,8 +73,8 @@ export default () => {
     return purchaseInfo as PurchaseInfo;
   }
    async function deleteMyModelPurchaseInfo(purchaseInfoId: number) {
-    const purchaseInfo = await fetchApiBase(`/api/myModels/PurchaseInfo/${purchaseInfoId}`, "delete");
-    return purchaseInfo as PurchaseInfo;
+    const result = await fetchApiBase(`/api/myModels/PurchaseInfo/${purchaseInfoId}`, "delete");
+    return result as { id: number } | null;
   }
   async function splitMyModelPurchaseInfo(purchaseInfoId: number, payload: SplitPurchaseInfoRequest) {
     const result = await fetchApiBase(`/api/myModels/PurchaseInfo/split/${purchaseInfoId}`, "post",payload);
@@ -81,20 +87,21 @@ export default () => {
   }
   async function addMyModelFinishInfo(modelId: number, payload: ModelFinishInfo) {
     const finishInfo = await fetchApiBase(`/api/myModels/ModelFinishInfo/${modelId}`, "post",payload)  
-    return finishInfo as ModelFinishInfo;
+    return finishInfo as ModelFinishInfo | null;
   }
   async function updateMyModelFinishInfo(modelId: number, payload: ModelFinishInfo) {
     const finishInfo = await fetchApiBase(`/api/myModels/ModelFinishInfo/${modelId}`, "put",payload);
-    return finishInfo as ModelFinishInfo;
+    return finishInfo as ModelFinishInfo | null;
   }
   async function deleteMyModelFinishInfo(finishInfoId: number) {
     const finishInfo = await fetchApiBase(`/api/myModels/ModelFinishInfo/${finishInfoId}`, "delete");
-    return finishInfo as ModelFinishInfo;
+    return finishInfo as ModelFinishInfo | null;
   }
   return {
     //data
     //methods
     getAllModels,
+    getOwnerModels,
     getMyModels,
     getMyModel,
     addMyModel,

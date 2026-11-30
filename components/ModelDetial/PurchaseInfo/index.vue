@@ -39,6 +39,14 @@
                 <UButton class="mr-5" label="修改" color="primary" @click="openUpdatePanel(purchaseInfo)" />
                 <UButton v-if="purchaseInfo.amount > 1" class="mr-5" label="拆分" color="primary" variant="outline" @click="openSplitPanel(purchaseInfo)" />
                 <UButton label="刪除" color="red" variant="outline" @click="fetchDeletePurchaseInfo(purchaseInfo.id)" />
+                <!-- 上架：限 owner；已有商品時改為編輯（不論商品狀態），沒有商品時只有可上架的狀態才顯示 -->
+                <div v-if="isOwner && (getListing(purchaseInfo.id) || canListPurchaseInfo(purchaseInfo))" class="mt-3 flex flex-wrap items-center gap-2 border-t border-steel-500/30 pt-3">
+                    <template v-if="getListing(purchaseInfo.id)">
+                        <UBadge :color="getListingStatusBadgeColor(getListing(purchaseInfo.id)!.status)" variant="solid" size="xs">商品{{ ListingStatus[getListing(purchaseInfo.id)!.status] }}</UBadge>
+                        <UButton size="xs" label="編輯商品" color="primary" icon="i-heroicons-pencil-square" @click="openListingForm(purchaseInfo, getListing(purchaseInfo.id))" />
+                    </template>
+                    <UButton v-else size="xs" label="上架" color="primary" icon="i-heroicons-building-storefront" @click="openListingForm(purchaseInfo)" />
+                </div>
             </UCard>
         </div>
         <div>
@@ -99,6 +107,7 @@
             </UModal>
         </div>
     </section>
+    <ShopListingFormModal v-if="listingFormSource" v-model="showListingForm" :source="listingFormSource" @saved="onListingSaved" />
     <ModelDetialPurchaseInfoUpdateModal
         :is-open="showUpdatePurchaseInfoPanel"
         :update-purchase-info="updatePurchaseInfo"
@@ -116,9 +125,32 @@ import { type PurchaseInfo, type CreatePurchaseInfoRequest, type SplitPurchaseIn
 import { getStatusLabel, isValidSplit } from "~/utils/modelStatus";
 import { replaceItemById } from "~/utils/replaceItemById";
 import useMyToast from "~/composables/useMyToast";
+import useShopAPI from "~/composables/api/useShopAPI";
+import { ListingStatus, type Listing, type ListingFormSource } from "~/types/shop";
 const props = defineProps<{
     currentModel:Model
 }>()
+
+//上架：只有 owner 會抓這款模型的商品（含已下架、已售完），一筆購買紀錄最多一個商品
+const { isOwner } = useOwner()
+const { getAdminListings } = useShopAPI()
+const listings = ref<Listing[]>([])
+const showListingForm = ref(false)
+const listingFormSource = ref<ListingFormSource>()
+watch(() => [isOwner.value, props.currentModel?.id] as const, async ([owner, modelId]) => {
+    listings.value = owner && modelId ? await getAdminListings(modelId) : []
+}, { immediate: true })
+function getListing(purchaseInfoId: number) {
+    return listings.value.find(listing => listing.purchaseInfoId === purchaseInfoId)
+}
+function openListingForm(purchaseInfo: PurchaseInfo, listing?: Listing) {
+    listingFormSource.value = { model: props.currentModel, purchaseInfo, listing }
+    showListingForm.value = true
+}
+function onListingSaved(listing: Listing) {
+    if (getListing(listing.purchaseInfoId)) replaceItemById(listings.value, listing)
+    else listings.value.unshift(listing)
+}
 const { sendToast } = useMyToast()
 const { setLoadingState } = useMyModelStore()
 const { updateMyModelPurchaseInfo, addMyModelPurchaseInfo, deleteMyModelPurchaseInfo, splitMyModelPurchaseInfo } = useMyModelsAPI()
@@ -181,6 +213,8 @@ async function fetchAddModelPurchaseInfo() {
 async function fetchDeletePurchaseInfo(purchaseInfoId:number){
     setLoadingState(true)
     const deleteData = await deleteMyModelPurchaseInfo(purchaseInfoId)
+    //失敗（例如已上架被擋下）時錯誤訊息由 API 層 toast
+    if (!deleteData) return setLoadingState(false)
     const deleteIndex = props.currentModel?.purchase_infos?.findIndex((info:PurchaseInfo)=> info.id === deleteData.id)
     if(deleteIndex!>=0) props.currentModel?.purchase_infos?.splice(deleteIndex!,1)
     sendToast({

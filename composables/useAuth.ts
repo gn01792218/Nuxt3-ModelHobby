@@ -6,10 +6,18 @@ export default () => {
   const email = ref("");
   const password = ref("");
   const name = ref("");
+  //註冊防機器人：隱藏欄位（蜂蜜罐）與表單開始填寫時間，由註冊頁綁定/設定
+  const honeypot = ref("");
+  const formStartedAt = ref<number | null>(null);
   const { sendToast } = useMyToast();
   const { setLogin } = useAuthStore();
 
   async function signUp() {
+    //疑似機器人時假裝成功、不送出，避免機器人從錯誤訊息得知被擋
+    if (isLikelyBot({ honeypot: honeypot.value, startedAt: formStartedAt.value, now: Date.now() })) {
+      sendToast({ title: "註冊成功", icon: "i-heroicons-information-circle", color: "green", description: `註冊成功，請先到您的信箱進行驗證!並再次登入` });
+      return navigateTo("/login");
+    }
     const { error } = await supabase.auth.signUp({
       email: email.value,
       password: password.value,
@@ -61,6 +69,8 @@ export default () => {
     name,
     email,
     password,
+    honeypot,
+    formStartedAt,
     //methods
     signUp,
     login,

@@ -28,9 +28,10 @@
             <UButton class="mr-2" label="修改" color="primary" @click="processUpdateFinishInfo(finish_info)" />
             <UButton label="刪除" color="red" variant="outline" @click="fetchDeleteFinishInfo(finish_info.id)" />
         </div>
-        <ModelDetialFinishInfoUpdate :is-open="openUpdatePanel" :model-id="modelId" :finish-info="finish_info"
-            @close="openUpdatePanel = false"  @success="onUpdateFinishInfoSuccess" />
     </section>
+    <!-- 修改面板只放一個，依目前選的完成資訊重新掛載（key），避免每筆各有一個面板卻共用開關而同時打開 -->
+    <ModelDetialFinishInfoUpdate v-if="updateFinishInfo" :key="updateFinishInfo.id" :is-open="openUpdatePanel" :model-id="modelId" :finish-info="updateFinishInfo"
+        @close="openUpdatePanel = false"  @success="onUpdateFinishInfoSuccess" />
     <ModelDetialFinishInfoCreate :is-open="openCreatePanel" :model-id="modelId"
         @close="openCreatePanel = false" @success="onCreateFinishInfoSuccess" />
 </template>
@@ -38,7 +39,7 @@
 <script setup lang="ts">
 import useMyModelsAPI from "~/composables/api/useMyModelsAPI"
 import { type Model } from "~/types/model"
-import { type ModelFinishInfo, type UpdateFinishInfoRequest } from "~/types/finishInfo"
+import { type ModelFinishInfo } from "~/types/finishInfo"
 import { useMyModelStore } from '~/store/useMyModelStore';
 
 const props = defineProps<{
@@ -54,21 +55,26 @@ const { processRemoveFinishInfoImgs } = useS3()
 // 以下是修改面板的資訊
 const openCreatePanel = ref(false)
 const openUpdatePanel = ref(false)
-const updateFinishInfo = ref<UpdateFinishInfoRequest | null>(null)
+const updateFinishInfo = ref<ModelFinishInfo | null>(null)
 
 async function processAddFinishInfo() {
     openCreatePanel.value = true
 }
 async function processUpdateFinishInfo(updateTarget:ModelFinishInfo) {
-    openUpdatePanel.value = true
+    //先換目標再打開：面板依 key 重新掛載，掛載時就是開啟狀態
     updateFinishInfo.value = updateTarget
+    openUpdatePanel.value = true
 }
 async function fetchDeleteFinishInfo(id: number) {
     setLoadingState(true)
     const deleteFinishInfo = await deleteMyModelFinishInfo(id)
-    processRemoveFinishInfoImgs(deleteFinishInfo.process_imgs, deleteFinishInfo.gallery, extractImageFileNamesFromHtml(deleteFinishInfo.description));
+    //失敗時錯誤訊息由 API 層 toast，圖片不能刪
+    if (!deleteFinishInfo) return setLoadingState(false)
+    //描述圖片只刪編輯器自己上傳的，貼進描述的其他圖片不刪
+    processRemoveFinishInfoImgs(deleteFinishInfo.process_imgs, deleteFinishInfo.gallery, extractUploadedDescriptionImageFileNames(deleteFinishInfo.description));
     const deleteIndex = props.currentModel?.finish_infos?.findIndex((info: ModelFinishInfo) => info.id === deleteFinishInfo.id)
     if (deleteIndex! >= 0) props.currentModel?.finish_infos?.splice(deleteIndex!, 1)
+    if (updateFinishInfo.value?.id === deleteFinishInfo.id) updateFinishInfo.value = null
     setLoadingState(false)
 }
 
