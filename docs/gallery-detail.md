@@ -5,3 +5,4 @@
 - 候選清單會先用 [utils/modelShowcase.ts](../utils/modelShowcase.ts) 的 `isShowcaseReady` 排除沒有完成圖片（`finish_infos[0].gallery`）或沒有完成時間（`finish_infos[0].finished_date`）的模型，避免卡牌顯示不完整；`useMyModel.ts` 的 `showcaseReadyModels` 就是這個過濾後的清單，首頁「探索更多模型創作」（見 [model-filter.md](model-filter.md)）也共用同一份，不要各自重新 `.filter()`。`useMyModelStore` 的 `favoritedFinishedModels`/`latestFinishedModels` 只共用其中「有無完成圖片」的 `hasFinishedGallery`，不要求完成時間。
 - 三排卡片沿用 [components/MyModel/GalleryCard.vue](../components/MyModel/GalleryCard.vue)（即首頁「探索更多模型創作」用的同一顆卡片），不要另外做一顆展示頁專用卡片。
 - 之後若有其他地方需要「依某欄位找同類其他項目、隨機抽 N 筆」，優先沿用 `pickRandom`/`pickRelatedModels`，不要重新寫一份洗牌邏輯。
+- 模型沒有任何完成照片時（`hasFinishedGallery` 為 false，例如從商品頁收藏的未組裝模型），展示頁改顯示模型主圖（沒有主圖就不顯示）與引導區：有販售中商品時顯示「此為組裝模型，可以前往選購」並連到最低價商品（`useSaleListings`）；沒有販售時顯示「目前沒有販售」，提供「逛逛其他商品」（`/shop`）與「聯絡賣家詢問」（`ShopContactSellerModal`）。有完成照片時維持原本的「此模型販售中」按鈕。

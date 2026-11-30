@@ -70,13 +70,15 @@ export default () => {
     options?: any
   ) {
     const isFormData = body instanceof FormData;
+    // silentError：失敗時不跳錯誤通知（用於非必要資訊，或同一個 key 會在很多元件實例各呼叫一次的情況，避免一次失敗跳出一整串通知）
+    const { silentError, ...fetchOptions } = options ?? {};
 
     return useFetch<T>(url, {
       baseURL: apiBaseUrl as string,
       method,
       body: isFormData ? body : JSON.stringify(body),
       headers: isFormData ? {} : { 'Content-Type': 'application/json' },
-      ...options,
+      ...fetchOptions,
       onResponse({ response }) {
         // 成功時的處理
         if (options?.onResponse) {
@@ -85,7 +87,8 @@ export default () => {
       },
       onResponseError({ response }) {
         // 錯誤時的處理
-        handleError(response);
+        if (silentError) setLoadingState(false);
+        else handleError(response);
         if (options?.onResponseError) {
           options.onResponseError({ response });
         }

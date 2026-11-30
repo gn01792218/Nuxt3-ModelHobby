@@ -4,6 +4,7 @@
 - 資料庫在東京（Supabase `ap-northeast-1`），每次往返延遲高，效能的關鍵是減少資料庫往返次數，不是資料量。
 - Prisma 開啟 `relationJoins`（[prisma/schema.prisma](../prisma/schema.prisma)），`include` 的關聯預設用 JOIN 一次查完；不要改回 `relationLoadStrategy: "query"`，也不要在迴圈裡逐筆查詢。
 - [app.vue](../app.vue) 會載入全部模型列表（約 500KB）：首頁等需要它渲染的頁面走 SSR；渲染不需要它的頁面（目前是 `/shop` 底下）改在瀏覽器端載入（`fetchALlModels` 的 `server` 參數），不擋頁面渲染。新增大型頁面區塊時，先確認是否真的需要全部模型列表，能用頁面自己的 API 就不要依賴它。
+- `DATABASE_URL` 設 `connection_limit=1`，同一時間只有一條資料庫連線，查詢會排隊；同一頁不要發出重複的查詢（同 key 的 `useFetchApi` 用 `dedupe: 'defer'`，見 CLAUDE.md「API 呼叫方式」），否則容易超過 10 秒的連線池等待時間而報 `P2024`。
 - 同一頁需要多支 API 時用 `Promise.all` 平行抓取（例如商品頁同時抓明細與商品列表），不要依序等待。
 
 ## 優化建議（尚未實作）

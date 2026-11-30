@@ -8,6 +8,7 @@
             <MyFormGroup label="描述">
                 <RichTextEditor v-model="finishInfo.description" :model-id="props.modelId" @image-uploaded="onDescriptionImageUploaded" />
             </MyFormGroup>
+            <ModelDetialFinishInfoPurchaseInfoSelect v-model="finishInfo.purchaseInfoId" :purchase-infos="props.purchaseInfos" :finish-infos="props.finishInfos" />
             <MyFormGroup label="完成日期">
                 <VDatePicker v-model="finishInfo.finished_date" />
                 <TimeFormator v-if="finishInfo.finished_date" :date="finishInfo.finished_date" />
@@ -39,6 +40,8 @@
 </template>
 
 <script setup lang="ts">
+import type { ModelFinishInfo } from "~/types/finishInfo";
+import type { PurchaseInfo } from "~/types/purchaseInfo";
 import { useMyModelStore } from '~/store/useMyModelStore';
 import useMyModelsAPI from "~/composables/api/useMyModelsAPI"
 import { StorageBucket } from "~/types/storage";
@@ -47,6 +50,8 @@ const emit = defineEmits(['success', 'close'])
 const props = defineProps<{
     isOpen: boolean,
     modelId: number,
+    purchaseInfos: PurchaseInfo[],
+    finishInfos: ModelFinishInfo[],
 }>()
 
 const { setLoadingState } = useMyModelStore()

@@ -1,7 +1,7 @@
 import type { Model } from "~/types/model"
 import type { PublicListing } from "~/types/shop"
 import { getModelDisplayName } from "./modelShowcase"
-import { getListingTitle } from "./shopListing"
+import { getListingImages, getListingTitle } from "./shopListing"
 import { getListingFavoriteModel } from "./relatedListings"
 
 // 首頁熱門排行的項目：模型頁籤與商品頁籤共用同一套輪播卡牌/排行列
@@ -10,7 +10,8 @@ export interface HighlightItem {
   model: Model //收藏數與代表圖的來源
   title: string
   to: string
-  imgSrc?: string //優先顯示的圖（商品實拍照），沒有時依 ModelCoverImage 的順序退回
+  imgSrc?: string //優先顯示的圖（商品實拍照或對應完成照），沒有時依 ModelCoverImage 的順序退回
+  finishFallback?: boolean //false 時代表圖不退回模型第一筆完成照（商品用），預設 true
   price?: number //有值才顯示售價（商品）
 }
 
@@ -30,7 +31,8 @@ export function listingToHighlightItem(listing: PublicListing, models: Model[]):
     model: getListingFavoriteModel(listing, models),
     title: getListingTitle(listing),
     to: `/shop/${listing.id}`,
-    imgSrc: listing.imgs[0],
+    imgSrc: getListingImages(listing)[0],
+    finishFallback: false,
     price: listing.price,
   }
 }

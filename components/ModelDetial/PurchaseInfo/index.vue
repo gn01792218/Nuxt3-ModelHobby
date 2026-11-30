@@ -36,6 +36,9 @@
                     <TimeFormator v-if="purchaseInfo.sellingDate" :date="purchaseInfo.sellingDate"/>
                     <span v-else>????/??/??</span>
                 </p>
+                <p v-if="linkedFinishLabel(purchaseInfo.id)" class="mb-2 text-sm text-olive-300">
+                    <UIcon name="i-heroicons-flag-20-solid" /> 已完成：{{ linkedFinishLabel(purchaseInfo.id) }}
+                </p>
                 <UButton class="mr-5" label="修改" color="primary" @click="openUpdatePanel(purchaseInfo)" />
                 <UButton v-if="purchaseInfo.amount > 1" class="mr-5" label="拆分" color="primary" variant="outline" @click="openSplitPanel(purchaseInfo)" />
                 <UButton label="刪除" color="red" variant="outline" @click="fetchDeletePurchaseInfo(purchaseInfo.id)" />
@@ -140,6 +143,11 @@ const listingFormSource = ref<ListingFormSource>()
 watch(() => [isOwner.value, props.currentModel?.id] as const, async ([owner, modelId]) => {
     listings.value = owner && modelId ? await getAdminListings(modelId) : []
 }, { immediate: true })
+//這筆購買紀錄對應的完成資訊名稱（一對一，在完成資訊表單設定），沒對應回傳空字串
+function linkedFinishLabel(purchaseInfoId: number) {
+    const linked = getLinkedFinishInfo(props.currentModel?.finish_infos ?? [], purchaseInfoId)
+    return linked ? getFinishInfoLabel(linked.finishInfo, linked.index) : ''
+}
 function getListing(purchaseInfoId: number) {
     return listings.value.find(listing => listing.purchaseInfoId === purchaseInfoId)
 }

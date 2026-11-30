@@ -15,7 +15,7 @@
                     :thumbs-per-view-md="6"
                 />
                 <div v-else class="relative aspect-[4/3] w-full overflow-hidden rounded-md bg-olive-950">
-                    <ModelCoverImage :model="listing.model" :alt="title" />
+                    <ModelCoverImage :model="listing.model" :finish-fallback="false" :alt="title" />
                 </div>
             </section>
             <section class="min-w-0 space-y-4 md:col-start-2 md:row-start-1">
@@ -42,8 +42,8 @@
                     <UButton block size="lg" color="primary" disabled label="購物車即將開放" icon="i-heroicons-shopping-cart" />
                     <ShopBankTransferNotice v-if="available > 0 && listing.hasContactInfo" class="text-center" />
                 </div>
-                <NuxtLink v-if="hasGallery" :to="`/Gallery/${listing.modelId}`" class="inline-flex items-center gap-1 text-sm text-main-300 underline">
-                    <UIcon name="i-heroicons-photo" /> 看這款模型的完成作品
+                <NuxtLink v-if="galleryLink" :to="galleryLink.to" class="inline-flex items-center gap-1 text-sm text-main-300 underline">
+                    <UIcon name="i-heroicons-photo" /> {{ galleryLink.label }}
                 </NuxtLink>
             </section>
         </div>
@@ -119,13 +119,16 @@ const relatedSections = computed(() => {
     const others = pickOtherListings(listings, current, relatedSeed.value)
     return others.length ? [{ key: 'others', label: '其他商品', listings: others }] : []
 })
-const hasGallery = computed(() => !!listing.value && hasFinishedGallery(listing.value.model as Model))
-// 實拍照優先，沒有實拍照時用模型的完成照
-const sliderImages = computed(() => {
-    if (!listing.value) return []
-    if (listing.value.imgs.length) return listing.value.imgs
-    return listing.value.model.finish_infos?.[0]?.gallery ?? []
+// 完成作品連結：購買紀錄有對應的完成資訊時直接帶到展示頁的那一筆塗裝，否則連到整個模型的完成作品
+const galleryLink = computed(() => {
+    if (!listing.value) return null
+    const linked = listing.value.purchaseInfo.finishInfo
+    if (linked?.gallery.length) return { to: `/Gallery/${listing.value.modelId}#finish-${linked.id}`, label: '看這件商品的完成作品' }
+    if (hasFinishedGallery(listing.value.model as Model)) return { to: `/Gallery/${listing.value.modelId}`, label: '看這款模型的完成作品' }
+    return null
 })
+// 實拍照優先，沒有時用購買紀錄對應的完成照；都沒有就不顯示輪播，改用模型主圖
+const sliderImages = computed(() => listing.value ? getListingImages(listing.value) : [])
 
 useHead(() => ({
     title: title.value ? `${title.value} | 模型出清` : '模型出清',

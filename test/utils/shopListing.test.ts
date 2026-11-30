@@ -11,6 +11,8 @@ import {
   sortListings,
   getListingStatusBadgeColor,
   toPublicListing,
+  getListingImages,
+  getLowestPriceListingByModel,
 } from '@/utils/shopListing'
 import { ModelStatus, type Model } from '~/types/model'
 import { ListingSort, ListingStatus } from '~/types/shop'
@@ -156,6 +158,38 @@ describe('shopListing', () => {
         alsoOnShopee: false,
         status: ListingStatus.上架中,
       })
+    })
+  })
+
+  describe('getLowestPriceListingByModel', () => {
+    it('should keep the lowest price listing per model', () => {
+      const a1 = buildListing({ modelId: 1, price: 800 })
+      const a2 = buildListing({ modelId: 1, price: 500 })
+      const b = buildListing({ modelId: 2, price: 1200 })
+      const result = getLowestPriceListingByModel([a1, a2, b])
+      expect(result.get(1)).toBe(a2)
+      expect(result.get(2)).toBe(b)
+      expect(result.get(3)).toBeUndefined()
+    })
+  })
+
+  describe('getListingImages', () => {
+    it('should prefer real photos', () => {
+      const listing = buildListing({ imgs: ['real.webp'] })
+      listing.purchaseInfo.finishInfo = { id: 1, gallery: ['finish.webp'] }
+      expect(getListingImages(listing)).toEqual(['real.webp'])
+    })
+
+    it('should fall back to the linked finish info gallery', () => {
+      const listing = buildListing({ imgs: [] })
+      listing.purchaseInfo.finishInfo = { id: 1, gallery: ['finish.webp'] }
+      expect(getListingImages(listing)).toEqual(['finish.webp'])
+    })
+
+    it('should not use other finish infos of the model when not linked', () => {
+      const listing = buildListing({ imgs: [] })
+      listing.model.finish_infos = [{ id: 9, gallery: ['other.webp'] }] as any
+      expect(getListingImages(listing)).toEqual([])
     })
   })
 

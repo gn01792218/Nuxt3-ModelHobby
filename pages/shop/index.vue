@@ -17,15 +17,14 @@
                 :theme-options="themeOptions"
                 @reset="reSetFilter"
             >
-                <template #extra>
-                    <div>
-                        <p class="mb-2 font-mono text-xs uppercase tracking-widest text-earth-100/70">排序方式</p>
-                        <MySelect
-                            v-model="selectedSort"
-                            :options="sortOptions"
-                            select-class="w-auto rounded-sm bg-olive-900/60 font-mono text-sm text-olive-50 ring-1 ring-olive-400/30 focus:ring-2 focus:ring-acent-400"
-                        />
-                    </div>
+                <template #actions>
+                    <!-- 排序常駐在搜尋框旁，不收進篩選條件 -->
+                    <MySelect
+                        v-model="selectedSort"
+                        :options="sortOptions"
+                        aria-label="排序方式"
+                        select-class="w-auto rounded-sm bg-olive-900/60 font-mono text-sm text-olive-50 ring-1 ring-olive-400/30 focus:ring-2 focus:ring-acent-400"
+                    />
                 </template>
             </ModelFilterPanel>
 

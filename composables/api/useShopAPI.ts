@@ -5,15 +5,22 @@ export default () => {
   const { fetchApiBase, useFetchApi } = useApiBase()
 
   //公開：首頁區塊與商品列表要給搜尋引擎收錄，走 SSR
+  //同一頁多個元件會呼叫（出清中、大家都想買、商品頁），dedupe: 'defer' 讓同 key 共用進行中的請求，不要取消重發
   function useListings() {
-    return useFetchApi<PublicListing[]>(`/api/shop/listings`, "get", undefined, { key: 'shop-listings' })
+    return useFetchApi<PublicListing[]>(`/api/shop/listings`, "get", undefined, { key: 'shop-listings', dedupe: 'defer' })
+  }
+  //模型卡片/展示頁的「販售中」按鈕用：每張卡片各呼叫一次，同 key 共用同一個請求（dedupe: 'defer'），
+  //抓過就沿用已取得的資料（getCachedData），換頁時卡片不重抓；失敗時不跳通知、按鈕不顯示
+  function useListingsSilently() {
+    return useFetchApi<PublicListing[]>(`/api/shop/listings`, "get", undefined, {
+      key: 'sale-listings',
+      silentError: true,
+      dedupe: 'defer',
+      getCachedData: (key: string, nuxtApp: any) => nuxtApp.payload.data[key] ?? nuxtApp.static.data[key],
+    })
   }
   function useListing(id: number) {
     return useFetchApi<PublicListing>(`/api/shop/listings/${id}`, "get", undefined, { key: `shop-listing-${id}` })
-  }
-  async function getModelListings(modelId: number) {
-    const listings = await fetchApiBase(`/api/shop/listings?modelId=${modelId}`, "get")
-    return (listings ?? []) as PublicListing[]
   }
   //owner：上架管理
   //帶 modelId 只取該模型的商品（含已下架、已售完）
@@ -83,8 +90,8 @@ export default () => {
     updateListingTemplate,
     deleteListingTemplate,
     useListings,
+    useListingsSilently,
     useListing,
-    getModelListings,
     getAdminListings,
     addListing,
     updateListing,

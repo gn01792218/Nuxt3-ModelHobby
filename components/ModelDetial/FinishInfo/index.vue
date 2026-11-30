@@ -31,8 +31,10 @@
     </section>
     <!-- 修改面板只放一個，依目前選的完成資訊重新掛載（key），避免每筆各有一個面板卻共用開關而同時打開 -->
     <ModelDetialFinishInfoUpdate v-if="updateFinishInfo" :key="updateFinishInfo.id" :is-open="openUpdatePanel" :model-id="modelId" :finish-info="updateFinishInfo"
+        :purchase-infos="currentModel.purchase_infos ?? []" :finish-infos="currentModel.finish_infos ?? []"
         @close="openUpdatePanel = false"  @success="onUpdateFinishInfoSuccess" />
     <ModelDetialFinishInfoCreate :is-open="openCreatePanel" :model-id="modelId"
+        :purchase-infos="currentModel.purchase_infos ?? []" :finish-infos="currentModel.finish_infos ?? []"
         @close="openCreatePanel = false" @success="onCreateFinishInfoSuccess" />
 </template>
 

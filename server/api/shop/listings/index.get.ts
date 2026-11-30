@@ -4,7 +4,7 @@ import { isListingPurchasable, toPublicListing } from '~/utils/shopListing'
 import { ListingStatus, type Listing } from '~/types/shop'
 import { parsePositiveInt } from '~/utils/parsePositiveInt'
 
-// 公開商品列表：只回傳上架中且還有剩餘數量的商品；可帶 modelId 只查單一模型（展示頁販售中連結用）
+// 公開商品列表：只回傳上架中且還有剩餘數量的商品；可帶 modelId 只查單一模型
 export default defineEventHandler(async (event) => {
     const { modelId: rawModelId } = getQuery(event)
     const modelId = parsePositiveInt(rawModelId)

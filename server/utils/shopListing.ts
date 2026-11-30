@@ -17,7 +17,8 @@ export const listingInclude = {
             finish_infos: { select: { id: true, gallery: true, finished_date: true } },
         },
     },
-    purchaseInfo: { select: { id: true, status: true, amount: true } },
+    //購買紀錄對應的完成資訊（一對一）：商品沒有實拍照時用它的完成照，不用模型的其他完成作品
+    purchaseInfo: { select: { id: true, status: true, amount: true, finishInfo: { select: { id: true, gallery: true } } } },
 } as const
 
 // 前端傳來的上架表單轉成正確型別，富文本描述存檔前清洗

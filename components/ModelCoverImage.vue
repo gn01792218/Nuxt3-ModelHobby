@@ -9,7 +9,7 @@
         :alt="alt"
     />
     <NuxtImg
-        v-else-if="model.finish_infos?.[0]?.gallery?.[0]"
+        v-else-if="finishFallback && model.finish_infos?.[0]?.gallery?.[0]"
         class="absolute inset-0 h-full w-full object-cover"
         loading="lazy"
         :modifiers="{rotate: null}"
@@ -41,12 +41,16 @@
 import { type Model } from "~/types/model"
 
 // 模型代表圖：src（例如商品實拍照，存在完成資訊 bucket）→ 完成照 → 主圖 → 佔位圖
+// finishFallback 為 false 時跳過「模型第一筆完成照」（商品用：src 已是該商品的實拍照或對應完成照，沒有就直接用主圖）
 // 外層需是 relative 且有固定比例的容器
-const props = defineProps<{
+const props = withDefaults(defineProps<{
     model: Pick<Model, 'finish_infos' | 'main_img' | 'name_zh' | 'display_name'>
     src?: string
     alt?: string
-}>()
+    finishFallback?: boolean
+}>(), {
+    finishFallback: true,
+})
 
 const { getModelMainImagePublicUrl, getModelFinishImagePublicUrl } = useMyModelImg()
 const alt = computed(() => props.alt ?? getModelDisplayName(props.model))

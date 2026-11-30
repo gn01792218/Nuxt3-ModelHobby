@@ -8,6 +8,7 @@
             <MyFormGroup label="描述">
                 <RichTextEditor v-model="finishInfo.description" :model-id="props.modelId" @image-uploaded="onDescriptionImageUploaded" />
             </MyFormGroup>
+            <ModelDetialFinishInfoPurchaseInfoSelect v-model="finishInfo.purchaseInfoId" :purchase-infos="props.purchaseInfos" :finish-infos="props.finishInfos" :current-finish-info-id="props.finishInfo?.id" />
             <MyFormGroup label="完成日期">
                 <VDatePicker v-model="finishInfo.finished_date" />
                 <TimeFormator v-if="finishInfo.finished_date" :date="finishInfo.finished_date" />
@@ -39,6 +40,7 @@
 </template>
 
 <script setup lang="ts">
+import type { PurchaseInfo } from "~/types/purchaseInfo";
 import { useMyModelStore } from '~/store/useMyModelStore';
 import useMyModelsAPI from "~/composables/api/useMyModelsAPI"
 import { StorageBucket } from "~/types/storage";
@@ -48,6 +50,8 @@ const emit = defineEmits(['success', 'close'])
 const props = defineProps<{
     isOpen: boolean,
     modelId: number,
+    purchaseInfos: PurchaseInfo[],
+    finishInfos: ModelFinishInfo[],
     finishInfo: ModelFinishInfo | null,
 }>()
 
@@ -76,16 +80,21 @@ const { reset: resetDescriptionImgs, onImageUploaded: onDescriptionImageUploaded
 onMounted(()=>{
     finishInfo.value = props.finishInfo!
 })
-//每次打開面板重新記錄原描述與描述圖片候選
+const originalPurchaseInfoId = ref<number | null>(null) //修改前對應的購買紀錄，取消時還原
+//每次打開面板重新記錄原描述、原對應購買紀錄與描述圖片候選
 watch(isOpen, (open) => {
     if (!open) return
     originalDescription.value = props.finishInfo?.description ?? ''
+    originalPurchaseInfoId.value = props.finishInfo?.purchaseInfoId ?? null
     resetDescriptionImgs(originalDescription.value)
 }, { immediate: true })
 
-//取消：描述還原成原本內容（編輯是直接改這筆資料），並清掉這次插入的描述圖片
+//取消：描述與對應購買紀錄還原成原本內容（編輯是直接改這筆資料），並清掉這次插入的描述圖片
 function cancel() {
-    if (props.finishInfo) props.finishInfo.description = originalDescription.value
+    if (props.finishInfo) {
+        props.finishInfo.description = originalDescription.value
+        props.finishInfo.purchaseInfoId = originalPurchaseInfoId.value
+    }
     cleanupDescriptionImgs(originalDescription.value)
     emit('close')
 }
@@ -109,6 +118,7 @@ async function fetchUpdateFinishInfo() {
     deleteGalleryImgs.value = []
     cleanupDescriptionImgs(props.finishInfo.description)
     originalDescription.value = props.finishInfo.description ?? ''
+    originalPurchaseInfoId.value = props.finishInfo.purchaseInfoId ?? null
     emit('success')
 }
 

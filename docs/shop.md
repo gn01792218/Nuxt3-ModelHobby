@@ -28,7 +28,7 @@
 - 上架管理的商品依狀態分「上架中／已下架／已售完」分頁（預設上架中，分頁內依建立時間新到舊）；商品不論狀態都佔用其購買紀錄，刪除商品後該購買紀錄才回到「可上架的購買紀錄」。
 - 上架管理的商品篩選用 `ModelFilterPanel` + `useModelFilter`，三個分頁共用同一組條件、分頁數量為篩選後筆數；品牌/類型/比例/題材比對商品的模型，關鍵字同時比對模型欄位與商品標題。
 - 上架管理的「可上架的購買紀錄」依購買紀錄狀態分「已組裝／未組裝／完成品」分頁（預設已組裝），用共用的 `ModelFilterPanel` + `useModelFilter` 篩選（選項只列可上架模型實際有的值），三個分頁共用同一組條件、分頁數量為篩選後筆數；資料來自 store 的 `myModelList`，不另打 API。
-- 展示頁有上架中商品時顯示「此模型販售中」按鈕，多筆時連到最低價那筆。
+- 模型有上架中商品時，展示頁顯示「此模型販售中」按鈕、模型卡片（[components/MyModel/GalleryCard.vue](../components/MyModel/GalleryCard.vue)，首頁、探索更多、搜尋、我的收藏共用）底部顯示「販售中 NT$xxx」按鈕，多件時都連到最低價那件；判斷一律用 [composables/useSaleListings.ts](../composables/useSaleListings.ts) 的 `getSaleListing`（沿用 `useListings` 的公開列表，各處共用同一份資料），不要各自打 API 查。
 - 商品頁標題旁的收藏按鈕就是收藏對應的模型（沿用 `FavoriteButton`，模型取自 store 的 `allModelList`），與展示頁共用收藏數，也是「大家都想買」的排序依據；商品沒有獨立的收藏。
 - 首頁「出清中」區塊 [components/Home/ShopSection.vue](../components/Home/ShopSection.vue) 由 [components/MyHeader/index.vue](../components/MyHeader/index.vue) 在首頁渲染：手機放在輪播圖上方，md 以上絕對定位疊在輪播圖上緣（不放在 `pages/index.vue`），用 `GlowBorder` 外框包住無限跑馬燈，列出全部上架中商品（最新上架在前，數量少時重複補滿一輪），滑鼠移入/按住/鍵盤聚焦時暫停；卡片用橫向小卡 [components/Shop/ListingMiniCard.vue](../components/Shop/ListingMiniCard.vue)。
 - 首頁「熱門排行」有「大家都想買」頁籤列出上架商品，規則見 [favorites.md](favorites.md)。
@@ -37,7 +37,10 @@
 - 商品要顯示收藏或依收藏數處理時，用 `getListingFavoriteModel` 取 store 中帶收藏的模型，不要各自重寫查找邏輯。
 - 展示頁的販售中按鈕用 [components/Shop/SaleButton.vue](../components/Shop/SaleButton.vue)。
 - 商品卡片 [components/Shop/ListingCard.vue](../components/Shop/ListingCard.vue) 用於 `/shop` 列表；列表篩選沿用 `useModelFilter`（先篩模型再保留對應商品，選項只列上架商品實際有的值），排序用 `sortListings`；完全沒有商品時隱藏篩選區，只顯示「目前沒有商品」。
-- 實拍照上傳到 `StorageBucket.model_finish_info_images`（檔名前綴 `shop_listing_img`），顯示用 `getModelFinishImagePublicUrl`；卡片代表圖依序實拍照 → 完成照 → 主圖 → 佔位圖。刪除商品或移除照片時一併清 R2（含描述內嵌圖）。
+- 實拍照上傳到 `StorageBucket.model_finish_info_images`（檔名前綴 `shop_listing_img`），顯示用 `getModelFinishImagePublicUrl`。刪除商品或移除照片時一併清 R2（含描述內嵌圖）。
+- 商品圖片一律用 [utils/shopListing.ts](../utils/shopListing.ts) 的 `getListingImages`：實拍照 → 購買紀錄對應的完成資訊照片；都沒有時代表圖退回模型主圖 → 佔位圖（`ModelCoverImage` 傳 `finish-fallback="false"`），不准用模型的其他完成作品（`finish_infos[0]`），避免未組裝或別台的完成照被當成這件商品。商品 API 的 `purchaseInfo.finishInfo` 帶出對應完成資訊的 id 與照片。
+- 完成資訊與購買紀錄一對一對應（`ModelFinishInfo.purchaseInfoId`，可不填、購買紀錄刪除時自動清空），在完成資訊新增/修改表單的「對應購買紀錄」下拉設定（[components/ModelDetial/FinishInfo/PurchaseInfoSelect.vue](../components/ModelDetial/FinishInfo/PurchaseInfoSelect.vue)，可選清單用 [utils/finishInfo.ts](../utils/finishInfo.ts) 的 `getLinkablePurchaseInfos`）；server 用 `assertPurchaseInfoLinkable` 檢查同模型且未被其他完成資訊對應。拆分購買紀錄時對應留在原紀錄。
+- 我的模型詳細頁的購買資訊卡片顯示對應的完成資訊（`getLinkedFinishInfo`、`getFinishInfoLabel`）；商品頁有對應完成照時「看這件商品的完成作品」連到展示頁的 `#finish-完成資訊id` 錨點，否則連到整個模型的完成作品。
 - 商品描述插圖的清檔沿用 `useDescriptionImageCleanup`（規則見 [finish-info-description.md](finish-info-description.md)），刪除商品時也只刪編輯器上傳的描述圖。
 - 商品沒上傳實拍照時，顯示的是模型既有的完成照/主圖（直接引用 DB 路徑），不會另外複製上傳；這些共用圖片在任何商品流程都不能刪。
 - 下單須知 [components/Shop/OrderNotice.vue](../components/Shop/OrderNotice.vue) 與運費表 [components/Shop/ShippingFeeTable.vue](../components/Shop/ShippingFeeTable.vue) 是明細頁、條款頁（之後的結帳頁）共用的唯一來源，文案裡的數字從 `SHOP_RULES` 帶入。
@@ -48,6 +51,7 @@
 - 欄位整理與檢查用 [utils/shopContactInfo.ts](../utils/shopContactInfo.ts)：`normalizeContactInfo` 整理輸入、`validateContactInfo` 前後端共用（全部留空即清除設定）、是否有設定一律用 `isContactInfoConfigured`（至少一種聯絡方式）。
 - API：`GET /api/shop/contact-info` 需登入（未登入 401），`PUT` 限 owner；聯絡資訊不放進公開 API 或 SSR 內容，公開明細 API 只帶 `hasContactInfo` 布林。
 - 商品頁購物車按鈕下方用 [components/Shop/BankTransferNotice.vue](../components/Shop/BankTransferNotice.vue) 顯示提示，商品有剩餘數量且 `hasContactInfo` 為 true 才顯示；點「轉帳匯款」開彈窗時才抓資料，未登入顯示前往登入。
+- 聯絡賣家彈窗共用 [components/Shop/ContactSellerModal.vue](../components/Shop/ContactSellerModal.vue)（標題與說明文字依情境傳入，含登入檢查、聯絡方式複製、防詐聲明），商品頁轉帳匯款與展示頁「聯絡賣家詢問」都用它，不要各自重寫。
 - 交易安全與防詐聲明 [components/Shop/AntiFraudNotice.vue](../components/Shop/AntiFraudNotice.vue) 是轉帳匯款彈窗、商品明細頁、條款頁共用的唯一來源，調整文案只改這裡。
 
 ## 運費

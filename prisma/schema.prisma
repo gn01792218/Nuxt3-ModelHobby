@@ -62,6 +62,7 @@ model PurchaseInfo {
   modelId         Int
   model           MyModel   @relation(fields: [modelId], references: [id], onDelete: Cascade)
   listing         Listing?
+  finishInfo      ModelFinishInfo?
 }
 
 model ModelFinishInfo {
@@ -71,8 +72,11 @@ model ModelFinishInfo {
   description   String?
   process_imgs  String[]  @default([])
   gallery       String[]  @default([])
-  modelId       Int 
+  modelId       Int
   model         MyModel   @relation(fields: [modelId], references: [id], onDelete: Cascade)
+  // 這筆完成作品是哪一筆購買紀錄做出來的（一對一、可不填）；上架時用來取對應的完成照，購買紀錄刪除時自動清空
+  purchaseInfoId Int?          @unique
+  purchaseInfo   PurchaseInfo? @relation(fields: [purchaseInfoId], references: [id], onDelete: SetNull)
 }
 model Favorite {
   id        Int      @id @unique @default(autoincrement())

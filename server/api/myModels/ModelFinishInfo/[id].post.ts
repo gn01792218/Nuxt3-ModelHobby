@@ -1,19 +1,17 @@
 import { prisma } from '@/server/utils/prisma'
-import { sanitizeDescriptionHtml } from '@/utils/sanitizeDescriptionHtml'
+import { assertPurchaseInfoLinkable, parseFinishInfoBody } from '@/server/utils/finishInfo'
+import { parsePositiveInt } from '~/utils/parsePositiveInt'
+
+// 新增完成資訊（這裡的 id 是模型 id）
 export default defineEventHandler(async (event)=>{
     await requireOwner(event)
-    const { id } = event.context.params as any //這個id是model的id
-    const body = await readBody(event)
+    const modelId = parsePositiveInt(event.context.params?.id)
+    if (!modelId) throw createError({ statusCode: 404, message: '找不到這個模型' })
 
+    const data = parseFinishInfoBody(await readBody(event))
+    await assertPurchaseInfoLinkable(modelId, data.purchaseInfoId)
 
-    body.finished_date =  body.finished_date? new Date(body.finished_date) : null
-    body.description = sanitizeDescriptionHtml(body.description)
-
-    const myModel =await prisma.modelFinishInfo.create({
-        data:{
-            ...body,
-            modelId:parseInt(id),
-        }
+    return await prisma.modelFinishInfo.create({
+        data: { ...data, modelId },
     })
-    return myModel
 })

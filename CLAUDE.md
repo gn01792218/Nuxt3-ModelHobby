@@ -54,6 +54,7 @@ Nuxt 3 模型收藏/購入管理系統。資料庫用 Prisma，認證/儲存用 
 - `useFetchApi`：需要 SSR 的請求（例如首頁模型列表）才用這個。
 
 新增 API 呼叫前先判斷是否需要 SSR，不要自己用裸的 `fetch`/`$fetch`。
+- 同一個 key 的 `useFetchApi` 會被多個元件呼叫時（例如同一頁多個區塊、列表裡每張卡片），一定要傳 `dedupe: 'defer'` 共用進行中的請求；Nuxt 預設會取消前一個再重發，元件一多就會湧出大量資料庫查詢，塞爆連線池（本機 `connection_limit=1`）導致逾時、開發伺服器卡死。每張卡片都會呼叫的，再加 `getCachedData` 沿用已取得的資料、`silentError: true` 避免一次失敗跳出一整串通知；範例：[composables/api/useShopAPI.ts](composables/api/useShopAPI.ts) 的 `useListingsSilently`、[composables/useSaleListings.ts](composables/useSaleListings.ts)。
 - server API 要回給使用者看的中文錯誤訊息，`createError` 用 `message` 帶，不要放 `statusMessage`（h3 會濾掉非 ASCII 字元）。
 - server API 解析路由參數或 query 的 id 時用 [utils/parsePositiveInt.ts](utils/parsePositiveInt.ts) 的 `parsePositiveInt`，不合法就回 400/404，不要直接 `Number()` 丟給 Prisma（NaN 會變 500）；更新/刪除單筆資料要處理「不存在」回 404，不要讓 Prisma 的 P2025 變成 500。
 
@@ -65,7 +66,7 @@ Nuxt 3 模型收藏/購入管理系統。資料庫用 Prisma，認證/儲存用 
 - `composables/` 底下的檔案用 Nuxt 的 auto-import，不需手動 import。但 Pinia store（`useMyModelStore`）**沒有**被自動 import，任何檔案要用都必須手動 `import { useMyModelStore } from '~/store/useMyModelStore'`，漏了會在執行期才噴 `useMyModelStore is not defined`。
 - Pinia store 用 composition API 寫法（`defineStore(name, () => {...})`），不是 options API。
 - 顏色一律用 [tailwind.config.ts](tailwind.config.ts) 已定義的色階（`main` 藍、`acent` 粉紅、`earth` 大地棕、`olive` 軍綠、`steel` 銀灰），不要在元件裡寫死 hex 或用 Tailwind 內建色；新增色系也要補滿 `50`~`950` 完整色階。
-- 卡片/列表要顯示模型代表圖時，依序 `finish_infos[0].gallery[0]`（完成照）→ `main_img`（主圖）→ `/imagePlaceHolder.jpg`（佔位圖），直接用共用元件 [components/ModelCoverImage.vue](components/ModelCoverImage.vue)（可用 `src` 指定優先顯示的圖，例如商品實拍照），不要只讀 `main_img` 或自己重寫三段判斷。範例：[components/MyModel/GalleryCard.vue](components/MyModel/GalleryCard.vue)。
+- 卡片/列表要顯示模型代表圖時，依序 `finish_infos[0].gallery[0]`（完成照）→ `main_img`（主圖）→ `/imagePlaceHolder.jpg`（佔位圖），直接用共用元件 [components/ModelCoverImage.vue](components/ModelCoverImage.vue)（可用 `src` 指定優先顯示的圖，例如商品實拍照），不要只讀 `main_img` 或自己重寫三段判斷。範例：[components/MyModel/GalleryCard.vue](components/MyModel/GalleryCard.vue)。顯示上架商品的圖時改用 `getListingImages` 並傳 `finish-fallback="false"`，不退回模型的其他完成作品，規則見 [docs/shop.md](docs/shop.md)。
 - 展示用途（展示頁標題、首頁卡片/輪播、排行榜）要顯示模型名稱時，呼叫 [utils/modelShowcase.ts](utils/modelShowcase.ts) 的 `getModelDisplayName`（有 `display_name` 用展示名稱，否則退回 `name_zh`），不要直接讀 `name_zh`；後台管理用的卡片與表單維持顯示原本的中英文名稱。
 - 分頁標籤要顯示「名稱＋(數量)」時用共用元件 [components/CountTabs.vue](components/CountTabs.vue)（items 帶 `label`、`count`，其餘 slot 原樣轉給 `UTabs`），不要在各處重寫標籤 slot 與高度設定；範例：[components/MyModel/TabsArea.vue](components/MyModel/TabsArea.vue)、[pages/User/MyModel/Shop.vue](pages/User/MyModel/Shop.vue)。
 - 文字過長要截斷時用共用元件 [components/TruncateText.vue](components/TruncateText.vue)（文字用 `text` 傳入，其餘 class 照常加），不要直接寫 `truncate`；可懸停裝置一行＋截斷時滑鼠移入顯示全文，觸控裝置預設最多兩行，空間不夠的地方（例如跑馬燈小卡）用 `touch-lines` 改成一行。
@@ -73,5 +74,6 @@ Nuxt 3 模型收藏/購入管理系統。資料庫用 Prisma，認證/儲存用 
 - 前端要判斷登入者是否為站長（owner）來顯示 owner 限定功能時，用 [composables/useOwner.ts](composables/useOwner.ts) 的 `isOwner`；站長 email 只能放 server 端 runtimeConfig，不准放進 `public` 或前端程式，實際權限仍由 server 的 `requireOwner` 把關。
 - 刪除富文本描述（`RichTextEditor`）裡的圖片時，用 [utils/extractImageFileNamesFromHtml.ts](utils/extractImageFileNamesFromHtml.ts) 的 `extractUploadedDescriptionImageFileNames` 只取編輯器自己上傳的圖（檔名前綴 `DESCRIPTION_IMG_FILE_PREFIX`），不要把描述裡所有 `<img>` 都刪掉，避免誤刪貼進描述的完成照等共用圖片；有描述編輯器的表單用 [composables/useDescriptionImageCleanup.ts](composables/useDescriptionImageCleanup.ts) 處理取消/失敗時的孤兒圖；R2 清檔一律等 API 成功後才做。
 - 把 Swiper 輪播放進 CSS grid／flex 版面時，格線要明確給欄寬（例如 `grid-cols-1`），輪播所在的格線項目加 `min-w-0`，否則欄寬會被 Swiper 內部很寬的軌道撐開，手機版超出螢幕；範例：[pages/shop/[listingId].vue](pages/shop/[listingId].vue)。
+- 需要「點標題展開/收起」的區塊時，內容用共用元件 [components/CollapseSection.vue](components/CollapseSection.vue) 包起來（`open` 控制開合，高度過場動畫與收起時不可聚焦都已處理），標題按鈕由呼叫端自己放並帶 `aria-expanded`；範例：[components/ModelFilterPanel.vue](components/ModelFilterPanel.vue)、[pages/User/MyModel/Shop.vue](pages/User/MyModel/Shop.vue) 的上架基礎設置。
 - 需要使用者確認的操作（例如刪除）用共用元件 [components/ConfirmModal.vue](components/ConfirmModal.vue)，不要用瀏覽器原生的 `confirm()`/`alert()`；用法見 [components/Shop/TemplateListModal.vue](components/Shop/TemplateListModal.vue)。
 - 手機瀏覽器 focus 時會放大頁面的規則已在 [assets/css/style.css](assets/css/style.css) 用全域 CSS（`input`、`textarea`、`select`、`[contenteditable="true"]` 選擇器）解決，任何新增的表單元素或 contenteditable 編輯區都會自動套用，不需為個別元件另外處理。

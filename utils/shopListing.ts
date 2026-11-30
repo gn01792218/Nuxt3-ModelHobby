@@ -69,10 +69,27 @@ export function toListingForm(listing: Listing): ListingFormRequest {
   }
 }
 
+// 商品圖片：實拍照優先，沒有時用購買紀錄對應的完成資訊照片；都沒有回傳空陣列
+// （不退回模型的其他完成作品，避免未組裝或別台的完成照被當成這件商品；卡片代表圖再由 ModelCoverImage 退回主圖/佔位圖）
+export function getListingImages(listing: Pick<Listing, 'imgs' | 'purchaseInfo'>): string[] {
+  if (listing.imgs.length) return listing.imgs
+  return listing.purchaseInfo.finishInfo?.gallery ?? []
+}
+
 // 公開 API 回傳前拿掉 owner 內部欄位（購買紀錄 id、是否同時掛蝦皮）；剩餘數量計算需要的 quantity/reserved 保留
 export function toPublicListing<T extends Pick<Listing, 'purchaseInfoId' | 'alsoOnShopee'>>(listing: T): Omit<T, 'purchaseInfoId' | 'alsoOnShopee'> {
   const { purchaseInfoId: _purchaseInfoId, alsoOnShopee: _alsoOnShopee, ...publicListing } = listing
   return publicListing
+}
+
+// 每個模型的最低價商品（展示頁、模型卡片的「販售中」按鈕連到這件）；輸入應為可購買的公開商品列表
+export function getLowestPriceListingByModel<T extends Pick<Listing, 'modelId' | 'price'>>(listings: T[]): Map<number, T> {
+  const lowest = new Map<number, T>()
+  for (const listing of listings) {
+    const current = lowest.get(listing.modelId)
+    if (!current || listing.price < current.price) lowest.set(listing.modelId, listing)
+  }
+  return lowest
 }
 
 // 商品狀態標籤（UBadge）顏色：上架中綠、已售完灰、已下架琥珀

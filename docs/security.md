@@ -8,11 +8,12 @@
 - 前端判斷站長用 [composables/useOwner.ts](../composables/useOwner.ts) 的 `isOwner`，結果來自 `GET /api/auth/owner`（只回布林值），依登入者 id 快取；全域路由守衛 [middleware/auth.global.ts](../middleware/auth.global.ts) 每次換頁呼叫 `ensureOwnerStatus`，[app.vue](../app.vue) 在換帳號時重新確認。
 
 ## 資料外流
-- 公開 API 與 SSR 內容不准帶出進價等內部資料：模型列表 `GET /api/myModels` 的購買紀錄只帶 `id`/`modelId`/`status`/`amount`（[server/utils/myModel.ts](../server/utils/myModel.ts) 的 `publicModelInclude`）；完整購買紀錄走限站長的 `GET /api/myModels/admin`（`ownerModelInclude`），其餘回傳完整購買紀錄的讀取 API 也限站長。
+- 公開 API 與 SSR 內容不准帶出進價等內部資料：模型列表 `GET /api/myModels` 的購買紀錄只帶 `id`/`modelId`/`status`/`amount`（[server/utils/myModel.ts](../server/utils/myModel.ts) 的 `publicModelInclude`），完成資訊也用明確欄位（`publicFinishInfoSelect`，不帶對應的購買紀錄 id）；完整購買紀錄走限站長的 `GET /api/myModels/admin`（`ownerModelInclude`），其餘回傳完整購買紀錄的讀取 API 也限站長。
 - store 的 `allModelList` 一律先載公開版，站長在瀏覽器端改載完整版（[composables/useFetchMyModels.ts](../composables/useFetchMyModels.ts)）；前台畫面只能用公開欄位，進價、賣出價、購買商家/平台、日期只能在後台畫面使用。
 - 公開商品 API 的規則見 [shop.md](shop.md)（`toPublicListing`、聯絡資訊需登入）。
 
 ## 輸入與輸出
+- 寫入 API 不准把 request body 整包丟給 Prisma，一律用欄位白名單轉換（例如 [server/utils/finishInfo.ts](../server/utils/finishInfo.ts) 的 `parseFinishInfoBody`、`parseListingBody`），避免前端改到 `modelId`、`id` 等不該改的欄位。
 - 富文本一律經 [utils/sanitizeDescriptionHtml.ts](../utils/sanitizeDescriptionHtml.ts) 前後端都清洗，`v-html` 只透過 `RichTextViewer` 輸出。
 - 路由/query 的 id 用 `parsePositiveInt` 解析（見 CLAUDE.md「API 呼叫方式」）。
 
@@ -28,3 +29,4 @@
 - R2 上傳/刪除 API（`/api/S3`）信任前端傳入的 bucket 名稱與檔名（限站長），可加 bucket 白名單作為額外防線。
 - 尚未設定完整的 Content-Security-Policy（目前只有 `frame-ancestors`），需盤點 Supabase、R2、Google 登入等外部來源後再加。
 - 部分舊的 `myModels` API 仍用 `parseInt` 解析 id，非數字時回 500，可改用 `parsePositiveInt`。
+- 模型尺寸（`ModelSize` post/put）、模型（`MyModel` put）、購買紀錄（`PurchaseInfo` post/put）的寫入 API 仍把 request body 整包寫入 Prisma（限站長），需改成欄位白名單。

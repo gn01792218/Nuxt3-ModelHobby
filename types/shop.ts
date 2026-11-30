@@ -29,7 +29,8 @@ export declare interface Listing {
     createdAt: string | Date
     updatedAt: string | Date
     model: Model
-    purchaseInfo: Pick<PurchaseInfo, 'id' | 'status' | 'amount'>
+    //finishInfo：購買紀錄對應的完成資訊（一對一），沒對應時為 null
+    purchaseInfo: Pick<PurchaseInfo, 'id' | 'status' | 'amount'> & { finishInfo?: { id: number, gallery: string[] } | null }
     conditionText?: string | null //只有公開明細 API 會帶，購買紀錄狀態對應的商品狀況文字
     hasContactInfo?: boolean //只有公開明細 API 會帶，賣家是否已設定聯絡資訊（不帶內容本身）
 }

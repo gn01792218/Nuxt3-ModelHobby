@@ -26,7 +26,7 @@
                 class="relative cursor-pointer overflow-hidden rounded-[1.75rem] bg-olive-950 ring-4 ring-olive-700 shadow-xl shadow-black/40"
                 @click="navigateTo(slide.to)"
             >
-                <ModelCoverImage :model="slide.model" :src="slide.imgSrc" :alt="slide.title" />
+                <ModelCoverImage :model="slide.model" :src="slide.imgSrc" :finish-fallback="slide.finishFallback ?? true" :alt="slide.title" />
                 <div class="absolute inset-x-0 top-0 h-16 bg-gradient-to-b from-black/50 to-transparent pointer-events-none" />
                 <div class="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-black/75 to-transparent pointer-events-none" />
 
