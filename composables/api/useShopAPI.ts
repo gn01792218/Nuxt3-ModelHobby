@@ -1,13 +1,29 @@
 import type { Listing, ListingConditionText, ListingFormRequest, ListingTemplate, ListingTemplateRequest, PublicListing, ShopContactInfo } from "~/types/shop";
 import useApiBase from "./useApiBase";
+import { pickFreshCache } from "~/utils/freshCache";
+
+//公開商品列表（/api/shop/listings）的各個 key，「更多商品」可沿用其中任一份
+const LISTINGS_KEYS = ['shop-listings', 'sale-listings', 'shop-related-listings'] as const
+const RELATED_LISTINGS_MAX_AGE = 5 * 60 * 1000
 
 export default () => {
   const { fetchApiBase, useFetchApi } = useApiBase()
+  //各 key 最後一次成功抓取公開列表的時間（SSR 時在伺服器記錄、隨頁面傳到瀏覽器）
+  const listingsFetchedAt = useState<Record<string, number>>('shop-listings-fetched-at', () => ({}))
+  function recordListingsFetchedAt(key: string) {
+    return ({ response }: { response: Response }) => {
+      if (response.ok) listingsFetchedAt.value = { ...listingsFetchedAt.value, [key]: Date.now() }
+    }
+  }
 
   //公開：首頁區塊與商品列表要給搜尋引擎收錄，走 SSR
-  //同一頁多個元件會呼叫（出清中、大家都想買、商品頁），dedupe: 'defer' 讓同 key 共用進行中的請求，不要取消重發
+  //同一頁多個元件會呼叫（出清中、大家都想買），dedupe: 'defer' 讓同 key 共用進行中的請求，不要取消重發
   function useListings() {
-    return useFetchApi<PublicListing[]>(`/api/shop/listings`, "get", undefined, { key: 'shop-listings', dedupe: 'defer' })
+    return useFetchApi<PublicListing[]>(`/api/shop/listings`, "get", undefined, {
+      key: 'shop-listings',
+      dedupe: 'defer',
+      onResponse: recordListingsFetchedAt('shop-listings'),
+    })
   }
   //模型卡片/展示頁的「販售中」按鈕用：每張卡片各呼叫一次，同 key 共用同一個請求（dedupe: 'defer'），
   //抓過就沿用已取得的資料（getCachedData），換頁時卡片不重抓；失敗時不跳通知、按鈕不顯示
@@ -17,10 +33,31 @@ export default () => {
       silentError: true,
       dedupe: 'defer',
       getCachedData: (key: string, nuxtApp: any) => nuxtApp.payload.data[key] ?? nuxtApp.static.data[key],
+      onResponse: recordListingsFetchedAt('sale-listings'),
     })
   }
+  //商品頁「更多商品」用：lazy 不擋換頁；5 分鐘內抓過公開列表（列表頁、首頁、上一個商品頁）就直接沿用，超過才重抓
+  //點進商品後明細一定會重抓，沿用的列表只影響推薦卡片會不會出現剛賣掉的商品
+  function useRelatedListings() {
+    const key = 'shop-related-listings'
+    return useFetchApi<PublicListing[]>(`/api/shop/listings`, "get", undefined, {
+      key,
+      lazy: true,
+      silentError: true,
+      dedupe: 'defer',
+      getCachedData: (cacheKey: string, nuxtApp: any) => {
+        if (nuxtApp.isHydrating) return nuxtApp.payload.data[cacheKey]
+        return pickFreshCache<PublicListing[]>(
+          LISTINGS_KEYS.map(listingsKey => ({ data: nuxtApp.payload.data[listingsKey], fetchedAt: listingsFetchedAt.value[listingsKey] })),
+          RELATED_LISTINGS_MAX_AGE,
+        )
+      },
+      onResponse: recordListingsFetchedAt(key),
+    })
+  }
+  //商品明細：lazy 不擋換頁（商品頁先顯示骨架畫面）；錯誤（例如已下架的 404）由商品頁自己顯示，不跳通知
   function useListing(id: number) {
-    return useFetchApi<PublicListing>(`/api/shop/listings/${id}`, "get", undefined, { key: `shop-listing-${id}` })
+    return useFetchApi<PublicListing>(`/api/shop/listings/${id}`, "get", undefined, { key: `shop-listing-${id}`, lazy: true, silentError: true })
   }
   //owner：上架管理
   //帶 modelId 只取該模型的商品（含已下架、已售完）
@@ -91,6 +128,7 @@ export default () => {
     deleteListingTemplate,
     useListings,
     useListingsSilently,
+    useRelatedListings,
     useListing,
     getAdminListings,
     addListing,

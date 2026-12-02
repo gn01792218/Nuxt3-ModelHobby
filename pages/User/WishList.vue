@@ -57,5 +57,5 @@ const {
     selectedKeyword,
     filteredModels,
     reSetFilter,
-} = useModelFilter(myFavoriteModels, { optionsSource: 'models' })
+} = useModelFilter(myFavoriteModels, { optionsSource: 'models', query: {} })
 </script>

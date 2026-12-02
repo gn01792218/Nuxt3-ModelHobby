@@ -10,7 +10,7 @@
         <!-- 沒有任何完成照片（例如從商品頁收藏的未組裝模型）：顯示主圖，並引導前往選購或聯絡賣家 -->
         <section v-if="!hasGallery" class="mx-auto mb-6 max-w-xl">
             <div v-if="currentModel.main_img" class="relative mb-4 aspect-[4/3] w-full overflow-hidden rounded-md bg-olive-950">
-                <NuxtImg class="absolute inset-0 h-full w-full object-contain" :modifiers="{rotate: null}" format="webp" :src="getModelMainImagePublicUrl(currentModel.main_img)" :alt="getModelDisplayName(currentModel)" />
+                <NuxtImg class="absolute inset-0 h-full w-full object-contain" :modifiers="{rotate: null}" format="webp" sizes="100vw sm:576px" :src="getModelMainImagePublicUrl(currentModel.main_img)" :alt="getModelDisplayName(currentModel)" />
             </div>
             <div class="rounded-xl bg-steel-900/60 p-4 text-center ring-1 ring-steel-500/30 sm:p-6">
                 <template v-if="saleListing">

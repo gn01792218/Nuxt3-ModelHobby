@@ -44,6 +44,7 @@
 import useShopAPI from "~/composables/api/useShopAPI"
 import { ListingSort } from "~/types/shop"
 import type { Model } from "~/types/model"
+import { readQueryCode, toQueryCode } from "~/utils/queryState"
 
 useHead({
     title: '模型出清 | Hobby 模時間 Time',
@@ -68,10 +69,19 @@ const {
     selectedKeyword,
     filteredModels,
     reSetFilter: reSetOptionFilter,
-} = useModelFilter(listingModels, { optionsSource: 'models' })
+} = useModelFilter(listingModels, { optionsSource: 'models', query: {} })
 
 const sortOptions = Object.values(ListingSort)
 const selectedSort = ref<ListingSort>(ListingSort.最新上架)
+//排序名稱含「：→」等符號，網址改用英文代碼
+const SORT_QUERY_CODES: Record<string, ListingSort> = {
+    latest: ListingSort.最新上架,
+    'price-asc': ListingSort.價格低到高,
+    'price-desc': ListingSort.價格高到低,
+}
+useQuerySync({
+    sort: { state: selectedSort, defaultValue: ListingSort.最新上架, fromQuery: raw => readQueryCode(raw, SORT_QUERY_CODES), toQuery: value => toQueryCode(value, SORT_QUERY_CODES) },
+})
 
 const displayListings = computed(() => {
     const modelIds = new Set(filteredModels.value.map(model => model.id))

@@ -26,8 +26,9 @@ import { useMyModelStore } from "~/store/useMyModelStore"
 const { setOpenRouteGuardPanel } = useMyModelStore()
 const { openRouteGuardPanel } = storeToRefs(useMyModelStore())
 
+const route = useRoute()
 function toLoginPage(){
    setOpenRouteGuardPanel(false)
-   navigateTo('/login') 
+   navigateTo(getLoginRoute(route.fullPath))
 }
 </script>

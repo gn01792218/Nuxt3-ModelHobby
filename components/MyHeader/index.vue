@@ -9,10 +9,9 @@
                     <UButton class="flex items-center" label="Logout" icon="i-heroicons-user-16-solid" size="sm"
                         color="gray" variant="outline" :trailing="false" @click="logout" />
                 </div>
+                <!-- 帶上目前頁面，登入後跳回原頁 -->
                 <UButton v-else class="flex items-center" icon="i-heroicons-user" size="sm" color="primary"
-                    variant="solid" :trailing="false">
-                    <NuxtLink to="/login">Login</NuxtLink>
-                </UButton>
+                    variant="solid" :trailing="false" :to="getLoginRoute(route.fullPath)" label="Login" />
             </div>
         </header>
         <!-- header 是 fixed，用同高度的佔位把內容往下推；量到實際高度前先用預估值 -->
@@ -64,6 +63,11 @@ onMounted(() => {
 onBeforeUnmount(() => {
     window.removeEventListener('scroll', handleScrolling)
     headerResizeObserver?.disconnect()
+    document.documentElement.style.removeProperty('--header-height')
+})
+//把 header 實際高度提供給全站通知定位（.toast-below-header），通知才不會蓋住 header 的登入/登出按鈕
+watch(headerHeight, (height) => {
+    document.documentElement.style.setProperty('--header-height', `${height}px`)
 })
 
 //背景顏色

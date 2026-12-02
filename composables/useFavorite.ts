@@ -10,6 +10,7 @@ export default () => {
   const { user } = useUser()
   const { fetchApiBase } = useApiBase()
   const { updateModelFavorites } = useMyModelStore()
+  const route = useRoute()
 
   function isFavoritedByMe(model: Model) {
     return isFavoritedBy(model, user.value?.id)
@@ -21,7 +22,8 @@ export default () => {
 
   async function toggleFavorite(model: Model) {
     if (!user.value) {
-      navigateTo('/login')
+      //帶上目前頁面，登入後跳回原本的商品/展示頁
+      navigateTo(getLoginRoute(route.fullPath))
       return
     }
     if (pendingModelIds.has(model.id)) return

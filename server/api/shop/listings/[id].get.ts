@@ -7,19 +7,20 @@ import { toPublicListing } from '~/utils/shopListing'
 
 // 公開商品明細：已下架的商品不對外顯示，已售完仍可看到（標示售完）
 // 一併帶出購買紀錄目前狀態對應的商品狀況文字（沒設定時為 null），以及賣家是否已設定聯絡資訊（不帶內容）
+// 三個查詢用 $transaction 批次送出：連線走 pgbouncer 時每次查詢都要多等幾趟網路往返，分開查會慢一倍以上；
+// 狀況文字只有每種狀態一筆，直接全部取回再挑目前狀態那一筆，省掉「先查商品才知道狀態」的第二輪查詢
 export default defineEventHandler(async (event) => {
     const id = parsePositiveInt(event.context.params?.id)
-    const listing = id ? await prisma.listing.findUnique({
-        where: { id },
-        include: listingInclude,
-    }) : null
+    if (!id) throw createError({ statusCode: 404, statusMessage: 'Listing not found' })
+    const [listing, conditions, contactInfo] = await prisma.$transaction([
+        prisma.listing.findUnique({ where: { id }, include: listingInclude }),
+        prisma.listingConditionText.findMany({ select: { status: true, content: true } }),
+        prisma.shopContactInfo.findUnique({ where: { id: 1 } }),
+    ])
     if (!listing || listing.status === ListingStatus.已下架) {
         throw createError({ statusCode: 404, statusMessage: 'Listing not found' })
     }
-    const [condition, contactInfo] = await Promise.all([
-        prisma.listingConditionText.findUnique({ where: { status: listing.purchaseInfo.status } }),
-        prisma.shopContactInfo.findUnique({ where: { id: 1 } }),
-    ])
+    const condition = conditions.find(item => item.status === listing.purchaseInfo.status)
     return {
         ...toPublicListing(listing),
         conditionText: condition?.content ?? null,

@@ -26,7 +26,7 @@
             </div>
             <p class="text-gray-500 mt-1 mb-5">
                 還沒有帳號?
-                <NuxtLink to="/signUp">註冊一個</NuxtLink>
+                <NuxtLink :to="{ path: '/signUp', query: getLoginRoute(route.query.redirect).query }">註冊一個</NuxtLink>
             </p>
             <UButton class="block ml-auto" icon="i-heroicons-home-solid" size="sm" color="primary" variant="outline" :trailing="false">
                 <NuxtLink to="/">
@@ -42,5 +42,6 @@ definePageMeta({
     layout: "login"
 })
 const { login, loginWithGoogle, email, password } = useAuth()
+const route = useRoute()
 
 </script>

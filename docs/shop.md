@@ -27,12 +27,14 @@
 - 商品描述常用訊息範本（`ListingTemplate`）：上架管理頁「上架基礎設置」裡的「常用上架訊息」按鈕開啟列表彈窗 [components/Shop/TemplateListModal.vue](../components/Shop/TemplateListModal.vue) 新增/編輯/刪除，上架彈窗可新增/編輯並點選插入描述游標位置（沒點過編輯區時加在最後）；兩處共用 [composables/useListingTemplates.ts](../composables/useListingTemplates.ts) 的同一份清單，編輯彈窗為 [components/Shop/TemplateEditorModal.vue](../components/Shop/TemplateEditorModal.vue)。插入的是內容複本，改/刪範本不影響已上架商品；範本不開放插圖，避免刪商品時清掉範本共用的圖片。API 在 `/api/shop/templates`，限 owner。
 - 上架管理的商品依狀態分「上架中／已下架／已售完」分頁（預設上架中，分頁內依建立時間新到舊）；商品不論狀態都佔用其購買紀錄，刪除商品後該購買紀錄才回到「可上架的購買紀錄」。
 - 上架管理的商品篩選用 `ModelFilterPanel` + `useModelFilter`，三個分頁共用同一組條件、分頁數量為篩選後筆數；品牌/類型/比例/題材比對商品的模型，關鍵字同時比對模型欄位與商品標題。
+- 上架管理兩組篩選與兩組分頁都放進網址：篩選參數分別加 `listing-`、`listable-` 前綴，分頁用 `listing-tab`、`listable-tab`（值為分頁名稱，預設分頁不寫進網址）。
 - 上架管理的「可上架的購買紀錄」依購買紀錄狀態分「已組裝／未組裝／完成品」分頁（預設已組裝），用共用的 `ModelFilterPanel` + `useModelFilter` 篩選（選項只列可上架模型實際有的值），三個分頁共用同一組條件、分頁數量為篩選後筆數；資料來自 store 的 `myModelList`，不另打 API。
 - 模型有上架中商品時，展示頁顯示「此模型販售中」按鈕、模型卡片（[components/MyModel/GalleryCard.vue](../components/MyModel/GalleryCard.vue)，首頁、探索更多、搜尋、我的收藏共用）底部顯示「販售中 NT$xxx」按鈕，多件時都連到最低價那件；判斷一律用 [composables/useSaleListings.ts](../composables/useSaleListings.ts) 的 `getSaleListing`（沿用 `useListings` 的公開列表，各處共用同一份資料），不要各自打 API 查。
 - 商品頁標題旁的收藏按鈕就是收藏對應的模型（沿用 `FavoriteButton`，模型取自 store 的 `allModelList`），與展示頁共用收藏數，也是「大家都想買」的排序依據；商品沒有獨立的收藏。
 - 首頁「出清中」區塊 [components/Home/ShopSection.vue](../components/Home/ShopSection.vue) 由 [components/MyHeader/index.vue](../components/MyHeader/index.vue) 在首頁渲染：手機放在輪播圖上方，md 以上絕對定位疊在輪播圖上緣（不放在 `pages/index.vue`），用 `GlowBorder` 外框包住無限跑馬燈，列出全部上架中商品（最新上架在前，數量少時重複補滿一輪），滑鼠移入/按住/鍵盤聚焦時暫停；卡片用橫向小卡 [components/Shop/ListingMiniCard.vue](../components/Shop/ListingMiniCard.vue)。
 - 首頁「熱門排行」有「大家都想買」頁籤列出上架商品，規則見 [favorites.md](favorites.md)。
-- 商品頁底部「更多商品」依同類別、同品牌、同比例、同題材分區列出其他上架商品（[utils/relatedListings.ts](../utils/relatedListings.ts) 的 `pickRelatedListings`，各隨機取 8 筆、排除目前商品，讓每個商品都有曝光機會），四區都沒有時改列「其他商品」（`pickOtherListings`）；資料沿用 `useListings` 的 SSR 列表，不另打 API。
+- 商品頁底部「更多商品」依同類別、同品牌、同比例、同題材分區列出其他上架商品（[utils/relatedListings.ts](../utils/relatedListings.ts) 的 `pickRelatedListings`，各隨機取 8 筆、排除目前商品，讓每個商品都有曝光機會），四區都沒有時改列「其他商品」（`pickOtherListings`）；資料用 `useRelatedListings`（lazy，不擋換頁），5 分鐘內抓過公開列表（列表頁、首頁、上一個商品頁）就沿用，超過才重抓，判斷用 [utils/freshCache.ts](../utils/freshCache.ts) 的 `pickFreshCache`。
+- 商品頁明細（`useListing`）是 lazy、不 await：換頁時立刻切到商品頁並顯示骨架畫面 [components/Shop/ListingDetailSkeleton.vue](../components/Shop/ListingDetailSkeleton.vue)，商品頁版面有變動時骨架跟著調；錯誤不跳通知，由頁面顯示（404 顯示已下架、其他錯誤可重新載入）。
 - SSR 頁面需要隨機時，用 `useState` 產生隨機種子（伺服器產生、隨頁面傳到瀏覽器）再用 `seededPick` 洗牌，不要直接 `Math.random()` 排序，避免伺服器與瀏覽器結果不一致。
 - 商品要顯示收藏或依收藏數處理時，用 `getListingFavoriteModel` 取 store 中帶收藏的模型，不要各自重寫查找邏輯。
 - 展示頁的販售中按鈕用 [components/Shop/SaleButton.vue](../components/Shop/SaleButton.vue)。
@@ -43,6 +45,7 @@
 - 我的模型詳細頁的購買資訊卡片顯示對應的完成資訊（`getLinkedFinishInfo`、`getFinishInfoLabel`）；商品頁有對應完成照時「看這件商品的完成作品」連到展示頁的 `#finish-完成資訊id` 錨點，否則連到整個模型的完成作品。
 - 商品描述插圖的清檔沿用 `useDescriptionImageCleanup`（規則見 [finish-info-description.md](finish-info-description.md)），刪除商品時也只刪編輯器上傳的描述圖。
 - 商品沒上傳實拍照時，顯示的是模型既有的完成照/主圖（直接引用 DB 路徑），不會另外複製上傳；這些共用圖片在任何商品流程都不能刪。
+- 僅限面交（`meetupOnly`）的商品頁不顯示超商運費表，改顯示一句面交取貨說明；下單須知傳 `meetup-only` 隱藏超商寄送專用的條目（運費與分箱、超商理賠、超商取貨期限、門市資訊、運送損壞）。新增超商專用的下單須知條目時同樣加上這個判斷；條款頁維持完整內容。
 - 下單須知 [components/Shop/OrderNotice.vue](../components/Shop/OrderNotice.vue) 與運費表 [components/Shop/ShippingFeeTable.vue](../components/Shop/ShippingFeeTable.vue) 是明細頁、條款頁（之後的結帳頁）共用的唯一來源，文案裡的數字從 `SHOP_RULES` 帶入。
 
 ## 轉帳匯款（購物車開放前）
@@ -50,9 +53,9 @@
 - 聯絡資訊存 `ShopContactInfo`（LINE ID、Email、電話；全站一筆、id 固定 1），在上架管理「上架基礎設置 → 聯絡資訊」編輯（[components/Shop/ContactInfoModal.vue](../components/Shop/ContactInfoModal.vue)）。
 - 欄位整理與檢查用 [utils/shopContactInfo.ts](../utils/shopContactInfo.ts)：`normalizeContactInfo` 整理輸入、`validateContactInfo` 前後端共用（全部留空即清除設定）、是否有設定一律用 `isContactInfoConfigured`（至少一種聯絡方式）。
 - API：`GET /api/shop/contact-info` 需登入（未登入 401），`PUT` 限 owner；聯絡資訊不放進公開 API 或 SSR 內容，公開明細 API 只帶 `hasContactInfo` 布林。
-- 商品頁購物車按鈕下方用 [components/Shop/BankTransferNotice.vue](../components/Shop/BankTransferNotice.vue) 顯示提示，商品有剩餘數量且 `hasContactInfo` 為 true 才顯示；點「轉帳匯款」開彈窗時才抓資料，未登入顯示前往登入。
-- 聯絡賣家彈窗共用 [components/Shop/ContactSellerModal.vue](../components/Shop/ContactSellerModal.vue)（標題與說明文字依情境傳入，含登入檢查、聯絡方式複製、防詐聲明），商品頁轉帳匯款與展示頁「聯絡賣家詢問」都用它，不要各自重寫。
-- 交易安全與防詐聲明 [components/Shop/AntiFraudNotice.vue](../components/Shop/AntiFraudNotice.vue) 是轉帳匯款彈窗、商品明細頁、條款頁共用的唯一來源，調整文案只改這裡。
+- 購物車開放前商品頁不顯示購物車按鈕，購買主按鈕用 [components/Shop/ContactBuyButton.vue](../components/Shop/ContactBuyButton.vue)（「聯絡購買」），商品有剩餘數量且 `hasContactInfo` 為 true 才顯示；已售完改顯示 disabled 的「已售完」按鈕。點按鈕開彈窗時才抓資料。
+- 聯絡賣家彈窗共用 [components/Shop/ContactSellerModal.vue](../components/Shop/ContactSellerModal.vue)（標題與說明文字依情境傳入，含登入檢查、聯絡方式複製、防詐聲明），商品頁聯絡購買與展示頁「聯絡賣家詢問」都用它，不要各自重寫。未登入時說明為什麼要登入（防冒充賣家詐騙）並附可展開的防詐聲明，「前往登入」用 `getLoginRoute` 帶上目前頁面，登入後跳回。
+- 交易安全與防詐聲明 [components/Shop/AntiFraudNotice.vue](../components/Shop/AntiFraudNotice.vue) 是聯絡賣家彈窗、商品明細頁、條款頁共用的唯一來源，調整文案只改這裡。
 
 ## 運費
 - 費率表放 [data/shop.ts](../data/shop.ts) 的 `SHIPPING_FEE_TABLE`，計算用 [utils/shippingFee.ts](../utils/shippingFee.ts) 的 `getShippingFee`（面交免運、超商依商品總額級距整筆收一次），表格顯示用 `getShippingFeeRows`；超商調價只改設定檔。

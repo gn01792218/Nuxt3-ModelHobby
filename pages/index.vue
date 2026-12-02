@@ -46,6 +46,7 @@
 </template>
 <script setup lang="ts">
 import { ModelType, type Model } from "@/types/model"
+import { readQueryCode, toQueryCode } from "~/utils/queryState"
 
 const { showcaseReadyModels } = useMyModel()
 const { favoriteCount } = useFavorite()
@@ -62,10 +63,19 @@ const {
   selectedKeyword,
   filteredModels: filteredByOptions,
   reSetFilter: reSetOptionFilter,
-} = useModelFilter(showcaseReadyModels, { excludeTypeOptions: [ModelType.工具, ModelType.顏料, ModelType.成品模型] })
+} = useModelFilter(showcaseReadyModels, { excludeTypeOptions: [ModelType.工具, ModelType.顏料, ModelType.成品模型], query: {} })
 
 const sortOptions = ['最新完成在前', '收藏數：多→少', '最早新增在前']
 const selectedSort = ref(sortOptions[0])
+//排序名稱含「：→」等符號，網址改用英文代碼
+const SORT_QUERY_CODES: Record<string, string> = {
+  finished: '最新完成在前',
+  favorites: '收藏數：多→少',
+  oldest: '最早新增在前',
+}
+useQuerySync({
+  sort: { state: selectedSort, defaultValue: sortOptions[0], fromQuery: raw => readQueryCode(raw, SORT_QUERY_CODES), toQuery: value => toQueryCode(value, SORT_QUERY_CODES) },
+})
 
 const filteredModels = computed<Model[]>(() => {
   const result = filteredByOptions.value

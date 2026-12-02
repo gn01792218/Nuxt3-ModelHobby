@@ -6,7 +6,7 @@
     >
         <!-- 圖片區：固定比例 + object-cover，避免圖片被拉伸變形 -->
         <div class="relative aspect-[4/3] w-full overflow-hidden bg-olive-950">
-            <ModelCoverImage :model="model" />
+            <ModelCoverImage :model="model" sizes="50vw sm:33vw lg:300px" />
             <div class="absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-olive-950/95 to-transparent" />
             <FavoriteButton class="absolute top-2 right-2 z-10 flex min-h-11 min-w-11 items-center justify-center rounded-sm bg-olive-950/80 px-2 py-1 text-orange-400 ring-1 ring-olive-600/60" :model="model" />
         </div>

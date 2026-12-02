@@ -16,6 +16,11 @@ body {
     clip-path: polygon(50% 0%, 100% 20%, 100% 80%, 50% 100%, 0% 80%, 0% 20%);
 }
 
+/* 全站通知（UNotifications）貼齊固定 Header 的下緣；--header-height 由 MyHeader 量測後設定，沒有 Header 的頁面（登入/註冊）為 0 */
+.toast-below-header{
+    top: var(--header-height, 0px);
+}
+
 .my-input{
     @apply w-[180px] p-2 rounded-md
 }

@@ -3,10 +3,29 @@
         <div class="space-y-4 p-4">
             <h2 class="text-lg font-bold">{{ title }}</h2>
             <div v-if="!user" class="space-y-4 text-sm">
-                <p class="text-steel-500">請先登入才能查看賣家的聯絡資訊。</p>
+                <div class="space-y-2 text-steel-500">
+                    <p>登入後就能查看賣家的聯絡方式，登入完會自動回到這一頁。</p>
+                    <p>為什麼要登入？賣家聯絡方式只提供給登入會員，避免被他人大量抓取、冒充賣家要求匯款（三角詐騙）；匯款帳號也只會由賣家在你聯絡後私下提供。</p>
+                </div>
+                <div class="border-t border-steel-500/30 pt-3">
+                    <button
+                        type="button"
+                        class="flex w-full items-center justify-between text-left text-sm font-bold"
+                        :aria-expanded="showAntiFraud"
+                        @click="showAntiFraud = !showAntiFraud"
+                    >
+                        交易安全與防詐說明
+                        <UIcon name="i-heroicons-chevron-down" class="transition-transform motion-reduce:transition-none" :class="showAntiFraud ? 'rotate-180' : ''" />
+                    </button>
+                    <CollapseSection :open="showAntiFraud">
+                        <div class="max-h-[40vh] overflow-y-auto pt-2">
+                            <ShopAntiFraudNotice />
+                        </div>
+                    </CollapseSection>
+                </div>
                 <div class="flex justify-end gap-3">
                     <UButton label="取消" color="gray" variant="outline" @click="isOpen = false" />
-                    <UButton to="/login" label="前往登入" color="primary" />
+                    <UButton :to="getLoginRoute(route.fullPath)" label="前往登入" color="primary" />
                 </div>
             </div>
             <div v-else-if="loading" class="py-6 text-center text-sm text-steel-500">讀取中…</div>
@@ -41,7 +60,7 @@
 import useShopAPI from "~/composables/api/useShopAPI"
 import type { ShopContactInfo } from "~/types/shop"
 
-// 聯絡賣家彈窗（商品頁轉帳匯款、展示頁詢問販售共用）：打開時才抓聯絡資訊（需登入，不寫進 SSR HTML），附防詐聲明
+// 聯絡賣家彈窗（商品頁聯絡購買、展示頁詢問販售共用）：打開時才抓聯絡資訊（需登入，不寫進 SSR HTML），附防詐聲明；未登入時說明登入理由，前往登入帶上目前頁面供登入後跳回
 const props = defineProps<{
     title: string
     intro: string //列出聯絡方式前的說明文字，依使用情境不同
@@ -49,6 +68,8 @@ const props = defineProps<{
 const isOpen = defineModel<boolean>({ default: false })
 
 const { user } = useUser()
+const route = useRoute()
+const showAntiFraud = ref(false)
 const { getContactInfo } = useShopAPI()
 const { sendToast } = useMyToast()
 

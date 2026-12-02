@@ -16,7 +16,7 @@ export function normalizeContactInfo(input?: Partial<Record<keyof ShopContactInf
   return result
 }
 
-// 至少有一種聯絡方式，商品頁才顯示轉帳匯款提示
+// 至少有一種聯絡方式，商品頁才顯示「聯絡購買」按鈕
 export function isContactInfoConfigured(info?: Partial<ShopContactInfo> | null): boolean {
   const normalized = normalizeContactInfo(info)
   return Object.values(normalized).some(value => value !== '')

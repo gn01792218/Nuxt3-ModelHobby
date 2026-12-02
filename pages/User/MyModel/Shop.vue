@@ -37,7 +37,7 @@
                         <UCard v-for="listing in item.listings" :key="listing.id" :ui="{ body: { padding: 'p-3' } }">
                             <div class="flex gap-3">
                                 <div class="relative h-20 w-24 shrink-0 overflow-hidden rounded bg-olive-950">
-                                    <ModelCoverImage :model="listing.model" :src="getListingImages(listing)[0]" :finish-fallback="false" />
+                                    <ModelCoverImage :model="listing.model" :src="getListingImages(listing)[0]" :finish-fallback="false" sizes="96px" />
                                 </div>
                                 <div class="min-w-0 flex-1 text-sm">
                                     <TruncateText class="font-bold" :text="listing.model.name_zh" />
@@ -123,6 +123,7 @@ import { ModelStatus, type Model } from "~/types/model"
 import type { PurchaseInfo } from "~/types/purchaseInfo"
 import { ListingStatus, type Listing, type ListingFormSource } from "~/types/shop"
 import { replaceItemById } from "~/utils/replaceItemById"
+import { readQueryOption, type RawQueryValue } from "~/utils/queryState"
 
 const { getAdminListings, updateListing, deleteListing } = useShopAPI()
 const { processRemoveFinishInfoImgs } = useS3()
@@ -137,7 +138,8 @@ const formSource = ref<ListingFormSource>()
 // 上架管理的篩選三個分頁共用：品牌/類型/比例/題材比對商品的模型，關鍵字同時比對模型欄位與商品標題
 const { matchesKeyword } = useModelKeywordFilter()
 const listingModels = computed(() => [...new Map(listings.value.map(listing => [listing.model.id, listing.model])).values()])
-const listingFilter = reactive(useModelFilter(listingModels, { optionsSource: 'models' }))
+//本頁有兩組篩選，網址參數分別加 listing- / listable- 前綴
+const listingFilter = reactive(useModelFilter(listingModels, { optionsSource: 'models', query: { prefix: 'listing-' } }))
 const filteredListings = computed(() => {
     const modelIds = new Set(filterModelsByCriteria(listingModels.value, {
         brand: listingFilter.selectedBrand,
@@ -152,9 +154,10 @@ const filteredListings = computed(() => {
 })
 
 // 上架管理依商品狀態分頁，預設停在上架中；分頁內沿用 API 的建立時間新到舊順序，數量為篩選後的筆數
+const LISTING_TAB_STATUSES = [ListingStatus.上架中, ListingStatus.已下架, ListingStatus.已售完]
 const listingTabIndex = ref(0)
 const listingTabItems = computed(() =>
-    [ListingStatus.上架中, ListingStatus.已下架, ListingStatus.已售完].map((status) => {
+    LISTING_TAB_STATUSES.map((status) => {
         const statusListings = filteredListings.value.filter(listing => listing.status === status)
         return { label: ListingStatus[status], count: statusListings.length, listings: statusListings }
     })
@@ -177,19 +180,37 @@ const {
     selectedKeyword,
     filteredModels,
     reSetFilter,
-} = useModelFilter(listableModels, { optionsSource: 'models' })
+} = useModelFilter(listableModels, { optionsSource: 'models', query: { prefix: 'listable-' } })
 const filteredListablePurchaseInfos = computed(() => {
     const modelIds = new Set(filteredModels.value.map(model => model.id))
     return listablePurchaseInfos.value.filter(({ model }) => modelIds.has(model.id))
 })
 // 可上架的購買紀錄依購買紀錄狀態分頁，預設停在已組裝；數量為篩選後的筆數
+const LISTABLE_TAB_STATUSES = [ModelStatus.已組裝, ModelStatus.未組裝, ModelStatus.完成品]
 const listableTabIndex = ref(0)
 const listableTabItems = computed(() =>
-    [ModelStatus.已組裝, ModelStatus.未組裝, ModelStatus.完成品].map((status) => {
+    LISTABLE_TAB_STATUSES.map((status) => {
         const purchaseInfos = filteredListablePurchaseInfos.value.filter(({ purchaseInfo }) => purchaseInfo.status === status)
         return { label: ModelStatus[status], count: purchaseInfos.length, purchaseInfos }
     })
 )
+
+//分頁停在哪一頁也放進網址，用分頁名稱表示（預設分頁不寫進網址）
+function tabQueryField(state: Ref<number>, labels: string[]) {
+    return {
+        state,
+        defaultValue: 0,
+        fromQuery: (raw: RawQueryValue) => {
+            const label = readQueryOption(raw, labels)
+            return label === undefined ? undefined : labels.indexOf(label)
+        },
+        toQuery: (index: number) => labels[index],
+    }
+}
+useQuerySync({
+    'listing-tab': tabQueryField(listingTabIndex, LISTING_TAB_STATUSES.map(status => ListingStatus[status])),
+    'listable-tab': tabQueryField(listableTabIndex, LISTABLE_TAB_STATUSES.map(status => ModelStatus[status])),
+})
 
 onMounted(async () => {
     setLoadingState(true)

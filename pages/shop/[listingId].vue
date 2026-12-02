@@ -15,7 +15,7 @@
                     :thumbs-per-view-md="6"
                 />
                 <div v-else class="relative aspect-[4/3] w-full overflow-hidden rounded-md bg-olive-950">
-                    <ModelCoverImage :model="listing.model" :finish-fallback="false" :alt="title" />
+                    <ModelCoverImage :model="listing.model" :finish-fallback="false" :alt="title" sizes="100vw md:512px" />
                 </div>
             </section>
             <section class="min-w-0 space-y-4 md:col-start-2 md:row-start-1">
@@ -38,10 +38,8 @@
                         <span v-else>面交（{{ SHOP_RULES.meetupCity }}）、7-11、全家</span>
                     </dd>
                 </dl>
-                <div class="space-y-2">
-                    <UButton block size="lg" color="primary" disabled label="購物車即將開放" icon="i-heroicons-shopping-cart" />
-                    <ShopBankTransferNotice v-if="available > 0 && listing.hasContactInfo" class="text-center" />
-                </div>
+                <UButton v-if="available <= 0" block size="lg" color="gray" disabled label="已售完" />
+                <ShopContactBuyButton v-else-if="listing.hasContactInfo" />
                 <NuxtLink v-if="galleryLink" :to="galleryLink.to" class="inline-flex items-center gap-1 text-sm text-main-300 underline">
                     <UIcon name="i-heroicons-photo" /> {{ galleryLink.label }}
                 </NuxtLink>
@@ -54,10 +52,17 @@
         </section>
 
         <section class="mt-8 rounded-xl bg-steel-900/60 p-4 text-steel-200 ring-1 ring-steel-500/30 sm:p-6">
-            <h2 class="mb-3 text-lg font-bold text-steel-100">運費說明</h2>
-            <ShopShippingFeeTable />
+            <!-- 僅限面交的商品不顯示超商運費表與超商專用的下單須知，避免跟上方取貨方式矛盾 -->
+            <template v-if="listing.meetupOnly">
+                <h2 class="mb-3 text-lg font-bold text-steel-100">取貨說明</h2>
+                <p class="text-sm leading-relaxed">此商品僅限面交（{{ SHOP_RULES.meetupCity }}），免運費，時間地點與賣家另外約定。</p>
+            </template>
+            <template v-else>
+                <h2 class="mb-3 text-lg font-bold text-steel-100">運費說明</h2>
+                <ShopShippingFeeTable />
+            </template>
             <h2 class="mb-3 mt-6 text-lg font-bold text-steel-100">下單須知</h2>
-            <ShopOrderNotice />
+            <ShopOrderNotice :meetup-only="listing.meetupOnly" />
             <h2 class="mb-3 mt-6 text-lg font-bold text-steel-100">交易安全與防詐</h2>
             <ShopAntiFraudNotice />
         </section>
@@ -73,9 +78,19 @@
         </section>
     </main>
     <div v-else-if="error" class="py-20 text-center text-steel-300">
-        <p class="mb-4">找不到這個商品，可能已經下架。</p>
-        <UButton to="/shop" color="primary" label="回商品列表" />
+        <template v-if="error.statusCode === 404">
+            <p class="mb-4">找不到這個商品，可能已經下架。</p>
+            <UButton to="/shop" color="primary" label="回商品列表" />
+        </template>
+        <template v-else>
+            <p class="mb-4">商品載入失敗，請稍後再試。</p>
+            <div class="flex justify-center gap-3">
+                <UButton color="primary" label="重新載入" :loading="status === 'pending'" @click="refresh()" />
+                <UButton to="/shop" color="gray" label="回商品列表" />
+            </div>
+        </template>
     </div>
+    <ShopListingDetailSkeleton v-else />
 </template>
 
 <script setup lang="ts">
@@ -86,8 +101,10 @@ import type { Model } from "~/types/model"
 import type { ListingCategoryField } from "~/utils/relatedListings"
 
 const listingId = Number(useRoute().params.listingId)
-const { useListing, useListings } = useShopAPI()
-const [{ data: listing, error }, { data: allListings }] = await Promise.all([useListing(listingId), useListings()])
+const { useListing, useRelatedListings } = useShopAPI()
+//兩支都是 lazy、不 await：換頁時立刻切到商品頁並顯示骨架畫面，資料回來再補上（SSR 仍會等資料抓完才輸出）
+const { data: listing, error, status, refresh } = useListing(listingId)
+const { data: allListings } = useRelatedListings()
 
 const title = computed(() => listing.value ? getListingTitle(listing.value) : '')
 const available = computed(() => listing.value ? getListingAvailable(listing.value) : 0)

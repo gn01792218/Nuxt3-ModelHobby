@@ -39,7 +39,7 @@
                         </span>
                     </span>
                     <div class="relative w-12 h-12 overflow-hidden rounded-md flex-shrink-0 bg-olive-950" :class="rankTiers[index]?.imgRingClass">
-                        <ModelCoverImage :model="item.model" :src="item.imgSrc" :finish-fallback="item.finishFallback ?? true" :alt="item.title" />
+                        <ModelCoverImage :model="item.model" :src="item.imgSrc" :finish-fallback="item.finishFallback ?? true" :alt="item.title" sizes="48px" />
                     </div>
                     <div class="flex-1 min-w-0">
                         <TruncateText class="text-white" :class="rankTiers[index] ? 'font-bold' : ''" :text="item.title" />

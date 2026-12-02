@@ -11,6 +11,11 @@ export default () => {
     return await useFetchApi(`/api/myModels`,"get", undefined, { key: 'all-models', ...options });
     // return models as Model[];
   }
+  //瀏覽器端重新抓公開版模型列表（不經 useFetch 快取），用於站長登出後把完整版換掉
+  async function fetchPublicModels() {
+    const models = await fetchApiBase(`/api/myModels`, "get");
+    return models as Model[] | null;
+  }
   //站長專用：完整模型列表（含進價等購買紀錄欄位）
   async function getOwnerModels() {
     const models = await fetchApiBase(`/api/myModels/admin`, "get");
@@ -102,6 +107,7 @@ export default () => {
     //methods
     getAllModels,
     getOwnerModels,
+    fetchPublicModels,
     getMyModels,
     getMyModel,
     addMyModel,

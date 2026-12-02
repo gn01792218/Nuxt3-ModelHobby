@@ -5,15 +5,15 @@ export default defineNuxtRouteMiddleware(async (to) => {
   const { ensureOwnerStatus } = useOwner()
   const isOwner = await ensureOwnerStatus()
 
-  if (to.path.includes("MyModel")) {
+  if (isOwnerOnlyPath(to.path)) {
     if (!isOwner) return navigateTo('/')
     return
   }
 
-  if (to.path.includes("WishList")) {
+  if (isMemberOnlyPath(to.path)) {
     const token = useSupabaseToken()
     if (!token) {
-      return navigateTo('/login')
+      return navigateTo(getLoginRoute(to.fullPath))
     }
   }
 })
