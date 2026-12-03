@@ -15,7 +15,7 @@
         <div class="p-2 sm:p-3">
             <TruncateText class="text-sm sm:text-base font-black uppercase tracking-wide text-olive-50" :text="getModelDisplayName(model)" />
             <ModelTagChips class="mt-2" :model="model" />
-            <p class="mt-2 text-[11px] text-olive-300">作者：{{ authorName }}</p>
+            <p class="mt-2 text-xs text-olive-300">作者：{{ authorName }}</p>
             <!-- 這款模型有上架中的商品時，直接前往商品頁（多件時最低價那件）；阻止冒泡，避免同時觸發卡片的前往展示頁 -->
             <NuxtLink
                 v-if="saleListing"

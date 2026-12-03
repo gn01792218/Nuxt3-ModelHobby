@@ -1,7 +1,7 @@
 <template>
     <div class="w-full h-screen flex justify-center items-center">
         <section class="w-[400px] bg-primary-200 p-5 rounded-lg shadow-lg shadow-primary-500">
-            <h1 class="text-2xl font-bold mb-5">User SignUp</h1>
+            <h1 class="text-2xl font-bold mb-5">會員註冊</h1>
             <MyInput class="w-full mb-2" type="email" placeholder="帳號" v-model="email" required />
             <MyInput class="w-full mb-2" type="password" placeholder="密碼" v-model="password" autocomplete="true" required />
             <MyInput class="w-full mb-2" type="text" placeholder="名稱(非必填)" v-model="name" />
@@ -13,7 +13,7 @@
             <p class="text-gray-500 mt-1 mb-5">
                 已經有帳號了?
             </p>
-            <UButton class="w-full flex items-center justify-center mb-2" label="Login" color="secondary" variant="outline" @click="login" />
+            <UButton class="w-full flex items-center justify-center mb-2" label="登入" color="secondary" variant="outline" @click="login" />
              <div class="w-full flex flex-col justify-around items-center mb-5">
                 <UButton class="w-full flex items-center justify-center" color="white" variant="ghost" @click="loginWithGoogle">
                     <svg xmlns="http://www.w3.org/2000/svg" x="0px" y="0px" width="20" height="20"

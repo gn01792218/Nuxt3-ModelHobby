@@ -73,6 +73,9 @@ Nuxt 3 模型收藏/購入管理系統。資料庫用 Prisma，認證/儲存用 
 - 展示用途（展示頁標題、首頁卡片/輪播、排行榜）要顯示模型名稱時，呼叫 [utils/modelShowcase.ts](utils/modelShowcase.ts) 的 `getModelDisplayName`（有 `display_name` 用展示名稱，否則退回 `name_zh`），不要直接讀 `name_zh`；後台管理用的卡片與表單維持顯示原本的中英文名稱。
 - 分頁標籤要顯示「名稱＋(數量)」時用共用元件 [components/CountTabs.vue](components/CountTabs.vue)（items 帶 `label`、`count`，其餘 slot 原樣轉給 `UTabs`），不要在各處重寫標籤 slot 與高度設定；範例：[components/MyModel/TabsArea.vue](components/MyModel/TabsArea.vue)、[pages/User/MyModel/Shop.vue](pages/User/MyModel/Shop.vue)。
 - 文字過長要截斷時用共用元件 [components/TruncateText.vue](components/TruncateText.vue)（文字用 `text` 傳入，其餘 class 照常加），不要直接寫 `truncate`；可懸停裝置一行＋截斷時滑鼠移入顯示全文，觸控裝置預設最多兩行，空間不夠的地方（例如跑馬燈小卡）用 `touch-lines` 改成一行。
+- 文字顏色要確保對比度至少 4.5:1（WCAG AA），疊在半透明或會變色的底（例如捲動後的頁首）上要以最差情況計算；文字最小用 `text-xs`（12px），不要用 `text-[11px]` 這類更小的自訂字級。
+- 頁首導覽（[components/NavBar.vue](components/NavBar.vue)）新增項目時只要加進 `navs`，目前頁面的標示（`acent` 色＋底線、`aria-current="page"`、子項目亮時上層也亮）由 [utils/navActive.ts](utils/navActive.ts) 的 `findActiveNavPath` 取最長符合路徑判斷，不要改用 `NuxtLink` 內建的 active class（上下層路徑會同時亮）。
+- 介面文字（按鈕、標題、提示）一律用繁體中文，不要混用英文（例如寫「登入」不寫 Login）。
 - 需要吸睛效果（旋轉漸層外框＋呼吸光暈）時用共用元件 [components/GlowBorder.vue](components/GlowBorder.vue)，不要各自重寫外框動畫；範例：[components/Shop/SaleButton.vue](components/Shop/SaleButton.vue)。新增的動畫一律在 `prefers-reduced-motion: reduce` 時停用。
 - 前端要判斷登入者是否為站長（owner）來顯示 owner 限定功能時，用 [composables/useOwner.ts](composables/useOwner.ts) 的 `isOwner`；站長 email 只能放 server 端 runtimeConfig，不准放進 `public` 或前端程式，實際權限仍由 server 的 `requireOwner` 把關。
 - 刪除富文本描述（`RichTextEditor`）裡的圖片時，用 [utils/extractImageFileNamesFromHtml.ts](utils/extractImageFileNamesFromHtml.ts) 的 `extractUploadedDescriptionImageFileNames` 只取編輯器自己上傳的圖（檔名前綴 `DESCRIPTION_IMG_FILE_PREFIX`），不要把描述裡所有 `<img>` 都刪掉，避免誤刪貼進描述的完成照等共用圖片；有描述編輯器的表單用 [composables/useDescriptionImageCleanup.ts](composables/useDescriptionImageCleanup.ts) 處理取消/失敗時的孤兒圖；R2 清檔一律等 API 成功後才做。

@@ -1,29 +1,37 @@
-<template>  
-  <div class="fixed bottom-4 right-4">  
-    <button @click="scrollToTop" :class="[isVisible? '!translate-x-[30px]':'','w-[100px] p-2 transition-all duration-700 ease-in-out translate-x-full bg-main-600 text-white rounded-full shadow-lg']">  
-        <UIcon name="i-heroicons-arrow-up-circle-16-solid"/>
-    </button>  
-  </div>  
-</template>  
+<template>
+  <!-- 未捲動時整顆移出畫面並隱藏（invisible 也讓它無法被 Tab 聚焦），捲過門檻才滑入 -->
+  <button
+    type="button"
+    aria-label="回到頂端"
+    :class="[
+      isVisible ? 'translate-x-0 opacity-100' : 'invisible translate-x-[calc(100%+2rem)] opacity-0',
+      'fixed bottom-4 right-4 z-[10] flex items-center justify-center rounded-full bg-main-600 p-3 text-white shadow-lg transition-all duration-500 ease-in-out motion-reduce:transition-none',
+    ]"
+    @click="scrollToTop"
+  >
+    <UIcon name="i-heroicons-arrow-up-16-solid" class="h-5 w-5" />
+  </button>
+</template>
 
-<script setup>  
-import { ref, onMounted, onUnmounted } from 'vue';  
+<script setup lang="ts">
+const SHOW_AFTER_SCROLL_Y = 250
+const isVisible = ref(false)
 
-const isVisible = ref(false);  
+function handleScroll() {
+  isVisible.value = window.scrollY > SHOW_AFTER_SCROLL_Y
+}
 
-const handleScroll = () => {  
-  isVisible.value = window.scrollY > 250; // 阈值，可以根据需要调整  
-};  
+function scrollToTop() {
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  window.scrollTo({ top: 0, behavior: reduceMotion ? 'auto' : 'smooth' })
+}
 
-const scrollToTop = () => {  
-  window.scrollTo({ top: 0, behavior: 'smooth' });  
-};  
+onMounted(() => {
+  handleScroll()
+  window.addEventListener('scroll', handleScroll, { passive: true })
+})
 
-onMounted(() => {  
-  window.addEventListener('scroll', handleScroll);  
-});  
-
-onUnmounted(() => {  
-  window.removeEventListener('scroll', handleScroll);  
-});  
-</script>  
+onUnmounted(() => {
+  window.removeEventListener('scroll', handleScroll)
+})
+</script>

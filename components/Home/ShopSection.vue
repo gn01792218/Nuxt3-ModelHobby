@@ -6,7 +6,7 @@
                     <span class="flex items-center gap-1 text-base font-black tracking-widest">
                         <UIcon name="i-heroicons-fire" class="h-5 w-5 animate-pulse" />出清中
                     </span>
-                    <span class="flex items-center gap-0.5 text-[11px] text-acent-100">看全部<UIcon name="i-heroicons-arrow-right" /></span>
+                    <span class="flex items-center gap-0.5 text-xs text-acent-100">看全部<UIcon name="i-heroicons-arrow-right" /></span>
                 </NuxtLink>
                 <div class="shop-marquee min-w-0 flex-1 overflow-hidden py-2">
                     <div class="shop-marquee__track flex w-max" :style="{ animationDuration: `${marqueeDuration}s` }">
