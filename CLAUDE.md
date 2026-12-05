@@ -53,7 +53,7 @@ Nuxt 3 模型收藏/購入管理系統。資料庫用 Prisma，認證/儲存用 
 - `fetchApiBase`：純客戶端請求，大部分情境用這個。
 - `useFetchApi`：需要 SSR 的請求（例如首頁模型列表）才用這個。
 
-新增 API 呼叫前先判斷是否需要 SSR，不要自己用裸的 `fetch`/`$fetch`。
+新增 API 呼叫前先判斷是否需要 SSR，不要自己用裸的 `fetch`/`$fetch`；兩者在瀏覽器端送出前都會先刷新快過期的登入 token（分頁閒置很久後切回來也不會被 `requireOwner` 擋掉），繞過它們就沒有這層保護。
 - 同一個 key 的 `useFetchApi` 會被多個元件呼叫時（例如同一頁多個區塊、列表裡每張卡片），一定要傳 `dedupe: 'defer'` 共用進行中的請求；Nuxt 預設會取消前一個再重發，元件一多就會湧出大量資料庫查詢，塞爆連線池（本機 `connection_limit=1`）導致逾時、開發伺服器卡死。每張卡片都會呼叫的，再加 `getCachedData` 沿用已取得的資料、`silentError: true` 避免一次失敗跳出一整串通知；範例：[composables/api/useShopAPI.ts](composables/api/useShopAPI.ts) 的 `useListingsSilently`、[composables/useSaleListings.ts](composables/useSaleListings.ts)。
 - 頁面 setup 裡 `await useFetchApi` 會擋住瀏覽器端換頁（網址已變、畫面停在上一頁直到資料回來）；資料要等比較久的頁面改用 `lazy: true` 不 await，載入中顯示骨架畫面，SSR 仍會輸出完整內容；範例：[pages/shop/[listingId].vue](pages/shop/[listingId].vue)。全站換頁的頂端載入條是 [app.vue](app.vue) 的 `NuxtLoadingIndicator`，不要另外再做。
 - 資料庫走 Supabase 交易模式連線（`pgbouncer=true`），每次 Prisma 查詢都要多等好幾趟網路往返；同一支 API 有多個彼此不相依的讀取查詢時，用 `prisma.$transaction([...])` 批次送出，不要分好幾輪查；範例：[server/api/shop/listings/[id].get.ts](server/api/shop/listings/[id].get.ts)。

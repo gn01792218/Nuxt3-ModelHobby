@@ -25,10 +25,11 @@
 ## 頁面與元件
 - `/shop` 列表、`/shop/[listingId]` 明細、首頁 [components/Home/ShopSection.vue](../components/Home/ShopSection.vue)、`/User/MyModel/Shop` 上架管理、`/terms`、`/privacy`；NavBar 有「商店」與 owner 的「上架管理」。
 - 商品描述常用訊息範本（`ListingTemplate`）：上架管理頁「上架基礎設置」裡的「常用上架訊息」按鈕開啟列表彈窗 [components/Shop/TemplateListModal.vue](../components/Shop/TemplateListModal.vue) 新增/編輯/刪除，上架彈窗可新增/編輯並點選插入描述游標位置（沒點過編輯區時加在最後）；兩處共用 [composables/useListingTemplates.ts](../composables/useListingTemplates.ts) 的同一份清單，編輯彈窗為 [components/Shop/TemplateEditorModal.vue](../components/Shop/TemplateEditorModal.vue)。插入的是內容複本，改/刪範本不影響已上架商品；範本不開放插圖，避免刪商品時清掉範本共用的圖片。API 在 `/api/shop/templates`，限 owner。
-- 上架管理的商品依狀態分「上架中／已下架／已售完」分頁（預設上架中，分頁內依建立時間新到舊）；商品不論狀態都佔用其購買紀錄，刪除商品後該購買紀錄才回到「可上架的購買紀錄」。
-- 上架管理的商品篩選用 `ModelFilterPanel` + `useModelFilter`，三個分頁共用同一組條件、分頁數量為篩選後筆數；品牌/類型/比例/題材比對商品的模型，關鍵字同時比對模型欄位與商品標題。
-- 上架管理兩組篩選與兩組分頁都放進網址：篩選參數分別加 `listing-`、`listable-` 前綴，分頁用 `listing-tab`、`listable-tab`（值為分頁名稱，預設分頁不寫進網址）。
-- 上架管理的「可上架的購買紀錄」依購買紀錄狀態分「已組裝／未組裝／完成品」分頁（預設已組裝），用共用的 `ModelFilterPanel` + `useModelFilter` 篩選（選項只列可上架模型實際有的值），三個分頁共用同一組條件、分頁數量為篩選後筆數；資料來自 store 的 `myModelList`，不另打 API。
+- 上架管理用外層分頁切換「已上架／可上架」（預設已上架），兩個分頁內再各自依狀態分子分頁；外層與子分頁的數量都是篩選後筆數。
+- 已上架的商品依狀態分「上架中／已下架／已售完」子分頁（預設上架中，分頁內依建立時間新到舊）；商品不論狀態都佔用其購買紀錄，刪除商品後該購買紀錄才回到「可上架」。
+- 可上架的購買紀錄依購買紀錄狀態分「已組裝／未組裝／完成品」子分頁（預設已組裝）；資料來自 store 的 `myModelList`，不另打 API。
+- 已上架與可上架共用同一個 `ModelFilterPanel` + `useModelFilter`，選項列兩邊模型的聯集（切換分頁時選項與已選條件不變）；品牌/類型/比例/題材比對模型，關鍵字比對模型欄位，商品另外比對商品標題。
+- 上架管理的篩選與分頁都放進網址：篩選參數不加前綴，外層分頁用 `tab`、子分頁用 `listing-tab`、`listable-tab`（值為分頁名稱，預設分頁不寫進網址）。
 - 模型有上架中商品時，展示頁顯示「此模型販售中」按鈕、模型卡片（[components/MyModel/GalleryCard.vue](../components/MyModel/GalleryCard.vue)，首頁、探索更多、搜尋、我的收藏共用）底部顯示「販售中 NT$xxx」按鈕，多件時都連到最低價那件；判斷一律用 [composables/useSaleListings.ts](../composables/useSaleListings.ts) 的 `getSaleListing`（沿用 `useListings` 的公開列表，各處共用同一份資料），不要各自打 API 查。
 - 商品頁標題旁的收藏按鈕就是收藏對應的模型（沿用 `FavoriteButton`，模型取自 store 的 `allModelList`），與展示頁共用收藏數，也是「大家都想買」的排序依據；商品沒有獨立的收藏。
 - 首頁「出清中」區塊 [components/Home/ShopSection.vue](../components/Home/ShopSection.vue) 由 [components/MyHeader/index.vue](../components/MyHeader/index.vue) 在首頁渲染：手機放在輪播圖上方，md 以上絕對定位疊在輪播圖上緣（不放在 `pages/index.vue`），用 `GlowBorder` 外框包住無限跑馬燈，列出全部上架中商品（最新上架在前，數量少時重複補滿一輪），滑鼠移入/按住/鍵盤聚焦時暫停；卡片用橫向小卡 [components/Shop/ListingMiniCard.vue](../components/Shop/ListingMiniCard.vue)。

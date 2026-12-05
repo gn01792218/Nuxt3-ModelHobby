@@ -1,7 +1,8 @@
 <template>
     <div class="min-h-screen">
         <MyHeader />
-        <NuxtPage class="p-4 mt-12 sm:p-10 sm:mt-0"/>
+        <!-- 底部留白 pb-20 大於右下角置頂按鈕佔的高度，捲到最底時最後一列內容不會被按鈕擋住 -->
+        <NuxtPage class="p-4 pb-20 mt-12 sm:p-10 sm:pb-20 sm:mt-0"/>
         <SearchModal/>
         <ScrollToTop/>
     </div>

@@ -11,14 +11,13 @@
                 </div>
             </template>
             <section v-if="searchResult.length" class="grid gap-2 grid-cols-3">
-               <MyModelSmallCard v-show="searchModelType === SearchModelType.MyModel"
-                v-for="model in searchResult" :key="model.id"
-                :model="model"
-               /> 
-               <MyModelGalleryCard v-show="searchModelType === SearchModelType.Gallery"
-               v-for="model in searchResult" :key="model.id"
-                :model="model"
-               />
+               <!-- 只建立目前搜尋類型的卡片，避免另一種卡片在背後掛載、發出多餘請求 -->
+               <template v-if="searchModelType === SearchModelType.MyModel">
+                   <MyModelSmallCard v-for="model in searchResult" :key="model.id" :model="model" />
+               </template>
+               <template v-else>
+                   <MyModelGalleryCard v-for="model in searchResult" :key="model.id" :model="model" />
+               </template>
             </section>
             <section class="h-[200px] flex justify-center items-center" v-else>
                 <p>沒有尋找到東西...</p>

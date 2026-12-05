@@ -18,59 +18,7 @@
                 </CollapseSection>
             </div>
             <ModelFilterPanel
-                v-if="listings.length"
-                v-model:brand="listingFilter.selectedBrand"
-                v-model:type="listingFilter.selectedType"
-                v-model:scale="listingFilter.selectedScale"
-                v-model:theme="listingFilter.selectedTheme"
-                v-model:keyword="listingFilter.selectedKeyword"
-                :brand-options="listingFilter.brandOptions"
-                :type-options="listingFilter.typeOptions"
-                :scale-options="listingFilter.scaleOptions"
-                :theme-options="listingFilter.themeOptions"
-                @reset="listingFilter.reSetFilter"
-            />
-            <CountTabs v-model="listingTabIndex" :items="listingTabItems">
-                <template #item="{ item }">
-                    <div v-if="!item.listings.length" class="rounded-md bg-steel-900/60 p-4 text-sm text-steel-300">{{ filteredListings.length !== listings.length ? '找不到符合篩選條件的商品' : `目前沒有${item.label}的商品` }}</div>
-                    <div v-else class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                        <UCard v-for="listing in item.listings" :key="listing.id" :ui="{ body: { padding: 'p-3' } }">
-                            <div class="flex gap-3">
-                                <div class="relative h-20 w-24 shrink-0 overflow-hidden rounded bg-olive-950">
-                                    <ModelCoverImage :model="listing.model" :src="getListingImages(listing)[0]" :finish-fallback="false" sizes="96px" />
-                                </div>
-                                <div class="min-w-0 flex-1 text-sm">
-                                    <TruncateText class="font-bold" :text="listing.model.name_zh" />
-                                    <TruncateText v-if="listing.model.brand" class="text-xs text-steel-500" :text="`品牌：${listing.model.brand}`" />
-                                    <TruncateText v-if="listing.title" class="text-xs text-steel-500" :text="`標題：${listing.title}`" />
-                                    <p>NT$ {{ listing.price.toLocaleString('en-US') }}</p>
-                                    <p class="text-xs text-steel-500">
-                                        上架 {{ listing.quantity }} / 保留 {{ listing.reserved }} / 可買 {{ getListingAvailable(listing) }}
-                                    </p>
-                                </div>
-                            </div>
-                            <div class="mt-2 flex flex-wrap gap-1">
-                                <UBadge :color="getListingStatusBadgeColor(listing.status)" variant="solid" size="xs">{{ ListingStatus[listing.status] }}</UBadge>
-                                <UBadge v-if="listing.meetupOnly" color="amber" variant="soft" size="xs">僅限面交</UBadge>
-                                <UBadge v-if="listing.alsoOnShopee" color="orange" variant="soft" size="xs">同時掛蝦皮</UBadge>
-                                <UBadge v-if="!canListPurchaseInfo(listing.purchaseInfo)" color="red" variant="soft" size="xs">購買紀錄狀態不可上架</UBadge>
-                            </div>
-                            <div class="mt-3 flex flex-wrap gap-2">
-                                <UButton size="xs" label="編輯" color="primary" @click="openEdit(listing)" />
-                                <UButton size="xs" :label="listing.status === ListingStatus.上架中 ? '下架' : '重新上架'" color="primary" variant="outline" @click="toggleStatus(listing)" />
-                                <UButton v-if="listing.status === ListingStatus.上架中" size="xs" label="查看" color="gray" variant="outline" :to="`/shop/${listing.id}`" />
-                                <UButton size="xs" label="刪除" color="red" variant="outline" @click="deleteTarget = listing" />
-                            </div>
-                        </UCard>
-                    </div>
-                </template>
-            </CountTabs>
-        </section>
-
-        <section>
-            <h2 class="mb-3 text-lg font-bold text-steel-100">可上架的購買紀錄</h2>
-            <ModelFilterPanel
-                v-if="listablePurchaseInfos.length"
+                v-if="listings.length || listablePurchaseInfos.length"
                 v-model:brand="selectedBrand"
                 v-model:type="selectedType"
                 v-model:scale="selectedScale"
@@ -82,19 +30,60 @@
                 :theme-options="themeOptions"
                 @reset="reSetFilter"
             />
-            <CountTabs v-model="listableTabIndex" :items="listableTabItems">
-                <template #item="{ item }">
-                    <div v-if="!item.purchaseInfos.length" class="rounded-md bg-steel-900/60 p-4 text-sm text-steel-300">{{ filteredListablePurchaseInfos.length !== listablePurchaseInfos.length ? '找不到符合篩選條件的模型' : `目前沒有${item.label}的可上架購買紀錄` }}</div>
-                    <ul v-else class="divide-y divide-steel-700/50 rounded-md bg-steel-900/60">
-                        <li v-for="{ model, purchaseInfo } in item.purchaseInfos" :key="purchaseInfo.id" class="flex items-center gap-3 p-3 text-sm text-steel-100">
-                            <div class="min-w-0 flex-1">
-                                <TruncateText class="font-bold" :text="model.name_zh" />
-                                <TruncateText v-if="model.name_en || model.brand || model.article_number" class="text-xs text-steel-400" :text="[model.name_en, model.brand, model.article_number].filter(Boolean).join('・')" />
-                                <p class="text-xs text-steel-400">購買紀錄 #{{ purchaseInfo.id }}・{{ purchaseInfo.e_commerce_name }}・{{ purchaseInfo.amount }} 件</p>
+            <CountTabs v-model="sectionTabIndex" :items="sectionTabItems">
+                <template #listed>
+                    <CountTabs v-model="listingTabIndex" :items="listingTabItems">
+                        <template #item="{ item }">
+                            <div v-if="!item.listings.length" class="rounded-md bg-steel-900/60 p-4 text-sm text-steel-300">{{ hasActiveFilter ? '找不到符合篩選條件的商品' : `目前沒有${item.label}的商品` }}</div>
+                            <div v-else class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                                <UCard v-for="listing in item.listings" :key="listing.id" :ui="{ body: { padding: 'p-3' } }">
+                                    <div class="flex gap-3">
+                                        <div class="relative h-20 w-24 shrink-0 overflow-hidden rounded bg-olive-950">
+                                            <ModelCoverImage :model="listing.model" :src="getListingImages(listing)[0]" :finish-fallback="false" sizes="96px" />
+                                        </div>
+                                        <div class="min-w-0 flex-1 text-sm">
+                                            <TruncateText class="font-bold" :text="listing.model.name_zh" />
+                                            <TruncateText v-if="listing.model.brand" class="text-xs text-steel-500" :text="`品牌：${listing.model.brand}`" />
+                                            <TruncateText v-if="listing.title" class="text-xs text-steel-500" :text="`標題：${listing.title}`" />
+                                            <p>NT$ {{ listing.price.toLocaleString('en-US') }}</p>
+                                            <p class="text-xs text-steel-500">
+                                                上架 {{ listing.quantity }} / 保留 {{ listing.reserved }} / 可買 {{ getListingAvailable(listing) }}
+                                            </p>
+                                        </div>
+                                    </div>
+                                    <div class="mt-2 flex flex-wrap gap-1">
+                                        <UBadge :color="getListingStatusBadgeColor(listing.status)" variant="solid" size="xs">{{ ListingStatus[listing.status] }}</UBadge>
+                                        <UBadge v-if="listing.meetupOnly" color="amber" variant="soft" size="xs">僅限面交</UBadge>
+                                        <UBadge v-if="listing.alsoOnShopee" color="orange" variant="soft" size="xs">同時掛蝦皮</UBadge>
+                                        <UBadge v-if="!canListPurchaseInfo(listing.purchaseInfo)" color="red" variant="soft" size="xs">購買紀錄狀態不可上架</UBadge>
+                                    </div>
+                                    <div class="mt-3 flex flex-wrap gap-2">
+                                        <UButton size="xs" label="編輯" color="primary" @click="openEdit(listing)" />
+                                        <UButton size="xs" :label="listing.status === ListingStatus.上架中 ? '下架' : '重新上架'" color="primary" variant="outline" @click="toggleStatus(listing)" />
+                                        <UButton v-if="listing.status === ListingStatus.上架中" size="xs" label="查看" color="gray" variant="outline" :to="`/shop/${listing.id}`" />
+                                        <UButton size="xs" label="刪除" color="red" variant="outline" @click="deleteTarget = listing" />
+                                    </div>
+                                </UCard>
                             </div>
-                            <UButton size="xs" label="上架" color="primary" icon="i-heroicons-plus" @click="openCreate(model, purchaseInfo)" />
-                        </li>
-                    </ul>
+                        </template>
+                    </CountTabs>
+                </template>
+                <template #listable>
+                    <CountTabs v-model="listableTabIndex" :items="listableTabItems">
+                        <template #item="{ item }">
+                            <div v-if="!item.purchaseInfos.length" class="rounded-md bg-steel-900/60 p-4 text-sm text-steel-300">{{ hasActiveFilter ? '找不到符合篩選條件的模型' : `目前沒有${item.label}的可上架購買紀錄` }}</div>
+                            <ul v-else class="divide-y divide-steel-700/50 rounded-md bg-steel-900/60">
+                                <li v-for="{ model, purchaseInfo } in item.purchaseInfos" :key="purchaseInfo.id" class="flex items-center gap-3 p-3 text-sm text-steel-100">
+                                    <div class="min-w-0 flex-1">
+                                        <TruncateText class="font-bold" :text="model.name_zh" />
+                                        <TruncateText v-if="model.name_en || model.brand || model.article_number" class="text-xs text-steel-400" :text="[model.name_en, model.brand, model.article_number].filter(Boolean).join('・')" />
+                                        <p class="text-xs text-steel-400">購買紀錄 #{{ purchaseInfo.id }}・{{ purchaseInfo.e_commerce_name }}・{{ purchaseInfo.amount }} 件</p>
+                                    </div>
+                                    <UButton size="xs" label="上架" color="primary" icon="i-heroicons-plus" @click="openCreate(model, purchaseInfo)" />
+                                </li>
+                            </ul>
+                        </template>
+                    </CountTabs>
                 </template>
             </CountTabs>
         </section>
@@ -135,39 +124,16 @@ const listings = ref<Listing[]>([])
 const showForm = ref(false)
 const formSource = ref<ListingFormSource>()
 
-// 上架管理的篩選三個分頁共用：品牌/類型/比例/題材比對商品的模型，關鍵字同時比對模型欄位與商品標題
-const { matchesKeyword } = useModelKeywordFilter()
-const listingModels = computed(() => [...new Map(listings.value.map(listing => [listing.model.id, listing.model])).values()])
-//本頁有兩組篩選，網址參數分別加 listing- / listable- 前綴
-const listingFilter = reactive(useModelFilter(listingModels, { optionsSource: 'models', query: { prefix: 'listing-' } }))
-const filteredListings = computed(() => {
-    const modelIds = new Set(filterModelsByCriteria(listingModels.value, {
-        brand: listingFilter.selectedBrand,
-        type: listingFilter.selectedType,
-        scale: listingFilter.selectedScale,
-        theme: listingFilter.selectedTheme,
-    }).map(model => model.id))
-    const keyword = listingFilter.selectedKeyword
-    return listings.value.filter(listing =>
-        modelIds.has(listing.model.id) && (!keyword.trim() || matchesKeyword({ ...listing.model, title: listing.title }, keyword))
-    )
-})
-
-// 上架管理依商品狀態分頁，預設停在上架中；分頁內沿用 API 的建立時間新到舊順序，數量為篩選後的筆數
-const LISTING_TAB_STATUSES = [ListingStatus.上架中, ListingStatus.已下架, ListingStatus.已售完]
-const listingTabIndex = ref(0)
-const listingTabItems = computed(() =>
-    LISTING_TAB_STATUSES.map((status) => {
-        const statusListings = filteredListings.value.filter(listing => listing.status === status)
-        return { label: ListingStatus[status], count: statusListings.length, listings: statusListings }
-    })
-)
-
 const listablePurchaseInfos = computed(() =>
     getListablePurchaseInfos(myModelList.value, listings.value.map(listing => listing.purchaseInfoId))
 )
-// 篩選沿用 useModelFilter：先篩出符合條件的模型，再保留對應模型的購買紀錄；選項只列可上架模型實際有的值
-const listableModels = computed(() => [...new Map(listablePurchaseInfos.value.map(({ model }) => [model.id, model])).values()])
+
+// 已上架與可上架共用同一組篩選：選項列兩邊模型的聯集，切換分頁時選項與已選條件不變
+const { matchesKeyword } = useModelKeywordFilter()
+const filterSourceModels = computed(() => [...new Map([
+    ...listings.value.map(listing => listing.model),
+    ...listablePurchaseInfos.value.map(({ model }) => model),
+].map(model => [model.id, model])).values()])
 const {
     brandOptions,
     scaleOptions,
@@ -178,13 +144,46 @@ const {
     selectedType,
     selectedTheme,
     selectedKeyword,
-    filteredModels,
     reSetFilter,
-} = useModelFilter(listableModels, { optionsSource: 'models', query: { prefix: 'listable-' } })
-const filteredListablePurchaseInfos = computed(() => {
-    const modelIds = new Set(filteredModels.value.map(model => model.id))
-    return listablePurchaseInfos.value.filter(({ model }) => modelIds.has(model.id))
-})
+} = useModelFilter(filterSourceModels, { optionsSource: 'models', query: {} })
+const hasActiveFilter = computed(() =>
+    [selectedBrand.value, selectedType.value, selectedScale.value, selectedTheme.value, selectedKeyword.value.trim()].some(Boolean)
+)
+const criteriaModelIds = computed(() => new Set(filterModelsByCriteria(filterSourceModels.value, {
+    brand: selectedBrand.value,
+    type: selectedType.value,
+    scale: selectedScale.value,
+    theme: selectedTheme.value,
+}).map(model => model.id)))
+//品牌/類型/比例/題材比對模型；關鍵字比對模型欄位，商品另外比對商品標題
+function matchesFilter(model: Model, extra?: object) {
+    const keyword = selectedKeyword.value
+    return criteriaModelIds.value.has(model.id) && (!keyword.trim() || matchesKeyword({ ...model, ...extra }, keyword))
+}
+const filteredListings = computed(() => listings.value.filter(listing => matchesFilter(listing.model, { title: listing.title })))
+const filteredListablePurchaseInfos = computed(() => listablePurchaseInfos.value.filter(({ model }) => matchesFilter(model)))
+
+// 外層分頁切換已上架/可上架，預設停在已上架；數量為篩選後的筆數
+const SECTION_TABS = [
+    { slot: 'listed', label: '已上架' },
+    { slot: 'listable', label: '可上架' },
+] as const
+const sectionTabIndex = ref(0)
+const sectionTabItems = computed(() => [
+    { ...SECTION_TABS[0], count: filteredListings.value.length },
+    { ...SECTION_TABS[1], count: filteredListablePurchaseInfos.value.length },
+])
+
+// 已上架依商品狀態分頁，預設停在上架中；分頁內沿用 API 的建立時間新到舊順序，數量為篩選後的筆數
+const LISTING_TAB_STATUSES = [ListingStatus.上架中, ListingStatus.已下架, ListingStatus.已售完]
+const listingTabIndex = ref(0)
+const listingTabItems = computed(() =>
+    LISTING_TAB_STATUSES.map((status) => {
+        const statusListings = filteredListings.value.filter(listing => listing.status === status)
+        return { label: ListingStatus[status], count: statusListings.length, listings: statusListings }
+    })
+)
+
 // 可上架的購買紀錄依購買紀錄狀態分頁，預設停在已組裝；數量為篩選後的筆數
 const LISTABLE_TAB_STATUSES = [ModelStatus.已組裝, ModelStatus.未組裝, ModelStatus.完成品]
 const listableTabIndex = ref(0)
@@ -208,6 +207,7 @@ function tabQueryField(state: Ref<number>, labels: string[]) {
     }
 }
 useQuerySync({
+    'tab': tabQueryField(sectionTabIndex, SECTION_TABS.map(tab => tab.label)),
     'listing-tab': tabQueryField(listingTabIndex, LISTING_TAB_STATUSES.map(status => ListingStatus[status])),
     'listable-tab': tabQueryField(listableTabIndex, LISTABLE_TAB_STATUSES.map(status => ModelStatus[status])),
 })

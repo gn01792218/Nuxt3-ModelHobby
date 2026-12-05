@@ -1,5 +1,5 @@
 <template>
-  <!-- 未捲動時整顆移出畫面並隱藏（invisible 也讓它無法被 Tab 聚焦），捲過門檻才滑入 -->
+  <!-- 未捲動時整顆移出畫面並隱藏（invisible 也讓它無法被 Tab 聚焦），捲過門檻才滑入；改位置或尺寸時同步檢查 layouts/default.vue 的底部留白是否還夠 -->
   <button
     type="button"
     aria-label="回到頂端"

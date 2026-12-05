@@ -5,6 +5,14 @@ export default () => {
   const { apiBaseUrl } = useRuntimeConfig().public
   const { setLoadingState } = useMyModelStore()
   const { sendToast } = useMyToast()
+  const supabase = useSupabaseClient()
+
+  // 瀏覽器端送出前先取一次 session：token 快過期或已過期（例如分頁閒置很久）時會先刷新並寫回 cookie，
+  // 避免剛切回分頁時請求帶著過期 token 被 requireOwner 擋掉；未過期只讀本機資料。SSR 直接用請求帶來的 cookie，不處理
+  async function ensureFreshSession() {
+    if (!import.meta.client) return
+    await supabase.auth.getSession().catch(() => null)
+  }
 
   // 共享的錯誤處理邏輯
   function handleError(error: any, showToast: boolean = true) {
@@ -41,6 +49,7 @@ export default () => {
     const isFormData = body instanceof FormData;
     
     try {
+      await ensureFreshSession();
       const data = await $fetch(url, {
         baseURL: apiBaseUrl as string,
         method,
@@ -79,6 +88,10 @@ export default () => {
       body: isFormData ? body : JSON.stringify(body),
       headers: isFormData ? {} : { 'Content-Type': 'application/json' },
       ...fetchOptions,
+      async onRequest(context: any) {
+        await ensureFreshSession();
+        if (options?.onRequest) await options.onRequest(context);
+      },
       onResponse({ response }) {
         // 成功時的處理
         if (options?.onResponse) {
