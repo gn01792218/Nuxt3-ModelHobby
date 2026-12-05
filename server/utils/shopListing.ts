@@ -1,4 +1,5 @@
-import type { ListingFormRequest } from '~/types/shop'
+import { ListingStatus, type BatchListingItem, type BatchListingRequest, type ListingFormRequest } from '~/types/shop'
+import { MAX_BATCH_LISTINGS } from '~/utils/shopListing'
 import { isBlankRichText, sanitizeDescriptionHtml } from '~/utils/sanitizeDescriptionHtml'
 
 // 商品 API 回傳的關聯資料：購買紀錄只給狀態與件數，不外流進價等成本資訊
@@ -43,4 +44,33 @@ export function parseListingTemplateBody(body: any) {
     if (!title) throw createError({ statusCode: 400, message: '請輸入範本名稱' })
     if (isBlankRichText(content)) throw createError({ statusCode: 400, message: '請輸入範本內容' })
     return { title, content }
+}
+
+// 批次上架：欄位白名單轉換，描述只清洗一次；狀態限上架中/已下架，筆數 1～MAX_BATCH_LISTINGS、購買紀錄不可重複，不合格整批回 400
+export function parseBatchListingBody(body: any): BatchListingRequest {
+    const rawItems: unknown[] = Array.isArray(body?.items) ? body.items : []
+    if (!rawItems.length) throw createError({ statusCode: 400, message: '請選擇要上架的購買紀錄' })
+    if (rawItems.length > MAX_BATCH_LISTINGS) throw createError({ statusCode: 400, message: `一次最多上架 ${MAX_BATCH_LISTINGS} 筆` })
+
+    const items: BatchListingItem[] = rawItems.map((item: any) => ({
+        purchaseInfoId: Number(item?.purchaseInfoId),
+        price: Number(item?.price),
+        quantity: Number(item?.quantity),
+        meetupOnly: Boolean(item?.meetupOnly),
+        alsoOnShopee: Boolean(item?.alsoOnShopee),
+    }))
+    if (items.some(item => !Number.isInteger(item.purchaseInfoId) || item.purchaseInfoId <= 0)) {
+        throw createError({ statusCode: 400, message: '購買紀錄不正確' })
+    }
+    if (new Set(items.map(item => item.purchaseInfoId)).size !== items.length) {
+        throw createError({ statusCode: 400, message: '同一筆購買紀錄不能重複上架' })
+    }
+    //批次只能建立上架中或已下架的商品
+    const status = Number(body?.status)
+    if (status !== ListingStatus.上架中 && status !== ListingStatus.已下架) throw createError({ statusCode: 400, message: '商品狀態不正確' })
+    return {
+        description: body?.description ? sanitizeDescriptionHtml(body.description) : null,
+        status,
+        items,
+    }
 }

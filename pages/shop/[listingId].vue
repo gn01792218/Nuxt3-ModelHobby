@@ -71,9 +71,9 @@
             <SectionTitle title="更多商品" icon="i-heroicons-sparkles" />
             <div v-for="(section, index) in relatedSections" :key="section.key" :class="index === 0 ? 'mt-4' : 'mt-6'">
                 <p class="mb-2 text-sm font-bold text-steel-300">{{ section.label }}</p>
-                <div class="grid grid-cols-2 gap-1 sm:grid-cols-3 lg:grid-cols-4 lg:gap-6">
+                <CardGrid>
                     <ShopListingCard v-for="item in section.listings" :key="item.id" :listing="item" />
-                </div>
+                </CardGrid>
             </div>
         </section>
     </main>

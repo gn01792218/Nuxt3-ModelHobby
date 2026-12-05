@@ -43,7 +43,11 @@
                     </div>
                     <div class="flex-1 min-w-0">
                         <TruncateText class="text-white" :class="rankTiers[index] ? 'font-bold' : ''" :text="item.title" />
-                        <ShopPrice v-if="item.price !== undefined" :price="item.price" />
+                        <!-- 出清中標籤：模型有上架中商品、或本身就是商品時顯示；商品另外在旁邊顯示售價 -->
+                        <div v-if="item.saleTo || item.price !== undefined" class="mt-1 flex flex-wrap items-center gap-2">
+                            <SaleRibbon v-if="item.saleTo" :to="item.saleTo" variant="chip" />
+                            <ShopPrice v-if="item.price !== undefined" :price="item.price" />
+                        </div>
                     </div>
                     <FavoriteBadge class="flex-shrink-0 text-white" :model="item.model" variant="flame" />
                 </li>
@@ -66,7 +70,9 @@ const { allModelList, mostFavoritedModels, favoritedFinishedModels, latestFinish
 const { useListings } = useShopAPI()
 const { data: listings } = await useListings()
 
-const toModelItems = (models: typeof allModelList.value) => models.map(modelToHighlightItem)
+// 模型頁籤：有上架中商品的模型帶上商品頁連結，顯示「出清中」緞帶（判斷沿用模型卡片的 getSaleListing）
+const { getSaleListing } = useSaleListings()
+const toModelItems = (models: typeof allModelList.value) => models.map(model => modelToHighlightItem(model, getSaleListing(model.id)?.id))
 const categories = computed<{ key: string, label: string, items: HighlightItem[] }[]>(() => [
     { key: 'top', label: '人氣收藏', items: toModelItems(mostFavoritedModels.value) },
     // 全部上架商品都列（收藏數 0 也列），同收藏數時維持新上架在前

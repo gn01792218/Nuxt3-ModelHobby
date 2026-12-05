@@ -29,13 +29,13 @@
             />
 
             <p v-if="!filteredModels.length" class="text-primary-500">沒有符合篩選條件的收藏模型</p>
-            <section v-else class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 lg:gap-6 gap-1">
+            <CardGrid v-else tag="section">
                 <MyModelGalleryCard
                     v-for="model in filteredModels"
                     :key="model.id"
                     :model="model"
                 />
-            </section>
+            </CardGrid>
         </template>
     </main>
 </template>

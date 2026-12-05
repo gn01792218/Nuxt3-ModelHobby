@@ -6,8 +6,7 @@
         <section class="pt-8">
             <SectionTitle title="探索更多模型創作" icon="i-heroicons-sparkles" />
 
-            <!-- 大地色底：跟上方的藍天(main)區塊做出區隔 -->
-            <div class="bg-gradient-to-b from-earth-500 to-earth-800 rounded-3xl shadow-inner p-4 sm:p-8">
+            <ShowcasePanel>
                 <!-- 選項Filter區：軍事簡報面板風格，跟熱門排行的軍風配色呼應 -->
                 <ModelFilterPanel
                     v-model:brand="selectedBrand"
@@ -33,14 +32,14 @@
                 </ModelFilterPanel>
 
                 <!-- 展示區，從showcaseReadyModels列表中根據上面的Filter顯示項目 -->
-                <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 lg:gap-6 gap-1">
+                <CardGrid>
                     <MyModelGalleryCard
                         v-for="model in filteredModels"
                         :key="model.id"
                         :model="model"
                     />
-                </div>
-            </div>
+                </CardGrid>
+            </ShowcasePanel>
         </section>
     </main>
 </template>

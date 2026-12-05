@@ -1,6 +1,6 @@
 import { ModelStatus, type Model } from "~/types/model"
 import type { PurchaseInfo } from "~/types/purchaseInfo"
-import { ListingSort, ListingStatus, type Listing, type ListingFormRequest } from "~/types/shop"
+import { ListingSort, ListingStatus, PriceRuleMode, type BatchListingItem, type Listing, type ListingFormRequest, type PriceRule } from "~/types/shop"
 import { getModelDisplayName } from "./modelShowcase"
 
 // 可上架的購買紀錄狀態（未入庫、已賣出不能上架）；不能用 isInStatus，它的未組裝分類包含未入庫
@@ -104,4 +104,35 @@ export function sortListings<T extends Pick<Listing, 'price' | 'createdAt'>>(lis
   if (sort === ListingSort.價格低到高) return sorted.sort((a, b) => a.price - b.price)
   if (sort === ListingSort.價格高到低) return sorted.sort((a, b) => b.price - a.price)
   return sorted.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+}
+
+// 批次上架一次最多幾筆：前端彈窗與 server API 共用
+export const MAX_BATCH_LISTINGS = 50
+
+// 批次上架的售價規則：購買單價（台幣）× 倍率或 + 固定金額，四捨五入到整數
+// 沒有購買單價、規則數值不合法或算出來不是正數時回傳 null，由使用者手填
+export function applyPriceRule(unitCostTWD: number | null | undefined, rule: PriceRule): number | null {
+  if (typeof unitCostTWD !== 'number' || !Number.isFinite(unitCostTWD) || unitCostTWD <= 0) return null
+  if (!Number.isFinite(rule.value)) return null
+  if (rule.mode === PriceRuleMode.倍率 && rule.value <= 0) return null
+  const price = Math.round(rule.mode === PriceRuleMode.倍率 ? unitCostTWD * rule.value : unitCostTWD + rule.value)
+  return price > 0 ? price : null
+}
+
+// 批次上架的單筆轉成上架表單格式（沿用單筆的 validateListingInput 檢查）：不帶標題與實拍照，描述與狀態整批共用
+export function toBatchListingForm(
+  item: BatchListingItem,
+  shared: Pick<ListingFormRequest, 'description' | 'status'>
+): ListingFormRequest {
+  return {
+    purchaseInfoId: item.purchaseInfoId,
+    title: null,
+    price: item.price,
+    quantity: item.quantity,
+    description: shared.description ?? null,
+    imgs: [],
+    meetupOnly: item.meetupOnly,
+    alsoOnShopee: item.alsoOnShopee,
+    status: shared.status,
+  }
 }

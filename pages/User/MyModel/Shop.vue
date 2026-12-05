@@ -1,22 +1,17 @@
 <template>
     <main class="space-y-8">
         <section>
-            <SectionTitle title="上架管理" icon="i-heroicons-building-storefront" />
+            <SectionTitle title="上架管理" icon="i-heroicons-building-storefront">
+                <!-- 上架基礎設置：已上架與可上架都會用到，放在標題列右側；之後新增的上架相關設定都加進這個選單 -->
+                <template #actions>
+                    <UDropdown :items="baseSettingItems" :popper="{ placement: 'bottom-end' }">
+                        <UButton icon="i-heroicons-cog-6-tooth" color="primary" variant="soft" aria-label="上架基礎設置">
+                            <span class="hidden sm:inline">上架基礎設置</span>
+                        </UButton>
+                    </UDropdown>
+                </template>
+            </SectionTitle>
             <p class="mb-3 text-sm text-steel-300">狀態為未組裝、已組裝、完成品的購買紀錄可以上架，一筆購買紀錄只能有一個商品。</p>
-            <!-- 上架基礎設置：之後新增的上架相關設定按鈕都收在這裡 -->
-            <div class="mb-4 overflow-hidden rounded-md bg-steel-900/60 ring-1 ring-steel-500/30">
-                <button type="button" class="flex w-full items-center justify-between px-4 py-2 text-sm font-bold text-steel-100 hover:bg-steel-800/60" :aria-expanded="showBaseSettings" @click="showBaseSettings = !showBaseSettings">
-                    <span class="flex items-center gap-2"><UIcon name="i-heroicons-cog-6-tooth" />上架基礎設置</span>
-                    <UIcon name="i-heroicons-chevron-down" class="transition-transform duration-200 motion-reduce:transition-none" :class="showBaseSettings ? 'rotate-180' : ''" />
-                </button>
-                <CollapseSection :open="showBaseSettings">
-                    <div class="flex flex-wrap gap-2 border-t border-steel-500/30 p-3">
-                        <UButton icon="i-heroicons-chat-bubble-bottom-center-text" :label="`常用上架訊息（${templates.length}）`" color="primary" variant="soft" @click="showTemplateList = true" />
-                        <UButton icon="i-heroicons-clipboard-document-check" label="商品狀況文字" color="primary" variant="soft" @click="showConditionText = true" />
-                        <UButton icon="i-heroicons-banknotes" label="聯絡資訊" color="primary" variant="soft" @click="showContactInfo = true" />
-                    </div>
-                </CollapseSection>
-            </div>
             <ModelFilterPanel
                 v-if="listings.length || listablePurchaseInfos.length"
                 v-model:brand="selectedBrand"
@@ -69,11 +64,25 @@
                     </CountTabs>
                 </template>
                 <template #listable>
+                    <!-- 批次上架：勾選可跨子分頁累積，全選只選目前子分頁篩選後看得到的 -->
+                    <div v-if="listablePurchaseInfos.length" class="mb-3 flex flex-wrap items-center gap-3 rounded-md bg-steel-900/60 p-3 text-sm text-steel-100">
+                        <UCheckbox
+                            :model-value="isCurrentTabAllSelected"
+                            :indeterminate="isCurrentTabPartlySelected"
+                            :disabled="!currentListableItems.length"
+                            label="全選此分頁"
+                            @update:model-value="toggleCurrentTabSelection"
+                        />
+                        <span>已選 {{ selectedListableItems.length }} 筆</span>
+                        <UButton v-if="selectedListableItems.length" size="xs" label="清除勾選" color="gray" variant="ghost" @click="selectedPurchaseInfoIds = []" />
+                        <UButton class="ml-auto" size="xs" icon="i-heroicons-squares-plus" :label="`批次上架（${selectedListableItems.length}）`" color="primary" :disabled="!selectedListableItems.length" @click="showBatchForm = true" />
+                    </div>
                     <CountTabs v-model="listableTabIndex" :items="listableTabItems">
                         <template #item="{ item }">
                             <div v-if="!item.purchaseInfos.length" class="rounded-md bg-steel-900/60 p-4 text-sm text-steel-300">{{ hasActiveFilter ? '找不到符合篩選條件的模型' : `目前沒有${item.label}的可上架購買紀錄` }}</div>
                             <ul v-else class="divide-y divide-steel-700/50 rounded-md bg-steel-900/60">
                                 <li v-for="{ model, purchaseInfo } in item.purchaseInfos" :key="purchaseInfo.id" class="flex items-center gap-3 p-3 text-sm text-steel-100">
+                                    <UCheckbox v-model="selectedPurchaseInfoIds" :value="purchaseInfo.id" :aria-label="`勾選${model.name_zh}（購買紀錄 #${purchaseInfo.id}）`" />
                                     <div class="min-w-0 flex-1">
                                         <TruncateText class="font-bold" :text="model.name_zh" />
                                         <TruncateText v-if="model.name_en || model.brand || model.article_number" class="text-xs text-steel-400" :text="[model.name_en, model.brand, model.article_number].filter(Boolean).join('・')" />
@@ -92,6 +101,13 @@
         <ShopConditionTextModal v-model="showConditionText" />
         <ShopContactInfoModal v-model="showContactInfo" />
         <ShopListingFormModal v-if="formSource" v-model="showForm" :source="formSource" @saved="onSaved" />
+        <ShopBatchListingModal
+            v-if="showBatchForm"
+            v-model="showBatchForm"
+            :items="selectedListableItems"
+            @created="onBatchCreated"
+            @remove="(id) => selectedPurchaseInfoIds = selectedPurchaseInfoIds.filter(selected => selected !== id)"
+        />
         <ConfirmModal
             :model-value="!!deleteTarget"
             title="刪除商品"
@@ -194,6 +210,31 @@ const listableTabItems = computed(() =>
     })
 )
 
+// 批次上架的勾選：存購買紀錄 id，跨子分頁累積；已上架（不再可上架）的自動排除
+const selectedPurchaseInfoIds = ref<number[]>([])
+const showBatchForm = ref(false)
+const selectedListableItems = computed(() => {
+    const selected = new Set(selectedPurchaseInfoIds.value)
+    return listablePurchaseInfos.value.filter(({ purchaseInfo }) => selected.has(purchaseInfo.id))
+})
+const currentListableItems = computed(() => listableTabItems.value[listableTabIndex.value]?.purchaseInfos ?? [])
+const isCurrentTabAllSelected = computed(() =>
+    currentListableItems.value.length > 0 && currentListableItems.value.every(({ purchaseInfo }) => selectedPurchaseInfoIds.value.includes(purchaseInfo.id))
+)
+const isCurrentTabPartlySelected = computed(() =>
+    !isCurrentTabAllSelected.value && currentListableItems.value.some(({ purchaseInfo }) => selectedPurchaseInfoIds.value.includes(purchaseInfo.id))
+)
+function toggleCurrentTabSelection(checked: boolean) {
+    const currentIds = currentListableItems.value.map(({ purchaseInfo }) => purchaseInfo.id)
+    const others = selectedPurchaseInfoIds.value.filter(id => !currentIds.includes(id))
+    selectedPurchaseInfoIds.value = checked ? [...others, ...currentIds] : others
+}
+function onBatchCreated(created: Listing[]) {
+    listings.value.unshift(...created)
+    const createdIds = new Set(created.map(listing => listing.purchaseInfoId))
+    selectedPurchaseInfoIds.value = selectedPurchaseInfoIds.value.filter(id => !createdIds.has(id))
+}
+
 //分頁停在哪一頁也放進網址，用分頁名稱表示（預設分頁不寫進網址）
 function tabQueryField(state: Ref<number>, labels: string[]) {
     return {
@@ -222,10 +263,14 @@ onMounted(async () => {
 //常用訊息範本：按鈕顯示數量，列表與新增/編輯/刪除在彈窗內
 const { templates, loadTemplates } = useListingTemplates()
 const showTemplateList = ref(false)
-//上架基礎設置（收合區）
-const showBaseSettings = ref(false)
+//上架基礎設置（標題列右側的齒輪選單）
 const showConditionText = ref(false)
 const showContactInfo = ref(false)
+const baseSettingItems = computed(() => [[
+    { label: `常用上架訊息（${templates.value.length}）`, icon: 'i-heroicons-chat-bubble-bottom-center-text', click: () => { showTemplateList.value = true } },
+    { label: '商品狀況文字', icon: 'i-heroicons-clipboard-document-check', click: () => { showConditionText.value = true } },
+    { label: '聯絡資訊', icon: 'i-heroicons-banknotes', click: () => { showContactInfo.value = true } },
+]])
 
 function openCreate(model: Model, purchaseInfo: PurchaseInfo) {
     formSource.value = { model, purchaseInfo }

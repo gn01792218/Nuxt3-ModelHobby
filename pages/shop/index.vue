@@ -1,7 +1,7 @@
 <template>
     <main>
         <SectionTitle title="模型出清" icon="i-heroicons-shopping-bag" />
-        <div class="bg-gradient-to-b from-earth-500 to-earth-800 rounded-3xl shadow-inner p-4 sm:p-8">
+        <ShowcasePanel>
             <div v-if="pending" class="py-10 text-center text-earth-100">載入中...</div>
             <div v-else-if="!listings.length" class="py-10 text-center text-earth-100">目前沒有商品</div>
             <template v-else>
@@ -29,11 +29,11 @@
             </ModelFilterPanel>
 
             <div v-if="!displayListings.length" class="py-10 text-center text-earth-100">目前沒有符合條件的商品</div>
-            <div v-else class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 lg:gap-6 gap-1">
+            <CardGrid v-else>
                 <ShopListingCard v-for="listing in displayListings" :key="listing.id" :listing="listing" />
-            </div>
+            </CardGrid>
             </template>
-        </div>
+        </ShowcasePanel>
         <p class="mt-4 text-center text-xs text-steel-400">
             下單前請先閱讀 <NuxtLink to="/terms" class="underline">服務條款與下單須知</NuxtLink>
         </p>

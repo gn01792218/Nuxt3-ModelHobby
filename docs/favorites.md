@@ -10,5 +10,6 @@
 - `useMyModelStore` 的 `favoritedFinishedModels`/`mostFavoritedModels`/`latestFinishedModels`/`myFavoriteModels` 是收藏相關清單的來源，新增收藏相關畫面先看能不能沿用，不要在元件裡重新篩選 `allModelList`。
 - 熱門排行的頁籤項目一律轉成 [utils/highlight.ts](../utils/highlight.ts) 的 `HighlightItem`（模型用 `modelToHighlightItem`、商品用 `listingToHighlightItem`），輪播卡牌 [components/Swiper/Favorites.vue](../components/Swiper/Favorites.vue) 與排行列只吃這個格式，代表圖用 `ModelCoverImage`、點擊導向 `to`；新增頁籤時比照轉換，不要讓輪播/排行列直接讀 `Model`。
 - 「大家都想買」頁籤列出全部上架中且有剩餘數量的商品（與首頁出清中區塊共用 `useListings` 的 SSR 資料），依商品對應模型的收藏數排序（收藏數 0 也列、同數時新上架在前），收藏數取自 store 的 `allModelList`（商品 API 的模型不帶收藏）；排行列顯示售價、點擊到商品頁。
+- 「大家都想買」的商品與其他頁籤中有上架中商品的模型，排行列與輪播卡牌都顯示軍風「出清中」緞帶 [components/SaleRibbon.vue](../components/SaleRibbon.vue)（卡牌用預設的 `corner` 斜掛右下角、排行列用 `chip`），點緞帶前往商品頁；連結由 `HighlightItem` 的 `saleTo` 帶入（商品一律帶自己的商品頁；模型沿用 `getSaleListing` 判斷），商品在排行列另外顯示售價。
 - [components/Home/HighlightBoard.vue](../components/Home/HighlightBoard.vue) 的頁籤（`categories`）只決定候選名單（例如「最新創作」只從最近完成的作品裡選），實際顯示在輪播卡牌與排行榜的順序一律另外依收藏數（`sortedCategoryItems`）重新排序，不要直接用頁籤 `items` 原本的順序（例如「最新創作」原本是依完成日期排序）去餵輪播/排行榜。
 - 排行榜（`rankingModels`）固定只取前 5 名，輪播卡牌（`carouselModels`）固定只取前 10 筆，兩者都從 `sortedCategoryItems` 各自 `slice`；候選名單再大也不整批餵給輪播，避免卡牌數量隨資料量無限增加。

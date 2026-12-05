@@ -14,6 +14,12 @@ describe('highlight', () => {
         to: '/Gallery/3',
       })
     })
+
+    it('should add shop link when the model has a sale listing', () => {
+      const model = { id: 3, name_zh: '中文名' } as Model
+      expect(modelToHighlightItem(model, 12).saleTo).toBe('/shop/12')
+      expect(modelToHighlightItem(model)).not.toHaveProperty('saleTo')
+    })
   })
 
   describe('listingToHighlightItem', () => {
@@ -25,6 +31,7 @@ describe('highlight', () => {
       expect(item.to).toBe('/shop/9')
       expect(item.imgSrc).toBe('a.webp')
       expect(item.price).toBe(1200)
+      expect(item.saleTo).toBe('/shop/9')
       expect(item.model).toBe(storeModel)
     })
 

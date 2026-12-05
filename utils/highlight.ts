@@ -13,14 +13,17 @@ export interface HighlightItem {
   imgSrc?: string //優先顯示的圖（商品實拍照或對應完成照），沒有時依 ModelCoverImage 的順序退回
   finishFallback?: boolean //false 時代表圖不退回模型第一筆完成照（商品用），預設 true
   price?: number //有值才顯示售價（商品）
+  saleTo?: string //有值時顯示「出清中」緞帶並連到這個商品頁：模型有上架中商品時帶入，商品項目一律帶入
 }
 
-export function modelToHighlightItem(model: Model): HighlightItem {
+// saleListingId：這款模型上架中的商品（多件時最低價那件，見 getSaleListing），沒有就不帶
+export function modelToHighlightItem(model: Model, saleListingId?: number): HighlightItem {
   return {
     key: `model-${model.id}`,
     model,
     title: getModelDisplayName(model),
     to: `/Gallery/${model.id}`,
+    ...(saleListingId ? { saleTo: `/shop/${saleListingId}` } : {}),
   }
 }
 
@@ -34,5 +37,6 @@ export function listingToHighlightItem(listing: PublicListing, models: Model[]):
     imgSrc: getListingImages(listing)[0],
     finishFallback: false,
     price: listing.price,
+    saleTo: `/shop/${listing.id}`,
   }
 }

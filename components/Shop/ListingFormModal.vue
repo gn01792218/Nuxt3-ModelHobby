@@ -22,17 +22,9 @@
                 <p v-else class="text-sm text-steel-400">尚未設定，商品頁不會顯示商品狀況</p>
             </MyFormGroup>
             <MyFormGroup label="商品描述">
-                <div class="mb-2 flex flex-wrap items-center gap-1">
-                    <span class="text-xs text-steel-500">插入常用訊息：</span>
-                    <UButtonGroup v-for="template in templates" :key="template.id" size="2xs">
-                        <UButton :label="template.title" color="gray" @click="insertTemplate(template)" />
-                        <UButton icon="i-heroicons-pencil-square" color="gray" title="編輯" @click="openTemplateEditor(template)" />
-                    </UButtonGroup>
-                    <UButton size="2xs" icon="i-heroicons-plus" label="新增" color="primary" variant="soft" @click="openTemplateEditor(null)" />
-                </div>
+                <ShopTemplateInsertBar @insert="(content) => descriptionEditor?.insertContent(content)" />
                 <RichTextEditor ref="descriptionEditor" v-model="form.description" :model-id="source.model.id" @image-uploaded="onDescriptionImageUploaded" />
             </MyFormGroup>
-            <ShopTemplateEditorModal v-model="showTemplateEditor" :template="editingTemplate" />
             <MyFormGroup label="實拍照（未上傳時使用模型完成照/主圖）">
                 <input type="file" accept="image/*" multiple @change="handleSelectImgs">
                 <div class="mt-2 flex flex-wrap gap-2">
@@ -57,8 +49,7 @@
 
 <script setup lang="ts">
 import useShopAPI from "~/composables/api/useShopAPI"
-import { useMyModelStore } from "~/store/useMyModelStore"
-import { ListingStatus, type Listing, type ListingFormRequest, type ListingFormSource, type ListingTemplate } from "~/types/shop"
+import { ListingStatus, type Listing, type ListingFormRequest, type ListingFormSource } from "~/types/shop"
 import { StorageBucket } from "~/types/storage"
 import { getStatusLabel } from "~/utils/modelStatus"
 
@@ -83,15 +74,11 @@ const statusOptions = computed(() => [
     ...(props.source.listing?.status === ListingStatus.已售完 ? [{ value: ListingStatus.已售完, label: '已售完' }] : []),
 ])
 
-//售價欄下方提示該購買紀錄的單件購買價格（換算台幣）；商品 API 不帶進價，從 store 的模型資料依購買紀錄 id 取
-const { myModelList } = storeToRefs(useMyModelStore())
-const { toTWD } = useExchange()
+//售價欄下方提示該購買紀錄的單件購買價格（換算台幣、四捨五入）
+const { getPurchaseUnitPriceTWD } = usePurchaseUnitPrice()
 const purchasePriceTWD = computed(() => {
-    const purchaseInfo = myModelList.value
-        .flatMap(model => model.purchase_infos ?? [])
-        .find(info => info.id === props.source.purchaseInfo.id)
-    if (!purchaseInfo?.price) return null
-    return Math.round(toTWD(purchaseInfo.currency, purchaseInfo.price, 1, purchaseInfo.exchangeRate) ?? 0)
+    const price = getPurchaseUnitPriceTWD(props.source.purchaseInfo.id)
+    return price === null ? null : Math.round(price)
 })
 const form = ref<ListingFormRequest>(buildForm())
 const keptImgs = ref<string[]>([]) //既有實拍照（DB 路徑）
@@ -101,26 +88,12 @@ const removedImgs = ref<string[]>([])
 const submitting = ref(false)
 
 //常用訊息範本：點選後複製一份內容插入描述游標位置
-const { templates, loadTemplates } = useListingTemplates()
 const descriptionEditor = ref<{ insertContent: (html: string) => void } | null>(null)
-const showTemplateEditor = ref(false)
-const editingTemplate = ref<ListingTemplate | null>(null)
-onMounted(() => {
-    loadTemplates()
-    loadConditionTexts()
-})
+onMounted(() => loadConditionTexts())
 
 //商品狀況文字依購買紀錄狀態帶入，只能在上架基礎設置修改
 const { loadConditionTexts, getConditionText } = useListingConditionTexts()
 const conditionText = computed(() => getConditionText(props.source.purchaseInfo.status))
-
-function insertTemplate(template: ListingTemplate) {
-    descriptionEditor.value?.insertContent(template.content)
-}
-function openTemplateEditor(template: ListingTemplate | null) {
-    editingTemplate.value = template
-    showTemplateEditor.value = true
-}
 
 //描述插圖的孤兒檔清理：關閉時保留的描述＝取消/失敗時原描述、儲存成功時新描述
 const { reset: resetDescriptionImgs, onImageUploaded: onDescriptionImageUploaded, cleanup: cleanupDescriptionImgs } = useDescriptionImageCleanup()

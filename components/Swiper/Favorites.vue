@@ -37,7 +37,9 @@
 
                 <FavoriteBadge class="absolute top-3 right-3 z-10 bg-white/90 backdrop-blur-sm rounded-full px-2.5 py-1 shadow-sm" :model="slide.model" variant="flame" />
 
-                <TruncateText class="absolute bottom-3 inset-x-3 text-white font-black uppercase tracking-wide drop-shadow" :text="slide.title" />
+                <!-- 模型有上架中商品時右下角斜掛「出清中」緞帶，標題右側讓出空間避免被蓋住 -->
+                <TruncateText class="absolute bottom-3 left-3 text-white font-black uppercase tracking-wide drop-shadow" :class="slide.saleTo ? 'right-16' : 'right-3'" :text="slide.title" />
+                <SaleRibbon v-if="slide.saleTo" :to="slide.saleTo" />
             </SwiperSlide>
         </Swiper>
     </div>

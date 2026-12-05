@@ -57,6 +57,35 @@ export declare interface ListingFormRequest {
     status: ListingStatus
 }
 
+// 批次上架：描述與狀態整批共用，售價/數量/僅限面交/同時掛蝦皮逐筆設定；不開放標題與實拍照（之後逐筆編輯）
+export declare interface BatchListingItem {
+    purchaseInfoId: number
+    price: number
+    quantity: number
+    meetupOnly: boolean
+    alsoOnShopee: boolean
+}
+export declare interface BatchListingRequest {
+    description?: string | null
+    status: ListingStatus
+    items: BatchListingItem[]
+}
+// 能建的先建：合法的建立、不合法的回傳原因，前端留在批次彈窗讓使用者修正
+export declare interface BatchListingResult {
+    created: Listing[]
+    failed: { purchaseInfoId: number, message: string }[]
+}
+
+// 批次上架的售價規則：購買單價（台幣）× 倍率，或 + 固定金額
+export enum PriceRuleMode {
+    倍率 = 'multiply',
+    加固定金額 = 'add',
+}
+export declare interface PriceRule {
+    mode: PriceRuleMode
+    value: number
+}
+
 // 上架表單的來源：從購買紀錄新增，或編輯既有商品（listing 有值）
 export declare interface ListingFormSource {
     model: Pick<Model, 'id' | 'name_zh' | 'display_name'>

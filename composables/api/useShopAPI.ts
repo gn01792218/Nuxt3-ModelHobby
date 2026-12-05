@@ -1,4 +1,4 @@
-import type { Listing, ListingConditionText, ListingFormRequest, ListingTemplate, ListingTemplateRequest, PublicListing, ShopContactInfo } from "~/types/shop";
+import type { BatchListingRequest, BatchListingResult, Listing, ListingConditionText, ListingFormRequest, ListingTemplate, ListingTemplateRequest, PublicListing, ShopContactInfo } from "~/types/shop";
 import useApiBase from "./useApiBase";
 import { pickFreshCache } from "~/utils/freshCache";
 
@@ -70,6 +70,11 @@ export default () => {
     const listing = await fetchApiBase(`/api/shop/listings`, "post", payload)
     return listing as Listing | null
   }
+  //批次上架：回傳建立成功的商品與失敗原因（能建的先建）
+  async function addListingsBatch(payload: BatchListingRequest) {
+    const result = await fetchApiBase(`/api/shop/listings/batch`, "post", payload)
+    return result as BatchListingResult | null
+  }
   async function updateListing(id: number, payload: ListingFormRequest) {
     const listing = await fetchApiBase(`/api/shop/listings/${id}`, "put", payload)
     return listing as Listing | null
@@ -132,6 +137,7 @@ export default () => {
     useListing,
     getAdminListings,
     addListing,
+    addListingsBatch,
     updateListing,
     deleteListing,
   };

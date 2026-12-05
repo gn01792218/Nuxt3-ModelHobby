@@ -13,9 +13,11 @@ import {
   toPublicListing,
   getListingImages,
   getLowestPriceListingByModel,
+  applyPriceRule,
+  toBatchListingForm,
 } from '@/utils/shopListing'
 import { ModelStatus, type Model } from '~/types/model'
-import { ListingSort, ListingStatus } from '~/types/shop'
+import { ListingSort, ListingStatus, PriceRuleMode } from '~/types/shop'
 import { buildListing } from '../fixtures/shopListings'
 import { myModels, unFinished, mixed, allCompleted, unStockInAndUnFinished } from '../fixtures/myModels'
 
@@ -230,6 +232,51 @@ describe('shopListing', () => {
     it('should not mutate the input', () => {
       sortListings(listings, ListingSort.價格低到高)
       expect(listings).toEqual([older, newer, middle])
+    })
+  })
+  describe('applyPriceRule', () => {
+    it('should multiply the unit cost and round to integer', () => {
+      expect(applyPriceRule(1000, { mode: PriceRuleMode.倍率, value: 1.25 })).toBe(1250)
+      expect(applyPriceRule(333.3, { mode: PriceRuleMode.倍率, value: 1.5 })).toBe(500)
+    })
+
+    it('should add a fixed amount and round to integer', () => {
+      expect(applyPriceRule(1234.4, { mode: PriceRuleMode.加固定金額, value: 300 })).toBe(1534)
+      expect(applyPriceRule(1000, { mode: PriceRuleMode.加固定金額, value: -200 })).toBe(800)
+    })
+
+    it('should return null when there is no unit cost', () => {
+      expect(applyPriceRule(null, { mode: PriceRuleMode.倍率, value: 1.2 })).toBeNull()
+      expect(applyPriceRule(undefined, { mode: PriceRuleMode.加固定金額, value: 100 })).toBeNull()
+      expect(applyPriceRule(0, { mode: PriceRuleMode.加固定金額, value: 100 })).toBeNull()
+    })
+
+    it('should return null for invalid rule values or non-positive results', () => {
+      expect(applyPriceRule(1000, { mode: PriceRuleMode.倍率, value: 0 })).toBeNull()
+      expect(applyPriceRule(1000, { mode: PriceRuleMode.倍率, value: Number.NaN })).toBeNull()
+      expect(applyPriceRule(1000, { mode: PriceRuleMode.加固定金額, value: -1000 })).toBeNull()
+    })
+  })
+
+  describe('toBatchListingForm', () => {
+    it('should merge shared description and status without title or photos', () => {
+      const item = { purchaseInfoId: 7, price: 1500, quantity: 2, meetupOnly: true, alsoOnShopee: false }
+      expect(toBatchListingForm(item, { description: '<p>描述</p>', status: ListingStatus.已下架 })).toEqual({
+        purchaseInfoId: 7,
+        title: null,
+        price: 1500,
+        quantity: 2,
+        description: '<p>描述</p>',
+        imgs: [],
+        meetupOnly: true,
+        alsoOnShopee: false,
+        status: ListingStatus.已下架,
+      })
+    })
+
+    it('should use null when description is empty', () => {
+      const item = { purchaseInfoId: 1, price: 100, quantity: 1, meetupOnly: false, alsoOnShopee: false }
+      expect(toBatchListingForm(item, { description: undefined, status: ListingStatus.上架中 }).description).toBeNull()
     })
   })
 })
