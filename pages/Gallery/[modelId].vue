@@ -60,7 +60,7 @@
             </a>
         </nav>
         <div class="space-y-5">
-            <MyModelFinishInfoSection v-for="finish_info, index in currentModel.finish_infos" :key="finish_info.id" :finish-info="finish_info" :index="index" />
+            <MyModelFinishInfoSection v-for="finish_info in currentModel.finish_infos" :key="finish_info.id" :finish-info="finish_info" />
         </div>
 
         <section v-if="sameTypeModels.length || sameBrandModels.length || sameScaleModels.length" class="mt-8">
