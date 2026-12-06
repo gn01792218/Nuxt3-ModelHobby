@@ -1,6 +1,22 @@
 import { describe, it, expect } from 'vitest'
-import { hasFinishedGallery, hasFinishedDate, isShowcaseReady, getModelDisplayName } from '@/utils/modelShowcase'
-import type { Model } from '~/types/model'
+import { hasFinishedGallery, hasFinishedDate, isShowcaseReady, getModelDisplayName, getModelInfoTags } from '@/utils/modelShowcase'
+import { ModelBrand, ModelScale, ModelTheme, ModelType, type Model } from '~/types/model'
+
+describe('getModelInfoTags', () => {
+  it('依品牌、比例、類型、題材產生標籤，並帶首頁篩選條件', () => {
+    const tags = getModelInfoTags({ brand: ModelBrand.MENG, scale: ModelScale.S72, type: ModelType.火炮, theme: ModelTheme.二戰 })
+    expect(tags).toEqual([
+      { label: '品牌', value: ModelBrand.MENG, query: { brand: ModelBrand.MENG } },
+      { label: '比例', value: ModelScale.S72, query: { scale: ModelScale.S72 } },
+      { label: '類型', value: ModelType.火炮, query: { type: ModelType.火炮 } },
+      { label: '題材', value: ModelTheme.二戰, query: { theme: ModelTheme.二戰 } },
+    ])
+  })
+  it('沒填、無比例不顯示；首頁不提供篩選的類型只顯示不連結', () => {
+    const tags = getModelInfoTags({ scale: ModelScale.S0, type: ModelType.成品模型 } as Model)
+    expect(tags).toEqual([{ label: '類型', value: ModelType.成品模型, query: undefined }])
+  })
+})
 
 function buildModel(overrides: Partial<Model> = {}): Model {
   return { favorites: [], finish_infos: [], ...overrides } as Model

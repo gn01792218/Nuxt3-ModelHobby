@@ -96,6 +96,7 @@ model Listing {
   model          MyModel      @relation(fields: [modelId], references: [id], onDelete: Cascade)
   title          String?
   price          Int
+  shopeePrice    Int? // 蝦皮售價（手動覆寫）；null 代表依蝦皮匯出設定的加價規則從 price 計算
   quantity       Int
   reserved       Int          @default(0)
   description    String?
@@ -130,6 +131,16 @@ model ShopContactInfo {
   email     String   @default("")
   phone     String   @default("")
   updatedAt DateTime @updatedAt
+}
+// 蝦皮批次上架 Excel 匯出設定：全站只有一筆（id 固定為 1）；categoryId 空字串代表不填、讓蝦皮推薦分類，channels 為預設開啟的物流名稱
+// priceRuleMode/priceRuleValue 為蝦皮售價的加價規則（multiply 倍率、add 加固定金額），mode 空字串代表不加價
+model ShopeeExportSetting {
+  id             Int      @id @default(1)
+  categoryId     String   @default("101387")
+  channels       String[] @default(["7-ELEVEN", "全家", "蝦皮店到店"])
+  priceRuleMode  String   @default("")
+  priceRuleValue Float    @default(0)
+  updatedAt      DateTime @updatedAt
 }
 // 定義 Profiles 表
 model Profile {

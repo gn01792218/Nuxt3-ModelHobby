@@ -1,5 +1,5 @@
 import { prisma } from '@/server/utils/prisma'
-import { listingInclude, parseListingBody } from '@/server/utils/shopListing'
+import { ownerListingInclude, parseListingBody } from '@/server/utils/shopListing'
 import { validateListingInput } from '~/utils/shopListing'
 import { parsePositiveInt } from '~/utils/parsePositiveInt'
 
@@ -22,6 +22,6 @@ export default defineEventHandler(async (event) => {
     return await prisma.listing.update({
         where: { id },
         data: input,
-        include: listingInclude,
+        include: ownerListingInclude,
     })
 })

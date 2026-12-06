@@ -1,0 +1,47 @@
+import { Authority } from '~/types/Auth'
+
+export interface SiteNavItem {
+  label: string
+  to: string
+  icon: string
+  authority: Authority
+}
+
+// 頁首主選單：所有人都看得到的項目；MEMBER 項目未登入時隱藏、SUPER 項目只有站長看得到
+const MAIN_NAVS: SiteNavItem[] = [
+  { label: '首頁', to: '/', icon: 'i-heroicons-home-solid', authority: Authority.All },
+  { label: '商店', to: '/shop', icon: 'i-heroicons-shopping-bag-solid', authority: Authority.All },
+]
+
+// 頭像選單裡的會員頁面（只有登入後才會出現頭像選單）
+const MEMBER_LINKS: SiteNavItem[] = [
+  { label: '我的收藏', to: '/User/WishList', icon: 'i-heroicons-heart-solid', authority: Authority.MEMBER },
+  { label: '我的模型', to: '/User/MyModel', icon: 'i-heroicons-cube-solid', authority: Authority.SUPER },
+  { label: '上架管理', to: '/User/MyModel/Shop', icon: 'i-heroicons-building-storefront-solid', authority: Authority.SUPER },
+]
+
+// 頁首導覽資料與「目前頁面」判斷：主選單與頭像選單一起取最長符合路徑，同一時間只會有一個項目亮
+export default () => {
+  const route = useRoute()
+  const { user } = useUser()
+  const { isOwner } = useOwner()
+
+  function isVisible(item: SiteNavItem) {
+    if (item.authority === Authority.SUPER) return isOwner.value
+    if (item.authority === Authority.MEMBER) return !!user.value
+    return true
+  }
+
+  const mainNavs = computed(() => MAIN_NAVS.filter(isVisible))
+  const memberLinks = computed(() => MEMBER_LINKS.filter(isVisible))
+  const activePath = computed(() =>
+    findActiveNavPath([...mainNavs.value, ...memberLinks.value].map(item => item.to), route.path),
+  )
+  function isActive(to: string) {
+    return activePath.value === to
+  }
+  // 目前頁面在頭像選單裡時，頭像按鈕也要亮，讓使用者知道自己在哪一區
+  const isMemberActive = computed(() => memberLinks.value.some(link => isActive(link.to)))
+
+  return { mainNavs, memberLinks, isActive, isMemberActive }
+}

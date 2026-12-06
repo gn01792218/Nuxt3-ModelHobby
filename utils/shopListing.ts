@@ -1,7 +1,8 @@
 import { ModelStatus, type Model } from "~/types/model"
 import type { PurchaseInfo } from "~/types/purchaseInfo"
-import { ListingSort, ListingStatus, PriceRuleMode, type BatchListingItem, type Listing, type ListingFormRequest, type PriceRule } from "~/types/shop"
+import { ListingSort, ListingStatus, SalesPlatform, type BatchListingItem, type Listing, type ListingFormRequest, type PlatformPrice, type PlatformPriceRules } from "~/types/shop"
 import { getModelDisplayName } from "./modelShowcase"
+import { getPlatformComparePrices, validatePlatformPriceInput } from "./platformPrice"
 
 // 可上架的購買紀錄狀態（未入庫、已賣出不能上架）；不能用 isInStatus，它的未組裝分類包含未入庫
 export const LISTABLE_STATUSES: ModelStatus[] = [ModelStatus.未組裝, ModelStatus.已組裝, ModelStatus.完成品]
@@ -26,12 +27,14 @@ export function isListingPurchasable(listing: Pick<Listing, 'status' | 'quantity
 
 // 上架/編輯商品的檢查，回傳錯誤訊息，合法時回傳 null
 export function validateListingInput(
-  input: Pick<ListingFormRequest, 'price' | 'quantity' | 'status'>,
+  input: Pick<ListingFormRequest, 'price' | 'shopeePrice' | 'quantity' | 'status'>,
   purchaseInfo: Pick<PurchaseInfo, 'status' | 'amount'>,
   reserved = 0
 ): string | null {
   if (!isValidListingStatus(input.status)) return '商品狀態不正確'
   if (!Number.isInteger(input.price) || input.price <= 0) return '售價必須是大於 0 的整數'
+  const shopeePriceError = validatePlatformPriceInput(input.shopeePrice, SalesPlatform.蝦皮)
+  if (shopeePriceError) return shopeePriceError
   if (!Number.isInteger(input.quantity) || input.quantity <= 0) return '數量必須是大於 0 的整數'
   //購買紀錄拆分/減少件數後商品數量可能超過件數，只有要上架中才擋，讓下架等操作不被卡住（剩餘可買數量本來就以件數為上限）
   if (input.status === ListingStatus.上架中 && input.quantity > purchaseInfo.amount) return `數量不能超過購買紀錄的件數（${purchaseInfo.amount}）`
@@ -60,6 +63,7 @@ export function toListingForm(listing: Listing): ListingFormRequest {
     purchaseInfoId: listing.purchaseInfoId,
     title: listing.title ?? null,
     price: listing.price,
+    shopeePrice: listing.shopeePrice ?? null,
     quantity: listing.quantity,
     description: listing.description ?? null,
     imgs: listing.imgs,
@@ -76,10 +80,15 @@ export function getListingImages(listing: Pick<Listing, 'imgs' | 'purchaseInfo'>
   return listing.purchaseInfo.finishInfo?.gallery ?? []
 }
 
-// 公開 API 回傳前拿掉 owner 內部欄位（購買紀錄 id、是否同時掛蝦皮）；剩餘數量計算需要的 quantity/reserved 保留
-export function toPublicListing<T extends Pick<Listing, 'purchaseInfoId' | 'alsoOnShopee'>>(listing: T): Omit<T, 'purchaseInfoId' | 'alsoOnShopee'> {
-  const { purchaseInfoId: _purchaseInfoId, alsoOnShopee: _alsoOnShopee, ...publicListing } = listing
-  return publicListing
+// 公開 API 回傳前拿掉 owner 內部欄位（購買紀錄 id、是否同時掛外部平台、手填的平台售價），剩餘數量計算需要的 quantity/reserved 保留
+// 外部平台只帶出算好的比價售價（platformPrices），不帶加價規則
+type ListingPrivateKey = 'purchaseInfoId' | 'alsoOnShopee' | 'shopeePrice'
+export function toPublicListing<T extends Pick<Listing, ListingPrivateKey | 'price'>>(
+  listing: T,
+  rules: PlatformPriceRules,
+): Omit<T, ListingPrivateKey> & { platformPrices: PlatformPrice[] } {
+  const { purchaseInfoId: _purchaseInfoId, alsoOnShopee: _alsoOnShopee, shopeePrice: _shopeePrice, ...publicListing } = listing
+  return { ...publicListing, platformPrices: getPlatformComparePrices(listing, rules) }
 }
 
 // 每個模型的最低價商品（展示頁、模型卡片的「販售中」按鈕連到這件）；輸入應為可購買的公開商品列表
@@ -109,16 +118,6 @@ export function sortListings<T extends Pick<Listing, 'price' | 'createdAt'>>(lis
 // 批次上架一次最多幾筆：前端彈窗與 server API 共用
 export const MAX_BATCH_LISTINGS = 50
 
-// 批次上架的售價規則：購買單價（台幣）× 倍率或 + 固定金額，四捨五入到整數
-// 沒有購買單價、規則數值不合法或算出來不是正數時回傳 null，由使用者手填
-export function applyPriceRule(unitCostTWD: number | null | undefined, rule: PriceRule): number | null {
-  if (typeof unitCostTWD !== 'number' || !Number.isFinite(unitCostTWD) || unitCostTWD <= 0) return null
-  if (!Number.isFinite(rule.value)) return null
-  if (rule.mode === PriceRuleMode.倍率 && rule.value <= 0) return null
-  const price = Math.round(rule.mode === PriceRuleMode.倍率 ? unitCostTWD * rule.value : unitCostTWD + rule.value)
-  return price > 0 ? price : null
-}
-
 // 批次上架的單筆轉成上架表單格式（沿用單筆的 validateListingInput 檢查）：不帶標題與實拍照，描述與狀態整批共用
 export function toBatchListingForm(
   item: BatchListingItem,
@@ -128,6 +127,7 @@ export function toBatchListingForm(
     purchaseInfoId: item.purchaseInfoId,
     title: null,
     price: item.price,
+    shopeePrice: item.shopeePrice,
     quantity: item.quantity,
     description: shared.description ?? null,
     imgs: [],

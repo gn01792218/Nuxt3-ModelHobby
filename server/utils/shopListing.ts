@@ -1,6 +1,8 @@
-import { ListingStatus, type BatchListingItem, type BatchListingRequest, type ListingFormRequest } from '~/types/shop'
+import { ListingStatus, SalesPlatform, type BatchListingItem, type BatchListingRequest, type ListingFormRequest, type PlatformPriceRules } from '~/types/shop'
 import { MAX_BATCH_LISTINGS } from '~/utils/shopListing'
 import { isBlankRichText, sanitizeDescriptionHtml } from '~/utils/sanitizeDescriptionHtml'
+import { normalizePlatformPriceRule, parsePlatformPriceInput } from '~/utils/platformPrice'
+import { prisma } from '@/server/utils/prisma'
 
 // 商品 API 回傳的關聯資料：購買紀錄只給狀態與件數，不外流進價等成本資訊
 export const listingInclude = {
@@ -22,12 +24,24 @@ export const listingInclude = {
     purchaseInfo: { select: { id: true, status: true, amount: true, finishInfo: { select: { id: true, gallery: true } } } },
 } as const
 
+// 站長專用的商品 API（上架管理、新增/修改商品）：模型完成資訊多帶名稱與對應的購買紀錄，用來提醒與設定「完成照對應」；不准用在公開 API
+export const ownerListingInclude = {
+    ...listingInclude,
+    model: {
+        select: {
+            ...listingInclude.model.select,
+            finish_infos: { select: { id: true, gallery: true, finished_date: true, title: true, purchaseInfoId: true }, orderBy: { id: 'asc' } },
+        },
+    },
+} as const
+
 // 前端傳來的上架表單轉成正確型別，富文本描述存檔前清洗
 export function parseListingBody(body: any): ListingFormRequest {
     return {
         purchaseInfoId: Number(body?.purchaseInfoId),
         title: typeof body?.title === 'string' && body.title.trim() ? body.title.trim() : null,
         price: Number(body?.price),
+        shopeePrice: parsePlatformPriceInput(body?.shopeePrice),
         quantity: Number(body?.quantity),
         description: body?.description ? sanitizeDescriptionHtml(body.description) : null,
         imgs: Array.isArray(body?.imgs) ? body.imgs.filter((img: unknown) => typeof img === 'string') : [],
@@ -55,6 +69,7 @@ export function parseBatchListingBody(body: any): BatchListingRequest {
     const items: BatchListingItem[] = rawItems.map((item: any) => ({
         purchaseInfoId: Number(item?.purchaseInfoId),
         price: Number(item?.price),
+        shopeePrice: parsePlatformPriceInput(item?.shopeePrice),
         quantity: Number(item?.quantity),
         meetupOnly: Boolean(item?.meetupOnly),
         alsoOnShopee: Boolean(item?.alsoOnShopee),
@@ -73,4 +88,15 @@ export function parseBatchListingBody(body: any): BatchListingRequest {
         status,
         items,
     }
+}
+
+// 公開商品 API 計算外部平台比價售價用的加價規則查詢；與商品查詢一起放進 $transaction 批次送出
+export const platformPriceRuleQuery = () => prisma.shopeeExportSetting.findUnique({
+    where: { id: 1 },
+    select: { priceRuleMode: true, priceRuleValue: true },
+})
+
+// 查詢結果轉成各平台的加價規則（只在 server 端使用，不回傳給前端）
+export function toPlatformPriceRules(shopeeSetting: { priceRuleMode: string, priceRuleValue: number } | null): PlatformPriceRules {
+    return { [SalesPlatform.蝦皮]: normalizePlatformPriceRule(shopeeSetting?.priceRuleMode, shopeeSetting?.priceRuleValue) }
 }

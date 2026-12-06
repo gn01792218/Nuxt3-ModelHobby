@@ -7,6 +7,19 @@
             <FavoriteButton :model="currentModel" />
         </div>
         <p class="text-center text-xs text-primary-500 mb-3">作者：{{ authorName }}</p>
+        <!-- 模型資訊標籤：點了帶到首頁展示列表的對應篩選 -->
+        <ul v-if="infoTags.length" class="mb-4 flex flex-wrap justify-center gap-2" aria-label="模型資訊">
+            <li v-for="tag in infoTags" :key="tag.label">
+                <component
+                    :is="tag.query ? NuxtLink : 'span'"
+                    v-bind="tag.query ? { to: { path: '/', query: tag.query, hash: '#explore' } } : {}"
+                    class="inline-flex items-center gap-1 rounded-full bg-steel-900/60 px-3 py-1 text-xs text-steel-100 ring-1 ring-steel-500/30"
+                    :class="tag.query ? 'transition-colors hover:bg-steel-800 hover:ring-acent-400/60' : ''"
+                >
+                    <span class="text-steel-300">{{ tag.label }}</span>{{ tag.value }}
+                </component>
+            </li>
+        </ul>
         <!-- 沒有任何完成照片（例如從商品頁收藏的未組裝模型）：顯示主圖，並引導前往選購或聯絡賣家 -->
         <section v-if="!hasGallery" class="mx-auto mb-6 max-w-xl">
             <div v-if="currentModel.main_img" class="relative mb-4 aspect-[4/3] w-full overflow-hidden rounded-md bg-olive-950">
@@ -35,20 +48,20 @@
         <div v-else-if="saleListing" class="mb-4 flex justify-center">
             <ShopSaleButton :to="`/shop/${saleListing.id}`" :label="`此模型販售中 NT$ ${saleListing.price.toLocaleString('en-US')}`" />
         </div>
-        <!-- id 給商品頁「看這件商品的完成作品」用網址錨點（#finish-完成資訊id）直接捲到對應塗裝；scroll-mt 避開固定的頁首 -->
-        <section v-for="finish_info, index in currentModel.finish_infos" :id="`finish-${finish_info.id}`" :key="finish_info.id" class="mb-5 scroll-mt-28">
-            <p class="text-black font-bold text-lg mb-2 text-center bg-primary-300">
-                <span v-if="finish_info.title">
-                    塗裝{{ index + 1 }} :
-                </span>
-                 {{ finish_info.title }}
-            </p>
-            <RichTextViewer :content="finish_info.description" class="text-primary-500 mb-5 mx-auto w-fit max-w-full text-left" />
-            <SwiperThumbs :slider-items="finish_info.gallery" />
-            <p class=" text-xs text-primary-500 text-end mt-2">
-                完成於 : {{ formateDateYYYYMM(finish_info.finished_date, '-') }}
-            </p>
-        </section>
+        <!-- 兩個以上塗裝時提供快速跳轉 -->
+        <nav v-if="currentModel.finish_infos.length > 1" class="mb-4 flex flex-wrap justify-center gap-2" aria-label="塗裝快速跳轉">
+            <a
+                v-for="finish_info, index in currentModel.finish_infos"
+                :key="finish_info.id"
+                :href="`#finish-${finish_info.id}`"
+                class="rounded-full bg-olive-800 px-3 py-1 text-sm text-olive-50 ring-1 ring-olive-400/30 transition-colors hover:bg-olive-700"
+            >
+                {{ getFinishInfoLabel(finish_info, index) }}
+            </a>
+        </nav>
+        <div class="space-y-5">
+            <MyModelFinishInfoSection v-for="finish_info, index in currentModel.finish_infos" :key="finish_info.id" :finish-info="finish_info" :index="index" />
+        </div>
 
         <section v-if="sameTypeModels.length || sameBrandModels.length || sameScaleModels.length" class="mt-8">
             <SectionTitle title="探索更多" icon="i-heroicons-sparkles" />
@@ -78,7 +91,7 @@
 <script setup lang="ts">
 import GallerySkeketon from '~/components/MyModel/GallerySkeketon.vue'
 
-const { formateDateYYYYMM } = useDate()
+const NuxtLink = resolveComponent('NuxtLink')
 const { modelId, currentModel, sameTypeModels, sameBrandModels, sameScaleModels } = useMyModel()
 const { loadSkeleton } = useSkeleton()
 const { authorName } = useModelAuthor()
@@ -90,4 +103,5 @@ const saleListing = computed(() => getSaleListing(modelId))
 const hasGallery = computed(() => !!currentModel.value && hasFinishedGallery(currentModel.value))
 const { getModelMainImagePublicUrl } = useMyModelImg()
 const showContactSeller = ref(false)
+const infoTags = computed(() => currentModel.value ? getModelInfoTags(currentModel.value) : [])
 </script>

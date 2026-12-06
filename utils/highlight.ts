@@ -1,5 +1,5 @@
 import type { Model } from "~/types/model"
-import type { PublicListing } from "~/types/shop"
+import type { PlatformPrice, PublicListing } from "~/types/shop"
 import { getModelDisplayName } from "./modelShowcase"
 import { getListingImages, getListingTitle } from "./shopListing"
 import { getListingFavoriteModel } from "./relatedListings"
@@ -14,16 +14,24 @@ export interface HighlightItem {
   finishFallback?: boolean //false 時代表圖不退回模型第一筆完成照（商品用），預設 true
   price?: number //有值才顯示售價（商品）
   saleTo?: string //有值時顯示「出清中」緞帶並連到這個商品頁：模型有上架中商品時帶入，商品項目一律帶入
+  compare?: { price: number, platformPrices: PlatformPrice[] } //有外部平台比價時帶入（本站售價＋平台售價），交給 ShopPlatformSaving 顯示
 }
 
-// saleListingId：這款模型上架中的商品（多件時最低價那件，見 getSaleListing），沒有就不帶
-export function modelToHighlightItem(model: Model, saleListingId?: number): HighlightItem {
+type SaleListing = Pick<PublicListing, 'id' | 'price' | 'platformPrices'>
+
+// 商品有外部平台比價時才帶 compare
+function toCompare(listing: Pick<PublicListing, 'price' | 'platformPrices'>): Pick<HighlightItem, 'compare'> {
+  return listing.platformPrices?.length ? { compare: { price: listing.price, platformPrices: listing.platformPrices } } : {}
+}
+
+// saleListing：這款模型上架中的商品（多件時最低價那件，見 getSaleListing），沒有就不帶
+export function modelToHighlightItem(model: Model, saleListing?: SaleListing): HighlightItem {
   return {
     key: `model-${model.id}`,
     model,
     title: getModelDisplayName(model),
     to: `/Gallery/${model.id}`,
-    ...(saleListingId ? { saleTo: `/shop/${saleListingId}` } : {}),
+    ...(saleListing ? { saleTo: `/shop/${saleListing.id}`, ...toCompare(saleListing) } : {}),
   }
 }
 
@@ -38,5 +46,6 @@ export function listingToHighlightItem(listing: PublicListing, models: Model[]):
     finishFallback: false,
     price: listing.price,
     saleTo: `/shop/${listing.id}`,
+    ...toCompare(listing),
   }
 }

@@ -11,9 +11,12 @@
             <div class="flex flex-1 flex-col p-2 sm:p-3">
                 <TruncateText class="text-sm sm:text-base font-black tracking-wide text-olive-50" :text="title" />
                 <ModelTagChips class="mt-2" :model="listing.model" />
-                <div class="mt-auto flex items-end justify-between gap-2 pt-2">
-                    <ShopPrice :price="listing.price" />
-                    <span class="text-xs text-olive-300">剩 {{ available }} 件</span>
+                <div class="mt-auto space-y-1 pt-2">
+                    <ShopPlatformSaving :price="listing.price" :platform-prices="listing.platformPrices" />
+                    <div class="flex items-end justify-between gap-2">
+                        <ShopPrice :price="listing.price" />
+                        <span class="text-xs text-olive-300">剩 {{ available }} 件</span>
+                    </div>
                 </div>
             </div>
         </ShowcaseCard>

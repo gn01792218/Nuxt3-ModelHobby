@@ -5,13 +5,16 @@
         </div>
         <div class="min-w-0 flex-1">
             <TruncateText class="text-sm font-bold text-main-50" :text="title" :touch-lines="1" />
-            <ShopPrice :price="listing.price" />
+            <div class="flex flex-wrap items-center gap-x-1.5">
+                <ShopPrice :price="listing.price" />
+                <ShopPlatformSaving variant="chip" :price="listing.price" :platform-prices="listing.platformPrices" />
+            </div>
         </div>
     </NuxtLink>
 </template>
 
 <script setup lang="ts">
-// 跑馬燈用的橫向商品小卡：小圖＋名稱＋售價
+// 跑馬燈用的橫向商品小卡：小圖＋名稱＋售價（有外部平台比價時加省下金額標籤）
 import type { PublicListing } from "~/types/shop"
 
 const props = defineProps<{

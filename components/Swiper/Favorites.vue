@@ -40,6 +40,8 @@
                 <!-- 模型有上架中商品時右下角斜掛「出清中」緞帶，標題右側讓出空間避免被蓋住 -->
                 <TruncateText class="absolute bottom-3 left-3 text-white font-black uppercase tracking-wide drop-shadow" :class="slide.saleTo ? 'right-16' : 'right-3'" :text="slide.title" />
                 <SaleRibbon v-if="slide.saleTo" :to="slide.saleTo" />
+                <!-- 有外部平台比價時，標題上方顯示省下金額標籤 -->
+                <ShopPlatformSaving v-if="slide.compare" class="absolute bottom-10 left-3 z-10 shadow-md" variant="chip" :price="slide.compare.price" :platform-prices="slide.compare.platformPrices" />
             </SwiperSlide>
         </Swiper>
     </div>

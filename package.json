@@ -44,6 +44,7 @@
     "@tiptap/starter-kit": "^3.31.3",
     "@tiptap/vue-3": "^3.31.3",
     "browser-image-compression": "^2.0.2",
+    "exceljs": "^4.4.0",
     "nuxt-swiper": "^1.2.2",
     "opencc-js": "^1.0.5",
     "pinia": "^2.1.7",

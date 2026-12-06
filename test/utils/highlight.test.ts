@@ -2,6 +2,8 @@ import { describe, it, expect } from 'vitest'
 import { listingToHighlightItem, modelToHighlightItem } from '@/utils/highlight'
 import { buildListing } from '../fixtures/shopListings'
 import type { Model } from '~/types/model'
+import { SalesPlatform } from '~/types/shop'
+import { toPublicListing } from '@/utils/shopListing'
 
 describe('highlight', () => {
   describe('modelToHighlightItem', () => {
@@ -17,8 +19,15 @@ describe('highlight', () => {
 
     it('should add shop link when the model has a sale listing', () => {
       const model = { id: 3, name_zh: '中文名' } as Model
-      expect(modelToHighlightItem(model, 12).saleTo).toBe('/shop/12')
+      expect(modelToHighlightItem(model, { id: 12, price: 1000, platformPrices: [] }).saleTo).toBe('/shop/12')
       expect(modelToHighlightItem(model)).not.toHaveProperty('saleTo')
+    })
+
+    it('should add platform compare only when the sale listing has compare prices', () => {
+      const model = { id: 3, name_zh: '中文名' } as Model
+      const platformPrices = [{ platform: SalesPlatform.蝦皮, price: 1100 }]
+      expect(modelToHighlightItem(model, { id: 12, price: 1000, platformPrices }).compare).toEqual({ price: 1000, platformPrices })
+      expect(modelToHighlightItem(model, { id: 12, price: 1000, platformPrices: [] })).not.toHaveProperty('compare')
     })
   })
 
@@ -33,6 +42,13 @@ describe('highlight', () => {
       expect(item.price).toBe(1200)
       expect(item.saleTo).toBe('/shop/9')
       expect(item.model).toBe(storeModel)
+      expect(item).not.toHaveProperty('compare')
+    })
+
+    it('should add platform compare when the listing has compare prices', () => {
+      const platformPrices = [{ platform: SalesPlatform.蝦皮, price: 1300 }]
+      const listing = { ...toPublicListing(buildListing({ price: 1200 }), {}), platformPrices }
+      expect(listingToHighlightItem(listing, []).compare).toEqual({ price: 1200, platformPrices })
     })
 
     it('should fall back to listing model when store has no matching model', () => {

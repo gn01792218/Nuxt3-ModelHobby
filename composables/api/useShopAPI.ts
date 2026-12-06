@@ -1,4 +1,4 @@
-import type { BatchListingRequest, BatchListingResult, Listing, ListingConditionText, ListingFormRequest, ListingTemplate, ListingTemplateRequest, PublicListing, ShopContactInfo } from "~/types/shop";
+import type { BatchListingRequest, BatchListingResult, Listing, ListingConditionText, ListingFormRequest, ListingTemplate, ListingTemplateRequest, PublicListing, ShopContactInfo, ShopeeExportSetting } from "~/types/shop";
 import useApiBase from "./useApiBase";
 import { pickFreshCache } from "~/utils/freshCache";
 
@@ -122,7 +122,19 @@ export default () => {
     return info as ShopContactInfo | null
   }
 
+  //owner：蝦皮批次上架 Excel 匯出設定
+  async function getShopeeExportSetting() {
+    const setting = await fetchApiBase(`/api/shop/shopee-export-setting`, "get")
+    return setting as ShopeeExportSetting | null
+  }
+  async function updateShopeeExportSetting(payload: ShopeeExportSetting) {
+    const setting = await fetchApiBase(`/api/shop/shopee-export-setting`, "put", payload)
+    return setting as ShopeeExportSetting | null
+  }
+
   return {
+    getShopeeExportSetting,
+    updateShopeeExportSetting,
     getContactInfo,
     updateContactInfo,
     getConditionTexts,

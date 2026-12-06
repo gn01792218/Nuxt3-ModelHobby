@@ -19,6 +19,7 @@ export declare interface Listing {
     modelId: number
     title?: string | null
     price: number
+    shopeePrice?: number | null //蝦皮售價（手動覆寫，owner 內部欄位）；null 代表依蝦皮匯出設定的加價規則計算，實際值用 getPlatformPrice
     quantity: number
     reserved: number
     description?: string | null
@@ -35,8 +36,21 @@ export declare interface Listing {
     hasContactInfo?: boolean //只有公開明細 API 會帶，賣家是否已設定聯絡資訊（不帶內容本身）
 }
 
+// 商品同時販售的外部電商平台：新增平台時加在這裡，並在 utils/platformPrice.ts 的 PLATFORM_LISTING_FIELDS 對應商品欄位
+export enum SalesPlatform {
+    蝦皮 = 'shopee',
+}
+// 外部平台的售價（前台比價用）
+export declare interface PlatformPrice {
+    platform: SalesPlatform
+    price: number
+}
+// 各平台的加價規則，null 或沒有代表與本站售價相同
+export type PlatformPriceRules = Partial<Record<SalesPlatform, PriceRule | null>>
+
 // 公開商品 API（列表、明細）回傳的商品：拿掉 owner 內部欄位，前台元件一律用這個型別
-export type PublicListing = Omit<Listing, 'purchaseInfoId' | 'alsoOnShopee'>
+// platformPrices：有同時掛該平台且售價高於本站的外部平台售價（高到低），前台用來顯示比價
+export type PublicListing = Omit<Listing, 'purchaseInfoId' | 'alsoOnShopee' | 'shopeePrice'> & { platformPrices: PlatformPrice[] }
 
 // 賣家聯絡資訊（全站一份）
 export declare interface ShopContactInfo {
@@ -45,10 +59,19 @@ export declare interface ShopContactInfo {
     phone: string
 }
 
+// 蝦皮批次上架 Excel 匯出設定（全站一份）：categoryId 空字串代表不填分類，channels 為預設開啟的物流名稱（對應範本第 3 列）
+// priceRule：蝦皮售價的加價規則（本站售價 × 倍率或 + 固定金額），null 代表蝦皮售價與本站相同
+export declare interface ShopeeExportSetting {
+    categoryId: string
+    channels: string[]
+    priceRule: PriceRule | null
+}
+
 export declare interface ListingFormRequest {
     purchaseInfoId: number
     title?: string | null
     price: number
+    shopeePrice: number | null
     quantity: number
     description?: string | null
     imgs: string[]
@@ -61,6 +84,7 @@ export declare interface ListingFormRequest {
 export declare interface BatchListingItem {
     purchaseInfoId: number
     price: number
+    shopeePrice: number | null
     quantity: number
     meetupOnly: boolean
     alsoOnShopee: boolean
@@ -76,7 +100,7 @@ export declare interface BatchListingResult {
     failed: { purchaseInfoId: number, message: string }[]
 }
 
-// 批次上架的售價規則：購買單價（台幣）× 倍率，或 + 固定金額
+// 售價規則：基準價 × 倍率，或 + 固定金額（批次上架以購買單價為基準、蝦皮售價以本站售價為基準）
 export enum PriceRuleMode {
     倍率 = 'multiply',
     加固定金額 = 'add',
@@ -88,7 +112,7 @@ export declare interface PriceRule {
 
 // 上架表單的來源：從購買紀錄新增，或編輯既有商品（listing 有值）
 export declare interface ListingFormSource {
-    model: Pick<Model, 'id' | 'name_zh' | 'display_name'>
+    model: Pick<Model, 'id' | 'name_zh' | 'display_name'> & Partial<Pick<Model, 'finish_infos'>> //finish_infos 有帶 purchaseInfoId 時，表單會提醒對應完成資訊
     purchaseInfo: Pick<PurchaseInfo, 'id' | 'status' | 'amount'>
     listing?: Listing
 }

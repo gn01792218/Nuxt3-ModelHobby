@@ -1,6 +1,7 @@
 <template>
-    <div class="flex items-center mr-2">
-        <MyInput type="text" class="mr-1" v-model="keyword" :placeholder="placeHolder" @keypress.enter="search" />
+    <!-- inline-flex：預設依內容寬度；外層給寬度（例如頁首的 flex-1）時輸入框跟著撐滿 -->
+    <div class="inline-flex items-center gap-1">
+        <MyInput type="text" class="min-w-0 flex-1" v-model="keyword" :placeholder="placeHolder" @keypress.enter="search" />
         <UButton color="pink" icon="i-heroicons-magnifying-glass" size="sm" variant="solid" :trailing="false"
             @click="search" />
     </div>

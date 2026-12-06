@@ -36,7 +36,16 @@
                     <TimeFormator v-if="purchaseInfo.sellingDate" :date="purchaseInfo.sellingDate"/>
                     <span v-else>????/??/??</span>
                 </p>
-                <p v-if="linkedFinishLabel(purchaseInfo.id)" class="mb-2 text-sm text-olive-300">
+                <!-- owner 可直接在這裡改對應的完成資訊；沒對應時提醒（上架時沒有實拍照就不會顯示完成照） -->
+                <div v-if="isOwner && currentModel.finish_infos?.length" class="mb-2 space-y-1">
+                    <ModelDetialPurchaseInfoFinishInfoLinkSelect
+                        :purchase-info-id="purchaseInfo.id"
+                        :finish-infos="currentModel.finish_infos"
+                        @linked="(finishInfo) => onFinishInfoLinked(purchaseInfo.id, finishInfo)"
+                    />
+                    <p v-if="!linkedFinishLabel(purchaseInfo.id)" class="text-xs text-acent-300">尚未對應完成資訊，上架時沒有實拍照就不會顯示完成照</p>
+                </div>
+                <p v-else-if="linkedFinishLabel(purchaseInfo.id)" class="mb-2 text-sm text-olive-300">
                     <UIcon name="i-heroicons-flag-20-solid" /> 已完成：{{ linkedFinishLabel(purchaseInfo.id) }}
                 </p>
                 <UButton class="mr-5" label="修改" color="primary" @click="openUpdatePanel(purchaseInfo)" />
@@ -110,7 +119,13 @@
             </UModal>
         </div>
     </section>
-    <ShopListingFormModal v-if="listingFormSource" v-model="showListingForm" :source="listingFormSource" @saved="onListingSaved" />
+    <ShopListingFormModal
+        v-if="listingFormSource"
+        v-model="showListingForm"
+        :source="listingFormSource"
+        @saved="onListingSaved"
+        @finish-info-linked="(finishInfo) => onFinishInfoLinked(listingFormSource!.purchaseInfo.id, finishInfo)"
+    />
     <ModelDetialPurchaseInfoUpdateModal
         :is-open="showUpdatePurchaseInfoPanel"
         :update-purchase-info="updatePurchaseInfo"
@@ -147,6 +162,12 @@ watch(() => [isOwner.value, props.currentModel?.id] as const, async ([owner, mod
 function linkedFinishLabel(purchaseInfoId: number) {
     const linked = getLinkedFinishInfo(props.currentModel?.finish_infos ?? [], purchaseInfoId)
     return linked ? getFinishInfoLabel(linked.finishInfo, linked.index) : ''
+}
+//從購買紀錄改對應後同步本地的完成資訊與這筆購買紀錄的商品（商品沒實拍照時改用新的完成照）
+function onFinishInfoLinked(purchaseInfoId: number, finishInfo: { id: number, gallery: string[] } | null) {
+    applyFinishInfoLink(props.currentModel.finish_infos, purchaseInfoId, finishInfo?.id ?? null)
+    const listing = getListing(purchaseInfoId)
+    if (listing) listing.purchaseInfo.finishInfo = finishInfo
 }
 function getListing(purchaseInfoId: number) {
     return listings.value.find(listing => listing.purchaseInfoId === purchaseInfoId)

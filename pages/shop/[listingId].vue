@@ -25,6 +25,7 @@
                 </div>
                 <ModelTagChips :model="listing.model" />
                 <ShopPrice :price="listing.price" size="lg" />
+                <ShopPlatformSaving variant="detail" :price="listing.price" :platform-prices="listing.platformPrices" />
                 <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
                     <dt class="text-steel-400">剩餘數量</dt>
                     <dd :class="available > 0 ? 'text-steel-100' : 'text-acent-400 font-bold'">{{ available > 0 ? `${available} 件` : '已售完' }}</dd>

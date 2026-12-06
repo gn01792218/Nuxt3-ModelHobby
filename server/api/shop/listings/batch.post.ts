@@ -1,5 +1,5 @@
 import { prisma } from '@/server/utils/prisma'
-import { listingInclude, parseBatchListingBody } from '@/server/utils/shopListing'
+import { ownerListingInclude, parseBatchListingBody } from '@/server/utils/shopListing'
 import { toBatchListingForm, validateListingInput } from '~/utils/shopListing'
 import type { BatchListingResult } from '~/types/shop'
 
@@ -31,7 +31,7 @@ export default defineEventHandler(async (event): Promise<BatchListingResult> => 
 
     //合法的一次送出（交易模式連線每次查詢都要多等網路往返，不逐筆分開送）
     const created = inputs.length
-        ? await prisma.$transaction(inputs.map(data => prisma.listing.create({ data, include: listingInclude })))
+        ? await prisma.$transaction(inputs.map(data => prisma.listing.create({ data, include: ownerListingInclude })))
         : []
     return { created, failed }
 })

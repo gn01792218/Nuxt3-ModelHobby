@@ -12,24 +12,38 @@
 - 商品標題用 `getListingTitle`（自訂標題 → `getModelDisplayName`）。
 - 商品狀況文字（`ListingConditionText`）依購買紀錄狀態各設一段（富文本、不開放插圖），同狀態的商品共用；在上架管理的「上架基礎設置 → 商品狀況文字」設定（[components/Shop/ConditionTextModal.vue](../components/Shop/ConditionTextModal.vue)），存檔內容空白即刪除該狀態設定。沒設定的狀態在商品頁不顯示「商品狀況」。公開明細 API 依購買紀錄**目前**狀態帶出 `conditionText`；後台共用 [composables/useListingConditionTexts.ts](../composables/useListingConditionTexts.ts)，API 在 `/api/shop/conditions`，限 owner。
 - 上架/編輯彈窗的售價欄下方顯示該購買紀錄的單件購買價格（四捨五入），購買單價一律用 [composables/usePurchaseUnitPrice.ts](../composables/usePurchaseUnitPrice.ts) 的 `getPurchaseUnitPriceTWD`（從 store 的 `myModelList` 依購買紀錄 id 取、換算台幣），不要為此讓商品 API 帶出進價。
-- 批次上架：上架管理「可上架」每筆可勾選（跨子分頁累積，「全選此分頁」只選目前子分頁篩選後的項目），按「批次上架」開 [components/Shop/BatchListingModal.vue](../components/Shop/BatchListingModal.vue)。
+- 上架管理的列表多選（可上架的批次上架、已上架的匯出蝦皮 Excel）共用 [composables/useTabSelection.ts](../composables/useTabSelection.ts)（勾選跨子分頁累積，「全選此分頁」只選目前子分頁篩選後的項目；點整張卡片/整列也能切換勾選，用 `toggleByClick`，點到卡片內的按鈕、連結或選取文字時不切換）與工具列 [components/Shop/SelectionToolbar.vue](../components/Shop/SelectionToolbar.vue)，新增多選動作時沿用。
+- 批次上架：上架管理「可上架」勾選後按「批次上架」開 [components/Shop/BatchListingModal.vue](../components/Shop/BatchListingModal.vue)。
   - 描述與狀態（上架中／已下架）整批共用；描述不開放插圖，避免刪除其中一個商品時清掉其他商品共用的描述圖。
   - 售價、數量（預設帶滿件數）、僅限面交、同時掛蝦皮逐筆設定；上方的僅限面交／同時掛蝦皮勾選會套用到全部。
-  - 售價可用規則一鍵帶入：購買單價 × 倍率或 + 固定金額、四捨五入，計算用 `applyPriceRule`；沒有購買價格的那筆手填。
+  - 售價可用規則一鍵帶入：購買單價 × 倍率或 + 固定金額、四捨五入，計算用 [utils/priceRule.ts](../utils/priceRule.ts) 的 `applyPriceRule`；沒有購買價格的那筆手填。
+  - 勾「同時掛蝦皮」的那筆可填蝦皮售價，留空依加價規則計算（見下方「外部平台售價」）。
   - 不帶標題與實拍照（標題顯示展示名稱、商品圖照 `getListingImages` 規則退回），要補請上架後逐筆編輯。
   - 能建的先建：前端與 server 都逐筆用 `validateListingInput` 檢查（單筆轉換用 `toBatchListingForm`），合法的建立、不合法的留在彈窗顯示原因。一次最多 `MAX_BATCH_LISTINGS` 筆。
-- 上架管理的上架相關設定（常用上架訊息、商品狀況文字、聯絡資訊）收在標題列右側的「上架基礎設置」齒輪選單（已上架與可上架都會用到），新增設定時加進選單的 `baseSettingItems`，不另外散放在頁面上。
+- 匯出蝦皮批次上架 Excel：上架管理「已上架」勾選後按「匯出蝦皮 Excel」開 [components/Shop/ShopeeExportModal.vue](../components/Shop/ShopeeExportModal.vue)。
+  - 蝦皮範本第 2 列含賣場專屬資訊，不自己產生檔案：使用者選從蝦皮「我的商品 > 批次工具 > 新增商品」下載的空白範本（.xlsx），在瀏覽器裡用 [utils/shopeeWorkbook.ts](../utils/shopeeWorkbook.ts) 的 `fillShopeeTemplate` 從第 7 列填入後下載，範本不上傳伺服器、不放進 repo；exceljs 只在匯出時動態載入。
+  - 欄位依範本第 1 列代碼對應、物流欄位依第 3 列名稱對應（`resolveShopeeTemplateColumns`），範本改版缺欄位時擋下並提示重新下載。
+  - 每筆要填的內容與檢查規則在 [utils/shopeeExport.ts](../utils/shopeeExport.ts) 的 `buildShopeeExportPlan`：售價為蝦皮售價（`getPlatformPrice`）、名稱為本站標題結尾加斜線格式比例（`getShopeeTitle`，例如 1/72；無比例或標題已含該比例時不加，本站標題不受影響）、描述只放上架描述轉純文字、不附加模型資訊（`buildShopeeDescription`，超過 3000 字截短）、主商品貨號 `MH-{商品id}`、庫存為可買數量、圖片照 `getListingImages` 轉公開網址最多 9 張、危險物品一律填 No；規格、重量、尺寸等其他欄位留空，商品屬性（例如限制級商品、材質、保固、商品保存狀況）不在基礎模板內，要到蝦皮補。
+  - 略過不匯出：沒勾「同時掛蝦皮」、名稱（含結尾比例）不是 10～60 字、描述不到 3 字、蝦皮售價超出蝦皮範圍、可買數量為 0；照樣匯出但提醒：本站非上架中、沒手填蝦皮售價也沒設加價規則（以本站售價匯出）、描述被截短、沒有圖片、主圖片與同一份匯出的其他商品重複（蝦皮規定主圖片不可重複，第二筆起留空）。
+  - 分類代碼、預設開啟的物流與蝦皮加價規則存 `ShopeeExportSetting`（全站一筆、id 固定 1；加價規則拆成 `priceRuleMode`/`priceRuleValue` 欄位，轉換用 `normalizeShopeeExportSetting`、`toShopeeExportSettingData`），在「上架基礎設置 → 蝦皮匯出設定」編輯（[components/Shop/ShopeeExportSettingModal.vue](../components/Shop/ShopeeExportSettingModal.vue)）；分類留空代表讓蝦皮推薦，物流至少一種、只能選 `SHOPEE_CHANNELS`。API 在 `/api/shop/shopee-export-setting`，讀寫都限 owner。
+- 外部平台售價（目前只有蝦皮）：電商平台有手續費等成本，售價與本站分開。
+  - 每個平台在 `Listing` 上一組欄位（同時掛該平台、手填售價，例如 `alsoOnShopee`/`shopeePrice`），加價規則放該平台的匯出設定；平台列在 `SalesPlatform`，欄位對應集中在 [utils/platformPrice.ts](../utils/platformPrice.ts) 的 `PLATFORM_LISTING_FIELDS`。新增平台時加欄位、對應表一行、該平台的加價規則與表單欄位，計算與前台比價不用改。
+  - 實際售價一律用 `getPlatformPrice`：手填優先 → 加價規則（本站售價 × 倍率 1～10 或 + 正整數固定金額，四捨五入，二選一）→ 與本站售價相同。手填留空存 null，之後改本站售價或規則會跟著變。
+  - 規則與手填售價的檢查用 `validatePlatformPriceRule`、`validatePlatformPriceInput`（後者已包含在 `validateListingInput`），表單字串轉換用 `parsePlatformPriceInput`，規則說明文字用 `describePriceRule`。
+  - 上架彈窗、批次上架彈窗勾同時掛蝦皮時顯示蝦皮售價欄（提示留空時的計算結果）；上架管理列表顯示蝦皮售價並標示「依規則」。後台取得蝦皮匯出設定共用 [composables/useShopeeExportSetting.ts](../composables/useShopeeExportSetting.ts)，設定彈窗儲存後用 `setSetting` 更新。
+  - 前台比價：公開 API 只帶 `platformPrices`（有同時掛該平台且售價高於本站的平台售價），不帶手填售價與加價規則；顯示一律用 [components/Shop/PlatformSaving.vue](../components/Shop/PlatformSaving.vue)（`detail` 商品明細；`card` 商品卡片與模型卡片販售中按鈕上方；`chip` 跑馬燈小卡、熱門排行列與輪播卡牌）；熱門排行的項目由 [utils/highlight.ts](../utils/highlight.ts) 帶 `compare`（模型項目取 `getSaleListing` 那件商品），省下金額與百分比用 `getPlatformSaving`（以售價最高的平台計算、百分比無條件捨去）。
+- 上架管理的上架相關設定（常用上架訊息、商品狀況文字、聯絡資訊、蝦皮匯出設定）收在標題列右側的「上架基礎設置」齒輪選單（已上架與可上架都會用到），新增設定時加進選單的 `baseSettingItems`，不另外散放在頁面上。
 - 我的模型詳細頁的每張購買資訊卡片也能上架（[components/ModelDetial/PurchaseInfo/index.vue](../components/ModelDetial/PurchaseInfo/index.vue)），只對 owner 顯示：已有商品時不論商品狀態都顯示商品狀態標籤＋「編輯商品」，沒有商品時只有可上架的狀態才顯示「上架」；共用同一個上架彈窗 [components/Shop/ListingFormModal.vue](../components/Shop/ListingFormModal.vue)。
 - 商品狀態標籤顏色一律用 `getListingStatusBadgeColor`。
 
 ## API 與權限
-- 公開：`GET /api/shop/listings`（只回上架中且有剩餘數量，可帶 `modelId`）、`GET /api/shop/listings/[id]`（已下架回 404）。回傳前一律經 `toPublicListing` 拿掉 owner 內部欄位（`purchaseInfoId`、`alsoOnShopee`），前台元件的型別用 `PublicListing`；新增公開商品 API 時比照處理。
+- 公開：`GET /api/shop/listings`（只回上架中且有剩餘數量，可帶 `modelId`）、`GET /api/shop/listings/[id]`（已下架回 404）。回傳前一律經 `toPublicListing` 拿掉 owner 內部欄位（`purchaseInfoId`、`alsoOnShopee`、`shopeePrice`）並帶上 `platformPrices`（加價規則用 `platformPriceRuleQuery` 與商品放同一個 `$transaction` 查詢、`toPlatformPriceRules` 轉換），前台元件的型別用 `PublicListing`；新增公開商品 API 時比照處理。
 - owner：`GET /api/shop/admin/listings`（可帶 `modelId` 只取該模型的商品）、`POST`/`PUT`/`DELETE /api/shop/listings`、`POST /api/shop/listings/batch`（批次上架，回傳 `created` 與 `failed`），第一行呼叫 `requireOwner`；有 `reserved` 時不能刪除。
 - 回傳的關聯資料統一用 [server/utils/shopListing.ts](../server/utils/shopListing.ts) 的 `listingInclude`，購買紀錄只帶 `id`/`status`/`amount`，不外流進價；表單解析與描述 HTML 清洗用 `parseListingBody`，批次上架用 `parseBatchListingBody`（欄位白名單、描述只清洗一次、狀態限上架中／已下架、筆數上限、購買紀錄不可重複）。
 - 前端呼叫集中在 [composables/api/useShopAPI.ts](../composables/api/useShopAPI.ts)：首頁區塊、商品列表、明細走 `useFetchApi`（SSR），其餘用 `fetchApiBase`。
 
 ## 頁面與元件
-- `/shop` 列表、`/shop/[listingId]` 明細、首頁 [components/Home/ShopSection.vue](../components/Home/ShopSection.vue)、`/User/MyModel/Shop` 上架管理、`/terms`、`/privacy`；NavBar 有「商店」與 owner 的「上架管理」。
+- `/shop` 列表、`/shop/[listingId]` 明細、首頁 [components/Home/ShopSection.vue](../components/Home/ShopSection.vue)、`/User/MyModel/Shop` 上架管理、`/terms`、`/privacy`；頁首主選單有「商店」，頭像選單有 owner 的「上架管理」。
 - 商品描述常用訊息範本（`ListingTemplate`）：上架管理頁「上架基礎設置」裡的「常用上架訊息」按鈕開啟列表彈窗 [components/Shop/TemplateListModal.vue](../components/Shop/TemplateListModal.vue) 新增/編輯/刪除，上架彈窗可新增/編輯並點選插入描述游標位置（沒點過編輯區時加在最後）；插入列是共用元件 [components/Shop/TemplateInsertBar.vue](../components/Shop/TemplateInsertBar.vue)（單筆與批次上架彈窗共用）；清單共用 [composables/useListingTemplates.ts](../composables/useListingTemplates.ts) 的同一份清單，編輯彈窗為 [components/Shop/TemplateEditorModal.vue](../components/Shop/TemplateEditorModal.vue)。插入的是內容複本，改/刪範本不影響已上架商品；範本不開放插圖，避免刪商品時清掉範本共用的圖片。API 在 `/api/shop/templates`，限 owner。
 - 上架管理用外層分頁切換「已上架／可上架」（預設已上架），兩個分頁內再各自依狀態分子分頁；外層與子分頁的數量都是篩選後筆數。
 - 已上架的商品依狀態分「上架中／已下架／已售完」子分頁（預設上架中，分頁內依建立時間新到舊）；商品不論狀態都佔用其購買紀錄，刪除商品後該購買紀錄才回到「可上架」。
@@ -50,6 +64,8 @@
 - 實拍照上傳到 `StorageBucket.model_finish_info_images`（檔名前綴 `shop_listing_img`），顯示用 `getModelFinishImagePublicUrl`。刪除商品或移除照片時一併清 R2（含描述內嵌圖）。
 - 商品圖片一律用 [utils/shopListing.ts](../utils/shopListing.ts) 的 `getListingImages`：實拍照 → 購買紀錄對應的完成資訊照片；都沒有時代表圖退回模型主圖 → 佔位圖（`ModelCoverImage` 傳 `finish-fallback="false"`），不准用模型的其他完成作品（`finish_infos[0]`），避免未組裝或別台的完成照被當成這件商品。商品 API 的 `purchaseInfo.finishInfo` 帶出對應完成資訊的 id 與照片。
 - 完成資訊與購買紀錄一對一對應（`ModelFinishInfo.purchaseInfoId`，可不填、購買紀錄刪除時自動清空），在完成資訊新增/修改表單的「對應購買紀錄」下拉設定（[components/ModelDetial/FinishInfo/PurchaseInfoSelect.vue](../components/ModelDetial/FinishInfo/PurchaseInfoSelect.vue)，可選清單用 [utils/finishInfo.ts](../utils/finishInfo.ts) 的 `getLinkablePurchaseInfos`）；server 用 `assertPurchaseInfoLinkable` 檢查同模型且未被其他完成資訊對應。拆分購買紀錄時對應留在原紀錄。
+  - 也能從購買紀錄這一側設定：共用元件 [components/ModelDetial/PurchaseInfo/FinishInfoLinkSelect.vue](../components/ModelDetial/PurchaseInfo/FinishInfoLinkSelect.vue)（選了立即存，選項用 `getLinkableFinishInfos`，成功後呼叫端用 `applyFinishInfoLink` 同步本地資料），API 為 `PUT /api/myModels/PurchaseInfo/{id}/finish-info`（限 owner，`linkFinishInfoToPurchaseInfo` 檢查同模型、不搶走已對應其他購買紀錄的完成資訊）。
+  - 放在我的模型詳細頁的購買資訊卡片（owner、模型有完成資訊時），以及上架管理商品卡片與上架彈窗：沒實拍照又沒對應時用 `shouldSuggestFinishInfoLink` 判斷是否提醒。上架管理需要的完成資訊名稱與對應關係由 owner 專用的 `ownerListingInclude` 帶出。
 - 我的模型詳細頁的購買資訊卡片顯示對應的完成資訊（`getLinkedFinishInfo`、`getFinishInfoLabel`）；商品頁有對應完成照時「看這件商品的完成作品」連到展示頁的 `#finish-完成資訊id` 錨點，否則連到整個模型的完成作品。
 - 商品描述插圖的清檔沿用 `useDescriptionImageCleanup`（規則見 [finish-info-description.md](finish-info-description.md)），刪除商品時也只刪編輯器上傳的描述圖。
 - 商品沒上傳實拍照時，顯示的是模型既有的完成照/主圖（直接引用 DB 路徑），不會另外複製上傳；這些共用圖片在任何商品流程都不能刪。

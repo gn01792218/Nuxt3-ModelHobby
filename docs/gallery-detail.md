@@ -1,6 +1,8 @@
 # 展示頁（Gallery Detail）
 
 - 路由：`pages/Gallery/[modelId].vue`，資料來自 [composables/useMyModel.ts](../composables/useMyModel.ts) 的 `currentModel`（從全站已載入的 `allModelList` 裡 `find` 出來，不另外打 API）。
+- 標題下方的模型資訊標籤（品牌、比例、類型、題材）用 [utils/modelShowcase.ts](../utils/modelShowcase.ts) 的 `getModelInfoTags`，點了連到首頁 `/?{篩選}#explore`；首頁不提供篩選的類型（`SHOWCASE_EXCLUDED_TYPES`，與首頁 `excludeTypeOptions` 共用）只顯示不連結。
+- 每個塗裝是一張卡片 [components/MyModel/FinishInfoSection.vue](../components/MyModel/FinishInfoSection.vue)：標題列下方描述、照片上下排列，描述置中限制最寬 40 字並用 `ExpandableContent` 收合過長內容，沒有描述（`isBlankRichText`）時只顯示照片。兩個以上塗裝時標題下方列出跳轉按鈕（錨點 `#finish-完成資訊id`，商品頁也用這個錨點）。
 - 頁面底部「探索更多」依 `type`/`brand`/`scale` 三個條件各自從其他已完成模型（`allfinishedModels`，排除自己）隨機抽 12 筆，來源是 `useMyModel.ts` 的 `sameTypeModels`/`sameBrandModels`/`sameScaleModels`，實際篩選＋洗牌邏輯在 [utils/relatedModels.ts](../utils/relatedModels.ts) 的 `pickRelatedModels`（純函式，內部呼叫 `pickRandom` 做 Fisher-Yates 洗牌）。
 - 候選清單會先用 [utils/modelShowcase.ts](../utils/modelShowcase.ts) 的 `isShowcaseReady` 排除沒有完成圖片（`finish_infos[0].gallery`）或沒有完成時間（`finish_infos[0].finished_date`）的模型，避免卡牌顯示不完整；`useMyModel.ts` 的 `showcaseReadyModels` 就是這個過濾後的清單，首頁「探索更多模型創作」（見 [model-filter.md](model-filter.md)）也共用同一份，不要各自重新 `.filter()`。`useMyModelStore` 的 `favoritedFinishedModels`/`latestFinishedModels` 只共用其中「有無完成圖片」的 `hasFinishedGallery`，不要求完成時間。
 - 三排卡片沿用 [components/MyModel/GalleryCard.vue](../components/MyModel/GalleryCard.vue)（即首頁「探索更多模型創作」用的同一顆卡片），不要另外做一顆展示頁專用卡片。

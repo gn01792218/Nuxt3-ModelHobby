@@ -16,7 +16,9 @@
             <ModelTagChips class="mt-2" :model="model" />
             <p class="mt-2 text-xs text-olive-300">作者：{{ authorName }}</p>
             <!-- 這款模型有上架中的商品時，直接前往商品頁（多件時最低價那件）；阻止冒泡，避免同時觸發卡片的前往展示頁 -->
-            <div v-if="saleListing" class="mt-auto pt-2">
+            <!-- 有外部平台比價時，按鈕上方顯示劃掉的平台售價與省下金額 -->
+            <div v-if="saleListing" class="mt-auto space-y-1 pt-2">
+                <ShopPlatformSaving :price="saleListing.price" :platform-prices="saleListing.platformPrices" />
                 <NuxtLink
                     :to="`/shop/${saleListing.id}`"
                     class="flex w-full items-center justify-center gap-1 rounded-sm bg-main-700 px-2 py-1.5 text-xs font-bold text-main-50 ring-1 ring-main-500/60 transition-colors hover:bg-main-600 sm:text-sm"

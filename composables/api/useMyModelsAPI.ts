@@ -85,6 +85,11 @@ export default () => {
     const result = await fetchApiBase(`/api/myModels/PurchaseInfo/split/${purchaseInfoId}`, "post",payload);
     return result as SplitPurchaseInfoResponse;
   }
+  //從購買紀錄設定對應的完成資訊（null 取消對應）；失敗回傳 null（錯誤訊息由 API 層 toast）
+  async function linkPurchaseInfoFinishInfo(purchaseInfoId: number, finishInfoId: number | null) {
+    const result = await fetchApiBase(`/api/myModels/PurchaseInfo/${purchaseInfoId}/finish-info`, "put", { finishInfoId });
+    return result as { finishInfo: { id: number, gallery: string[] } | null } | null;
+  }
    //ModelFinishInfo API
   async function getModelFinishInfo(modelId: number) {
     const finishInfo = await fetchApiBase(`/api/myModels/ModelFinishInfo/${modelId}`,"get");
@@ -123,6 +128,7 @@ export default () => {
     updateMyModelUserId,
     deleteMyModelPurchaseInfo,
     splitMyModelPurchaseInfo,
+    linkPurchaseInfoFinishInfo,
     getModelFinishInfo,
     addMyModelFinishInfo,
     updateMyModelFinishInfo,

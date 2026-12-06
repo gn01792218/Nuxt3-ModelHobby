@@ -3,7 +3,8 @@
         <!-- 熱門排行區 -->
         <HomeHighlightBoard />
         <!-- 探索更多模型創作區：篩選 + 展示 -->
-        <section class="pt-8">
+        <!-- id 給展示頁的模型資訊標籤用網址錨點（/?brand=...#explore）直接捲到篩選區 -->
+        <section id="explore" class="scroll-mt-24 pt-8">
             <SectionTitle title="探索更多模型創作" icon="i-heroicons-sparkles" />
 
             <ShowcasePanel>
@@ -44,7 +45,7 @@
     </main>
 </template>
 <script setup lang="ts">
-import { ModelType, type Model } from "@/types/model"
+import type { Model } from "@/types/model"
 import { readQueryCode, toQueryCode } from "~/utils/queryState"
 
 const { showcaseReadyModels } = useMyModel()
@@ -62,7 +63,7 @@ const {
   selectedKeyword,
   filteredModels: filteredByOptions,
   reSetFilter: reSetOptionFilter,
-} = useModelFilter(showcaseReadyModels, { excludeTypeOptions: [ModelType.工具, ModelType.顏料, ModelType.成品模型], query: {} })
+} = useModelFilter(showcaseReadyModels, { excludeTypeOptions: SHOWCASE_EXCLUDED_TYPES, query: {} })
 
 const sortOptions = ['最新完成在前', '收藏數：多→少', '最早新增在前']
 const selectedSort = ref(sortOptions[0])

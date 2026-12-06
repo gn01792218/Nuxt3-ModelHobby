@@ -33,9 +33,22 @@
                         <UButton class="absolute top-1 right-1" icon="i-heroicons-trash-solid" size="2xs" color="red" @click="removeImg(index)" />
                     </div>
                 </div>
+                <!-- 沒實拍照時用購買紀錄對應的完成照；還沒對應時提醒並可直接選（選了立即生效，不用等儲存） -->
+                <div v-if="suggestFinishInfoLink" class="mt-2 space-y-1 rounded bg-steel-900/60 p-2">
+                    <p class="text-xs text-acent-300">這筆購買紀錄還沒對應完成資訊，沒上傳實拍照時商品圖只會顯示模型主圖</p>
+                    <ModelDetialPurchaseInfoFinishInfoLinkSelect
+                        :purchase-info-id="source.purchaseInfo.id"
+                        :finish-infos="source.model.finish_infos!"
+                        @linked="(finishInfo) => emit('finishInfoLinked', finishInfo)"
+                    />
+                </div>
             </MyFormGroup>
             <UCheckbox v-model="form.meetupOnly" label="僅限面交（尺寸超過超商限制）" />
             <UCheckbox v-model="form.alsoOnShopee" label="同時掛在蝦皮（有人下單時提醒下架蝦皮）" />
+            <MyFormGroup v-if="form.alsoOnShopee" label="蝦皮售價（台幣，留空依加價規則）">
+                <MyInput v-model="shopeePriceInput" type="number" :placeholder="shopeePricePlaceholder" />
+                <p class="mt-1 text-xs text-steel-500">加價規則：{{ describePriceRule(priceRule) }}（在「上架基礎設置 → 蝦皮匯出設定」修改）；蝦皮售價較高時，本站商品頁會顯示比價。</p>
+            </MyFormGroup>
             <MyFormGroup label="狀態">
                 <MySelect v-model="form.status" :options="statusOptions" option-attribute="label" value-attribute="value" />
             </MyFormGroup>
@@ -49,14 +62,17 @@
 
 <script setup lang="ts">
 import useShopAPI from "~/composables/api/useShopAPI"
-import { ListingStatus, type Listing, type ListingFormRequest, type ListingFormSource } from "~/types/shop"
+import { ListingStatus, SalesPlatform, type Listing, type ListingFormRequest, type ListingFormSource } from "~/types/shop"
 import { StorageBucket } from "~/types/storage"
 import { getStatusLabel } from "~/utils/modelStatus"
 
 const props = defineProps<{
     source: ListingFormSource
 }>()
-const emit = defineEmits<{ saved: [listing: Listing] }>()
+const emit = defineEmits<{
+    saved: [listing: Listing]
+    finishInfoLinked: [finishInfo: { id: number, gallery: string[] } | null] //由父層同步本地的完成資訊與商品資料
+}>()
 const isOpen = defineModel<boolean>({ default: false })
 
 const { addListing, updateListing } = useShopAPI()
@@ -81,15 +97,30 @@ const purchasePriceTWD = computed(() => {
     return price === null ? null : Math.round(price)
 })
 const form = ref<ListingFormRequest>(buildForm())
+
+//蝦皮售價：輸入框保留字串，留空代表依加價規則計算；提示文字顯示依目前售價算出的蝦皮售價
+const { priceRule, loadSetting: loadShopeeSetting } = useShopeeExportSetting()
+const shopeePriceInput = ref<number | string>('')
+const shopeePricePlaceholder = computed(() => {
+    const price = Number(form.value.price)
+    if (!Number.isInteger(price) || price <= 0) return '留空依加價規則計算'
+    return `留空為 NT$ ${getPlatformPrice({ price, shopeePrice: null }, SalesPlatform.蝦皮, priceRule.value).toLocaleString('en-US')}`
+})
 const keptImgs = ref<string[]>([]) //既有實拍照（DB 路徑）
 const newImgFiles = ref<File[]>([])
 const previewImgs = ref<string[]>([]) //前段對應 keptImgs，後段對應 newImgFiles
 const removedImgs = ref<string[]>([])
 const submitting = ref(false)
+const suggestFinishInfoLink = computed(() =>
+    !!props.source.model.finish_infos && shouldSuggestFinishInfoLink(previewImgs.value.length > 0, props.source.purchaseInfo.id, props.source.model.finish_infos)
+)
 
 //常用訊息範本：點選後複製一份內容插入描述游標位置
 const descriptionEditor = ref<{ insertContent: (html: string) => void } | null>(null)
-onMounted(() => loadConditionTexts())
+onMounted(() => {
+    loadConditionTexts()
+    loadShopeeSetting()
+})
 
 //商品狀況文字依購買紀錄狀態帶入，只能在上架基礎設置修改
 const { loadConditionTexts, getConditionText } = useListingConditionTexts()
@@ -103,6 +134,7 @@ let keptDescription: string | null | undefined = null
 watch(() => [props.source, isOpen.value], () => {
     if (!isOpen.value) return cleanupDescriptionImgs(keptDescription)
     form.value = buildForm()
+    shopeePriceInput.value = props.source.listing?.shopeePrice ?? ''
     keptDescription = props.source.listing?.description
     resetDescriptionImgs(keptDescription)
     keptImgs.value = [...(props.source.listing?.imgs ?? [])]
@@ -117,6 +149,7 @@ function buildForm(): ListingFormRequest {
         purchaseInfoId: props.source.purchaseInfo.id,
         title: listing?.title ?? '',
         price: listing?.price ?? 0,
+        shopeePrice: listing?.shopeePrice ?? null,
         quantity: listing?.quantity ?? props.source.purchaseInfo.amount,
         description: listing?.description ?? '',
         imgs: listing?.imgs ?? [],
@@ -145,6 +178,8 @@ async function submit() {
     const payload: ListingFormRequest = {
         ...form.value,
         price: Number(form.value.price),
+        //沒勾同時掛蝦皮時保留原本手填的蝦皮售價，之後重新勾選不用再填
+        shopeePrice: form.value.alsoOnShopee ? parsePlatformPriceInput(shopeePriceInput.value) : form.value.shopeePrice,
         quantity: Number(form.value.quantity),
     }
     const error = validateListingInput(payload, props.source.purchaseInfo, props.source.listing?.reserved ?? 0)

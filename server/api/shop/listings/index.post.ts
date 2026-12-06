@@ -1,5 +1,5 @@
 import { prisma } from '@/server/utils/prisma'
-import { listingInclude, parseListingBody } from '@/server/utils/shopListing'
+import { ownerListingInclude, parseListingBody } from '@/server/utils/shopListing'
 import { validateListingInput } from '~/utils/shopListing'
 
 // 上架：選一筆「未組裝」購買紀錄建立商品，一筆購買紀錄只能有一個商品
@@ -19,6 +19,6 @@ export default defineEventHandler(async (event) => {
 
     return await prisma.listing.create({
         data: { ...input, modelId: purchaseInfo.modelId },
-        include: listingInclude,
+        include: ownerListingInclude,
     })
 })

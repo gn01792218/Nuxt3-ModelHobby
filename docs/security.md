@@ -11,7 +11,8 @@
 ## 資料外流
 - 公開 API 與 SSR 內容不准帶出進價等內部資料：模型列表 `GET /api/myModels` 的購買紀錄只帶 `id`/`modelId`/`status`/`amount`（[server/utils/myModel.ts](../server/utils/myModel.ts) 的 `publicModelInclude`），完成資訊也用明確欄位（`publicFinishInfoSelect`，不帶對應的購買紀錄 id）；完整購買紀錄走限站長的 `GET /api/myModels/admin`（`ownerModelInclude`），其餘回傳完整購買紀錄的讀取 API 也限站長。
 - store 的 `allModelList` 一律先載公開版，站長在瀏覽器端改載完整版（[composables/useFetchMyModels.ts](../composables/useFetchMyModels.ts)）；站長身分消失（登出、換帳號）時 [app.vue](../app.vue) 用 `loadPublicModels` 換回公開版，抓取失敗就清空，不保留完整版。前台畫面只能用公開欄位，進價、賣出價、購買商家/平台、日期只能在後台畫面使用。
-- 公開商品 API 的規則見 [shop.md](shop.md)（`toPublicListing`、聯絡資訊需登入）。
+- 公開商品 API 的規則見 [shop.md](shop.md)（`toPublicListing`、聯絡資訊需登入）；公開商品 API 一律用 `listingInclude`，會帶出完成資訊對應購買紀錄 id 的 `ownerListingInclude` 只能用在限站長的 API；外部平台售價只公開算好的比價售價（`platformPrices`，站長確認要對外比價），手填售價與加價規則不公開，沒有比價的商品也不透露是否同時掛平台。
+- 第三方平台的範本或匯出檔（例如蝦皮批次上架範本，含賣場 ID）只在瀏覽器處理，不上傳伺服器、不 commit 進 repo；匯出內容只用售價與公開圖片網址，不帶進價、購買商家。
 
 ## 輸入與輸出
 - 寫入 API 不准把 request body 整包丟給 Prisma，一律用欄位白名單轉換（例如 [server/utils/finishInfo.ts](../server/utils/finishInfo.ts) 的 `parseFinishInfoBody`、`parseListingBody`），避免前端改到 `modelId`、`id` 等不該改的欄位。
@@ -25,7 +26,7 @@
 - 收藏/取消收藏依登入帳號限制頻率（[server/utils/favoriteRateLimit.ts](../server/utils/favoriteRateLimit.ts) 的 `FAVORITE_RATE_LIMIT`，兩個動作合併計次），超過回 429；計數存在伺服器記憶體（[utils/rateLimit.ts](../utils/rateLimit.ts)），serverless 多實例時各自計算，屬於基本防護。新增其他一般會員可寫入的 API 時比照加上頻率限制。
 
 ## 待處理風險
-- 依賴套件弱點：`yarn audit` 正式依賴有嚴重/高風險弱點，執行期相關的是 `h3`（request smuggling，需 ≥1.15.5）、`sharp`/libvips（處理上傳圖片）、`@aws-sdk/client-s3` 內的 `fast-xml-parser`、`nuxt-swiper` 內的 `swiper`（prototype pollution）。需升級 `nuxt`、`@nuxt/image`、`@aws-sdk/client-s3`、`sharp`、`nuxt-swiper` 並做回歸測試。
+- 依賴套件弱點：`yarn audit` 正式依賴有嚴重/高風險弱點，執行期相關的是 `h3`（request smuggling，需 ≥1.15.5）、`sharp`/libvips（處理上傳圖片）、`@aws-sdk/client-s3` 內的 `fast-xml-parser`、`nuxt-swiper` 內的 `swiper`（prototype pollution）。需升級 `nuxt`、`@nuxt/image`、`@aws-sdk/client-s3`、`sharp`、`nuxt-swiper` 並做回歸測試。`exceljs`（蝦皮匯出）依賴的 `archiver`/`glob`/`uuid` 有中度弱點，但只在站長瀏覽器讀寫使用者自選的範本，不經伺服器、不碰檔案系統，風險低；有修正版時再升級。
 - Supabase Storage：程式已不再上傳到 Supabase Storage，需到 Supabase 後台確認舊 bucket 的 policies 沒有開放匿名上傳/刪除，並移除 [composables/useSupabase.ts](../composables/useSupabase.ts) 未使用的上傳/刪除函式。
 - 註冊防機器人只有前端蜂蜜罐，直接呼叫 Supabase API 的機器人擋不住；要完整防護需在 Supabase 開啟 CAPTCHA（建議 Cloudflare Turnstile），註冊與帳密登入帶 `captchaToken`。
 - R2 上傳/刪除 API（`/api/S3`）信任前端傳入的 bucket 名稱與檔名（限站長），可加 bucket 白名單作為額外防線。

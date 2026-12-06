@@ -1,23 +1,40 @@
 <template>
     <section>
-        <header ref="headerRef" :class="[isScrolling? 'bg-main-500/50 transition-all ease-in duration-1000 text-main-200': 'bg-main']" class="p-5 w-full flex flex-col flex-wrap items-center sm:flex-row sm:justify-between fixed z-[10]">
-            <NavBar />
-            <div class="flex mt-2 sm:mt-0">
-                <!-- 商店頁的篩選區已有商品搜尋，不顯示藝廊搜尋，避免兩個搜尋框搶注意力 -->
-                <SearchBar v-if="!isShopPage" :search-sorce="globalFinishedModel" :search-type="SearchModelType.Gallery" place-holder="藝廊搜尋" />
-                <div v-if="user">
-                    <p>歡迎 {{ user.user_metadata.full_name || user.user_metadata.display_name }}</p>
-                    <UButton class="flex items-center" label="登出" icon="i-heroicons-user-16-solid" size="sm"
-                        color="gray" variant="outline" :trailing="false" @click="logout" />
+        <!-- 捲動後改成半透明深藍＋毛玻璃，最差情況（底下是白色內容）文字仍維持 4.5:1 以上對比 -->
+        <header ref="headerRef"
+            :class="isScrolling ? 'bg-main-950/85 shadow-lg shadow-main-950/30 backdrop-blur-md' : 'bg-main'"
+            class="fixed z-[10] w-full text-main-50 transition-[background-color,box-shadow] duration-300 motion-reduce:transition-none">
+            <!-- 手機兩列：第一列站名＋會員，第二列導覽＋搜尋；md 以上排成一列 -->
+            <div class="flex flex-wrap items-center gap-x-3 gap-y-3 px-4 py-3 sm:px-10 md:flex-nowrap md:gap-x-6">
+                <NuxtLink to="/" aria-label="Hobby 模時間 Time 首頁"
+                    class="order-1 flex shrink-0 items-center gap-2.5 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-acent-300">
+                    <span class="grid h-9 w-9 place-items-center rounded-xl bg-gradient-to-br from-acent-600 to-acent-800 shadow-md shadow-acent-950/30">
+                        <UIcon name="i-heroicons-cube-transparent" class="h-5 w-5" aria-hidden="true" />
+                    </span>
+                    <span class="leading-tight" aria-hidden="true">
+                        <span class="block text-base font-bold tracking-wide">Hobby <span class="text-acent-300">模時間</span></span>
+                        <span class="block text-xs tracking-[0.3em] text-main-200">TIME</span>
+                    </span>
+                </NuxtLink>
+                <div class="order-2 ml-auto md:order-5 md:ml-0">
+                    <MyHeaderUserMenu v-if="user" />
+                    <!-- 帶上目前頁面，登入後跳回原頁 -->
+                    <NuxtLink v-else :to="getLoginRoute(route.fullPath)"
+                        class="inline-flex items-center gap-1.5 rounded-full bg-acent-600 px-4 py-1.5 text-sm font-medium text-main-50 transition-colors duration-200 hover:bg-acent-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-acent-300 motion-reduce:transition-none">
+                        <UIcon name="i-heroicons-user" class="h-4 w-4" aria-hidden="true" />
+                        <span>登入</span>
+                    </NuxtLink>
                 </div>
-                <!-- 帶上目前頁面，登入後跳回原頁 -->
-                <UButton v-else class="flex items-center" icon="i-heroicons-user" size="sm" color="primary"
-                    variant="solid" :trailing="false" :to="getLoginRoute(route.fullPath)" label="登入" />
+                <div class="order-3 h-0 basis-full md:hidden" aria-hidden="true" />
+                <NavBar class="order-4 md:order-2 md:mr-auto" />
+                <!-- 商店頁的篩選區已有商品搜尋，不顯示藝廊搜尋，避免兩個搜尋框搶注意力 -->
+                <SearchBar v-if="!isShopPage" class="order-5 min-w-0 flex-1 md:order-3 md:w-64 md:flex-none"
+                    :search-sorce="globalFinishedModel" :search-type="SearchModelType.Gallery" place-holder="藝廊搜尋" />
             </div>
         </header>
         <!-- header 是 fixed，用同高度的佔位把內容往下推；量到實際高度前先用預估值 -->
         <div v-if="headerHeight" class="w-full" :style="{ height: `${headerHeight}px` }"></div>
-        <div v-else class="w-full h-[140px] xs:h-[112px] sm:h-[72px]"></div>
+        <div v-else class="w-full h-[108px] md:h-[60px]"></div>
         <div v-if="route.path === '/'" class="relative">
             <!-- 首頁出清跑馬燈：手機排在輪播圖上方，md 以上絕對定位疊在輪播圖上緣；左右間距對齊首頁內容。外層不要用 flex，Swiper 在 flex 容器內寬度會算錯 -->
             <HomeShopSection class="px-4 py-4 sm:px-10 md:absolute md:inset-x-0 md:top-0 md:z-[5] md:py-0" />
@@ -35,7 +52,6 @@ const route = useRoute()
 const isShopPage = computed(() => route.path === '/shop' || route.path.startsWith('/shop/'))
 //user相關
 const { user } = useUser()
-const { logout } = useAuth()
 
 //pinan資料取用
 const { allModelList, allfinishedModels } = storeToRefs(useMyModelStore())

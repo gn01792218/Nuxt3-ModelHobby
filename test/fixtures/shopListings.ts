@@ -11,6 +11,7 @@ export function buildListing(overrides: Partial<Listing> = {}): Listing {
     modelId: id,
     title: null,
     price: 1000,
+    shopeePrice: null,
     quantity: 3,
     reserved: 0,
     description: null,

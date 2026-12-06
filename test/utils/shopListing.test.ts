@@ -13,11 +13,10 @@ import {
   toPublicListing,
   getListingImages,
   getLowestPriceListingByModel,
-  applyPriceRule,
   toBatchListingForm,
 } from '@/utils/shopListing'
 import { ModelStatus, type Model } from '~/types/model'
-import { ListingSort, ListingStatus, PriceRuleMode } from '~/types/shop'
+import { ListingSort, ListingStatus, PriceRuleMode, SalesPlatform } from '~/types/shop'
 import { buildListing } from '../fixtures/shopListings'
 import { myModels, unFinished, mixed, allCompleted, unStockInAndUnFinished } from '../fixtures/myModels'
 
@@ -75,7 +74,7 @@ describe('shopListing', () => {
 
   describe('validateListingInput', () => {
     const purchaseInfo = { status: ModelStatus.未組裝, amount: 3 }
-    const valid = { price: 1000, quantity: 2, status: ListingStatus.上架中 }
+    const valid = { price: 1000, shopeePrice: null, quantity: 2, status: ListingStatus.上架中 }
 
     it('should accept valid input', () => {
       expect(validateListingInput(valid, purchaseInfo)).toBeNull()
@@ -86,6 +85,13 @@ describe('shopListing', () => {
       expect(validateListingInput({ ...valid, price: 0 }, purchaseInfo)).not.toBeNull()
       expect(validateListingInput({ ...valid, price: 99.5 }, purchaseInfo)).not.toBeNull()
       expect(validateListingInput({ ...valid, price: NaN }, purchaseInfo)).not.toBeNull()
+    })
+
+    it('should accept empty shopee price and reject invalid manual shopee price', () => {
+      expect(validateListingInput({ ...valid, shopeePrice: 1200 }, purchaseInfo)).toBeNull()
+      expect(validateListingInput({ ...valid, shopeePrice: 0 }, purchaseInfo)).toContain('蝦皮售價')
+      expect(validateListingInput({ ...valid, shopeePrice: 10.5 }, purchaseInfo)).toContain('蝦皮售價')
+      expect(validateListingInput({ ...valid, shopeePrice: 500000 }, purchaseInfo)).toContain('蝦皮售價')
     })
 
     it('should reject quantity out of range', () => {
@@ -147,12 +153,13 @@ describe('shopListing', () => {
 
   describe('toListingForm', () => {
     it('should keep editable fields and drop relations', () => {
-      const listing = buildListing({ title: '標題', imgs: ['a.webp'], meetupOnly: true })
+      const listing = buildListing({ title: '標題', imgs: ['a.webp'], meetupOnly: true, shopeePrice: 1200 })
       const form = toListingForm(listing)
       expect(form).toEqual({
         purchaseInfoId: listing.purchaseInfoId,
         title: '標題',
         price: listing.price,
+        shopeePrice: 1200,
         quantity: listing.quantity,
         description: null,
         imgs: ['a.webp'],
@@ -198,11 +205,18 @@ describe('shopListing', () => {
   describe('toPublicListing', () => {
     it('should drop owner-only fields but keep fields needed for available count', () => {
       const listing = buildListing({ alsoOnShopee: true, quantity: 2, reserved: 1 })
-      const result = toPublicListing(listing)
+      const result = toPublicListing(listing, {})
       expect(result).not.toHaveProperty('alsoOnShopee')
       expect(result).not.toHaveProperty('purchaseInfoId')
+      expect(result).not.toHaveProperty('shopeePrice')
       expect(result).toMatchObject({ id: listing.id, quantity: 2, reserved: 1, purchaseInfo: listing.purchaseInfo })
       expect(listing).toHaveProperty('alsoOnShopee', true)
+    })
+
+    it('should expose only the computed platform compare prices, not the manual price or rule', () => {
+      const rules = { [SalesPlatform.蝦皮]: { mode: PriceRuleMode.倍率, value: 1.1 } }
+      expect(toPublicListing(buildListing({ alsoOnShopee: true, price: 1000 }), rules).platformPrices).toEqual([{ platform: SalesPlatform.蝦皮, price: 1100 }])
+      expect(toPublicListing(buildListing({ alsoOnShopee: false, price: 1000 }), rules).platformPrices).toEqual([])
     })
   })
 
@@ -234,48 +248,25 @@ describe('shopListing', () => {
       expect(listings).toEqual([older, newer, middle])
     })
   })
-  describe('applyPriceRule', () => {
-    it('should multiply the unit cost and round to integer', () => {
-      expect(applyPriceRule(1000, { mode: PriceRuleMode.倍率, value: 1.25 })).toBe(1250)
-      expect(applyPriceRule(333.3, { mode: PriceRuleMode.倍率, value: 1.5 })).toBe(500)
-    })
-
-    it('should add a fixed amount and round to integer', () => {
-      expect(applyPriceRule(1234.4, { mode: PriceRuleMode.加固定金額, value: 300 })).toBe(1534)
-      expect(applyPriceRule(1000, { mode: PriceRuleMode.加固定金額, value: -200 })).toBe(800)
-    })
-
-    it('should return null when there is no unit cost', () => {
-      expect(applyPriceRule(null, { mode: PriceRuleMode.倍率, value: 1.2 })).toBeNull()
-      expect(applyPriceRule(undefined, { mode: PriceRuleMode.加固定金額, value: 100 })).toBeNull()
-      expect(applyPriceRule(0, { mode: PriceRuleMode.加固定金額, value: 100 })).toBeNull()
-    })
-
-    it('should return null for invalid rule values or non-positive results', () => {
-      expect(applyPriceRule(1000, { mode: PriceRuleMode.倍率, value: 0 })).toBeNull()
-      expect(applyPriceRule(1000, { mode: PriceRuleMode.倍率, value: Number.NaN })).toBeNull()
-      expect(applyPriceRule(1000, { mode: PriceRuleMode.加固定金額, value: -1000 })).toBeNull()
-    })
-  })
-
   describe('toBatchListingForm', () => {
     it('should merge shared description and status without title or photos', () => {
-      const item = { purchaseInfoId: 7, price: 1500, quantity: 2, meetupOnly: true, alsoOnShopee: false }
+      const item = { purchaseInfoId: 7, price: 1500, shopeePrice: 1700, quantity: 2, meetupOnly: true, alsoOnShopee: true }
       expect(toBatchListingForm(item, { description: '<p>描述</p>', status: ListingStatus.已下架 })).toEqual({
         purchaseInfoId: 7,
         title: null,
         price: 1500,
+        shopeePrice: 1700,
         quantity: 2,
         description: '<p>描述</p>',
         imgs: [],
         meetupOnly: true,
-        alsoOnShopee: false,
+        alsoOnShopee: true,
         status: ListingStatus.已下架,
       })
     })
 
     it('should use null when description is empty', () => {
-      const item = { purchaseInfoId: 1, price: 100, quantity: 1, meetupOnly: false, alsoOnShopee: false }
+      const item = { purchaseInfoId: 1, price: 100, shopeePrice: null, quantity: 1, meetupOnly: false, alsoOnShopee: false }
       expect(toBatchListingForm(item, { description: undefined, status: ListingStatus.上架中 }).description).toBeNull()
     })
   })

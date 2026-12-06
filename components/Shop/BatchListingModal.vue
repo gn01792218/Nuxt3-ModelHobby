@@ -21,6 +21,7 @@
                     <UCheckbox :model-value="isAllChecked('meetupOnly')" :indeterminate="isPartlyChecked('meetupOnly')" label="全部僅限面交" @update:model-value="(value: boolean) => setAll('meetupOnly', value)" />
                     <UCheckbox :model-value="isAllChecked('alsoOnShopee')" :indeterminate="isPartlyChecked('alsoOnShopee')" label="全部同時掛蝦皮" @update:model-value="(value: boolean) => setAll('alsoOnShopee', value)" />
                 </div>
+                <p class="text-xs text-steel-500">蝦皮售價留空時依加價規則計算：{{ describePriceRule(shopeePriceRule) }}（在「上架基礎設置 → 蝦皮匯出設定」修改）。</p>
                 <MyFormGroup label="狀態">
                     <MySelect v-model="status" :options="statusOptions" option-attribute="label" value-attribute="value" />
                 </MyFormGroup>
@@ -49,6 +50,9 @@
                         </MyFormGroup>
                         <UCheckbox v-model="rows[purchaseInfo.id].meetupOnly" label="僅限面交" class="pb-2" />
                         <UCheckbox v-model="rows[purchaseInfo.id].alsoOnShopee" label="同時掛蝦皮" class="pb-2" />
+                        <MyFormGroup v-if="rows[purchaseInfo.id].alsoOnShopee" label="蝦皮售價" class="w-36">
+                            <MyInput v-model="rows[purchaseInfo.id].shopeePrice" type="number" :placeholder="getShopeePlaceholder(rows[purchaseInfo.id])" />
+                        </MyFormGroup>
                     </div>
                     <p v-if="rowErrors[purchaseInfo.id]" class="text-sm text-acent-500" role="alert">{{ rowErrors[purchaseInfo.id] }}</p>
                 </li>
@@ -67,7 +71,7 @@
 import useShopAPI from "~/composables/api/useShopAPI"
 import type { Model } from "~/types/model"
 import type { PurchaseInfo } from "~/types/purchaseInfo"
-import { ListingStatus, PriceRuleMode, type BatchListingItem, type Listing } from "~/types/shop"
+import { ListingStatus, PriceRuleMode, SalesPlatform, type BatchListingItem, type Listing } from "~/types/shop"
 import { getStatusLabel } from "~/utils/modelStatus"
 
 // items 由父層的勾選清單決定：移除某筆或上架成功後父層會把它從勾選拿掉，這裡只保留各筆的輸入狀態
@@ -80,12 +84,13 @@ const emit = defineEmits<{
 }>()
 const isOpen = defineModel<boolean>({ default: false })
 
-type RowForm = { price: number | string, quantity: number | string, meetupOnly: boolean, alsoOnShopee: boolean }
+type RowForm = { price: number | string, shopeePrice: number | string, quantity: number | string, meetupOnly: boolean, alsoOnShopee: boolean }
 type RowFlag = 'meetupOnly' | 'alsoOnShopee'
 
 const { addListingsBatch } = useShopAPI()
 const { getPurchaseUnitPriceTWD: getUnitCost } = usePurchaseUnitPrice()
 const { sendToast } = useMyToast()
+const { priceRule: shopeePriceRule, loadSetting: loadShopeeSetting } = useShopeeExportSetting()
 
 const statusOptions = [
     { value: ListingStatus.上架中, label: '上架中' },
@@ -111,6 +116,7 @@ watch(isOpen, (open) => {
     rows.value = {}
     rowErrors.value = {}
     syncRows()
+    loadShopeeSetting()
 }, { immediate: true })
 watch(() => props.items, syncRows)
 
@@ -121,8 +127,15 @@ function syncRows() {
         return
     }
     for (const { purchaseInfo } of props.items) {
-        rows.value[purchaseInfo.id] ??= { price: '', quantity: purchaseInfo.amount, meetupOnly: false, alsoOnShopee: false }
+        rows.value[purchaseInfo.id] ??= { price: '', shopeePrice: '', quantity: purchaseInfo.amount, meetupOnly: false, alsoOnShopee: false }
     }
+}
+
+//蝦皮售價留空時的提示：依該筆售價與加價規則算出的蝦皮售價
+function getShopeePlaceholder(row: RowForm) {
+    const price = Number(row.price)
+    if (!Number.isInteger(price) || price <= 0) return '依規則'
+    return `留空 ${getPlatformPrice({ price, shopeePrice: null }, SalesPlatform.蝦皮, shopeePriceRule.value).toLocaleString('en-US')}`
 }
 
 function applyRuleToAll() {
@@ -154,7 +167,14 @@ async function submit() {
     const validItems: BatchListingItem[] = []
     for (const { purchaseInfo } of props.items) {
         const row = rows.value[purchaseInfo.id]
-        const item: BatchListingItem = { purchaseInfoId: purchaseInfo.id, price: Number(row.price), quantity: Number(row.quantity), meetupOnly: row.meetupOnly, alsoOnShopee: row.alsoOnShopee }
+        const item: BatchListingItem = {
+            purchaseInfoId: purchaseInfo.id,
+            price: Number(row.price),
+            shopeePrice: row.alsoOnShopee ? parsePlatformPriceInput(row.shopeePrice) : null,
+            quantity: Number(row.quantity),
+            meetupOnly: row.meetupOnly,
+            alsoOnShopee: row.alsoOnShopee,
+        }
         const error = validateListingInput(toBatchListingForm(item, shared), purchaseInfo)
         if (error) rowErrors.value[purchaseInfo.id] = error
         else validItems.push(item)

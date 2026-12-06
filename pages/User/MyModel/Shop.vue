@@ -27,12 +27,32 @@
             />
             <CountTabs v-model="sectionTabIndex" :items="sectionTabItems">
                 <template #listed>
+                    <!-- 匯出蝦皮 Excel：勾選可跨子分頁累積，匯出彈窗會略過沒勾「同時掛蝦皮」等不符合的商品 -->
+                    <ShopSelectionToolbar
+                        v-if="listings.length"
+                        :all-selected="listingSelection.isAllSelected.value"
+                        :partly-selected="listingSelection.isPartlySelected.value"
+                        :disabled="!currentListingItems.length"
+                        :count="selectedListings.length"
+                        @toggle="listingSelection.toggleCurrent"
+                        @clear="selectedListingIds = []"
+                    >
+                        <UButton size="xs" icon="i-heroicons-arrow-down-tray" :label="`匯出蝦皮 Excel（${selectedListings.length}）`" color="primary" :disabled="!selectedListings.length" @click="showShopeeExport = true" />
+                    </ShopSelectionToolbar>
                     <CountTabs v-model="listingTabIndex" :items="listingTabItems">
                         <template #item="{ item }">
                             <div v-if="!item.listings.length" class="rounded-md bg-steel-900/60 p-4 text-sm text-steel-300">{{ hasActiveFilter ? '找不到符合篩選條件的商品' : `目前沒有${item.label}的商品` }}</div>
                             <div v-else class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                                <UCard v-for="listing in item.listings" :key="listing.id" :ui="{ body: { padding: 'p-3' } }">
+                                <UCard
+                                    v-for="listing in item.listings"
+                                    :key="listing.id"
+                                    class="cursor-pointer"
+                                    :class="{ 'ring-2 ring-main-500': selectedListingIds.includes(listing.id) }"
+                                    :ui="{ body: { padding: 'p-3' } }"
+                                    @click="listingSelection.toggleByClick($event, listing.id)"
+                                >
                                     <div class="flex gap-3">
+                                        <UCheckbox v-model="selectedListingIds" :value="listing.id" class="pt-1" :aria-label="`勾選${getListingTitle(listing)}`" />
                                         <div class="relative h-20 w-24 shrink-0 overflow-hidden rounded bg-olive-950">
                                             <ModelCoverImage :model="listing.model" :src="getListingImages(listing)[0]" :finish-fallback="false" sizes="96px" />
                                         </div>
@@ -40,7 +60,12 @@
                                             <TruncateText class="font-bold" :text="listing.model.name_zh" />
                                             <TruncateText v-if="listing.model.brand" class="text-xs text-steel-500" :text="`品牌：${listing.model.brand}`" />
                                             <TruncateText v-if="listing.title" class="text-xs text-steel-500" :text="`標題：${listing.title}`" />
-                                            <p>NT$ {{ listing.price.toLocaleString('en-US') }}</p>
+                                            <p>
+                                                NT$ {{ listing.price.toLocaleString('en-US') }}
+                                                <span v-if="listing.alsoOnShopee" class="text-xs text-steel-500">
+                                                    ・蝦皮 NT$ {{ getPlatformPrice(listing, SalesPlatform.蝦皮, shopeePriceRule).toLocaleString('en-US') }}{{ isPlatformPriceFromRule(listing, SalesPlatform.蝦皮, shopeePriceRule) ? '（依規則）' : '' }}
+                                                </span>
+                                            </p>
                                             <p class="text-xs text-steel-500">
                                                 上架 {{ listing.quantity }} / 保留 {{ listing.reserved }} / 可買 {{ getListingAvailable(listing) }}
                                             </p>
@@ -51,6 +76,15 @@
                                         <UBadge v-if="listing.meetupOnly" color="amber" variant="soft" size="xs">僅限面交</UBadge>
                                         <UBadge v-if="listing.alsoOnShopee" color="orange" variant="soft" size="xs">同時掛蝦皮</UBadge>
                                         <UBadge v-if="!canListPurchaseInfo(listing.purchaseInfo)" color="red" variant="soft" size="xs">購買紀錄狀態不可上架</UBadge>
+                                    </div>
+                                    <!-- 沒實拍照也沒對應完成照時提醒，直接在這裡選完成資訊對應 -->
+                                    <div v-if="shouldSuggestFinishInfoLink(!!listing.imgs.length, listing.purchaseInfo.id, listing.model.finish_infos ?? [])" class="mt-2 space-y-1 rounded bg-steel-900/60 p-2">
+                                        <p class="text-xs text-acent-300">沒有實拍照，也還沒對應完成資訊，商品圖只會顯示模型主圖</p>
+                                        <ModelDetialPurchaseInfoFinishInfoLinkSelect
+                                            :purchase-info-id="listing.purchaseInfo.id"
+                                            :finish-infos="listing.model.finish_infos"
+                                            @linked="(finishInfo) => onFinishInfoLinked(listing.model.id, listing.purchaseInfo.id, finishInfo)"
+                                        />
                                     </div>
                                     <div class="mt-3 flex flex-wrap gap-2">
                                         <UButton size="xs" label="編輯" color="primary" @click="openEdit(listing)" />
@@ -65,23 +99,28 @@
                 </template>
                 <template #listable>
                     <!-- 批次上架：勾選可跨子分頁累積，全選只選目前子分頁篩選後看得到的 -->
-                    <div v-if="listablePurchaseInfos.length" class="mb-3 flex flex-wrap items-center gap-3 rounded-md bg-steel-900/60 p-3 text-sm text-steel-100">
-                        <UCheckbox
-                            :model-value="isCurrentTabAllSelected"
-                            :indeterminate="isCurrentTabPartlySelected"
-                            :disabled="!currentListableItems.length"
-                            label="全選此分頁"
-                            @update:model-value="toggleCurrentTabSelection"
-                        />
-                        <span>已選 {{ selectedListableItems.length }} 筆</span>
-                        <UButton v-if="selectedListableItems.length" size="xs" label="清除勾選" color="gray" variant="ghost" @click="selectedPurchaseInfoIds = []" />
-                        <UButton class="ml-auto" size="xs" icon="i-heroicons-squares-plus" :label="`批次上架（${selectedListableItems.length}）`" color="primary" :disabled="!selectedListableItems.length" @click="showBatchForm = true" />
-                    </div>
+                    <ShopSelectionToolbar
+                        v-if="listablePurchaseInfos.length"
+                        :all-selected="listableSelection.isAllSelected.value"
+                        :partly-selected="listableSelection.isPartlySelected.value"
+                        :disabled="!currentListableItems.length"
+                        :count="selectedListableItems.length"
+                        @toggle="listableSelection.toggleCurrent"
+                        @clear="selectedPurchaseInfoIds = []"
+                    >
+                        <UButton size="xs" icon="i-heroicons-squares-plus" :label="`批次上架（${selectedListableItems.length}）`" color="primary" :disabled="!selectedListableItems.length" @click="showBatchForm = true" />
+                    </ShopSelectionToolbar>
                     <CountTabs v-model="listableTabIndex" :items="listableTabItems">
                         <template #item="{ item }">
                             <div v-if="!item.purchaseInfos.length" class="rounded-md bg-steel-900/60 p-4 text-sm text-steel-300">{{ hasActiveFilter ? '找不到符合篩選條件的模型' : `目前沒有${item.label}的可上架購買紀錄` }}</div>
                             <ul v-else class="divide-y divide-steel-700/50 rounded-md bg-steel-900/60">
-                                <li v-for="{ model, purchaseInfo } in item.purchaseInfos" :key="purchaseInfo.id" class="flex items-center gap-3 p-3 text-sm text-steel-100">
+                                <li
+                                    v-for="{ model, purchaseInfo } in item.purchaseInfos"
+                                    :key="purchaseInfo.id"
+                                    class="flex cursor-pointer items-center gap-3 p-3 text-sm text-steel-100 hover:bg-steel-800/60"
+                                    :class="{ 'bg-main-950/60': selectedPurchaseInfoIds.includes(purchaseInfo.id) }"
+                                    @click="listableSelection.toggleByClick($event, purchaseInfo.id)"
+                                >
                                     <UCheckbox v-model="selectedPurchaseInfoIds" :value="purchaseInfo.id" :aria-label="`勾選${model.name_zh}（購買紀錄 #${purchaseInfo.id}）`" />
                                     <div class="min-w-0 flex-1">
                                         <TruncateText class="font-bold" :text="model.name_zh" />
@@ -100,13 +139,26 @@
         <ShopTemplateListModal v-model="showTemplateList" />
         <ShopConditionTextModal v-model="showConditionText" />
         <ShopContactInfoModal v-model="showContactInfo" />
-        <ShopListingFormModal v-if="formSource" v-model="showForm" :source="formSource" @saved="onSaved" />
+        <ShopListingFormModal
+            v-if="formSource"
+            v-model="showForm"
+            :source="formSource"
+            @saved="onSaved"
+            @finish-info-linked="(finishInfo) => onFinishInfoLinked(formSource!.model.id, formSource!.purchaseInfo.id, finishInfo)"
+        />
         <ShopBatchListingModal
             v-if="showBatchForm"
             v-model="showBatchForm"
             :items="selectedListableItems"
             @created="onBatchCreated"
-            @remove="(id) => selectedPurchaseInfoIds = selectedPurchaseInfoIds.filter(selected => selected !== id)"
+            @remove="(id) => listableSelection.unselect([id])"
+        />
+        <ShopShopeeExportSettingModal v-model="showShopeeSetting" @update:model-value="onShopeeSettingToggle" />
+        <ShopShopeeExportModal
+            v-if="showShopeeExport"
+            v-model="showShopeeExport"
+            :listings="selectedListings"
+            @open-setting="openShopeeSettingFromExport"
         />
         <ConfirmModal
             :model-value="!!deleteTarget"
@@ -126,11 +178,13 @@ import useShopAPI from "~/composables/api/useShopAPI"
 import { useMyModelStore } from "~/store/useMyModelStore"
 import { ModelStatus, type Model } from "~/types/model"
 import type { PurchaseInfo } from "~/types/purchaseInfo"
-import { ListingStatus, type Listing, type ListingFormSource } from "~/types/shop"
+import { ListingStatus, SalesPlatform, type Listing, type ListingFormSource } from "~/types/shop"
 import { replaceItemById } from "~/utils/replaceItemById"
 import { readQueryOption, type RawQueryValue } from "~/utils/queryState"
 
 const { getAdminListings, updateListing, deleteListing } = useShopAPI()
+//蝦皮售價沒手填的商品依加價規則顯示；設定彈窗儲存後共用狀態會跟著更新
+const { priceRule: shopeePriceRule, loadSetting: loadShopeeSetting } = useShopeeExportSetting()
 const { processRemoveFinishInfoImgs } = useS3()
 const { sendToast } = useMyToast()
 const { setLoadingState } = useMyModelStore()
@@ -211,28 +265,40 @@ const listableTabItems = computed(() =>
 )
 
 // 批次上架的勾選：存購買紀錄 id，跨子分頁累積；已上架（不再可上架）的自動排除
-const selectedPurchaseInfoIds = ref<number[]>([])
+const currentListableItems = computed(() => listableTabItems.value[listableTabIndex.value]?.purchaseInfos ?? [])
+const listableSelection = useTabSelection(currentListableItems, ({ purchaseInfo }) => purchaseInfo.id)
+const { selectedIds: selectedPurchaseInfoIds } = listableSelection
 const showBatchForm = ref(false)
 const selectedListableItems = computed(() => {
     const selected = new Set(selectedPurchaseInfoIds.value)
     return listablePurchaseInfos.value.filter(({ purchaseInfo }) => selected.has(purchaseInfo.id))
 })
-const currentListableItems = computed(() => listableTabItems.value[listableTabIndex.value]?.purchaseInfos ?? [])
-const isCurrentTabAllSelected = computed(() =>
-    currentListableItems.value.length > 0 && currentListableItems.value.every(({ purchaseInfo }) => selectedPurchaseInfoIds.value.includes(purchaseInfo.id))
-)
-const isCurrentTabPartlySelected = computed(() =>
-    !isCurrentTabAllSelected.value && currentListableItems.value.some(({ purchaseInfo }) => selectedPurchaseInfoIds.value.includes(purchaseInfo.id))
-)
-function toggleCurrentTabSelection(checked: boolean) {
-    const currentIds = currentListableItems.value.map(({ purchaseInfo }) => purchaseInfo.id)
-    const others = selectedPurchaseInfoIds.value.filter(id => !currentIds.includes(id))
-    selectedPurchaseInfoIds.value = checked ? [...others, ...currentIds] : others
-}
 function onBatchCreated(created: Listing[]) {
     listings.value.unshift(...created)
-    const createdIds = new Set(created.map(listing => listing.purchaseInfoId))
-    selectedPurchaseInfoIds.value = selectedPurchaseInfoIds.value.filter(id => !createdIds.has(id))
+    listableSelection.unselect(created.map(listing => listing.purchaseInfoId))
+}
+
+// 匯出蝦皮 Excel 的勾選：存商品 id，跨子分頁累積；刪除的商品自動排除
+const currentListingItems = computed(() => listingTabItems.value[listingTabIndex.value]?.listings ?? [])
+const listingSelection = useTabSelection(currentListingItems, listing => listing.id)
+const { selectedIds: selectedListingIds } = listingSelection
+const selectedListings = computed(() => {
+    const selected = new Set(selectedListingIds.value)
+    return listings.value.filter(listing => selected.has(listing.id))
+})
+const showShopeeExport = ref(false)
+const showShopeeSetting = ref(false)
+//從匯出彈窗修改設定：先關匯出彈窗再開設定（避免兩個彈窗疊在一起），設定關閉後回到匯出彈窗
+const reopenShopeeExport = ref(false)
+function openShopeeSettingFromExport() {
+    showShopeeExport.value = false
+    reopenShopeeExport.value = true
+    showShopeeSetting.value = true
+}
+function onShopeeSettingToggle(open: boolean) {
+    if (open || !reopenShopeeExport.value) return
+    reopenShopeeExport.value = false
+    showShopeeExport.value = true
 }
 
 //分頁停在哪一頁也放進網址，用分頁名稱表示（預設分頁不寫進網址）
@@ -255,7 +321,7 @@ useQuerySync({
 
 onMounted(async () => {
     setLoadingState(true)
-    const [adminListings] = await Promise.all([getAdminListings(), loadTemplates(true)])
+    const [adminListings] = await Promise.all([getAdminListings(), loadTemplates(true), loadShopeeSetting()])
     listings.value = adminListings
     setLoadingState(false)
 })
@@ -270,6 +336,7 @@ const baseSettingItems = computed(() => [[
     { label: `常用上架訊息（${templates.value.length}）`, icon: 'i-heroicons-chat-bubble-bottom-center-text', click: () => { showTemplateList.value = true } },
     { label: '商品狀況文字', icon: 'i-heroicons-clipboard-document-check', click: () => { showConditionText.value = true } },
     { label: '聯絡資訊', icon: 'i-heroicons-banknotes', click: () => { showContactInfo.value = true } },
+    { label: '蝦皮匯出設定', icon: 'i-heroicons-table-cells', click: () => { showShopeeSetting.value = true } },
 ]])
 
 function openCreate(model: Model, purchaseInfo: PurchaseInfo) {
@@ -280,6 +347,17 @@ function openCreate(model: Model, purchaseInfo: PurchaseInfo) {
 function openEdit(listing: Listing) {
     formSource.value = { model: listing.model, purchaseInfo: listing.purchaseInfo, listing }
     showForm.value = true
+}
+
+//從購買紀錄改對應完成資訊後，同步同一款模型的所有商品、我的模型資料，以及這筆購買紀錄商品的完成照
+function onFinishInfoLinked(modelId: number, purchaseInfoId: number, finishInfo: { id: number, gallery: string[] } | null) {
+    const finishInfoId = finishInfo?.id ?? null
+    for (const listing of listings.value) {
+        if (listing.model.id === modelId) applyFinishInfoLink(listing.model.finish_infos ?? [], purchaseInfoId, finishInfoId)
+        if (listing.purchaseInfo.id === purchaseInfoId) listing.purchaseInfo.finishInfo = finishInfo
+    }
+    const model = myModelList.value.find(item => item.id === modelId)
+    if (model?.finish_infos) applyFinishInfoLink(model.finish_infos, purchaseInfoId, finishInfoId)
 }
 
 function onSaved(listing: Listing) {
