@@ -23,6 +23,9 @@
                         ( <span :class="profitClass(getProfit(purchaseInfo)!)">{{ profitText(getProfit(purchaseInfo)!) }}</span> )
                     </template>
                 </p>
+                <p v-if="purchaseInfo.status === ModelStatus.已賣出 || purchaseInfo.sellingChannel">
+                    賣出通路 : {{ getSellingChannelLabel(purchaseInfo.sellingChannel, purchaseInfo.sellingChannelNote) ?? '未記錄' }}
+                </p>
                 <p>
                     購買商家 : {{ purchaseInfo?.shop_name }}
                 </p>
@@ -40,13 +43,14 @@
                 <div v-if="isOwner && currentModel.finish_infos?.length" class="mb-2 space-y-1">
                     <ModelDetialPurchaseInfoFinishInfoLinkSelect
                         :purchase-info-id="purchaseInfo.id"
+                        :linked-finish-info-id="purchaseInfo.finishInfoId ?? null"
                         :finish-infos="currentModel.finish_infos"
                         @linked="(finishInfo) => onFinishInfoLinked(purchaseInfo.id, finishInfo)"
                     />
-                    <p v-if="!linkedFinishLabel(purchaseInfo.id)" class="text-xs text-acent-300">尚未對應完成資訊，上架時沒有實拍照就不會顯示完成照</p>
+                    <p v-if="!linkedFinishLabel(purchaseInfo)" class="text-xs text-acent-300">尚未對應完成資訊，上架時沒有實拍照就不會顯示完成照</p>
                 </div>
-                <p v-else-if="linkedFinishLabel(purchaseInfo.id)" class="mb-2 text-sm text-olive-300">
-                    <UIcon name="i-heroicons-flag-20-solid" /> 已完成：{{ linkedFinishLabel(purchaseInfo.id) }}
+                <p v-else-if="linkedFinishLabel(purchaseInfo)" class="mb-2 text-sm text-olive-300">
+                    <UIcon name="i-heroicons-flag-20-solid" /> 已完成：{{ linkedFinishLabel(purchaseInfo) }}
                 </p>
                 <UButton class="mr-5" label="修改" color="primary" @click="openUpdatePanel(purchaseInfo)" />
                 <UButton v-if="purchaseInfo.amount > 1" class="mr-5" label="拆分" color="primary" variant="outline" @click="openSplitPanel(purchaseInfo)" />
@@ -56,6 +60,7 @@
                     <template v-if="getListing(purchaseInfo.id)">
                         <UBadge :color="getListingStatusBadgeColor(getListing(purchaseInfo.id)!.status)" variant="solid" size="xs">商品{{ ListingStatus[getListing(purchaseInfo.id)!.status] }}</UBadge>
                         <UButton size="xs" label="編輯商品" color="primary" icon="i-heroicons-pencil-square" @click="openListingForm(purchaseInfo, getListing(purchaseInfo.id))" />
+                        <UButton v-if="getSellableQuantity(getListing(purchaseInfo.id)!) > 0" size="xs" label="賣出商品" color="primary" variant="outline" icon="i-heroicons-banknotes" @click="openSell(getListing(purchaseInfo.id)!)" />
                     </template>
                     <UButton v-else size="xs" label="上架" color="primary" icon="i-heroicons-building-storefront" @click="openListingForm(purchaseInfo)" />
                 </div>
@@ -126,6 +131,7 @@
         @saved="onListingSaved"
         @finish-info-linked="(finishInfo) => onFinishInfoLinked(listingFormSource!.purchaseInfo.id, finishInfo)"
     />
+    <ShopSellListingModal v-if="sellTarget" v-model="showSell" :listing="sellTarget" @sold="onSold" />
     <ModelDetialPurchaseInfoUpdateModal
         :is-open="showUpdatePurchaseInfoPanel"
         :update-purchase-info="updatePurchaseInfo"
@@ -142,6 +148,7 @@ import { useMyModelStore } from '~/store/useMyModelStore';
 import { type PurchaseInfo, type CreatePurchaseInfoRequest, type SplitPurchaseInfoRequest } from "~/types/purchaseInfo";
 import { getStatusLabel, isValidSplit } from "~/utils/modelStatus";
 import { replaceItemById } from "~/utils/replaceItemById";
+import { getSellableQuantity, getSellingChannelLabel } from "~/utils/shopSale";
 import useMyToast from "~/composables/useMyToast";
 import useShopAPI from "~/composables/api/useShopAPI";
 import { ListingStatus, type Listing, type ListingFormSource } from "~/types/shop";
@@ -158,17 +165,23 @@ const listingFormSource = ref<ListingFormSource>()
 watch(() => [isOwner.value, props.currentModel?.id] as const, async ([owner, modelId]) => {
     listings.value = owner && modelId ? await getAdminListings(modelId) : []
 }, { immediate: true })
-//這筆購買紀錄對應的完成資訊名稱（一對一，在完成資訊表單設定），沒對應回傳空字串
-function linkedFinishLabel(purchaseInfoId: number) {
-    const linked = getLinkedFinishInfo(props.currentModel?.finish_infos ?? [], purchaseInfoId)
+//這筆購買紀錄對應的完成資訊名稱，沒對應回傳空字串
+function linkedFinishLabel(purchaseInfo: PurchaseInfo) {
+    const linked = getLinkedFinishInfo(props.currentModel?.finish_infos ?? [], purchaseInfo.finishInfoId)
     return linked ? getFinishInfoLabel(linked.finishInfo, linked.index) : ''
 }
-//從購買紀錄改對應後同步本地的完成資訊與這筆購買紀錄的商品（商品沒實拍照時改用新的完成照）
+//從購買紀錄改對應後同步本地的購買紀錄與它的商品（商品沒實拍照時改用新的完成照）
 function onFinishInfoLinked(purchaseInfoId: number, finishInfo: { id: number, gallery: string[] } | null) {
-    applyFinishInfoLink(props.currentModel.finish_infos, purchaseInfoId, finishInfo?.id ?? null)
+    const purchaseInfo = props.currentModel.purchase_infos?.find(info => info.id === purchaseInfoId)
+    if (purchaseInfo) purchaseInfo.finishInfoId = finishInfo?.id ?? null
     const listing = getListing(purchaseInfoId)
     if (listing) listing.purchaseInfo.finishInfo = finishInfo
 }
+//賣出商品：成功後同步商品與這款模型的購買紀錄（原紀錄與拆出的已賣出紀錄）
+const { sellTarget, showSell, openSell, onSold } = useSellListing({
+    getListings: () => listings.value,
+    getPurchaseInfos: () => props.currentModel.purchase_infos,
+})
 function getListing(purchaseInfoId: number) {
     return listings.value.find(listing => listing.purchaseInfoId === purchaseInfoId)
 }
@@ -214,6 +227,8 @@ async function openUpdatePanel(purchaseInfo: PurchaseInfo) {
 async function fetchUpdate() {
     setLoadingState(true)
     const purchaseInfo = await updateMyModelPurchaseInfo(updatePurchaseInfo.value?.id!, updatePurchaseInfo.value!)
+    //失敗（例如欄位檢查不通過）時錯誤訊息由 API 層 toast，面板保持開啟可修正後重試
+    if (!purchaseInfo) return setLoadingState(false)
     replaceItemById(props.currentModel?.purchase_infos, purchaseInfo)
     setLoadingState(false)
     showUpdatePurchaseInfoPanel.value = false
@@ -228,6 +243,7 @@ async function fetchUpdate() {
 async function fetchAddModelPurchaseInfo() {
     setLoadingState(true)
     const purchaseInfo = await addMyModelPurchaseInfo(props.currentModel.id, createPurchaseInfo.value)
+    if (!purchaseInfo) return setLoadingState(false) //失敗時錯誤訊息由 API 層 toast
     //為該Model添加購買資訊
     props.currentModel?.purchase_infos?.push(purchaseInfo)
     sendToast({

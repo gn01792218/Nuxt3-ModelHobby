@@ -1,0 +1,93 @@
+import { describe, it, expect } from 'vitest'
+import { parseModelSizeInput, parseMyModelInput, parsePurchaseInfoInput } from '@/utils/modelInput'
+import { Currency, ModelStatus, SizeUnit } from '~/types/model'
+
+const validPurchaseInfo = {
+  status: ModelStatus.未組裝,
+  e_commerce_name: '淘寶',
+  currency: Currency.RMB,
+  price: 100,
+  amount: 2,
+}
+
+describe('modelInput', () => {
+  describe('parsePurchaseInfoInput', () => {
+    it('只留下白名單欄位，id、modelId、finishInfoId、關聯資料一律忽略', () => {
+      const result = parsePurchaseInfoInput({ ...validPurchaseInfo, id: 9, modelId: 3, finishInfoId: 7, listing: {} })
+      expect(result.data).toEqual(validPurchaseInfo)
+    })
+
+    it('轉換型別：數字字串轉數字、日期字串轉 Date、賣出價格清空視為 0、匯率空值為 null', () => {
+      const result = parsePurchaseInfoInput({
+        ...validPurchaseInfo,
+        price: '120.5',
+        sellingPrice: null,
+        exchangeRate: '',
+        purchase_date: '2026-11-01T00:00:00.000Z',
+        sellingDate: null,
+      })
+      expect(result.data).toMatchObject({ price: 120.5, sellingPrice: 0, exchangeRate: null, sellingDate: null })
+      expect(result.data?.purchase_date).toEqual(new Date('2026-11-01T00:00:00.000Z'))
+    })
+
+    it('新增時缺必填欄位回傳錯誤', () => {
+      const { price: _price, ...withoutPrice } = validPurchaseInfo
+      expect(parsePurchaseInfoInput(withoutPrice).error).toBe('請輸入購買價格')
+    })
+
+    it('修改（partial）時沒帶的欄位不更動', () => {
+      expect(parsePurchaseInfoInput({ sellingPrice: 1500, id: 1 }, { partial: true }).data).toEqual({ sellingPrice: 1500 })
+    })
+
+    it('通路說明只留給「其他」：其他通路清空，部分更新只送說明時忽略', () => {
+      expect(parsePurchaseInfoInput({ sellingChannel: 'other', sellingChannelNote: '露天' }, { partial: true }).data)
+        .toEqual({ sellingChannel: 'other', sellingChannelNote: '露天' })
+      expect(parsePurchaseInfoInput({ sellingChannel: 'shopee', sellingChannelNote: '露天' }, { partial: true }).data)
+        .toEqual({ sellingChannel: 'shopee', sellingChannelNote: null })
+      expect(parsePurchaseInfoInput({ sellingChannelNote: '露天' }, { partial: true }).data).toEqual({})
+    })
+
+    it('不合法的值回傳錯誤', () => {
+      expect(parsePurchaseInfoInput({ ...validPurchaseInfo, status: 99 }).error).toBe('狀態不正確')
+      expect(parsePurchaseInfoInput({ ...validPurchaseInfo, amount: 0 }).error).toBe('請輸入正確的數量')
+      expect(parsePurchaseInfoInput({ ...validPurchaseInfo, amount: 1.5 }).error).toBe('請輸入正確的數量')
+      expect(parsePurchaseInfoInput({ ...validPurchaseInfo, price: -1 }).error).toBe('請輸入正確的購買價格')
+      expect(parsePurchaseInfoInput({ ...validPurchaseInfo, currency: 'usd' }).error).toBe('購買幣種不正確')
+      expect(parsePurchaseInfoInput({ ...validPurchaseInfo, purchase_date: 'not-a-date' }).error).toBe('購買日期格式不正確')
+      expect(parsePurchaseInfoInput(null).error).toBe('資料格式不正確')
+    })
+  })
+
+  describe('parseMyModelInput', () => {
+    it('只留下白名單欄位，userId、id 與關聯資料一律忽略', () => {
+      const result = parseMyModelInput({
+        name_zh: '虎式戰車', name_en: '', theme: '二戰', imgs: [],
+        id: 1, userId: 'someone-else', size: {}, purchase_infos: [], finish_infos: [], favorites: [],
+      })
+      expect(result.data).toEqual({ name_zh: '虎式戰車', name_en: '', theme: '二戰', imgs: [] })
+    })
+
+    it('中文名稱必填，修改時有帶也不能是空白', () => {
+      expect(parseMyModelInput({ theme: '二戰' }).error).toBe('請輸入中文名稱')
+      expect(parseMyModelInput({ name_zh: '  ' }, { partial: true }).error).toBe('請輸入中文名稱')
+      expect(parseMyModelInput({ display_name: null }, { partial: true }).data).toEqual({ display_name: null })
+    })
+
+    it('型別不對回傳錯誤', () => {
+      expect(parseMyModelInput({ name_zh: '虎式', imgs: [1] }).error).toBe('圖片格式不正確')
+      expect(parseMyModelInput({ name_zh: '虎式', brand: 123 }).error).toBe('品牌格式不正確')
+    })
+  })
+
+  describe('parseModelSizeInput', () => {
+    it('只留下白名單欄位', () => {
+      const result = parseModelSizeInput({ unit: SizeUnit.MM, width: 100, length: 200, height: null, id: 3, modelId: 9 })
+      expect(result.data).toEqual({ unit: SizeUnit.MM, width: 100, length: 200, height: null })
+    })
+
+    it('單位不合法或缺尺寸回傳錯誤', () => {
+      expect(parseModelSizeInput({ unit: 'inch', width: 1, length: 1 }).error).toBe('尺寸單位不正確')
+      expect(parseModelSizeInput({ unit: SizeUnit.CM, width: 1 }).error).toBe('請輸入長度')
+    })
+  })
+})

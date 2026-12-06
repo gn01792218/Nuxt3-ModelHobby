@@ -1,4 +1,4 @@
-import type { BatchListingRequest, BatchListingResult, Listing, ListingConditionText, ListingFormRequest, ListingTemplate, ListingTemplateRequest, PublicListing, ShopContactInfo, ShopeeExportSetting } from "~/types/shop";
+import type { BatchListingRequest, BatchListingResult, Listing, ListingConditionText, ListingFormRequest, ListingTemplate, ListingTemplateRequest, PublicListing, SellListingRequest, SellListingResponse, ShopContactInfo, ShopeeExportSetting } from "~/types/shop";
 import useApiBase from "./useApiBase";
 import { pickFreshCache } from "~/utils/freshCache";
 
@@ -83,6 +83,11 @@ export default () => {
     const result = await fetchApiBase(`/api/shop/listings/${id}`, "delete")
     return result as { id: number } | null
   }
+  //owner：賣出商品（拆分/更新購買紀錄並扣商品數量），失敗回傳 null（錯誤訊息由 API 層 toast）
+  async function sellListing(id: number, payload: SellListingRequest) {
+    const result = await fetchApiBase(`/api/shop/listings/${id}/sell`, "post", payload)
+    return result as SellListingResponse | null
+  }
 
   //owner：商品描述常用訊息範本
   async function getListingTemplates() {
@@ -148,6 +153,7 @@ export default () => {
     useRelatedListings,
     useListing,
     getAdminListings,
+    sellListing,
     addListing,
     addListingsBatch,
     updateListing,

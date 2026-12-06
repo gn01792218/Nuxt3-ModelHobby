@@ -1,4 +1,5 @@
 import { type Model, type ModelSize, type PurchaseInfo, type ModelFinishInfo } from "~/types/model";
+import { type CreateFinishInfoRequest, type UpdateFinishInfoRequest } from "~/types/finishInfo";
 import { type CreatePurchaseInfoRequest, type UpdatePurchaseInfoRequest, type SplitPurchaseInfoRequest, type SplitPurchaseInfoResponse } from "@/types/purchaseInfo"
 import useApiBase from "./useApiBase";
 
@@ -27,20 +28,20 @@ export default () => {
   }
   async function getMyModel(id:number) {
     const model = await fetchApiBase(`/api/myModels/MyModel/${id}`,"get");
-    return model as Model;
+    return model as Model | null;
   }
   //模型與第一筆購買資訊一起建立，任一失敗都不會留下模型
   async function addMyModel(payload: Model, purchaseInfo: CreatePurchaseInfoRequest) {
     const model = await fetchApiBase("/api/myModels","post",{ ...payload, purchase_info: purchaseInfo });
-    return model as Model;
+    return model as Model | null;
   }
   async function updateMyModel(modelId:number ,payload: Model) {
     const model = await fetchApiBase(`/api/myModels/MyModel/${modelId}`,"put",payload);
-    return model as Model;
+    return model as Model | null;
   }
   async function updateMyModelUserId(modelId:number ,payload: {userId:string}) {
     const model = await fetchApiBase(`/api/myModels/${modelId}`,"put",payload);
-    return model as Model;
+    return model as Model | null;
   }
   async function deleteMyModel(modelId: number) {
     const model = await fetchApiBase(`/api/myModels/MyModel/${modelId}`, "delete");
@@ -49,16 +50,16 @@ export default () => {
   //Model Size API
   async function getModelSize(modelId: number) {
     const modelSize = await fetchApiBase(`/api/myModels/ModelSize/${modelId}`,"get");
-    return modelSize as ModelSize;
+    return modelSize as ModelSize | null;
   }
 
   async function addMyModelsSize(modelId: number, payload: ModelSize) {
     const modelSize = await fetchApiBase(`/api/myModels/ModelSize/${modelId}`, "post",payload);
-    return modelSize as ModelSize;
+    return modelSize as ModelSize | null;
   }
   async function updateMyModelsSize(modelId: number, payload: ModelSize) {
     const modelSize = await fetchApiBase(`/api/myModels/ModelSize/${modelId}`,"put",payload);
-    return modelSize as ModelSize;
+    return modelSize as ModelSize | null;
   }
   //PurchaseInfo API
    async function getPurchaseInfos() {
@@ -71,11 +72,11 @@ export default () => {
   }
   async function addMyModelPurchaseInfo(modelId: number, payload: CreatePurchaseInfoRequest) {
     const purchaseInfo = await fetchApiBase(`/api/myModels/PurchaseInfo/${modelId}`, "post",payload);
-    return purchaseInfo as PurchaseInfo;
+    return purchaseInfo as PurchaseInfo | null;
   }
   async function updateMyModelPurchaseInfo(purchaseInfoId: number, payload: UpdatePurchaseInfoRequest) {
     const purchaseInfo = await fetchApiBase(`/api/myModels/PurchaseInfo/${purchaseInfoId}`, "put",payload);
-    return purchaseInfo as PurchaseInfo;
+    return purchaseInfo as PurchaseInfo | null;
   }
    async function deleteMyModelPurchaseInfo(purchaseInfoId: number) {
     const result = await fetchApiBase(`/api/myModels/PurchaseInfo/${purchaseInfoId}`, "delete");
@@ -95,11 +96,11 @@ export default () => {
     const finishInfo = await fetchApiBase(`/api/myModels/ModelFinishInfo/${modelId}`,"get");
     return finishInfo as ModelFinishInfo;
   }
-  async function addMyModelFinishInfo(modelId: number, payload: ModelFinishInfo) {
+  async function addMyModelFinishInfo(modelId: number, payload: Partial<CreateFinishInfoRequest>) {
     const finishInfo = await fetchApiBase(`/api/myModels/ModelFinishInfo/${modelId}`, "post",payload)  
     return finishInfo as ModelFinishInfo | null;
   }
-  async function updateMyModelFinishInfo(modelId: number, payload: ModelFinishInfo) {
+  async function updateMyModelFinishInfo(modelId: number, payload: Partial<UpdateFinishInfoRequest>) {
     const finishInfo = await fetchApiBase(`/api/myModels/ModelFinishInfo/${modelId}`, "put",payload);
     return finishInfo as ModelFinishInfo | null;
   }

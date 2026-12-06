@@ -76,16 +76,20 @@ async function fetchDeleteFinishInfo(id: number) {
     processRemoveFinishInfoImgs(deleteFinishInfo.process_imgs, deleteFinishInfo.gallery, extractUploadedDescriptionImageFileNames(deleteFinishInfo.description));
     const deleteIndex = props.currentModel?.finish_infos?.findIndex((info: ModelFinishInfo) => info.id === deleteFinishInfo.id)
     if (deleteIndex! >= 0) props.currentModel?.finish_infos?.splice(deleteIndex!, 1)
+    applyFinishInfoPurchaseInfoIds(props.currentModel?.purchase_infos ?? [], deleteFinishInfo.id, []) //資料庫已自動清空對應
     if (updateFinishInfo.value?.id === deleteFinishInfo.id) updateFinishInfo.value = null
     setLoadingState(false)
 }
 
-async function onCreateFinishInfoSuccess(finish_info: ModelFinishInfo) {
+//存檔成功後同步本地購買紀錄的對應（購買紀錄卡片、上架提醒都讀 finishInfoId）
+async function onCreateFinishInfoSuccess(finish_info: ModelFinishInfo, purchaseInfoIds: number[]) {
     props.currentModel.finish_infos.push(finish_info)
+    applyFinishInfoPurchaseInfoIds(props.currentModel.purchase_infos ?? [], finish_info.id, purchaseInfoIds)
     openCreatePanel.value = false
     setLoadingState(false)
 }
-async function onUpdateFinishInfoSuccess() {
+async function onUpdateFinishInfoSuccess(purchaseInfoIds: number[]) {
+    if (updateFinishInfo.value) applyFinishInfoPurchaseInfoIds(props.currentModel.purchase_infos ?? [], updateFinishInfo.value.id, purchaseInfoIds)
     openUpdatePanel.value = false
     setLoadingState(false)
 }

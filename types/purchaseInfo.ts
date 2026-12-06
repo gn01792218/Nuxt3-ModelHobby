@@ -1,4 +1,11 @@
 import { Ecommerce, Currency, ModelStatus } from "./model"
+// 賣出通路：資料庫存英文代碼，介面顯示中文（getSellingChannelLabel）；「其他」可另填說明
+export enum SellingChannel{
+    本站 = 'site',
+    蝦皮 = 'shopee',
+    面交 = 'meetup',
+    其他 = 'other',
+}
 export declare interface PurchaseInfo{
     id:number,
     status:ModelStatus,
@@ -13,6 +20,9 @@ export declare interface PurchaseInfo{
     shop_name?:string,
     purchase_date?:Date,
     sellingDate?:Date,
+    sellingChannel?:SellingChannel|null, //賣出通路，null 代表未記錄；只有站長版資料會帶
+    sellingChannelNote?:string|null, //通路為「其他」時的說明
+    finishInfoId?:number|null, //對應的完成資訊（多對一、可不填）；只有站長版模型資料會帶，只能透過完成資訊表單或對應 API 修改
 }
 export declare interface CreatePurchaseInfoRequest{
     status:ModelStatus,
@@ -41,6 +51,8 @@ export declare interface UpdatePurchaseInfoRequest{
     shop_name?:string,
     purchase_date?:Date,
     sellingDate?:Date,
+    sellingChannel?:SellingChannel|null,
+    sellingChannelNote?:string|null,
 }
 export declare interface SplitPurchaseInfoRequest{
     amount:number,

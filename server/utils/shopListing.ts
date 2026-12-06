@@ -20,17 +20,17 @@ export const listingInclude = {
             finish_infos: { select: { id: true, gallery: true, finished_date: true } },
         },
     },
-    //購買紀錄對應的完成資訊（一對一）：商品沒有實拍照時用它的完成照，不用模型的其他完成作品
+    //購買紀錄對應的完成資訊：商品沒有實拍照時用它的完成照，不用模型的其他完成作品
     purchaseInfo: { select: { id: true, status: true, amount: true, finishInfo: { select: { id: true, gallery: true } } } },
 } as const
 
-// 站長專用的商品 API（上架管理、新增/修改商品）：模型完成資訊多帶名稱與對應的購買紀錄，用來提醒與設定「完成照對應」；不准用在公開 API
+// 站長專用的商品 API（上架管理、新增/修改商品）：模型完成資訊多帶名稱並依建立順序排列，給「對應完成資訊」下拉顯示名稱
 export const ownerListingInclude = {
     ...listingInclude,
     model: {
         select: {
             ...listingInclude.model.select,
-            finish_infos: { select: { id: true, gallery: true, finished_date: true, title: true, purchaseInfoId: true }, orderBy: { id: 'asc' } },
+            finish_infos: { select: { id: true, gallery: true, finished_date: true, title: true }, orderBy: { id: 'asc' } },
         },
     },
 } as const

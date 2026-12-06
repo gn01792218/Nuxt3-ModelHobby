@@ -1,11 +1,11 @@
 import { prisma } from '@/server/utils/prisma'
-export default defineEventHandler(async (event)=>{
-    const { id } = event.context.params as any //這個id是FinishInfo的id
+import { publicFinishInfoSelect } from '@/server/utils/myModel'
+import { parsePositiveInt } from '~/utils/parsePositiveInt'
 
-    const modelSize =await prisma.modelFinishInfo.findUnique({
-        where:{
-            id:parseInt(id)
-        }
-    })
-        return modelSize
+// 公開：單筆完成資訊（這裡的 id 是完成資訊 id），只回公開欄位
+export default defineEventHandler(async (event)=>{
+    const id = parsePositiveInt(event.context.params?.id)
+    const finishInfo = id ? await prisma.modelFinishInfo.findUnique({ where: { id }, select: publicFinishInfoSelect }) : null
+    if (!finishInfo) throw createError({ statusCode: 404, message: '找不到這筆完成資訊' })
+    return finishInfo
 })

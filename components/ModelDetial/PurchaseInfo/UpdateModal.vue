@@ -26,6 +26,13 @@
                         placeholder="匯率(留空使用預設匯率)" v-model="editPurchaseInfo.sellingExchangeRate" />
                 </div>
             </MyFormGroup>
+            <MyFormGroup label="賣出通路">
+                <div class="flex gap-2">
+                    <MySelect v-model="editPurchaseInfo.sellingChannel" :options="sellingChannelOptions" option-attribute="label" value-attribute="value" />
+                    <MyInput v-if="editPurchaseInfo.sellingChannel === SellingChannel.其他" class="flex-1"
+                        :placeholder="`通路說明（選填，最多 ${SELLING_CHANNEL_NOTE_MAX_LENGTH} 字）`" v-model="editPurchaseInfo.sellingChannelNote" />
+                </div>
+            </MyFormGroup>
             <MyFormGroup label="購買商家">
                 <MyInput placeholder="購買商家" v-model="editPurchaseInfo.shop_name" />
             </MyFormGroup>
@@ -48,7 +55,9 @@
 
 <script setup lang="ts">
 import { Ecommerce, Currency } from "~/types/model"
-import { type PurchaseInfo } from '~/types/purchaseInfo'
+import { type PurchaseInfo, SellingChannel } from '~/types/purchaseInfo'
+import { SELLING_CHANNEL_NOTE_MAX_LENGTH } from '~/utils/modelInput'
+import { SELLING_CHANNEL_OPTIONS } from '~/utils/shopSale'
 const props = defineProps<{
     isOpen: boolean,
     updatePurchaseInfo: PurchaseInfo | undefined,
@@ -57,5 +66,7 @@ const props = defineProps<{
 const isOpen = computed(() => props.isOpen)
 const currencyOptions = [Currency.RMB, Currency.TW]
 const ecommerceOptions = Object.values(Ecommerce)
+//原生 select 無法用 null 當值，空字串代表未記錄（server 會轉成 null）
+const sellingChannelOptions = [{ label: '未記錄', value: '' }, ...SELLING_CHANNEL_OPTIONS]
 const editPurchaseInfo = computed<PurchaseInfo>(() => props.updatePurchaseInfo!)
 </script>

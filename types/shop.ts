@@ -1,5 +1,5 @@
-import type { Model, ModelStatus } from "./model"
-import type { PurchaseInfo } from "./purchaseInfo"
+import type { Currency, Model, ModelStatus } from "./model"
+import type { PurchaseInfo, SellingChannel } from "./purchaseInfo"
 
 export enum ListingStatus {
     上架中,
@@ -30,7 +30,7 @@ export declare interface Listing {
     createdAt: string | Date
     updatedAt: string | Date
     model: Model
-    //finishInfo：購買紀錄對應的完成資訊（一對一），沒對應時為 null
+    //finishInfo：購買紀錄對應的完成資訊，沒對應時為 null
     purchaseInfo: Pick<PurchaseInfo, 'id' | 'status' | 'amount'> & { finishInfo?: { id: number, gallery: string[] } | null }
     conditionText?: string | null //只有公開明細 API 會帶，購買紀錄狀態對應的商品狀況文字
     hasContactInfo?: boolean //只有公開明細 API 會帶，賣家是否已設定聯絡資訊（不帶內容本身）
@@ -112,8 +112,9 @@ export declare interface PriceRule {
 
 // 上架表單的來源：從購買紀錄新增，或編輯既有商品（listing 有值）
 export declare interface ListingFormSource {
-    model: Pick<Model, 'id' | 'name_zh' | 'display_name'> & Partial<Pick<Model, 'finish_infos'>> //finish_infos 有帶 purchaseInfoId 時，表單會提醒對應完成資訊
-    purchaseInfo: Pick<PurchaseInfo, 'id' | 'status' | 'amount'>
+    model: Pick<Model, 'id' | 'name_zh' | 'display_name'> & Partial<Pick<Model, 'finish_infos'>> //有帶 finish_infos 時，表單會提醒對應完成資訊
+    //對應的完成資訊：站長版購買紀錄帶 finishInfoId，商品的購買紀錄帶 finishInfo（用 getPurchaseInfoFinishInfoId 讀）
+    purchaseInfo: Pick<PurchaseInfo, 'id' | 'status' | 'amount' | 'finishInfoId'> & { finishInfo?: { id: number, gallery: string[] } | null }
     listing?: Listing
 }
 
@@ -137,4 +138,20 @@ export declare interface ListingTemplateRequest {
 export declare interface ShippingFeeTier {
     maxAmount: number | null //null 代表以上不限
     fee: number
+}
+
+// 賣出商品：賣價為單價，sellingDate 為 ISO 字串
+export declare interface SellListingRequest {
+    quantity: number
+    sellingPrice: number | null
+    sellingCurrency: Currency
+    sellingExchangeRate?: number | null
+    sellingDate: string | Date | null
+    sellingChannel: SellingChannel
+    sellingChannelNote?: string | null
+}
+// purchaseInfos：這次異動的購買紀錄（原紀錄，部分賣出時另含拆出的已賣出紀錄），呼叫端依 id 取代或新增
+export declare interface SellListingResponse {
+    listing: Listing
+    purchaseInfos: PurchaseInfo[]
 }

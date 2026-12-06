@@ -1,14 +1,14 @@
 import { prisma } from '@/server/utils/prisma'
+import { parsePositiveInt } from '~/utils/parsePositiveInt'
+import { parsePurchaseInfoInput } from '~/utils/modelInput'
+
+// 修改購買紀錄（這裡的 Id 是購買紀錄 id）：只接受白名單欄位，所屬模型與對應的完成資訊不能從這裡改
 export default defineEventHandler(async (event)=>{
     await requireOwner(event)
-    const { Id } = event.context.params as any
-    const body = normalizePurchaseInfoDates(await readBody(event))
+    const id = parsePositiveInt(event.context.params?.Id)
+    if (!id) throw createError({ statusCode: 404, message: '找不到這筆購買紀錄' })
+    const data = requireValidInput(parsePurchaseInfoInput(await readBody(event), { partial: true }))
 
-    const myModelPurchaseInfo =await prisma.purchaseInfo.update({
-        where:{
-            id:parseInt(Id)
-        },
-        data:body
-    })
-    return myModelPurchaseInfo
+    return await prisma.purchaseInfo.update({ where: { id }, data })
+        .catch(error => rethrowNotFound(error, '找不到這筆購買紀錄'))
 })

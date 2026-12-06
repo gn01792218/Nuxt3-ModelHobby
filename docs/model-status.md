@@ -2,7 +2,7 @@
 
 - 狀態（`ModelStatus`）存在 `PurchaseInfo.status`，`MyModel` 本身沒有狀態欄位；同一模型的不同購買紀錄可以是不同狀態。
 - 購買資訊是模型的必要資料：新增模型時呼叫 `addMyModel` 一併帶入第一筆購買資訊，由 [server/api/myModels/index.post.ts](../server/api/myModels/index.post.ts) 用 Prisma nested create 一起建立，購買資訊失敗模型就不會被建立；不要拆成先建模型再補購買資訊。
-- 伺服器端寫入購買資訊前，日期欄位一律經過 [server/utils/purchaseInfo.ts](../server/utils/purchaseInfo.ts) 的 `normalizePurchaseInfoDates` 轉換。
+- 伺服器端寫入購買資訊一律經 [utils/modelInput.ts](../utils/modelInput.ts) 的 `parsePurchaseInfoInput` 欄位白名單轉換（數字、日期轉型並檢查），對應的完成資訊（`finishInfoId`）不在白名單內，只能透過完成資訊表單或對應 API 修改。
 - 狀態判斷、件數計算一律用 [utils/modelStatus.ts](../utils/modelStatus.ts)，不要在元件裡自己 filter `status`：
   - `isInStatus`：頁籤/統計分類，「未組裝」包含「未入庫」，其他狀態完全相等才算。
   - `getStatusAmount`/`sumStatusAmount`/`sumTotalAmount`：件數一律是購買資訊 `amount` 加總，不是模型個數。
@@ -20,5 +20,7 @@
 - 各狀態組合的情境假資料與預期顯示結果見 [model-status-scenarios.md](model-status-scenarios.md)。
 - 拆分購買紀錄：[server/api/myModels/PurchaseInfo/split/[Id].post.ts](../server/api/myModels/PurchaseInfo/split/[Id].post.ts) 在同一個 transaction 內扣原紀錄數量並複製其他欄位建立新狀態紀錄：
   - 合法性用 `isValidSplit` 前後端共用：拆出數量為正整數且原紀錄至少留 1 件、新狀態是合法的 `ModelStatus` 且與原紀錄不同；不合法回 400。
+  - 新紀錄複製原紀錄的其他欄位，包含對應的完成資訊（`finishInfoId`），同一件完成作品拆出去賣時仍對應同一筆完成資訊。
   - 扣數量用條件式 `decrement`（剩餘數量仍大於拆出數量才扣），避免同時拆分互相覆蓋；條件不成立回 409。
   - 前端拆分視窗預設新狀態為已賣出，失敗時關閉 loading 並提示錯誤。
+  - 有上架商品的購買紀錄可改用「賣出商品」一次完成拆分、填賣價與扣商品數量，規則見 [shop.md](shop.md)。

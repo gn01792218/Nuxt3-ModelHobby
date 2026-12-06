@@ -1,18 +1,22 @@
+import { serverSupabaseUser } from '#supabase/server'
 import { prisma } from '@/server/utils/prisma'
+import { parseMyModelInput, parsePurchaseInfoInput } from '~/utils/modelInput'
 
 // 狀態記在購買資訊上，模型與第一筆購買資訊必須一起建立；購買資訊寫入失敗時模型也不會被建立
+// 欄位一律經白名單轉換，模型擁有者取登入者（不信任前端傳的 userId）
 export default defineEventHandler(async (event)=>{
     await requireOwner(event)
-    const { purchase_info, ...model } = await readBody(event)
-    if (!purchase_info) throw createError({ statusCode: 400, statusMessage: 'Missing purchase_info' })
+    const user = await serverSupabaseUser(event)
+    const { purchase_info, ...modelBody } = (await readBody(event)) ?? {}
+    if (!purchase_info) throw createError({ statusCode: 400, message: '請填寫購買資訊' })
+    const model = requireValidInput(parseMyModelInput(modelBody))
+    const purchaseInfo = requireValidInput(parsePurchaseInfoInput(purchase_info))
 
-    const myModel =await prisma.myModel.create({
+    return await prisma.myModel.create({
         data:{
             ...model,
-            purchase_infos: {
-                create: normalizePurchaseInfoDates(purchase_info)
-            }
+            userId: user?.id ?? null,
+            purchase_infos: { create: purchaseInfo },
         }
     })
-    return myModel
 })

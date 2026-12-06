@@ -1,6 +1,6 @@
 # 金額與毛利計算
 
-- 換算成台幣一律呼叫 [composables/useExchange.ts](../composables/useExchange.ts) 的 `toTWD`，不要自己寫換算公式或寫死匯率。可傳入自訂匯率，只在幣種為人民幣時生效，留空則用預設匯率。
+- 換算成台幣一律呼叫 [composables/useExchange.ts](../composables/useExchange.ts) 的 `toTWD`，不要自己寫換算公式或寫死匯率。可傳入自訂匯率，只在幣種為人民幣時生效，留空（含清空的數字欄位）或不是正數時用預設匯率。
 - 毛利計算/顯示一律呼叫 [composables/useProfit.ts](../composables/useProfit.ts)：
   - `getProfit`：`price`/`sellingPrice` 缺一則回傳 `null`。單筆顯示用預設不乘數量；加總統計則改用乘上數量的模式。
   - `getModelSoldProfit`：單一模型「已賣出」購買資訊乘上數量後的毛利加總（未賣出的紀錄不計），全部算不出毛利時回傳 `null`；統計看板的已賣出毛利加總與卡片毛利都用這個。

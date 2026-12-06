@@ -89,3 +89,4 @@ Nuxt 3 模型收藏/購入管理系統。資料庫用 Prisma，認證/儲存用 
 - 點整張卡片/整列觸發動作（例如勾選）時，用 [utils/isInteractiveClick.ts](utils/isInteractiveClick.ts) 的 `isInteractiveClick` 排除點到卡片內按鈕、連結、勾選框或正在選取文字的情況，不要各自寫判斷；勾選框本身保留給鍵盤操作。
 - 需要使用者確認的操作（例如刪除）用共用元件 [components/ConfirmModal.vue](components/ConfirmModal.vue)，不要用瀏覽器原生的 `confirm()`/`alert()`；用法見 [components/Shop/TemplateListModal.vue](components/Shop/TemplateListModal.vue)。
 - 手機瀏覽器 focus 時會放大頁面的規則已在 [assets/css/style.css](assets/css/style.css) 用全域 CSS（`input`、`textarea`、`select`、`[contenteditable="true"]` 選擇器）解決，任何新增的表單元素或 contenteditable 編輯區都會自動套用，不需為個別元件另外處理。
+- 數字欄位（`type="number"`）的上下微調箭頭與滾輪改值已全站停用（[assets/css/style.css](assets/css/style.css) 隱藏箭頭、[plugins/disable-number-wheel.client.ts](plugins/disable-number-wheel.client.ts) 在滾輪時讓欄位失焦），新增數字欄位不需另外處理，也不要個別再加 `@wheel` 處理。

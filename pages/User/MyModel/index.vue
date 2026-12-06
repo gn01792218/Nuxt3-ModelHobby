@@ -159,7 +159,6 @@ const {
 const { setLoadingState } = useMyModelStore()
 const { uploadMultipleImagesToS3, removeImageFromS3Storage, processRemoveFinishInfoImgs } = useS3()
 const { user } = useUser()
-const { sendToast } = useMyToast()
 
 const showAddModelPanel = ref(false)
 const modelSize = ref<ModelSize>({
@@ -210,32 +209,19 @@ async function fetchAddMyModel() {
    //先處理圖片
    const {main_img, process_imgs, gallery} = await processGetUploadImages()
    model.userId = user.value?.id //紀錄userId
-   let myModel:Model | null = null
-   try{
-      //模型與購買明細一起建立，購買明細失敗時模型也不會被建立
-      myModel = await addMyModel(model, modelPurchaseInfo.value)
-   }catch{
-      sendToast({
-      title: 'error',
-      description: '添加模型或購買資訊失敗，請稍後再試'
-      })
-      await removeImageFromS3Storage({bucketName: StorageBucket.images, url:main_img})
-      processRemoveFinishInfoImgs(process_imgs, gallery)
+   //模型與購買明細一起建立，購買明細失敗時模型也不會被建立；fetchApiBase 失敗時回傳 null（錯誤訊息已由它跳出）
+   const myModel = await addMyModel(model, modelPurchaseInfo.value).catch(() => null)
+   if(!myModel){
+      //模型沒建立成功，刪除這次流程上傳的圖片，避免留下孤兒檔
+      if (main_img) await removeImageFromS3Storage({bucketName: StorageBucket.images, url:main_img})
+      await processRemoveFinishInfoImgs(process_imgs, gallery)
+      return setLoadingState(false)
    }
-   if(!myModel) return setLoadingState(false)
    //添加尺寸
    await Promise.allSettled([addMyModelsSize(myModel.id, modelSize.value)])
-   //添加完成資訊
-   try{
-      await addMyModelFinishInfo(myModel.id, modelFinishInfo.value)
-   }catch{
-      //沒能成功添加finishInfo時刪除圖片
-      sendToast({
-      title: 'error',
-      description: '添加完成資訊失敗，請稍後再試'
-      })
-      processRemoveFinishInfoImgs(process_imgs, gallery)
-   }
+   //添加完成資訊；失敗時刪除這次上傳的完成照
+   const finishInfo = await addMyModelFinishInfo(myModel.id, modelFinishInfo.value).catch(() => null)
+   if(!finishInfo) await processRemoveFinishInfoImgs(process_imgs, gallery)
    //等待全部完成
    //重新拉取資料
    await fetchALlModels()

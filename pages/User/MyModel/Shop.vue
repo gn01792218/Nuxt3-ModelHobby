@@ -75,19 +75,21 @@
                                         <UBadge :color="getListingStatusBadgeColor(listing.status)" variant="solid" size="xs">{{ ListingStatus[listing.status] }}</UBadge>
                                         <UBadge v-if="listing.meetupOnly" color="amber" variant="soft" size="xs">僅限面交</UBadge>
                                         <UBadge v-if="listing.alsoOnShopee" color="orange" variant="soft" size="xs">同時掛蝦皮</UBadge>
-                                        <UBadge v-if="!canListPurchaseInfo(listing.purchaseInfo)" color="red" variant="soft" size="xs">購買紀錄狀態不可上架</UBadge>
+                                        <UBadge v-if="listing.status !== ListingStatus.已售完 && !canListPurchaseInfo(listing.purchaseInfo)" color="red" variant="soft" size="xs">購買紀錄狀態不可上架</UBadge>
                                     </div>
                                     <!-- 沒實拍照也沒對應完成照時提醒，直接在這裡選完成資訊對應 -->
-                                    <div v-if="shouldSuggestFinishInfoLink(!!listing.imgs.length, listing.purchaseInfo.id, listing.model.finish_infos ?? [])" class="mt-2 space-y-1 rounded bg-steel-900/60 p-2">
+                                    <div v-if="shouldSuggestFinishInfoLink(!!listing.imgs.length, getPurchaseInfoFinishInfoId(listing.purchaseInfo), listing.model.finish_infos ?? [])" class="mt-2 space-y-1 rounded bg-steel-900/60 p-2">
                                         <p class="text-xs text-acent-300">沒有實拍照，也還沒對應完成資訊，商品圖只會顯示模型主圖</p>
                                         <ModelDetialPurchaseInfoFinishInfoLinkSelect
                                             :purchase-info-id="listing.purchaseInfo.id"
+                                            :linked-finish-info-id="null"
                                             :finish-infos="listing.model.finish_infos"
                                             @linked="(finishInfo) => onFinishInfoLinked(listing.model.id, listing.purchaseInfo.id, finishInfo)"
                                         />
                                     </div>
                                     <div class="mt-3 flex flex-wrap gap-2">
                                         <UButton size="xs" label="編輯" color="primary" @click="openEdit(listing)" />
+                                        <UButton v-if="getSellableQuantity(listing) > 0" size="xs" label="賣出商品" color="primary" icon="i-heroicons-banknotes" @click="openSell(listing)" />
                                         <UButton size="xs" :label="listing.status === ListingStatus.上架中 ? '下架' : '重新上架'" color="primary" variant="outline" @click="toggleStatus(listing)" />
                                         <UButton v-if="listing.status === ListingStatus.上架中" size="xs" label="查看" color="gray" variant="outline" :to="`/shop/${listing.id}`" />
                                         <UButton size="xs" label="刪除" color="red" variant="outline" @click="deleteTarget = listing" />
@@ -146,6 +148,7 @@
             @saved="onSaved"
             @finish-info-linked="(finishInfo) => onFinishInfoLinked(formSource!.model.id, formSource!.purchaseInfo.id, finishInfo)"
         />
+        <ShopSellListingModal v-if="sellTarget" v-model="showSell" :listing="sellTarget" @sold="onSold" />
         <ShopBatchListingModal
             v-if="showBatchForm"
             v-model="showBatchForm"
@@ -349,15 +352,13 @@ function openEdit(listing: Listing) {
     showForm.value = true
 }
 
-//從購買紀錄改對應完成資訊後，同步同一款模型的所有商品、我的模型資料，以及這筆購買紀錄商品的完成照
+//從購買紀錄改對應完成資訊後，同步這筆購買紀錄的商品完成照，以及我的模型資料裡的購買紀錄
 function onFinishInfoLinked(modelId: number, purchaseInfoId: number, finishInfo: { id: number, gallery: string[] } | null) {
-    const finishInfoId = finishInfo?.id ?? null
     for (const listing of listings.value) {
-        if (listing.model.id === modelId) applyFinishInfoLink(listing.model.finish_infos ?? [], purchaseInfoId, finishInfoId)
         if (listing.purchaseInfo.id === purchaseInfoId) listing.purchaseInfo.finishInfo = finishInfo
     }
-    const model = myModelList.value.find(item => item.id === modelId)
-    if (model?.finish_infos) applyFinishInfoLink(model.finish_infos, purchaseInfoId, finishInfoId)
+    const purchaseInfo = myModelList.value.find(item => item.id === modelId)?.purchase_infos?.find(info => info.id === purchaseInfoId)
+    if (purchaseInfo) purchaseInfo.finishInfoId = finishInfo?.id ?? null
 }
 
 function onSaved(listing: Listing) {
@@ -376,6 +377,12 @@ async function toggleStatus(listing: Listing) {
     setLoadingState(false)
     if (updated) replaceItemById(listings.value, updated)
 }
+
+//賣出商品：成功後同步商品與我的模型資料裡的購買紀錄（原紀錄與拆出的已賣出紀錄）
+const { sellTarget, showSell, openSell, onSold } = useSellListing({
+    getListings: () => listings.value,
+    getPurchaseInfos: (listing) => myModelList.value.find(model => model.id === listing.modelId)?.purchase_infos,
+})
 
 const deleteTarget = ref<Listing | null>(null)
 const deleting = ref(false)

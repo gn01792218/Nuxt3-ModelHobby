@@ -1,14 +1,14 @@
 import { prisma } from '@/server/utils/prisma'
+import { parsePositiveInt } from '~/utils/parsePositiveInt'
+import { parsePurchaseInfoInput } from '~/utils/modelInput'
+
+// 新增購買紀錄（這裡的 Id 是模型 id）：只接受白名單欄位
 export default defineEventHandler(async (event)=>{
     await requireOwner(event)
-    const { Id } = event.context.params as any //這個id要帶ModelId
-    const body = normalizePurchaseInfoDates(await readBody(event))
+    const modelId = parsePositiveInt(event.context.params?.Id)
+    const model = modelId ? await prisma.myModel.findUnique({ where: { id: modelId }, select: { id: true } }) : null
+    if (!modelId || !model) throw createError({ statusCode: 404, message: '找不到這個模型' })
+    const data = requireValidInput(parsePurchaseInfoInput(await readBody(event)))
 
-    const myModelPurchaseInfo =await prisma.purchaseInfo.create({
-        data:{
-            ...body,
-            modelId:parseInt(Id)
-        }
-    })
-    return myModelPurchaseInfo
+    return await prisma.purchaseInfo.create({ data: { ...data, modelId } })
 })

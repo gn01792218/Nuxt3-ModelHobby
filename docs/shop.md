@@ -36,6 +36,17 @@
 - 我的模型詳細頁的每張購買資訊卡片也能上架（[components/ModelDetial/PurchaseInfo/index.vue](../components/ModelDetial/PurchaseInfo/index.vue)），只對 owner 顯示：已有商品時不論商品狀態都顯示商品狀態標籤＋「編輯商品」，沒有商品時只有可上架的狀態才顯示「上架」；共用同一個上架彈窗 [components/Shop/ListingFormModal.vue](../components/Shop/ListingFormModal.vue)。
 - 商品狀態標籤顏色一律用 `getListingStatusBadgeColor`。
 
+## 賣出商品
+- 上架管理「上架中／已下架」的商品卡片，以及我的模型詳細頁有商品的購買資訊卡片，有可賣件數時顯示「賣出商品」，共用彈窗 [components/Shop/SellListingModal.vue](../components/Shop/SellListingModal.vue)；API 為 `POST /api/shop/listings/[id]/sell`（限 owner）。
+- 計算與檢查都在 [utils/shopSale.ts](../utils/shopSale.ts)，前端與 server 共用：
+  - 可賣件數用 `getSellableQuantity`：已售完為 0，其餘同前台可買數量（`getListingAvailable`），已下架的商品也能賣。
+  - 表單檢查用 `parseSaleInput`：賣出欄位沿用購買紀錄白名單 `parsePurchaseInfoInput` 的規則，另檢查數量、通路、日期必填。
+  - 結果用 `planSale`：部分賣出時拆一筆已賣出的購買紀錄（沿用 `splitPurchaseInfo`，對應的完成資訊一起帶過去）並扣商品數量；全部賣出時原紀錄整筆改成已賣出（拆分規定原紀錄至少留 1 件）。賣完時商品改成已售完且數量不動，原紀錄若還有未賣的件數可直接重新上架。
+- 賣價是單價，預設值用 `getDefaultSalePrice`：選蝦皮帶蝦皮售價（手填或依加價規則），其他通路帶本站售價；手動改過就不再跟著通路變，可按「改回預設售價」。商品同時掛蝦皮、但不是在蝦皮賣出時提醒到蝦皮調整庫存。
+- server 在同一個 interactive transaction 內處理，購買紀錄與商品都用條件式更新（件數、狀態、數量、保留數量與讀取時相同才改），被搶先修改就回 409（部分賣出時傳讀到的件數與狀態給 `splitPurchaseInfo` 一起比對）；回傳更新後的商品與異動的購買紀錄。
+- 開啟賣出彈窗與成功後同步本地商品、購買紀錄用共用 composable [composables/useSellListing.ts](../composables/useSellListing.ts)，呼叫端只提供要同步的商品列表與購買紀錄列表。
+- 賣出通路記在購買紀錄的 `sellingChannel`（本站、蝦皮、面交、其他，代碼見 `SellingChannel`，null 為未記錄）與 `sellingChannelNote`（「其他」的說明，選填、最多 50 字，通路不是其他時一律清空，部分更新時只能跟通路一起送）；顯示用 `getSellingChannelLabel`，購買資訊卡片顯示、修改視窗可改。只在後台使用，不公開。
+
 ## API 與權限
 - 公開：`GET /api/shop/listings`（只回上架中且有剩餘數量，可帶 `modelId`）、`GET /api/shop/listings/[id]`（已下架回 404）。回傳前一律經 `toPublicListing` 拿掉 owner 內部欄位（`purchaseInfoId`、`alsoOnShopee`、`shopeePrice`）並帶上 `platformPrices`（加價規則用 `platformPriceRuleQuery` 與商品放同一個 `$transaction` 查詢、`toPlatformPriceRules` 轉換），前台元件的型別用 `PublicListing`；新增公開商品 API 時比照處理。
 - owner：`GET /api/shop/admin/listings`（可帶 `modelId` 只取該模型的商品）、`POST`/`PUT`/`DELETE /api/shop/listings`、`POST /api/shop/listings/batch`（批次上架，回傳 `created` 與 `failed`），第一行呼叫 `requireOwner`；有 `reserved` 時不能刪除。
@@ -63,9 +74,10 @@
 - 商品卡片 [components/Shop/ListingCard.vue](../components/Shop/ListingCard.vue) 用於 `/shop` 列表；列表篩選沿用 `useModelFilter`（先篩模型再保留對應商品，選項只列上架商品實際有的值），排序用 `sortListings`；完全沒有商品時隱藏篩選區，只顯示「目前沒有商品」。商店頁（`/shop` 開頭）不顯示頁首的「藝廊搜尋」，商品搜尋只用篩選區的關鍵字，見 [components/MyHeader/index.vue](../components/MyHeader/index.vue)。
 - 實拍照上傳到 `StorageBucket.model_finish_info_images`（檔名前綴 `shop_listing_img`），顯示用 `getModelFinishImagePublicUrl`。刪除商品或移除照片時一併清 R2（含描述內嵌圖）。
 - 商品圖片一律用 [utils/shopListing.ts](../utils/shopListing.ts) 的 `getListingImages`：實拍照 → 購買紀錄對應的完成資訊照片；都沒有時代表圖退回模型主圖 → 佔位圖（`ModelCoverImage` 傳 `finish-fallback="false"`），不准用模型的其他完成作品（`finish_infos[0]`），避免未組裝或別台的完成照被當成這件商品。商品 API 的 `purchaseInfo.finishInfo` 帶出對應完成資訊的 id 與照片。
-- 完成資訊與購買紀錄一對一對應（`ModelFinishInfo.purchaseInfoId`，可不填、購買紀錄刪除時自動清空），在完成資訊新增/修改表單的「對應購買紀錄」下拉設定（[components/ModelDetial/FinishInfo/PurchaseInfoSelect.vue](../components/ModelDetial/FinishInfo/PurchaseInfoSelect.vue)，可選清單用 [utils/finishInfo.ts](../utils/finishInfo.ts) 的 `getLinkablePurchaseInfos`）；server 用 `assertPurchaseInfoLinkable` 檢查同模型且未被其他完成資訊對應。拆分購買紀錄時對應留在原紀錄。
-  - 也能從購買紀錄這一側設定：共用元件 [components/ModelDetial/PurchaseInfo/FinishInfoLinkSelect.vue](../components/ModelDetial/PurchaseInfo/FinishInfoLinkSelect.vue)（選了立即存，選項用 `getLinkableFinishInfos`，成功後呼叫端用 `applyFinishInfoLink` 同步本地資料），API 為 `PUT /api/myModels/PurchaseInfo/{id}/finish-info`（限 owner，`linkFinishInfoToPurchaseInfo` 檢查同模型、不搶走已對應其他購買紀錄的完成資訊）。
-  - 放在我的模型詳細頁的購買資訊卡片（owner、模型有完成資訊時），以及上架管理商品卡片與上架彈窗：沒實拍照又沒對應時用 `shouldSuggestFinishInfoLink` 判斷是否提醒。上架管理需要的完成資訊名稱與對應關係由 owner 專用的 `ownerListingInclude` 帶出。
+- 完成資訊與購買紀錄一對多：對應記在購買紀錄的 `PurchaseInfo.finishInfoId`（可不填、完成資訊刪除時自動清空），同一件完成作品的多件拆成多筆購買紀錄各自記賣價時，都對應同一筆完成資訊；拆分時新紀錄沿用原紀錄的對應。前端讀對應一律用 [utils/finishInfo.ts](../utils/finishInfo.ts) 的 `getPurchaseInfoFinishInfoId`（站長版購買紀錄帶 `finishInfoId`，商品的購買紀錄帶 `finishInfo`）。
+  - 完成資訊新增/修改表單用勾選清單多選對應的購買紀錄（[components/ModelDetial/FinishInfo/PurchaseInfoSelect.vue](../components/ModelDetial/FinishInfo/PurchaseInfoSelect.vue)，已對應其他完成資訊的也能勾、會標示目前對應哪筆），送出 `purchaseInfoIds`；server 用 [server/utils/finishInfo.ts](../server/utils/finishInfo.ts) 的 `assertPurchaseInfosLinkable` 檢查同模型、`syncFinishInfoPurchaseInfos` 在同一個 transaction 內改寫對應（沒帶 `purchaseInfoIds` 不更動）；成功後前端用 `applyFinishInfoPurchaseInfoIds` 同步本地購買紀錄。
+  - 也能從購買紀錄這一側設定：共用元件 [components/ModelDetial/PurchaseInfo/FinishInfoLinkSelect.vue](../components/ModelDetial/PurchaseInfo/FinishInfoLinkSelect.vue)（傳入目前對應的完成資訊 id，選了立即存，模型所有完成資訊都可選，成功後呼叫端同步本地購買紀錄與商品的 `finishInfo`），API 為 `PUT /api/myModels/PurchaseInfo/{id}/finish-info`（限 owner，`linkFinishInfoToPurchaseInfo` 檢查同模型）。
+  - 放在我的模型詳細頁的購買資訊卡片（owner、模型有完成資訊時），以及上架管理商品卡片與上架彈窗：沒實拍照又沒對應時用 `shouldSuggestFinishInfoLink` 判斷是否提醒。上架管理需要的完成資訊名稱由 owner 專用的 `ownerListingInclude` 帶出。
 - 我的模型詳細頁的購買資訊卡片顯示對應的完成資訊（`getLinkedFinishInfo`、`getFinishInfoLabel`）；商品頁有對應完成照時「看這件商品的完成作品」連到展示頁的 `#finish-完成資訊id` 錨點，否則連到整個模型的完成作品。
 - 商品描述插圖的清檔沿用 `useDescriptionImageCleanup`（規則見 [finish-info-description.md](finish-info-description.md)），刪除商品時也只刪編輯器上傳的描述圖。
 - 商品沒上傳實拍照時，顯示的是模型既有的完成照/主圖（直接引用 DB 路徑），不會另外複製上傳；這些共用圖片在任何商品流程都不能刪。

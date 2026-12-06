@@ -38,6 +38,7 @@
                     <p class="text-xs text-acent-300">這筆購買紀錄還沒對應完成資訊，沒上傳實拍照時商品圖只會顯示模型主圖</p>
                     <ModelDetialPurchaseInfoFinishInfoLinkSelect
                         :purchase-info-id="source.purchaseInfo.id"
+                        :linked-finish-info-id="null"
                         :finish-infos="source.model.finish_infos!"
                         @linked="(finishInfo) => emit('finishInfoLinked', finishInfo)"
                     />
@@ -112,7 +113,7 @@ const previewImgs = ref<string[]>([]) //前段對應 keptImgs，後段對應 new
 const removedImgs = ref<string[]>([])
 const submitting = ref(false)
 const suggestFinishInfoLink = computed(() =>
-    !!props.source.model.finish_infos && shouldSuggestFinishInfoLink(previewImgs.value.length > 0, props.source.purchaseInfo.id, props.source.model.finish_infos)
+    !!props.source.model.finish_infos && shouldSuggestFinishInfoLink(previewImgs.value.length > 0, getPurchaseInfoFinishInfoId(props.source.purchaseInfo), props.source.model.finish_infos)
 )
 
 //常用訊息範本：點選後複製一份內容插入描述游標位置

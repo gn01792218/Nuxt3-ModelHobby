@@ -8,7 +8,7 @@
             <MyFormGroup label="描述">
                 <RichTextEditor v-model="finishInfo.description" :model-id="props.modelId" @image-uploaded="onDescriptionImageUploaded" />
             </MyFormGroup>
-            <ModelDetialFinishInfoPurchaseInfoSelect v-model="finishInfo.purchaseInfoId" :purchase-infos="props.purchaseInfos" :finish-infos="props.finishInfos" :current-finish-info-id="props.finishInfo?.id" />
+            <ModelDetialFinishInfoPurchaseInfoSelect v-model="selectedPurchaseInfoIds" :purchase-infos="props.purchaseInfos" :finish-infos="props.finishInfos" :current-finish-info-id="props.finishInfo?.id" />
             <MyFormGroup label="完成日期">
                 <VDatePicker v-model="finishInfo.finished_date" />
                 <TimeFormator v-if="finishInfo.finished_date" :date="finishInfo.finished_date" />
@@ -80,20 +80,19 @@ const { reset: resetDescriptionImgs, onImageUploaded: onDescriptionImageUploaded
 onMounted(()=>{
     finishInfo.value = props.finishInfo!
 })
-const originalPurchaseInfoId = ref<number | null>(null) //修改前對應的購買紀錄，取消時還原
-//每次打開面板重新記錄原描述、原對應購買紀錄與描述圖片候選
+const selectedPurchaseInfoIds = ref<number[]>([]) //對應的購買紀錄（存在購買紀錄上），存檔成功才同步回本地資料，取消不用還原
+//每次打開面板重新記錄原描述、目前對應的購買紀錄與描述圖片候選
 watch(isOpen, (open) => {
     if (!open) return
     originalDescription.value = props.finishInfo?.description ?? ''
-    originalPurchaseInfoId.value = props.finishInfo?.purchaseInfoId ?? null
+    selectedPurchaseInfoIds.value = props.finishInfo ? getFinishInfoPurchaseInfoIds(props.purchaseInfos, props.finishInfo.id) : []
     resetDescriptionImgs(originalDescription.value)
 }, { immediate: true })
 
-//取消：描述與對應購買紀錄還原成原本內容（編輯是直接改這筆資料），並清掉這次插入的描述圖片
+//取消：描述還原成原本內容（編輯是直接改這筆資料），並清掉這次插入的描述圖片
 function cancel() {
     if (props.finishInfo) {
         props.finishInfo.description = originalDescription.value
-        props.finishInfo.purchaseInfoId = originalPurchaseInfoId.value
     }
     cleanupDescriptionImgs(originalDescription.value)
     emit('close')
@@ -109,7 +108,8 @@ async function fetchUpdateFinishInfo() {
     if(!props.finishInfo) return alert('注意:沒有更新資料')
     setLoadingState(true);
     await fetchUploadImageToSupabaseStorage();
-    const updated = await updateMyModelFinishInfo(props.finishInfo.id, props.finishInfo)
+    const purchaseInfoIds = [...selectedPurchaseInfoIds.value]
+    const updated = await updateMyModelFinishInfo(props.finishInfo.id, { ...props.finishInfo, purchaseInfoIds })
     //失敗時錯誤訊息由 API 層 toast，被移除的圖片與描述圖片都先不刪，面板保持開啟可重試或取消
     if (!updated) return setLoadingState(false)
     //更新成功才清 R2：被移除的製作/完成圖片，以及沒被新描述引用的描述圖片（只限編輯器上傳的）
@@ -118,8 +118,7 @@ async function fetchUpdateFinishInfo() {
     deleteGalleryImgs.value = []
     cleanupDescriptionImgs(props.finishInfo.description)
     originalDescription.value = props.finishInfo.description ?? ''
-    originalPurchaseInfoId.value = props.finishInfo.purchaseInfoId ?? null
-    emit('success')
+    emit('success', purchaseInfoIds)
 }
 
 async function fetchUploadImageToSupabaseStorage() {

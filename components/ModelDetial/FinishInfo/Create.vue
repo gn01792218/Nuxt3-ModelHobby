@@ -8,7 +8,7 @@
             <MyFormGroup label="描述">
                 <RichTextEditor v-model="finishInfo.description" :model-id="props.modelId" @image-uploaded="onDescriptionImageUploaded" />
             </MyFormGroup>
-            <ModelDetialFinishInfoPurchaseInfoSelect v-model="finishInfo.purchaseInfoId" :purchase-infos="props.purchaseInfos" :finish-infos="props.finishInfos" />
+            <ModelDetialFinishInfoPurchaseInfoSelect v-model="selectedPurchaseInfoIds" :purchase-infos="props.purchaseInfos" :finish-infos="props.finishInfos" />
             <MyFormGroup label="完成日期">
                 <VDatePicker v-model="finishInfo.finished_date" />
                 <TimeFormator v-if="finishInfo.finished_date" :date="finishInfo.finished_date" />
@@ -72,6 +72,7 @@ const { addMyModelFinishInfo } = useMyModelsAPI()
 const { uploadMultipleImagesToS3, processRemoveFinishInfoImgs } = useS3()
 
 const isOpen = computed(() => props.isOpen)
+const selectedPurchaseInfoIds = ref<number[]>([]) //對應的購買紀錄，不放進 finishInfo 本身（不是完成資訊的欄位）
 
 function resetData(){
     finishInfo.value = {
@@ -85,7 +86,9 @@ function resetData(){
 //描述插圖的孤兒檔清理：新增時沒有原描述，取消時這次上傳的描述圖全刪，成功時刪掉插了又移除的
 const { reset: resetDescriptionImgs, onImageUploaded: onDescriptionImageUploaded, cleanup: cleanupDescriptionImgs } = useDescriptionImageCleanup()
 watch(isOpen, (open) => {
-    if (open) resetDescriptionImgs()
+    if (!open) return
+    resetDescriptionImgs()
+    selectedPurchaseInfoIds.value = []
 }, { immediate: true })
 
 function cancel() {
@@ -97,11 +100,12 @@ function cancel() {
 async function fetchCreateFinishInfo() {
     setLoadingState(true);
     await fetchUploadImageToCloud();
-    const created = await addMyModelFinishInfo(props.modelId, finishInfo.value)
+    const purchaseInfoIds = [...selectedPurchaseInfoIds.value]
+    const created = await addMyModelFinishInfo(props.modelId, { ...finishInfo.value, purchaseInfoIds })
     //失敗時錯誤訊息由 API 層 toast，面板保持開啟可重試或取消
     if (!created) return setLoadingState(false)
     cleanupDescriptionImgs(created.description)
-    emit('success', created)
+    emit('success', created, purchaseInfoIds)
     resetData()
 }
 

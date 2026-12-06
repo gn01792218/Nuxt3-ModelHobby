@@ -27,5 +27,16 @@ describe('useExchange', () => {
       const result = toTWD(Currency.RMB, 100, 2, null)
       expect(result).toBe(900) // 100 * 4.5 * 2
     })
+
+    it('should fall back to the default exchange rate when the field was cleared or is not positive', () => {
+      const { toTWD } = useExchange()
+      expect(toTWD(Currency.RMB, 100, 2, '')).toBe(900)
+      expect(toTWD(Currency.RMB, 100, 2, 0)).toBe(900)
+    })
+
+    it('should accept an exchange rate given as a numeric string', () => {
+      const { toTWD } = useExchange()
+      expect(toTWD(Currency.RMB, 100, 2, '5')).toBe(1000)
+    })
   })
 })

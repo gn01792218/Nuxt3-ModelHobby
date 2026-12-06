@@ -59,10 +59,16 @@ model PurchaseInfo {
   shop_name       String?
   purchase_date   DateTime?
   sellingDate     DateTime?
+  sellingChannel  String? // 賣出通路代碼（types/purchaseInfo.ts 的 SellingChannel），null 代表未記錄；內部資料不公開
+  sellingChannelNote String? // 通路為「其他」時的說明（例如露天、朋友轉讓）
   modelId         Int
   model           MyModel   @relation(fields: [modelId], references: [id], onDelete: Cascade)
   listing         Listing?
-  finishInfo      ModelFinishInfo?
+  // 這筆購買紀錄做出的是哪一筆完成作品（多對一、可不填）：同一件完成作品的多件拆成多筆購買紀錄各自記賣價時，仍對應同一筆完成資訊；上架時用來取對應的完成照，完成資訊刪除時自動清空
+  finishInfoId    Int?
+  finishInfo      ModelFinishInfo? @relation(fields: [finishInfoId], references: [id], onDelete: SetNull)
+
+  @@index([finishInfoId])
 }
 
 model ModelFinishInfo {
@@ -74,9 +80,7 @@ model ModelFinishInfo {
   gallery       String[]  @default([])
   modelId       Int
   model         MyModel   @relation(fields: [modelId], references: [id], onDelete: Cascade)
-  // 這筆完成作品是哪一筆購買紀錄做出來的（一對一、可不填）；上架時用來取對應的完成照，購買紀錄刪除時自動清空
-  purchaseInfoId Int?          @unique
-  purchaseInfo   PurchaseInfo? @relation(fields: [purchaseInfoId], references: [id], onDelete: SetNull)
+  purchaseInfos PurchaseInfo[]
 }
 model Favorite {
   id        Int      @id @unique @default(autoincrement())

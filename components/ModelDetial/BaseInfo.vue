@@ -79,32 +79,44 @@ const themeOptions = Object.values(ModelTheme)
 
 async function fetchUpdateModel() {
     setLoadingState(true)
+    const oldMainImg = props.currentModel?.main_img
+    let newMainImg: string | undefined
     //上傳圖片到supabase storage中, 並獲取要存於DB的路徑string
     if(main_img_file.value){ //假如有上傳圖片的話
-        //假如原本有圖片，先刪除
-        if (props.currentModel?.main_img) removeImageFromS3Storage({bucketName:StorageBucket.images, url:props.currentModel?.main_img})
-
         const imgs = await uploadMultipleImagesToS3(main_img_file.value, {
             bucketName: StorageBucket.images,
             modelId: props.currentModel.id!,
             fileNameTitle: 'model_main_img'
         })
-        editModel.value.main_img = imgs[0]
-
+        newMainImg = imgs[0]
         main_img_file.value = null //釋放圖片資源，避免重複上傳
     }
-    const updateModel = await updateMyModel(props.currentModel.id, editModel.value)
+    const updateModel = await updateMyModel(props.currentModel.id, {
+        ...editModel.value,
+        ...(newMainImg ? { main_img: newMainImg } : {})
+    })
+    if (!updateModel) {
+        //更新失敗（錯誤訊息已跳出）：刪掉這次新上傳的圖，保留原本的封面與面板讓使用者修正
+        if (newMainImg) await removeImageFromS3Storage({bucketName:StorageBucket.images, url:newMainImg})
+        setLoadingState(false)
+        return
+    }
+    //R2 刪檔等 API 成功後才做：有換封面才刪舊圖
+    if (newMainImg && oldMainImg && oldMainImg !== newMainImg) {
+        removeImageFromS3Storage({bucketName:StorageBucket.images, url:oldMainImg})
+    }
     updateMyModelData(updateModel)
     showEditPanel.value = false
     setLoadingState(false)
 }
+// 複製一份再編輯，避免還沒儲存就改到畫面上的資料
 function resetData() {
-    editModel.value = props.currentModel
+    editModel.value = { ...props.currentModel }
 }
 
 function showEditPanelHandel() {
     showEditPanel.value = !showEditPanel.value
-    editModel.value = props.currentModel
+    editModel.value = { ...props.currentModel }
     previewImg.value = [getModelMainImagePublicUrl(props.currentModel?.main_img!)]
 }
 </script>

@@ -57,23 +57,27 @@ const editSize = ref<ModelSize>({
 const unitOptions = [SizeUnit.MM, SizeUnit.CM]
 
 async function fetchUpdateSize() {
-    setLoadingState(true)
-    props.currentModel.size = await updateMyModelsSize(props.currentModel.id, editSize.value)
-    modelSize.value = props.currentModel.size
-    showEditPanel.value=false
-    setLoadingState(false)
+    await saveSize(() => updateMyModelsSize(props.currentModel.id, editSize.value))
 }
 
 async function fetchAddModelSize(){
-    setLoadingState(true)
-    props.currentModel.size = await addMyModelsSize(props.currentModel.id, editSize.value)
-    modelSize.value = props.currentModel.size
-    showEditPanel.value=false
-    setLoadingState(false)
+    await saveSize(() => addMyModelsSize(props.currentModel.id, editSize.value))
 }
 
+// 失敗時 API 回傳 null（錯誤訊息已跳出），保留原本的尺寸、面板維持開啟讓使用者修正
+async function saveSize(request: () => Promise<ModelSize | null>) {
+    setLoadingState(true)
+    const size = await request()
+    setLoadingState(false)
+    if (!size) return
+    props.currentModel.size = size
+    modelSize.value = size
+    showEditPanel.value = false
+}
+
+// 複製一份再編輯，避免還沒儲存就改到畫面上的尺寸
 function setOriginData(modelSize:ModelSize) {
-    editSize.value = modelSize
+    editSize.value = { ...modelSize }
 }
 
 function showEditPanelHandel(size:ModelSize) {

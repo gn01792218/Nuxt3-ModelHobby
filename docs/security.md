@@ -10,12 +10,14 @@
 
 ## 資料外流
 - 公開 API 與 SSR 內容不准帶出進價等內部資料：模型列表 `GET /api/myModels` 的購買紀錄只帶 `id`/`modelId`/`status`/`amount`（[server/utils/myModel.ts](../server/utils/myModel.ts) 的 `publicModelInclude`），完成資訊也用明確欄位（`publicFinishInfoSelect`，不帶對應的購買紀錄 id）；完整購買紀錄走限站長的 `GET /api/myModels/admin`（`ownerModelInclude`），其餘回傳完整購買紀錄的讀取 API 也限站長。
-- store 的 `allModelList` 一律先載公開版，站長在瀏覽器端改載完整版（[composables/useFetchMyModels.ts](../composables/useFetchMyModels.ts)）；站長身分消失（登出、換帳號）時 [app.vue](../app.vue) 用 `loadPublicModels` 換回公開版，抓取失敗就清空，不保留完整版。前台畫面只能用公開欄位，進價、賣出價、購買商家/平台、日期只能在後台畫面使用。
-- 公開商品 API 的規則見 [shop.md](shop.md)（`toPublicListing`、聯絡資訊需登入）；公開商品 API 一律用 `listingInclude`，會帶出完成資訊對應購買紀錄 id 的 `ownerListingInclude` 只能用在限站長的 API；外部平台售價只公開算好的比價售價（`platformPrices`，站長確認要對外比價），手填售價與加價規則不公開，沒有比價的商品也不透露是否同時掛平台。
+- store 的 `allModelList` 一律先載公開版，站長在瀏覽器端改載完整版（[composables/useFetchMyModels.ts](../composables/useFetchMyModels.ts)）；站長身分消失（登出、換帳號）時 [app.vue](../app.vue) 用 `loadPublicModels` 換回公開版，抓取失敗就清空，不保留完整版。前台畫面只能用公開欄位，進價、賣出價、賣出通路、購買商家/平台、日期只能在後台畫面使用。
+- 公開商品 API 的規則見 [shop.md](shop.md)（`toPublicListing`、聯絡資訊需登入）；公開商品 API 一律用 `listingInclude`，`ownerListingInclude` 只用在限站長的 API；外部平台售價只公開算好的比價售價（`platformPrices`，站長確認要對外比價），手填售價與加價規則不公開，沒有比價的商品也不透露是否同時掛平台。
 - 第三方平台的範本或匯出檔（例如蝦皮批次上架範本，含賣場 ID）只在瀏覽器處理，不上傳伺服器、不 commit 進 repo；匯出內容只用售價與公開圖片網址，不帶進價、購買商家。
 
 ## 輸入與輸出
-- 寫入 API 不准把 request body 整包丟給 Prisma，一律用欄位白名單轉換（例如 [server/utils/finishInfo.ts](../server/utils/finishInfo.ts) 的 `parseFinishInfoBody`、`parseListingBody`），避免前端改到 `modelId`、`id` 等不該改的欄位。
+- 寫入 API 不准把 request body 整包丟給 Prisma，一律用欄位白名單轉換（例如 [server/utils/finishInfo.ts](../server/utils/finishInfo.ts) 的 `parseFinishInfoBody`、`parseListingBody`），避免前端改到 `modelId`、`id`、`userId` 等不該改的欄位。
+  - 模型、尺寸、購買紀錄的白名單是 [utils/modelInput.ts](../utils/modelInput.ts) 的 `parseMyModelInput`、`parseModelSizeInput`、`parsePurchaseInfoInput`（純函式，有測試），API 用 [server/utils/requireValidInput.ts](../server/utils/requireValidInput.ts) 的 `requireValidInput` 把檢查失敗轉成 400；新增這類寫入 API 時比照處理。
+  - 新增模型的擁有者（`userId`）取登入者，不信任前端傳的值。
 - 富文本一律經 [utils/sanitizeDescriptionHtml.ts](../utils/sanitizeDescriptionHtml.ts) 前後端都清洗，`v-html` 只透過 `RichTextViewer` 輸出。
 - 路由/query 的 id 用 `parsePositiveInt` 解析（見 CLAUDE.md「API 呼叫方式」）。
 - 登入後跳回的 `redirect` 參數一律經 [utils/safeRedirect.ts](../utils/safeRedirect.ts) 的 `getSafeRedirectPath` 過濾，只接受站內相對路徑，避免開放式重新導向；任何地方要導向登入頁（`navigateTo` 或連結/按鈕的 `to`）一律用同檔的 `getLoginRoute` 帶上目前頁面，不要直接寫 `/login`。
@@ -31,5 +33,3 @@
 - 註冊防機器人只有前端蜂蜜罐，直接呼叫 Supabase API 的機器人擋不住；要完整防護需在 Supabase 開啟 CAPTCHA（建議 Cloudflare Turnstile），註冊與帳密登入帶 `captchaToken`。
 - R2 上傳/刪除 API（`/api/S3`）信任前端傳入的 bucket 名稱與檔名（限站長），可加 bucket 白名單作為額外防線。
 - 尚未設定完整的 Content-Security-Policy（目前只有 `frame-ancestors`），需盤點 Supabase、R2、Google 登入等外部來源後再加。
-- 部分舊的 `myModels` API 仍用 `parseInt` 解析 id，非數字時回 500，可改用 `parsePositiveInt`。
-- 模型尺寸（`ModelSize` post/put）、模型（`MyModel` put）、購買紀錄（`PurchaseInfo` post/put）的寫入 API 仍把 request body 整包寫入 Prisma（限站長），需改成欄位白名單。
