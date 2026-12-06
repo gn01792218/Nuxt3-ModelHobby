@@ -46,10 +46,10 @@ import { ListingSort } from "~/types/shop"
 import type { Model } from "~/types/model"
 import { readQueryCode, toQueryCode } from "~/utils/queryState"
 
-useHead({
-    title: '模型出清 | Hobby 模時間 Time',
-    meta: [{ name: 'description', content: '個人模型庫存出清，照標價販售，可台中面交或 7-11、全家超商取貨。' }],
-})
+usePageSeo(() => ({
+    title: '模型出清',
+    description: '個人模型庫存出清，照標價販售，可台中面交或 7-11、全家超商取貨。',
+}))
 
 const { useListings } = useShopAPI()
 const { data, pending } = await useListings()

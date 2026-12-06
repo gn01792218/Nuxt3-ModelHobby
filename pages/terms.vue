@@ -33,5 +33,5 @@
 <script setup lang="ts">
 import { SHOP_RULES } from "~/data/shop"
 
-useHead({ title: '服務條款 | Hobby 模時間 Time' })
+usePageSeo(() => ({ title: '服務條款' }))
 </script>

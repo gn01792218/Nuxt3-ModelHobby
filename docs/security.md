@@ -9,8 +9,9 @@
 - 前端判斷站長用 [composables/useOwner.ts](../composables/useOwner.ts) 的 `isOwner`，結果來自 `GET /api/auth/owner`（只回布林值），依登入者 id 快取；全域路由守衛 [middleware/auth.global.ts](../middleware/auth.global.ts) 每次換頁呼叫 `ensureOwnerStatus`，[app.vue](../app.vue) 在換帳號時重新確認。
 
 ## 資料外流
-- 公開 API 與 SSR 內容不准帶出進價等內部資料：模型列表 `GET /api/myModels` 的購買紀錄只帶 `id`/`modelId`/`status`/`amount`（[server/utils/myModel.ts](../server/utils/myModel.ts) 的 `publicModelInclude`），完成資訊也用明確欄位（`publicFinishInfoSelect`，不帶對應的購買紀錄 id）；完整購買紀錄走限站長的 `GET /api/myModels/admin`（`ownerModelInclude`），其餘回傳完整購買紀錄的讀取 API 也限站長。
+- 公開 API 與 SSR 內容不准帶出進價等內部資料：模型清單 `GET /api/myModels` 只帶明確列出的欄位（[server/utils/myModel.ts](../server/utils/myModel.ts) 的 `publicModelListSelect`，不含購買紀錄與 `userId`）；單一模型 `GET /api/myModels/public/[id]` 的購買紀錄只帶 `id`/`modelId`/`status`/`amount`（`publicModelInclude`），完成資訊也用明確欄位（`publicFinishInfoSelect`，不帶對應的購買紀錄 id）；完整購買紀錄走限站長的 `GET /api/myModels/admin`（`ownerModelInclude`），其餘回傳完整購買紀錄的讀取 API 也限站長。
 - store 的 `allModelList` 一律先載公開版，站長在瀏覽器端改載完整版（[composables/useFetchMyModels.ts](../composables/useFetchMyModels.ts)）；站長身分消失（登出、換帳號）時 [app.vue](../app.vue) 用 `loadPublicModels` 換回公開版，抓取失敗就清空，不保留完整版。前台畫面只能用公開欄位，進價、賣出價、賣出通路、購買商家/平台、日期只能在後台畫面使用。
+- 公開資料快取（[server/utils/publicCache.ts](../server/utils/publicCache.ts)）只准放對所有訪客相同、已經過公開欄位過濾的資料，不准放站長版資料、使用者個資或依登入者而不同的內容；整頁 HTML 不做 CDN 快取（SSR 會讀登入 cookie，頁面可能帶有登入者資料）。sitemap 只列公開清單裡的頁面，robots.txt 禁止收錄會員/後台/登入頁面（[utils/seo.ts](../utils/seo.ts)）。
 - 公開商品 API 的規則見 [shop.md](shop.md)（`toPublicListing`、聯絡資訊需登入）；公開商品 API 一律用 `listingInclude`，`ownerListingInclude` 只用在限站長的 API；外部平台售價只公開算好的比價售價（`platformPrices`，站長確認要對外比價），手填售價與加價規則不公開，沒有比價的商品也不透露是否同時掛平台。
 - 第三方平台的範本或匯出檔（例如蝦皮批次上架範本，含賣場 ID）只在瀏覽器處理，不上傳伺服器、不 commit 進 repo；匯出內容只用售價與公開圖片網址，不帶進價、購買商家。
 

@@ -7,10 +7,14 @@ export default () => {
   const { fetchApiBase, useFetchApi } = useApiBase()
   const { user } = useUser()
   //MyModel API
-  //公開模型列表，購買紀錄只有狀態與件數；server 為 false 時不在 SSR 抓，改在瀏覽器端載入（不擋頁面渲染）
+  //公開模型列表：只有前台會展示的模型與卡片用欄位（詳細資料用 usePublicModel）；server 為 false 時不在 SSR 抓，改在瀏覽器端載入（不擋頁面渲染）
   async function getAllModels(options: { server?: boolean } = {}) {
     return await useFetchApi(`/api/myModels`,"get", undefined, { key: 'all-models', ...options });
     // return models as Model[];
+  }
+  //展示頁：單一模型的公開詳細資料（完成描述等）；lazy 不擋換頁，SSR 仍會等資料抓完
+  function usePublicModel(id: number) {
+    return useFetchApi<Model>(`/api/myModels/public/${id}`, "get", undefined, { key: `public-model-${id}`, lazy: true, silentError: true });
   }
   //瀏覽器端重新抓公開版模型列表（不經 useFetch 快取），用於站長登出後把完整版換掉
   async function fetchPublicModels() {
@@ -112,6 +116,7 @@ export default () => {
     //data
     //methods
     getAllModels,
+    usePublicModel,
     getOwnerModels,
     fetchPublicModels,
     getMyModels,

@@ -24,5 +24,5 @@
 </template>
 
 <script setup lang="ts">
-useHead({ title: '隱私權政策 | Hobby 模時間 Time' })
+usePageSeo(() => ({ title: '隱私權政策' }))
 </script>

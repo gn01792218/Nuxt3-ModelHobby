@@ -57,6 +57,7 @@ Nuxt 3 模型收藏/購入管理系統。資料庫用 Prisma，認證/儲存用 
 - 同一個 key 的 `useFetchApi` 會被多個元件呼叫時（例如同一頁多個區塊、列表裡每張卡片），一定要傳 `dedupe: 'defer'` 共用進行中的請求；Nuxt 預設會取消前一個再重發，元件一多就會湧出大量資料庫查詢，塞爆連線池（本機 `connection_limit=1`）導致逾時、開發伺服器卡死。每張卡片都會呼叫的，再加 `getCachedData` 沿用已取得的資料、`silentError: true` 避免一次失敗跳出一整串通知；範例：[composables/api/useShopAPI.ts](composables/api/useShopAPI.ts) 的 `useListingsSilently`、[composables/useSaleListings.ts](composables/useSaleListings.ts)。
 - 頁面 setup 裡 `await useFetchApi` 會擋住瀏覽器端換頁（網址已變、畫面停在上一頁直到資料回來）；資料要等比較久的頁面改用 `lazy: true` 不 await，載入中顯示骨架畫面，SSR 仍會輸出完整內容；範例：[pages/shop/[listingId].vue](pages/shop/[listingId].vue)。全站換頁的頂端載入條是 [app.vue](app.vue) 的 `NuxtLoadingIndicator`，不要另外再做。
 - 資料庫走 Supabase 交易模式連線（`pgbouncer=true`），每次 Prisma 查詢都要多等好幾趟網路往返；同一支 API 有多個彼此不相依的讀取查詢時，用 `prisma.$transaction([...])` 批次送出，不要分好幾輪查；範例：[server/api/shop/listings/[id].get.ts](server/api/shop/listings/[id].get.ts)。
+- 對所有訪客相同的公開讀取 API 要快取時用 [server/utils/publicCache.ts](server/utils/publicCache.ts) 的 `getCachedPublicData`，只放已過濾的公開資料；寫入 API 成功後會自動清掉公開快取（路徑規則在 [utils/publicCachePolicy.ts](utils/publicCachePolicy.ts)），新增會影響公開資料的寫入 API 時確認路徑有被涵蓋。
 - server API 要回給使用者看的中文錯誤訊息，`createError` 用 `message` 帶，不要放 `statusMessage`（h3 會濾掉非 ASCII 字元）。
 - server API 解析路由參數或 query 的 id 時用 [utils/parsePositiveInt.ts](utils/parsePositiveInt.ts) 的 `parsePositiveInt`，不合法就回 400/404，不要直接 `Number()` 丟給 Prisma（NaN 會變 500）；更新/刪除單筆資料要處理「不存在」回 404，不要讓 Prisma 的 P2025 變成 500。
 
@@ -78,6 +79,8 @@ Nuxt 3 模型收藏/購入管理系統。資料庫用 Prisma，認證/儲存用 
 - 文字過長要截斷時用共用元件 [components/TruncateText.vue](components/TruncateText.vue)（文字用 `text` 傳入，其餘 class 照常加），不要直接寫 `truncate`；可懸停裝置一行＋截斷時滑鼠移入顯示全文，觸控裝置預設最多兩行，空間不夠的地方（例如跑馬燈小卡）用 `touch-lines` 改成一行。
 - 文字顏色要確保對比度至少 4.5:1（WCAG AA），疊在半透明或會變色的底（例如捲動後的頁首）上要以最差情況計算；文字最小用 `text-xs`（12px），不要用 `text-[11px]` 這類更小的自訂字級。
 - 頁首導覽新增項目時只改 [composables/useSiteNav.ts](composables/useSiteNav.ts)：公開頁面加進主選單（[components/NavBar.vue](components/NavBar.vue)，目前頁面用膠囊底色），會員頁面加進頭像選單（[components/MyHeader/UserMenu.vue](components/MyHeader/UserMenu.vue)，目前頁面用左側豎條＋勾勾，頭像按鈕同時亮）；目前頁面由 [utils/navActive.ts](utils/navActive.ts) 的 `findActiveNavPath` 從兩邊一起取最長符合路徑判斷並帶 `aria-current="page"`，不要改用 `NuxtLink` 內建的 active class（上下層路徑會同時亮）。
+- 公開頁面要設定標題、描述、分享預覽圖時用 [composables/usePageSeo.ts](composables/usePageSeo.ts)（標題只傳頁面名稱，會自動接上網站名稱），不要直接寫 `useHead` 的 title/meta；詳細頁找不到資料時 SSR 要回 404 狀態碼，範例：[pages/Gallery/[modelId].vue](pages/Gallery/[modelId].vue)。
+- 前台列表一次會有幾十張以上卡片時用 [composables/useIncrementalList.ts](composables/useIncrementalList.ts) 分批顯示，列表最後放 [components/LoadMoreTrigger.vue](components/LoadMoreTrigger.vue) 捲到底自動載入，不要一次全部畫出；範例：[pages/index.vue](pages/index.vue)。
 - 介面文字（按鈕、標題、提示）一律用繁體中文，不要混用英文（例如寫「登入」不寫 Login）。
 - 需要吸睛效果（旋轉漸層外框＋呼吸光暈）時用共用元件 [components/GlowBorder.vue](components/GlowBorder.vue)，不要各自重寫外框動畫；範例：[components/Shop/SaleButton.vue](components/Shop/SaleButton.vue)。新增的動畫一律在 `prefers-reduced-motion: reduce` 時停用。
 - 前端要判斷登入者是否為站長（owner）來顯示 owner 限定功能時，用 [composables/useOwner.ts](composables/useOwner.ts) 的 `isOwner`；站長 email 只能放 server 端 runtimeConfig，不准放進 `public` 或前端程式，實際權限仍由 server 的 `requireOwner` 把關。

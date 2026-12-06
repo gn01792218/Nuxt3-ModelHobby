@@ -85,23 +85,70 @@
             </div>
         </section>
     </div>
+    <div v-else-if="error?.statusCode === 404" class="py-20 text-center text-steel-300">
+        <p class="mb-4">找不到這個模型，可能已經刪除。</p>
+        <UButton to="/" label="回首頁看其他作品" color="primary" />
+    </div>
     <GallerySkeketon v-else />
 </template>
 
 <script setup lang="ts">
 import GallerySkeketon from '~/components/MyModel/GallerySkeketon.vue'
+import { useMyModelStore } from '~/store/useMyModelStore'
+import useMyModelsAPI from '~/composables/api/useMyModelsAPI'
+import type { Model } from '~/types/model'
 
 const NuxtLink = resolveComponent('NuxtLink')
-const { modelId, currentModel, sameTypeModels, sameBrandModels, sameScaleModels } = useMyModel()
-const { loadSkeleton } = useSkeleton()
+const { modelId, showcaseReadyModels } = useMyModel()
 const { authorName } = useModelAuthor()
+const { usePublicModel } = useMyModelsAPI()
+const { allModelList } = storeToRefs(useMyModelStore())
+const { addModel } = useMyModelStore()
+
+// 完成描述等詳細資料不在全站清單裡，單獨抓這一筆；抓到前先用清單裡的同一筆顯示（從首頁點進來可以立刻看到標題與照片）
+// 收藏數以 store 為準：FavoriteButton 更新的是 store
+const detailFetch = usePublicModel(modelId)
+const { data: detailModel, error } = detailFetch
+//找不到模型時 SSR 回真正的 404 狀態碼（不然搜尋引擎會當成內容很少的正常頁面）；只在伺服器等，不擋瀏覽器端換頁
+if (import.meta.server) {
+    await detailFetch
+    if (error.value?.statusCode === 404) setResponseStatus(useRequestEvent()!, 404)
+}
+const listModel = computed(() => allModelList.value.find((model: Model) => model.id === modelId))
+const currentModel = computed<Model | undefined>(() => {
+    if (!detailModel.value) return listModel.value
+    return listModel.value ? { ...detailModel.value, favorites: listModel.value.favorites } : detailModel.value
+})
+// 清單裡沒有的模型（沒有完成照、沒上架、沒人收藏）補進 store，收藏按鈕才更新得到
+watch(detailModel, (model) => {
+    if (import.meta.client && model && allModelList.value.length && !listModel.value) addModel(model)
+}, { immediate: true })
+
+// 探索更多：同類別/同品牌/同比例的其他已完成模型，隨機取 12 筆
+const sameTypeModels = computed(() => pickRelatedModels(showcaseReadyModels.value, currentModel.value, 'type', 12))
+const sameBrandModels = computed(() => pickRelatedModels(showcaseReadyModels.value, currentModel.value, 'brand', 12))
+const sameScaleModels = computed(() => pickRelatedModels(showcaseReadyModels.value, currentModel.value, 'scale', 12))
 
 // 該模型有上架中的商品時顯示販售中按鈕，多筆時連到最低價那筆（與模型卡片共用 useSaleListings）
 const { getSaleListing } = useSaleListings()
 const saleListing = computed(() => getSaleListing(modelId))
 // 沒有任何完成照片時改顯示主圖與選購/詢問引導（跟首頁「有完成照才展示」用同一個判斷）
 const hasGallery = computed(() => !!currentModel.value && hasFinishedGallery(currentModel.value))
-const { getModelMainImagePublicUrl } = useMyModelImg()
+const { getModelMainImagePublicUrl, getModelFinishImagePublicUrl } = useMyModelImg()
 const showContactSeller = ref(false)
 const infoTags = computed(() => currentModel.value ? getModelInfoTags(currentModel.value) : [])
+
+// SEO：標題、描述、分享預覽圖（第一張完成照，沒有就用主圖）
+usePageSeo(() => {
+    const model = currentModel.value
+    if (!model) return { title: error.value?.statusCode === 404 ? '找不到模型' : undefined }
+    const name = getModelDisplayName(model)
+    const tags = infoTags.value.map(tag => tag.value).join('、')
+    const coverImg = model.finish_infos[0]?.gallery[0]
+    return {
+        title: name,
+        description: `${name}的模型完成作品${tags ? `（${tags}）` : ''}，作者：${authorName}。`,
+        image: coverImg ? getModelFinishImagePublicUrl(coverImg) : model.main_img ? getModelMainImagePublicUrl(model.main_img) : undefined,
+    }
+})
 </script>

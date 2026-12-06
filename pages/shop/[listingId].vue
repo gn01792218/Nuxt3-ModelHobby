@@ -104,7 +104,13 @@ import type { ListingCategoryField } from "~/utils/relatedListings"
 const listingId = Number(useRoute().params.listingId)
 const { useListing, useRelatedListings } = useShopAPI()
 //兩支都是 lazy、不 await：換頁時立刻切到商品頁並顯示骨架畫面，資料回來再補上（SSR 仍會等資料抓完才輸出）
-const { data: listing, error, status, refresh } = useListing(listingId)
+const listingFetch = useListing(listingId)
+const { data: listing, error, status, refresh } = listingFetch
+//找不到商品時 SSR 回真正的 404 狀態碼，搜尋引擎才會移除已下架的商品頁；只在伺服器等，不擋瀏覽器端換頁
+if (import.meta.server) {
+    await listingFetch
+    if (error.value?.statusCode === 404) setResponseStatus(useRequestEvent()!, 404)
+}
 const { data: allListings } = useRelatedListings()
 
 const title = computed(() => listing.value ? getListingTitle(listing.value) : '')
@@ -148,8 +154,13 @@ const galleryLink = computed(() => {
 // 實拍照優先，沒有時用購買紀錄對應的完成照；都沒有就不顯示輪播，改用模型主圖
 const sliderImages = computed(() => listing.value ? getListingImages(listing.value) : [])
 
-useHead(() => ({
+// SEO：分享預覽圖用輪播第一張（實拍照或對應完成照），沒有就用模型主圖
+const { getModelFinishImagePublicUrl, getModelMainImagePublicUrl } = useMyModelImg()
+usePageSeo(() => ({
     title: title.value ? `${title.value} | 模型出清` : '模型出清',
-    meta: [{ name: 'description', content: title.value ? `${title.value}，售價 NT$ ${listing.value?.price}。` : '' }],
+    description: title.value ? `${title.value}，售價 NT$ ${listing.value?.price}。` : undefined,
+    image: sliderImages.value[0]
+        ? getModelFinishImagePublicUrl(sliderImages.value[0])
+        : listing.value?.model.main_img ? getModelMainImagePublicUrl(listing.value.model.main_img) : undefined,
 }))
 </script>

@@ -8,10 +8,11 @@
 - [nested-data-sync.md](nested-data-sync.md)：`Model` 巢狀陣列（`purchase_infos`/`finish_infos` 等）異動後如何顯式同步回 store。
 - [model-permissions.md](model-permissions.md)：模型新增/修改/刪除限定 owner 的權限規則。
 - [favorites.md](favorites.md)：收藏功能（唯一開放一般會員寫入的例外、愛心元件、熱門排行的資料來源與項目格式、模型出清中緞帶、「大家都想買」商品排行）。
-- [gallery-detail.md](gallery-detail.md)：展示頁資料來源、模型資訊標籤與塗裝卡片、「探索更多」同類別/品牌/比例隨機清單規則，以及沒有完成照時的選購/詢問引導。
+- [gallery-detail.md](gallery-detail.md)：展示頁資料來源（單筆公開 API）、模型資訊標籤與塗裝卡片、「探索更多」同類別/品牌/比例隨機清單規則，以及沒有完成照時的選購/詢問引導。
 - [model-filter.md](model-filter.md)：模型品牌/類型/比例/題材篩選共用邏輯（`useModelFilter`），含篩選與排序同步到網址的參數規則。
 - [finish-info-description.md](finish-info-description.md)：完成資訊「描述」欄位的富文本編輯（`RichTextEditor`/`RichTextViewer`）、HTML 清洗規則與描述插圖的 R2 清檔規則（`useDescriptionImageCleanup`）。
-- [performance.md](performance.md)：效能規則（Prisma JOIN、查詢批次送出、哪些頁面不在 SSR 載入全部模型列表）與尚未實作的優化建議（公開資料快取、連線池模式等）。
+- [performance.md](performance.md)：效能規則（Prisma JOIN、查詢批次送出、精簡的全站模型清單、公開資料快取與寫入後清除、長列表分批顯示）與尚未實作的優化建議（連線池模式等）。
+- [seo.md](seo.md)：SEO 規則（`usePageSeo` 標題/描述/分享預覽、canonical、詳細頁 404 狀態碼、sitemap 與 robots.txt）。
 - [security.md](security.md)：資安規則（站長身分判斷、公開 API 不外流進價、安全標頭、註冊蜂蜜罐、收藏頻率限制）與待處理風險清單。
 - [shop.md](shop.md)：自營購物已實作部分的規則（商品綁定未組裝購買紀錄、可買數量計算、商品 API 權限、商品頁/上架管理、批次上架、外部平台（蝦皮）售價與前台比價、匯出蝦皮批次上架 Excel、上架基礎設置（常用上架訊息、各狀態商品狀況文字、聯絡資訊、蝦皮匯出設定）、購物車開放前的「聯絡購買」按鈕、登入說明與防詐聲明、商品頁「更多商品」分類推薦與骨架畫面、僅限面交商品的取貨說明、運費設定、從商品記錄賣出與賣出通路）。
 - [plans/shop.md](plans/shop.md)：自營購物需求規劃（銀行轉帳/面交現金、購物車、訂單、蝦皮同步、退款還原庫存、Gmail 通知信、0 成本評估），上架與商品頁已實作，其餘尚未實作。

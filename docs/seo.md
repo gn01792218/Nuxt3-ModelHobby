@@ -1,0 +1,9 @@
+# SEO
+
+- 網站名稱、絕對網址、sitemap/robots 產生都在 [utils/seo.ts](../utils/seo.ts)；網站正式網址取自 `runtimeConfig.public.siteUrl`（環境變數 `NUXT_PUBLIC_SITE_URL`，沒設時用 `https://hobby-time.netlify.app`），換網域時改環境變數，不要寫死在程式裡。
+- 公開頁面設定標題、描述、分享預覽圖時用 [composables/usePageSeo.ts](../composables/usePageSeo.ts)：標題只傳頁面名稱（會自動接上「| Hobby 模時間 Time」），沒傳的欄位沿用 [layouts/default.vue](../layouts/default.vue) 的全站預設；預覽圖要傳絕對網址（完成照、主圖用 `useMyModelImg` 產生）。範例：[pages/Gallery/[modelId].vue](../pages/Gallery/[modelId].vue)、[pages/shop/[listingId].vue](../pages/shop/[listingId].vue)。
+- canonical、`og:url`、`og:site_name` 等全站共用標籤在 [app.vue](../app.vue) 統一設定：canonical 一律是不帶查詢字串的路徑，篩選參數不同的網址視為同一頁；頁面不要自己再加 canonical。
+- `<html lang="zh-Hant">` 在 [nuxt.config.ts](../nuxt.config.ts) 的 `app.head` 設定。
+- 詳細頁找不到資料時（模型、商品）SSR 要回 404 狀態碼：伺服器端等資料抓完後 `setResponseStatus`，不要只顯示「找不到」畫面卻回 200；做法見 [pages/Gallery/[modelId].vue](../pages/Gallery/[modelId].vue)。
+- `sitemap.xml`（[server/routes/sitemap.xml.ts](../server/routes/sitemap.xml.ts)）列出固定公開頁面（`SITEMAP_STATIC_PATHS`）、有完成照的展示頁與上架中商品頁，資料來自公開快取；新增公開頁面時加進 `SITEMAP_STATIC_PATHS`。
+- `robots.txt`（[server/routes/robots.txt.ts](../server/routes/robots.txt.ts)）禁止收錄會員/後台/登入頁面（`ROBOTS_DISALLOW_PATHS`），新增這類頁面時同步加進去。

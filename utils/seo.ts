@@ -1,0 +1,41 @@
+// SEO 共用：網站名稱、絕對網址、sitemap 產生
+
+export const SITE_NAME = 'Hobby 模時間 Time'
+
+// 搜尋引擎可以收錄的固定公開頁面；會員/後台/登入頁面不列入，並由 robots.txt 禁止收錄
+export const SITEMAP_STATIC_PATHS = ['/', '/shop', '/privacy', '/terms']
+export const ROBOTS_DISALLOW_PATHS = ['/User/', '/login', '/signUp']
+
+// 頁面標題：「頁面名稱 | 網站名稱」，沒有頁面名稱時只用網站名稱
+export function toPageTitle(pageTitle?: string): string {
+  const title = pageTitle?.trim()
+  return title ? `${title} | ${SITE_NAME}` : SITE_NAME
+}
+
+// 站內路徑轉成絕對網址；路徑不帶查詢字串與錨點（canonical 用），網站網址結尾的斜線會去掉
+export function toAbsoluteUrl(siteUrl: string, path: string): string {
+  const base = siteUrl.replace(/\/+$/, '')
+  const cleanPath = path.split(/[?#]/)[0] || '/'
+  return `${base}${cleanPath.startsWith('/') ? cleanPath : `/${cleanPath}`}`
+}
+
+function escapeXml(text: string): string {
+  return text.replace(/[<>&'"]/g, char => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', "'": '&apos;', '"': '&quot;' }[char]!))
+}
+
+export function buildSitemapXml(siteUrl: string, paths: string[]): string {
+  const urls = [...new Set(paths)]
+    .map(path => `  <url><loc>${escapeXml(toAbsoluteUrl(siteUrl, path))}</loc></url>`)
+    .join('\n')
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`
+}
+
+export function buildRobotsTxt(siteUrl: string): string {
+  return [
+    'User-agent: *',
+    ...ROBOTS_DISALLOW_PATHS.map(path => `Disallow: ${path}`),
+    '',
+    `Sitemap: ${toAbsoluteUrl(siteUrl, '/sitemap.xml')}`,
+    '',
+  ].join('\n')
+}

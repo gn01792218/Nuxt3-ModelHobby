@@ -1,12 +1,18 @@
 // https://nuxt.com/docs/api/configuration/nuxt-config
 export default defineNuxtConfig({
-  css: ["~/assets/css/style.css"],
+  //部署到 Netlify 時使用 Functions 2.0（netlify preset）：Netlify Blobs（公開資料快取）在這個執行環境才會自動設定好，舊的 Lambda 模式（netlify-legacy）連不到
+  compatibilityDate: "2025-07-15",
+  css:["~/assets/css/style.css"],
   supabase: {
     redirect: false, //true的話就會設置路由守衛，自動把尚未登入者導到login
   },
   runtimeConfig: {
     //只有這個帳號能新增/修改/刪除模型；只放 server 端，不能移到 public（會出現在每個頁面的原始碼）
     ownerEmail: process.env.OWNER_EMAIL,
+    public: {
+      //網站正式網址：canonical、Open Graph、sitemap 產生絕對網址用（公開資訊）
+      siteUrl: process.env.NUXT_PUBLIC_SITE_URL || "https://hobby-time.netlify.app",
+    },
   },
   routeRules: {
     //基本安全標頭：禁止被其他網站用 iframe 嵌入（防點擊劫持）、禁止瀏覽器猜測檔案類型、限制 Referer 與裝置權限
@@ -38,5 +44,19 @@ export default defineNuxtConfig({
     defaults:{
       loading:'lazy' //全部圖片都懶加載
     }
+  },
+  app: {
+    head: {
+      htmlAttrs: { lang: "zh-Hant" },
+    },
+  },
+  nitro: {
+    //公開資料快取（server/utils/publicCache.ts）：正式站存 Netlify Blobs，綁定部署（新部署自動清空，避免舊格式資料），強一致讀取讓寫入後立即清除生效
+    storage: {
+      "public-cache": { driver: "netlify-blobs", deployScoped: true, consistency: "strong" },
+    },
+    devStorage: {
+      "public-cache": { driver: "memory" },
+    },
   },
 });

@@ -1,0 +1,19 @@
+import { describe, expect, it } from 'vitest'
+import { isPublicDataWrite } from '~/utils/publicCachePolicy'
+
+describe('isPublicDataWrite', () => {
+  it('影響公開資料的寫入要清快取', () => {
+    expect(isPublicDataWrite('POST', '/api/myModels')).toBe(true)
+    expect(isPublicDataWrite('PUT', '/api/myModels/MyModel/3')).toBe(true)
+    expect(isPublicDataWrite('DELETE', '/api/shop/listings/5')).toBe(true)
+    expect(isPublicDataWrite('post', '/api/favorites/7?x=1')).toBe(true)
+  })
+  it('讀取不清快取', () => {
+    expect(isPublicDataWrite('GET', '/api/myModels')).toBe(false)
+  })
+  it('其他路徑或只是開頭相同的路徑不清快取', () => {
+    expect(isPublicDataWrite('POST', '/api/S3/upload')).toBe(false)
+    expect(isPublicDataWrite('POST', '/api/auth/login')).toBe(false)
+    expect(isPublicDataWrite('POST', '/api/shopping')).toBe(false)
+  })
+})

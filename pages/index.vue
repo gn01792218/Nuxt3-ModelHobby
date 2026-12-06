@@ -33,13 +33,15 @@
                 </ModelFilterPanel>
 
                 <!-- 展示區，從showcaseReadyModels列表中根據上面的Filter顯示項目 -->
+                <!-- 分批顯示：先畫第一批，捲到底再多顯示一批，減少首頁 HTML、圖片與 hydrate 的量 -->
                 <CardGrid>
                     <MyModelGalleryCard
-                        v-for="model in filteredModels"
+                        v-for="model in visibleModels"
                         :key="model.id"
                         :model="model"
                     />
                 </CardGrid>
+                <LoadMoreTrigger :has-more="hasMoreModels" label="載入更多作品" @load="loadMoreModels" />
             </ShowcasePanel>
         </section>
     </main>
@@ -47,6 +49,7 @@
 <script setup lang="ts">
 import type { Model } from "@/types/model"
 import { readQueryCode, toQueryCode } from "~/utils/queryState"
+import { useMyModelStore } from "~/store/useMyModelStore"
 
 const { showcaseReadyModels } = useMyModel()
 const { favoriteCount } = useFavorite()
@@ -91,6 +94,19 @@ const filteredModels = computed<Model[]>(() => {
   }
   return result
 })
+const { visibleItems: visibleModels, hasMore: hasMoreModels, loadMore: loadMoreModels } = useIncrementalList(filteredModels, {
+  stateKey: 'home-explore-visible-count',
+  resetOn: [selectedBrand, selectedType, selectedScale, selectedTheme, selectedKeyword, selectedSort],
+})
+
+// 分享預覽圖用最新完成的作品
+const { latestFinishedModels } = storeToRefs(useMyModelStore())
+const { getModelFinishImagePublicUrl } = useMyModelImg()
+usePageSeo(() => {
+  const coverImg = latestFinishedModels.value[0]?.finish_infos[0]?.gallery[0]
+  return { image: coverImg ? getModelFinishImagePublicUrl(coverImg) : undefined }
+})
+
 function reSetFilter() {
     reSetOptionFilter()
     selectedSort.value = sortOptions[0]
