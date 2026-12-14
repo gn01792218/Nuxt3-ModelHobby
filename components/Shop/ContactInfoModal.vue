@@ -1,5 +1,5 @@
 <template>
-    <UModal v-model="isOpen" :prevent-close="saving">
+    <FormModal v-slot="{ requestClose }" v-model="isOpen" :busy="saving" :dirty="isDirty">
         <div class="space-y-4 p-4">
             <div>
                 <h2 class="text-lg font-bold">聯絡資訊</h2>
@@ -12,11 +12,11 @@
             </div>
             <p v-if="errorMessage" class="text-sm text-acent-500">{{ errorMessage }}</p>
             <div class="flex justify-end gap-3">
-                <UButton label="取消" color="gray" variant="outline" :disabled="saving" @click="isOpen = false" />
+                <UButton label="取消" color="gray" variant="outline" :disabled="saving" @click="requestClose" />
                 <UButton label="儲存" color="primary" :loading="saving" @click="submit" />
             </div>
         </div>
-    </UModal>
+    </FormModal>
 </template>
 
 <script setup lang="ts">
@@ -39,10 +39,13 @@ const form = ref<ShopContactInfo>({ ...EMPTY_CONTACT_INFO })
 const saving = ref(false)
 const errorMessage = ref('')
 
+//有修改時點外面不會關閉，改為確認是否放棄（FormModal）
+const { isDirty, markClean } = useFormDirty(() => form.value)
 watch(isOpen, async (open) => {
     if (!open) return
     errorMessage.value = ''
     form.value = normalizeContactInfo(await getContactInfo())
+    markClean()
 }, { immediate: true })
 
 async function submit() {

@@ -1,5 +1,5 @@
 <template>
-    <UModal v-model="isOpen">
+    <FormModal v-slot="{ requestClose }" :model-value="isOpen" :dirty="isDirty" @cancel="$emit('close', originPurchaseInfo?.id)">
         <div class="p-4" v-if="editPurchaseInfo">
             <MyFormGroup label="狀態">
                 <ModelStatusSelect v-model="editPurchaseInfo.status" />
@@ -46,11 +46,11 @@
             </MyFormGroup>
             <div class="ml-auto flex">
                 <UButton class="block mr-5" label="確認修改" @click="$emit('update')" color="primary" />
-                <UButton class="block" label="取消" @click="$emit('close', originPurchaseInfo?.id)" color="secondary"
+                <UButton class="block" label="取消" @click="requestClose" color="secondary"
                     variant="outline" />
             </div>
         </div>
-    </UModal>
+    </FormModal>
 </template>
 
 <script setup lang="ts">
@@ -69,4 +69,8 @@ const ecommerceOptions = Object.values(Ecommerce)
 //原生 select 無法用 null 當值，空字串代表未記錄（server 會轉成 null）
 const sellingChannelOptions = [{ label: '未記錄', value: '' }, ...SELLING_CHANNEL_OPTIONS]
 const editPurchaseInfo = computed<PurchaseInfo>(() => props.updatePurchaseInfo!)
+
+//有修改時點外面不會關閉，改為確認是否放棄（FormModal）；放棄時父層用 originPurchaseInfo 還原
+const { isDirty, markClean } = useFormDirty(() => props.updatePurchaseInfo)
+watch(isOpen, (open) => { if (open) markClean() }, { immediate: true })
 </script>

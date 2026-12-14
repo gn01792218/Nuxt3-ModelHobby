@@ -11,7 +11,7 @@
         </section>
         <div>
             <UButton label="修改" color="primary" @click="showEditPanelHandel()" />
-            <UModal v-model="showEditPanel">
+            <FormModal v-model="showEditPanel" :dirty="isDirty">
             <div class="p-4">
                 <MyFormGroup label="中文名稱">
                     <MyInput placeholder="中文名稱" v-model="editModel.name_zh" />
@@ -44,7 +44,7 @@
                 <UButton class="mr-5" v-show="currentModel" label="確認修改" color="primary" @click="fetchUpdateModel" />
                 <UButton v-show="currentModel" label="重置資料" color="secondary" variant="outline" @click="resetData" />
             </div>
-            </UModal>
+            </FormModal>
         </div>
     </section>
 </template>
@@ -114,9 +114,14 @@ function resetData() {
     editModel.value = { ...props.currentModel }
 }
 
+//有修改時點外面不會關閉，改為確認是否放棄（FormModal）
+const { isDirty, markClean } = useFormDirty(() => [editModel.value, main_img_file.value])
+
 function showEditPanelHandel() {
     showEditPanel.value = !showEditPanel.value
     editModel.value = { ...props.currentModel }
     previewImg.value = [getModelMainImagePublicUrl(props.currentModel?.main_img!)]
+    main_img_file.value = null //上次選了圖但沒儲存就關閉時，不帶到這次
+    markClean()
 }
 </script>

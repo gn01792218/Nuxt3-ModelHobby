@@ -1,5 +1,5 @@
 <template>
-    <UModal v-model="isOpen" :prevent-close="saving">
+    <FormModal v-slot="{ requestClose }" v-model="isOpen" :busy="saving" :dirty="isDirty">
         <div class="p-4 space-y-3">
             <h2 class="text-lg font-bold">{{ template ? '編輯常用訊息' : '新增常用訊息' }}</h2>
             <MyFormGroup label="名稱（選擇時顯示）">
@@ -10,11 +10,11 @@
                 <RichTextEditor v-model="form.content" :model-id="0" :allow-image="false" />
             </MyFormGroup>
             <div class="flex justify-end gap-3 pt-2">
-                <UButton label="取消" color="gray" variant="outline" :disabled="saving" @click="isOpen = false" />
+                <UButton label="取消" color="gray" variant="outline" :disabled="saving" @click="requestClose" />
                 <UButton label="儲存" color="primary" :loading="saving" @click="submit" />
             </div>
         </div>
-    </UModal>
+    </FormModal>
 </template>
 
 <script setup lang="ts">
@@ -33,9 +33,12 @@ const { sendToast } = useMyToast()
 const form = ref<ListingTemplateRequest>({ title: '', content: '' })
 const saving = ref(false)
 
+//有修改時點外面不會關閉，改為確認是否放棄（FormModal）
+const { isDirty, markClean } = useFormDirty(() => form.value)
 watch(isOpen, (open) => {
     if (!open) return
     form.value = { title: props.template?.title ?? '', content: props.template?.content ?? '' }
+    markClean()
 }, { immediate: true })
 
 async function submit() {

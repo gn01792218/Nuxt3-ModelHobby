@@ -13,7 +13,7 @@
         </div>
         <div>
             <UButton label="修改" color="primary" @click="showEditPanelHandel(currentModel?.size!)" />
-            <UModal v-model="showEditPanel">
+            <FormModal v-model="showEditPanel" :dirty="isDirty">
             <div class="p-4">
                 <MyFormGroup label="單位">
                     <MySelect v-model="editSize.unit" :options="unitOptions" placeholder="選擇單位" />
@@ -29,9 +29,9 @@
                 </MyFormGroup>
                 <UButton v-if="!modelSize" label="新增Size資料" color="primary" @click="fetchAddModelSize" />
                 <UButton v-show="modelSize" class="mr-5" label="確認修改" color="primary" @click="fetchUpdateSize" />
-                <UButton v-show="modelSize" label="重置資料" color="secondary" variant="outline" @click="setOriginData" />
+                <UButton v-show="modelSize" label="重置資料" color="secondary" variant="outline" @click="setOriginData(modelSize!)" />
             </div>
-            </UModal>
+            </FormModal>
         </div>
     </section>
 </template>
@@ -80,9 +80,13 @@ function setOriginData(modelSize:ModelSize) {
     editSize.value = { ...modelSize }
 }
 
+//有修改時點外面不會關閉，改為確認是否放棄（FormModal）
+const { isDirty, markClean } = useFormDirty(() => editSize.value)
+
 function showEditPanelHandel(size:ModelSize) {
     showEditPanel.value = !showEditPanel.value
     if(props.currentModel?.size) modelSize.value = props.currentModel?.size
     setOriginData(size)
+    markClean()
 }
 </script>

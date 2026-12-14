@@ -12,6 +12,7 @@
 - 商品標題用 `getListingTitle`（自訂標題 → `getModelDisplayName`）。
 - 商品狀況文字（`ListingConditionText`）依購買紀錄狀態各設一段（富文本、不開放插圖），同狀態的商品共用；在上架管理的「上架基礎設置 → 商品狀況文字」設定（[components/Shop/ConditionTextModal.vue](../components/Shop/ConditionTextModal.vue)），存檔內容空白即刪除該狀態設定。沒設定的狀態在商品頁不顯示「商品狀況」。公開明細 API 依購買紀錄**目前**狀態帶出 `conditionText`；後台共用 [composables/useListingConditionTexts.ts](../composables/useListingConditionTexts.ts)，API 在 `/api/shop/conditions`，限 owner。
 - 上架/編輯彈窗的售價欄下方顯示該購買紀錄的單件購買價格（四捨五入），購買單價一律用 [composables/usePurchaseUnitPrice.ts](../composables/usePurchaseUnitPrice.ts) 的 `getPurchaseUnitPriceTWD`（從 store 的 `myModelList` 依購買紀錄 id 取、換算台幣），不要為此讓商品 API 帶出進價。
+- 上架管理的「已上架」商品卡片與「可上架」購買紀錄都有「查看模型」連到後台模型頁（`getModelAdminPath`，同分頁開啟，回上一頁保留分頁與篩選）；已上架卡片另有「查看商品頁」連到前台商品頁（只限上架中）。
 - 上架管理的列表多選（可上架的批次上架、已上架的匯出蝦皮 Excel）共用 [composables/useTabSelection.ts](../composables/useTabSelection.ts)（勾選跨子分頁累積，「全選此分頁」只選目前子分頁篩選後的項目；點整張卡片/整列也能切換勾選，用 `toggleByClick`，點到卡片內的按鈕、連結或選取文字時不切換）與工具列 [components/Shop/SelectionToolbar.vue](../components/Shop/SelectionToolbar.vue)，新增多選動作時沿用。
 - 批次上架：上架管理「可上架」勾選後按「批次上架」開 [components/Shop/BatchListingModal.vue](../components/Shop/BatchListingModal.vue)。
   - 描述與狀態（上架中／已下架）整批共用；描述不開放插圖，避免刪除其中一個商品時清掉其他商品共用的描述圖。

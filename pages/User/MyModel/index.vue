@@ -7,7 +7,7 @@
                <UIcon name="i-heroicons-plus-circle-16-solid" />
                添加模型
             </UButton>
-            <UModal v-model="showAddModelPanel">
+            <FormModal v-model="showAddModelPanel" :dirty="isAddModelDirty">
             <div class="p-4">
                <div>
                   <MyFormGroup label="中文名稱">
@@ -116,7 +116,7 @@
                </div>
                <UButton class="ml-auto block" label="確認" color="primary" @click="fetchAddMyModel" />
             </div>
-            </UModal>
+            </FormModal>
          </div>
       </section>
       <MyModelTabsArea :un-stock-in-models="unStockInModels" :un-finished-models="unFinishedModels"
@@ -181,14 +181,14 @@ const modelFinishInfo = ref<Partial<ModelFinishInfo>>({
    process_imgs: [],
    gallery: []
 })
-const model: Model = {
+const model = reactive<Model>({
    name_zh: '',
    name_en: '',
    display_name: '',
    userId: '',
    scale: ModelScale.S72,
    theme: ModelTheme.其他
-}
+})
 const preview_main_Img = ref<string[]>([])
 const previewProcessImgs = ref<string[]>([])
 const previewGalleryImgs = ref<string[]>([])
@@ -202,6 +202,13 @@ const sizeUnitOptions = [SizeUnit.MM, SizeUnit.CM]
 const ecommerceOptions = Object.values(Ecommerce)
 const currencyOptions = [Currency.RMB, Currency.TW]
 const gallery_imgs_file_list = ref<FileList | null>(null)
+
+//有修改時點外面不會關閉，改為確認是否放棄（FormModal）
+const { isDirty: isAddModelDirty, markClean: markAddModelClean } = useFormDirty(() => [
+   model, modelSize.value, modelPurchaseInfo.value, modelFinishInfo.value.finished_date,
+   main_img_file.value, process_imgs_file_list.value, gallery_imgs_file_list.value,
+])
+watch(showAddModelPanel, (open) => { if (open) markAddModelClean() })
 
 async function fetchAddMyModel() {
    setLoadingState(true)

@@ -43,5 +43,7 @@ describe('parseShopeeTemplateUpload', () => {
 describe('describeShopeeTemplate', () => {
   it('顯示檔名與台灣時區的儲存時間', () => {
     expect(describeShopeeTemplate({ fileName: 'mass_upload.xlsx', updatedAt: '2026-12-14T02:05:00.000Z' })).toBe('mass_upload.xlsx（2026/12/14 10:05 儲存）')
+    //跨日、午夜顯示 00 而不是 24
+    expect(describeShopeeTemplate({ fileName: 'a.xlsx', updatedAt: '2026-12-31T16:30:00.000Z' })).toBe('a.xlsx（2027/1/1 00:30 儲存）')
   })
 })

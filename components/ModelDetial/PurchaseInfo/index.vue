@@ -68,7 +68,7 @@
         </div>
         <div>
             <UButton label="新增購買資訊" color="primary" @click="showAddPurchaseInfoPanel = !showAddPurchaseInfoPanel" />
-            <UModal v-model="showAddPurchaseInfoPanel">
+            <FormModal v-model="showAddPurchaseInfoPanel" :dirty="isAddDirty">
             <div class="p-4">
                 <MyFormGroup label="狀態">
                     <ModelStatusSelect v-model="createPurchaseInfo.status" />
@@ -108,8 +108,8 @@
                 </MyFormGroup>
                 <UButton class="mr-5" label="確認" color="primary" @click="fetchAddModelPurchaseInfo" />
             </div>
-            </UModal>
-            <UModal v-model="showSplitPanel">
+            </FormModal>
+            <FormModal v-model="showSplitPanel" :dirty="isSplitDirty">
             <div class="p-4" v-if="splitTarget">
                 <p class="mb-2">從數量 {{ splitTarget.amount }} 的紀錄拆出一筆新紀錄，其他欄位沿用原紀錄</p>
                 <MyFormGroup label="拆出數量">
@@ -121,7 +121,7 @@
                 <p v-if="splitForm.status === splitTarget.status" class="mb-2 text-sm text-acent-500">新紀錄狀態需與原紀錄不同</p>
                 <UButton label="確認拆分" color="primary" :disabled="!isValidSplit(splitTarget, Number(splitForm.amount), splitForm.status)" @click="fetchSplitPurchaseInfo" />
             </div>
-            </UModal>
+            </FormModal>
         </div>
     </section>
     <ShopListingFormModal
@@ -214,6 +214,11 @@ const createPurchaseInfo = ref<CreatePurchaseInfoRequest>({
 const showSplitPanel = ref(false)
 const splitTarget = ref<PurchaseInfo>()
 const splitForm = ref<SplitPurchaseInfoRequest>({ amount: 1, status: ModelStatus.已賣出 })
+//有修改時點外面不會關閉，改為確認是否放棄（FormModal）
+const { isDirty: isAddDirty, markClean: markAddClean } = useFormDirty(() => createPurchaseInfo.value)
+const { isDirty: isSplitDirty, markClean: markSplitClean } = useFormDirty(() => splitForm.value)
+watch(showAddPurchaseInfoPanel, (open) => { if (open) markAddClean() })
+watch(showSplitPanel, (open) => { if (open) markSplitClean() })
 const updatePurchaseInfo = ref<PurchaseInfo>()
 const originUpdatePurchaseInfo = ref<PurchaseInfo>()
 const ecommerceOptions = Object.values(Ecommerce)

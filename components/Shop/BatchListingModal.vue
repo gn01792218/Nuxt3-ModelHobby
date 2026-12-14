@@ -1,5 +1,5 @@
 <template>
-    <UModal v-model="isOpen" :prevent-close="submitting" :ui="{ width: 'sm:max-w-3xl' }">
+    <FormModal v-slot="{ requestClose }" v-model="isOpen" :busy="submitting" :dirty="isDirty" :ui="{ width: 'sm:max-w-3xl' }">
         <div class="space-y-4 p-4">
             <h2 class="text-lg font-bold">批次上架（{{ items.length }} 筆）</h2>
             <p class="text-sm text-steel-500">標題顯示模型展示名稱、商品圖使用對應完成照或模型主圖；要改標題或補實拍照請在上架後逐筆編輯。</p>
@@ -60,11 +60,11 @@
 
             <p v-if="items.length > MAX_BATCH_LISTINGS" class="text-sm text-acent-500">一次最多上架 {{ MAX_BATCH_LISTINGS }} 筆，請先移除一些。</p>
             <div class="flex justify-end gap-3">
-                <UButton label="取消" color="gray" variant="outline" :disabled="submitting" @click="isOpen = false" />
+                <UButton label="取消" color="gray" variant="outline" :disabled="submitting" @click="requestClose" />
                 <UButton :label="`上架 ${items.length} 筆`" color="primary" :loading="submitting" :disabled="!items.length || items.length > MAX_BATCH_LISTINGS" @click="submit" />
             </div>
         </div>
-    </UModal>
+    </FormModal>
 </template>
 
 <script setup lang="ts">
@@ -107,6 +107,8 @@ const rows = ref<Record<number, RowForm>>({})
 const rowErrors = ref<Record<number, string>>({})
 const submitting = ref(false)
 const descriptionEditor = ref<{ insertContent: (html: string) => void } | null>(null)
+//有修改時點外面不會關閉，改為確認是否放棄（FormModal）
+const { isDirty, markClean } = useFormDirty(() => [priceRule.value, description.value, status.value, rows.value])
 
 //打開時重設共用設定；各筆輸入只補上新加入的，已填的保留（例如部分失敗後修正再送）
 watch(isOpen, (open) => {
@@ -117,6 +119,7 @@ watch(isOpen, (open) => {
     rowErrors.value = {}
     syncRows()
     loadShopeeSetting()
+    markClean()
 }, { immediate: true })
 watch(() => props.items, syncRows)
 

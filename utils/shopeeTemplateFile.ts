@@ -15,9 +15,14 @@ export function validateShopeeTemplateFile(fileName: string, bytes: Uint8Array):
   return null
 }
 
+const TAIPEI_OFFSET_MS = 8 * 60 * 60 * 1000 //台灣固定 UTC+8、沒有夏令時間
+
 // 顯示已儲存範本用：「檔名（yyyy/m/d hh:mm 儲存）」，時間一律以台灣時區顯示
+// 不用 toLocaleString：輸出的空白等字元會隨執行環境的地區資料版本不同
 export function describeShopeeTemplate(info: { fileName: string, updatedAt: string | Date }): string {
-  const savedAt = new Date(info.updatedAt).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+  const t = new Date(new Date(info.updatedAt).getTime() + TAIPEI_OFFSET_MS)
+  const pad = (n: number) => String(n).padStart(2, '0')
+  const savedAt = `${t.getUTCFullYear()}/${t.getUTCMonth() + 1}/${t.getUTCDate()} ${pad(t.getUTCHours())}:${pad(t.getUTCMinutes())}`
   return `${info.fileName}（${savedAt} 儲存）`
 }
 

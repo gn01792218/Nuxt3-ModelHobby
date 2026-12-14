@@ -91,7 +91,8 @@
                                         <UButton size="xs" label="編輯" color="primary" @click="openEdit(listing)" />
                                         <UButton v-if="getSellableQuantity(listing) > 0" size="xs" label="賣出商品" color="primary" icon="i-heroicons-banknotes" @click="openSell(listing)" />
                                         <UButton size="xs" :label="listing.status === ListingStatus.上架中 ? '下架' : '重新上架'" color="primary" variant="outline" @click="toggleStatus(listing)" />
-                                        <UButton v-if="listing.status === ListingStatus.上架中" size="xs" label="查看" color="gray" variant="outline" :to="`/shop/${listing.id}`" />
+                                        <UButton size="xs" label="查看模型" color="gray" variant="outline" :to="getModelAdminPath(listing.model.id)" />
+                                        <UButton v-if="listing.status === ListingStatus.上架中" size="xs" label="查看商品頁" color="gray" variant="outline" :to="`/shop/${listing.id}`" />
                                         <UButton size="xs" label="刪除" color="red" variant="outline" @click="deleteTarget = listing" />
                                     </div>
                                 </UCard>
@@ -129,7 +130,10 @@
                                         <TruncateText v-if="model.name_en || model.brand || model.article_number" class="text-xs text-steel-400" :text="[model.name_en, model.brand, model.article_number].filter(Boolean).join('・')" />
                                         <p class="text-xs text-steel-400">購買紀錄 #{{ purchaseInfo.id }}・{{ purchaseInfo.e_commerce_name }}・{{ purchaseInfo.amount }} 件</p>
                                     </div>
-                                    <UButton size="xs" label="上架" color="primary" icon="i-heroicons-plus" @click="openCreate(model, purchaseInfo)" />
+                                    <div class="flex shrink-0 flex-col gap-2 sm:flex-row">
+                                        <UButton size="xs" label="查看模型" color="gray" variant="outline" :to="getModelAdminPath(model.id)" />
+                                        <UButton size="xs" label="上架" color="primary" icon="i-heroicons-plus" @click="openCreate(model, purchaseInfo)" />
+                                    </div>
                                 </li>
                             </ul>
                         </template>
@@ -183,6 +187,7 @@ import { ModelStatus, type Model } from "~/types/model"
 import type { PurchaseInfo } from "~/types/purchaseInfo"
 import { ListingStatus, SalesPlatform, type Listing, type ListingFormSource } from "~/types/shop"
 import { replaceItemById } from "~/utils/replaceItemById"
+import { getModelAdminPath } from "~/utils/modelRoute"
 import { readQueryOption, type RawQueryValue } from "~/utils/queryState"
 
 const { getAdminListings, updateListing, deleteListing } = useShopAPI()

@@ -1,5 +1,5 @@
 <template>
-    <UModal v-model="isOpen" :prevent-close="submitting">
+    <FormModal v-slot="{ requestClose }" v-model="isOpen" :busy="submitting" :dirty="isDirty">
         <div class="p-4 space-y-3">
             <h2 class="text-lg font-bold">賣出商品</h2>
             <p class="text-sm text-steel-500">
@@ -41,11 +41,11 @@
             </ul>
             <p v-if="formError" class="text-sm text-acent-300" role="alert">{{ formError }}</p>
             <div class="flex justify-end gap-3 pt-2">
-                <UButton label="取消" color="gray" variant="outline" :disabled="submitting" @click="isOpen = false" />
+                <UButton label="取消" color="gray" variant="outline" :disabled="submitting" @click="requestClose" />
                 <UButton label="確認賣出" color="primary" :loading="submitting" @click="submit" />
             </div>
         </div>
-    </UModal>
+    </FormModal>
 </template>
 
 <script setup lang="ts">
@@ -88,12 +88,16 @@ function buildForm(): Omit<SellListingRequest, 'sellingPrice'> {
     }
 }
 
+//有修改時點外面不會關閉，改為確認是否放棄（FormModal）
+const { isDirty, markClean } = useFormDirty(() => [form.value, manualPrice.value])
+
 watch(isOpen, (open) => {
     if (!open) return
     form.value = buildForm()
     manualPrice.value = null
     formError.value = ''
     loadShopeeSetting()
+    markClean()
 }, { immediate: true })
 
 const defaultPrice = computed(() => getDefaultSalePrice(props.listing, form.value.sellingChannel, priceRule.value))

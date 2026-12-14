@@ -1,6 +1,7 @@
 import { useMyModelStore } from "~/store/useMyModelStore"
 import type { Model } from "~/types/model";
 import { isShowcaseReady } from "~/utils/modelShowcase"
+import { getModelAdminPath } from "~/utils/modelRoute"
 
 export default () => {
   const { setOpenSearchPanel, setAllModelList, setLoadingState } = useMyModelStore()
@@ -16,7 +17,7 @@ export default () => {
 
   //導航
   function navergateToMyModelDetial(id:number) {
-    navigateTo(`/User/MyModel/ModelDetail-${id}`)
+    navigateTo(getModelAdminPath(id))
   }
   function navergateToGallery(id:number) {
     setOpenSearchPanel(false)

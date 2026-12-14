@@ -1,5 +1,5 @@
 <template>
-    <UModal v-model="isOpen">
+    <FormModal v-slot="{ requestClose }" :model-value="isOpen" :dirty="isDirty" @cancel="cancel">
         <h1>創建面板</h1>
         <div class="p-4">
             <MyFormGroup label="標題">
@@ -33,10 +33,10 @@
             </MyFormGroup>
             <div class="ml-auto flex">
                 <UButton class="block mr-5" label="確認修改" @click="fetchCreateFinishInfo" color="primary" />
-                <UButton class="block" label="取消" @click="cancel" color="secondary" variant="outline" />
+                <UButton class="block" label="取消" @click="requestClose" color="secondary" variant="outline" />
             </div>
         </div>
-    </UModal>
+    </FormModal>
 </template>
 
 <script setup lang="ts">
@@ -85,12 +85,19 @@ function resetData(){
 
 //描述插圖的孤兒檔清理：新增時沒有原描述，取消時這次上傳的描述圖全刪，成功時刪掉插了又移除的
 const { reset: resetDescriptionImgs, onImageUploaded: onDescriptionImageUploaded, cleanup: cleanupDescriptionImgs } = useDescriptionImageCleanup()
+//有修改時點外面不會關閉，改為確認是否放棄（FormModal）；圖片只比數量
+const { isDirty, markClean } = useFormDirty(() => [
+    finishInfo.value.title, finishInfo.value.description, finishInfo.value.finished_date, selectedPurchaseInfoIds.value,
+    previewProcessImgs.value.length, previewGalleryImgs.value.length,
+])
 watch(isOpen, (open) => {
     if (!open) return
     resetDescriptionImgs()
     selectedPurchaseInfoIds.value = []
+    markClean()
 }, { immediate: true })
 
+//放棄新增（取消、點外面、確認放棄修改都會呼叫）
 function cancel() {
     cleanupDescriptionImgs(null)
     finishInfo.value.description = ''

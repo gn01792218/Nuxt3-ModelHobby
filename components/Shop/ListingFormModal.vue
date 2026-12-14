@@ -1,5 +1,5 @@
 <template>
-    <UModal v-model="isOpen" :prevent-close="submitting">
+    <FormModal v-slot="{ requestClose }" v-model="isOpen" :busy="submitting" :dirty="isDirty">
         <div class="p-4 space-y-3">
             <h2 class="text-lg font-bold">{{ isEdit ? '編輯商品' : '上架商品' }}</h2>
             <p class="text-sm text-steel-500">
@@ -54,11 +54,11 @@
                 <MySelect v-model="form.status" :options="statusOptions" option-attribute="label" value-attribute="value" />
             </MyFormGroup>
             <div class="flex justify-end gap-3 pt-2">
-                <UButton label="取消" color="gray" variant="outline" :disabled="submitting" @click="isOpen = false" />
+                <UButton label="取消" color="gray" variant="outline" :disabled="submitting" @click="requestClose" />
                 <UButton :label="isEdit ? '儲存' : '上架'" color="primary" :loading="submitting" @click="submit" />
             </div>
         </div>
-    </UModal>
+    </FormModal>
 </template>
 
 <script setup lang="ts">
@@ -127,6 +127,9 @@ onMounted(() => {
 const { loadConditionTexts, getConditionText } = useListingConditionTexts()
 const conditionText = computed(() => getConditionText(props.source.purchaseInfo.status))
 
+//有修改時點外面不會關閉，改為確認是否放棄（FormModal）
+const { isDirty, markClean } = useFormDirty(() => [form.value, shopeePriceInput.value, newImgFiles.value, removedImgs.value])
+
 //描述插圖的孤兒檔清理：關閉時保留的描述＝取消/失敗時原描述、儲存成功時新描述
 const { reset: resetDescriptionImgs, onImageUploaded: onDescriptionImageUploaded, cleanup: cleanupDescriptionImgs } = useDescriptionImageCleanup()
 let keptDescription: string | null | undefined = null
@@ -142,6 +145,7 @@ watch(() => [props.source, isOpen.value], () => {
     previewImgs.value = keptImgs.value.map(img => getModelFinishImagePublicUrl(img))
     newImgFiles.value = []
     removedImgs.value = []
+    markClean()
 }, { immediate: true })
 
 function buildForm(): ListingFormRequest {

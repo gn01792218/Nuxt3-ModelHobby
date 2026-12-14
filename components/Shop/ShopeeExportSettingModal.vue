@@ -1,5 +1,5 @@
 <template>
-    <UModal v-model="isOpen" :prevent-close="saving">
+    <FormModal v-slot="{ requestClose }" v-model="isOpen" :busy="saving" :dirty="isDirty">
         <div class="space-y-4 p-4">
             <div>
                 <h2 class="text-lg font-bold">蝦皮匯出設定</h2>
@@ -35,11 +35,11 @@
             <ShopShopeeTemplateField class="border-t border-steel-200 pt-4" />
             <p v-if="errorMessage" class="text-sm text-acent-500" role="alert">{{ errorMessage }}</p>
             <div class="flex justify-end gap-3">
-                <UButton label="取消" color="gray" variant="outline" :disabled="saving" @click="isOpen = false" />
+                <UButton label="取消" color="gray" variant="outline" :disabled="saving" @click="requestClose" />
                 <UButton label="儲存" color="primary" :loading="saving" @click="submit" />
             </div>
         </div>
-    </UModal>
+    </FormModal>
 </template>
 
 <script setup lang="ts">
@@ -70,12 +70,15 @@ const previewRule = computed(() => {
     return rule && !validatePlatformPriceRule(rule) ? rule : null
 })
 
+//有修改時點外面不會關閉，改為確認是否放棄（FormModal）
+const { isDirty, markClean } = useFormDirty(() => [form.value, ruleMode.value, ruleValue.value])
 watch(isOpen, async (open) => {
     if (!open) return
     errorMessage.value = ''
     form.value = normalizeShopeeExportSetting(await getShopeeExportSetting())
     ruleMode.value = form.value.priceRule?.mode ?? ''
     ruleValue.value = form.value.priceRule?.value ?? ''
+    markClean()
 }, { immediate: true })
 
 async function submit() {
