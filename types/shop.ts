@@ -115,6 +115,28 @@ export declare interface BatchListingResult {
     failed: { purchaseInfoId: number, message: string }[]
 }
 
+// 批次編輯已上架商品：售價/數量/僅限面交/同時掛蝦皮/狀態逐筆設定（已售完的商品狀態維持已售完）
+// 描述整批共用：沒帶 description 代表不改，有帶（含 null）就整段取代所有商品的描述；標題、實拍照、影片不在批次範圍
+export declare interface BatchEditListingItem {
+    id: number
+    price: number
+    shopeePrice: number | null
+    quantity: number
+    meetupOnly: boolean
+    alsoOnShopee: boolean
+    status: ListingStatus
+}
+export declare interface BatchEditListingRequest {
+    description?: string | null
+    items: BatchEditListingItem[]
+}
+// 能存的先存：合法的更新、不合法的回傳原因；orphanDescriptionImages 為描述被取代後沒有任何地方引用的舊描述插圖（前端在成功後刪 R2）
+export declare interface BatchEditListingResult {
+    updated: Listing[]
+    failed: { id: number, message: string }[]
+    orphanDescriptionImages: string[]
+}
+
 // 售價規則：基準價 × 倍率，或 + 固定金額（批次上架以購買單價為基準、蝦皮售價以本站售價為基準）
 export enum PriceRuleMode {
     倍率 = 'multiply',

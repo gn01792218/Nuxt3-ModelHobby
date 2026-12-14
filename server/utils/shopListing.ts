@@ -1,6 +1,7 @@
-import { ListingStatus, SalesPlatform, type BatchListingItem, type BatchListingRequest, type ListingFormRequest, type PlatformPriceRules } from '~/types/shop'
+import { ListingStatus, SalesPlatform, type BatchEditListingItem, type BatchEditListingRequest, type BatchListingItem, type BatchListingRequest, type ListingFormRequest, type PlatformPriceRules } from '~/types/shop'
 import { MAX_BATCH_LISTINGS } from '~/utils/shopListing'
 import { isBlankRichText, sanitizeDescriptionHtml } from '~/utils/sanitizeDescriptionHtml'
+import { extractImageFileNamesFromHtml } from '~/utils/extractImageFileNamesFromHtml'
 import { normalizePlatformPriceRule, parsePlatformPriceInput } from '~/utils/platformPrice'
 import { prisma } from '@/server/utils/prisma'
 import { toYouTubeVideoIds } from '~/utils/youtube'
@@ -90,6 +91,54 @@ export function parseBatchListingBody(body: any): BatchListingRequest {
         status,
         items,
     }
+}
+
+// 批次編輯：欄位白名單轉換；筆數 1～MAX_BATCH_LISTINGS、商品不可重複、狀態限上架中/已下架（已售完的商品由 toBatchEditListingForm 維持原狀態），不合格整批回 400
+// 沒帶 description 代表不改描述；有帶就清洗一次後整段取代（空白視為 null）
+export function parseBatchEditListingBody(body: any): BatchEditListingRequest {
+    const rawItems: unknown[] = Array.isArray(body?.items) ? body.items : []
+    if (!rawItems.length) throw createError({ statusCode: 400, message: '請選擇要編輯的商品' })
+    if (rawItems.length > MAX_BATCH_LISTINGS) throw createError({ statusCode: 400, message: `一次最多編輯 ${MAX_BATCH_LISTINGS} 筆` })
+
+    const items: BatchEditListingItem[] = rawItems.map((item: any) => ({
+        id: Number(item?.id),
+        price: Number(item?.price),
+        shopeePrice: parsePlatformPriceInput(item?.shopeePrice),
+        quantity: Number(item?.quantity),
+        meetupOnly: Boolean(item?.meetupOnly),
+        alsoOnShopee: Boolean(item?.alsoOnShopee),
+        status: Number(item?.status),
+    }))
+    if (items.some(item => !Number.isInteger(item.id) || item.id <= 0)) throw createError({ statusCode: 400, message: '商品不正確' })
+    if (new Set(items.map(item => item.id)).size !== items.length) throw createError({ statusCode: 400, message: '同一個商品不能重複編輯' })
+    if (items.some(item => item.status !== ListingStatus.上架中 && item.status !== ListingStatus.已下架)) {
+        throw createError({ statusCode: 400, message: '商品狀態不正確' })
+    }
+    if (body?.description === undefined) return { items }
+    const description = body.description ? sanitizeDescriptionHtml(body.description) : ''
+    return { items, description: isBlankRichText(description) ? null : description }
+}
+
+// 描述插圖候選檔名中，沒被任何商品描述、完成資訊描述、常用上架訊息、商品狀況文字引用的（批次取代描述後要從 R2 刪掉的孤兒圖）
+// 需在描述更新寫入後呼叫
+export async function findUnreferencedDescriptionImages(fileNames: string[]): Promise<string[]> {
+    const candidates = [...new Set(fileNames)]
+    if (!candidates.length) return []
+    const descriptionContains = { OR: candidates.map(fileName => ({ description: { contains: fileName } })) }
+    const contentContains = { OR: candidates.map(fileName => ({ content: { contains: fileName } })) }
+    const [listings, finishInfos, templates, conditionTexts] = await prisma.$transaction([
+        prisma.listing.findMany({ where: descriptionContains, select: { description: true } }),
+        prisma.modelFinishInfo.findMany({ where: descriptionContains, select: { description: true } }),
+        prisma.listingTemplate.findMany({ where: contentContains, select: { content: true } }),
+        prisma.listingConditionText.findMany({ where: contentContains, select: { content: true } }),
+    ])
+    const referenced = new Set([
+        ...listings.map(item => item.description),
+        ...finishInfos.map(item => item.description),
+        ...templates.map(item => item.content),
+        ...conditionTexts.map(item => item.content),
+    ].flatMap(html => extractImageFileNamesFromHtml(html)))
+    return candidates.filter(fileName => !referenced.has(fileName))
 }
 
 // 公開商品 API 計算外部平台比價售價用的加價規則查詢；與商品查詢一起放進 $transaction 批次送出

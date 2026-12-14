@@ -1,4 +1,4 @@
-import type { BatchListingRequest, BatchListingResult, Listing, ListingConditionText, ListingFormRequest, ListingTemplate, ListingTemplateRequest, PublicListing, SellListingRequest, SellListingResponse, ShopContactInfo, ShopeeExportSetting, ShopeeExportTemplateFile, ShopeeExportTemplateInfo, ShopeeExportTemplateRequest } from "~/types/shop";
+import type { BatchEditListingRequest, BatchEditListingResult, BatchListingRequest, BatchListingResult, Listing, ListingConditionText, ListingFormRequest, ListingTemplate, ListingTemplateRequest, PublicListing, SellListingRequest, SellListingResponse, ShopContactInfo, ShopeeExportSetting, ShopeeExportTemplateFile, ShopeeExportTemplateInfo, ShopeeExportTemplateRequest } from "~/types/shop";
 import useApiBase from "./useApiBase";
 import { pickFreshCache } from "~/utils/freshCache";
 
@@ -74,6 +74,10 @@ export default () => {
   async function addListingsBatch(payload: BatchListingRequest) {
     const result = await fetchApiBase(`/api/shop/listings/batch`, "post", payload)
     return result as BatchListingResult | null
+  }
+  async function updateListingsBatch(payload: BatchEditListingRequest) {
+    const result = await fetchApiBase(`/api/shop/listings/batch`, "put", payload)
+    return result as BatchEditListingResult | null
   }
   async function updateListing(id: number, payload: ListingFormRequest) {
     const listing = await fetchApiBase(`/api/shop/listings/${id}`, "put", payload)
@@ -179,6 +183,7 @@ export default () => {
     sellListing,
     addListing,
     addListingsBatch,
+    updateListingsBatch,
     updateListing,
     deleteListing,
   };

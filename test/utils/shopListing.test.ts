@@ -13,6 +13,7 @@ import {
   toPublicListing,
   getListingImages,
   getListingVideos,
+  toBatchEditListingForm,
   getLowestPriceListingByModel,
   toBatchListingForm,
 } from '@/utils/shopListing'
@@ -266,6 +267,38 @@ describe('shopListing', () => {
       expect(listings).toEqual([older, newer, middle])
     })
   })
+  describe('toBatchEditListingForm', () => {
+    const item = { id: 1, price: 900, shopeePrice: null, quantity: 2, meetupOnly: true, alsoOnShopee: true, status: ListingStatus.已下架 }
+
+    it('should keep title, photos, videos and description when description is not replaced', () => {
+      const listing = buildListing({ title: '標題', description: '<p>原描述</p>', imgs: ['a.webp'], videos: ['dQw4w9WgXcQ'] })
+      expect(toBatchEditListingForm(listing, item, undefined)).toEqual({
+        purchaseInfoId: listing.purchaseInfoId,
+        title: '標題',
+        price: 900,
+        shopeePrice: null,
+        quantity: 2,
+        description: '<p>原描述</p>',
+        imgs: ['a.webp'],
+        videos: ['dQw4w9WgXcQ'],
+        meetupOnly: true,
+        alsoOnShopee: true,
+        status: ListingStatus.已下架,
+      })
+    })
+
+    it('should replace description when given, including clearing it', () => {
+      const listing = buildListing({ description: '<p>原描述</p>' })
+      expect(toBatchEditListingForm(listing, item, '<p>新描述</p>').description).toBe('<p>新描述</p>')
+      expect(toBatchEditListingForm(listing, item, null).description).toBeNull()
+    })
+
+    it('should keep sold-out status', () => {
+      const listing = buildListing({ status: ListingStatus.已售完 })
+      expect(toBatchEditListingForm(listing, { ...item, status: ListingStatus.上架中 }, undefined).status).toBe(ListingStatus.已售完)
+    })
+  })
+
   describe('toBatchListingForm', () => {
     it('should merge shared description and status without title or photos', () => {
       const item = { purchaseInfoId: 7, price: 1500, shopeePrice: 1700, quantity: 2, meetupOnly: true, alsoOnShopee: true }

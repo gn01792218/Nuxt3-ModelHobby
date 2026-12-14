@@ -27,7 +27,7 @@
             />
             <CountTabs v-model="sectionTabIndex" :items="sectionTabItems">
                 <template #listed>
-                    <!-- 匯出蝦皮 Excel：勾選可跨子分頁累積，匯出彈窗會略過沒勾「同時掛蝦皮」等不符合的商品 -->
+                    <!-- 批次編輯、匯出蝦皮 Excel：勾選可跨子分頁累積，匯出彈窗會略過沒勾「同時掛蝦皮」等不符合的商品 -->
                     <ShopSelectionToolbar
                         v-if="listings.length"
                         :all-selected="listingSelection.isAllSelected.value"
@@ -37,6 +37,7 @@
                         @toggle="listingSelection.toggleCurrent"
                         @clear="selectedListingIds = []"
                     >
+                        <UButton size="xs" icon="i-heroicons-pencil-square" :label="`批次編輯（${selectedListings.length}）`" color="primary" variant="outline" class="mr-2" :disabled="!selectedListings.length" @click="showBatchEdit = true" />
                         <UButton size="xs" icon="i-heroicons-arrow-down-tray" :label="`匯出蝦皮 Excel（${selectedListings.length}）`" color="primary" :disabled="!selectedListings.length" @click="showShopeeExport = true" />
                     </ShopSelectionToolbar>
                     <CountTabs v-model="listingTabIndex" :items="listingTabItems">
@@ -159,6 +160,12 @@
             :items="selectedListableItems"
             @created="onBatchCreated"
             @remove="(id) => listableSelection.unselect([id])"
+        />
+        <ShopBatchEditListingModal
+            v-if="showBatchEdit"
+            v-model="showBatchEdit"
+            :listings="selectedListings"
+            @updated="(updated) => updated.forEach(listing => replaceItemById(listings, listing))"
         />
         <ShopShopeeExportSettingModal v-model="showShopeeSetting" @update:model-value="onShopeeSettingToggle" />
         <ShopShopeeExportModal
@@ -286,7 +293,7 @@ function onBatchCreated(created: Listing[]) {
     listableSelection.unselect(created.map(listing => listing.purchaseInfoId))
 }
 
-// 匯出蝦皮 Excel 的勾選：存商品 id，跨子分頁累積；刪除的商品自動排除
+// 批次編輯與匯出蝦皮 Excel 共用的勾選：存商品 id，跨子分頁累積；刪除的商品自動排除
 const currentListingItems = computed(() => listingTabItems.value[listingTabIndex.value]?.listings ?? [])
 const listingSelection = useTabSelection(currentListingItems, listing => listing.id)
 const { selectedIds: selectedListingIds } = listingSelection
@@ -294,6 +301,7 @@ const selectedListings = computed(() => {
     const selected = new Set(selectedListingIds.value)
     return listings.value.filter(listing => selected.has(listing.id))
 })
+const showBatchEdit = ref(false)
 const showShopeeExport = ref(false)
 const showShopeeSetting = ref(false)
 //從匯出彈窗修改設定：先關匯出彈窗再開設定（避免兩個彈窗疊在一起），設定關閉後回到匯出彈窗

@@ -1,6 +1,6 @@
 import { ModelStatus, type Model } from "~/types/model"
 import type { PurchaseInfo } from "~/types/purchaseInfo"
-import { ListingSort, ListingStatus, SalesPlatform, type BatchListingItem, type Listing, type ListingFormRequest, type PlatformPrice, type PlatformPriceRules } from "~/types/shop"
+import { ListingSort, ListingStatus, SalesPlatform, type BatchEditListingItem, type BatchListingItem, type Listing, type ListingFormRequest, type PlatformPrice, type PlatformPriceRules } from "~/types/shop"
 import { getModelDisplayName } from "./modelShowcase"
 import { getPlatformComparePrices, validatePlatformPriceInput } from "./platformPrice"
 
@@ -124,6 +124,28 @@ export function sortListings<T extends Pick<Listing, 'price' | 'createdAt'>>(lis
 
 // 批次上架一次最多幾筆：前端彈窗與 server API 共用
 export const MAX_BATCH_LISTINGS = 50
+
+// 批次編輯的單筆轉成完整的上架表單格式（沿用單筆的 validateListingInput 檢查）：標題、實拍照、影片沿用商品原值；
+// 已售完的商品狀態維持已售完；description 為 undefined 代表不改描述
+export function toBatchEditListingForm(
+  listing: Pick<Listing, 'purchaseInfoId' | 'title' | 'description' | 'imgs' | 'videos' | 'status'>,
+  item: BatchEditListingItem,
+  description: string | null | undefined,
+): ListingFormRequest {
+  return {
+    purchaseInfoId: listing.purchaseInfoId,
+    title: listing.title ?? null,
+    price: item.price,
+    shopeePrice: item.shopeePrice,
+    quantity: item.quantity,
+    description: description === undefined ? listing.description ?? null : description,
+    imgs: listing.imgs,
+    videos: listing.videos ?? [],
+    meetupOnly: item.meetupOnly,
+    alsoOnShopee: item.alsoOnShopee,
+    status: listing.status === ListingStatus.已售完 ? ListingStatus.已售完 : item.status,
+  }
+}
 
 // 批次上架的單筆轉成上架表單格式（沿用單筆的 validateListingInput 檢查）：不帶標題與實拍照，描述與狀態整批共用
 export function toBatchListingForm(

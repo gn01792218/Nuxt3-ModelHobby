@@ -13,7 +13,7 @@
 - 商品狀況文字（`ListingConditionText`）依購買紀錄狀態各設一段（富文本、不開放插圖），同狀態的商品共用；在上架管理的「上架基礎設置 → 商品狀況文字」設定（[components/Shop/ConditionTextModal.vue](../components/Shop/ConditionTextModal.vue)），存檔內容空白即刪除該狀態設定。沒設定的狀態在商品頁不顯示「商品狀況」。公開明細 API 依購買紀錄**目前**狀態帶出 `conditionText`；後台共用 [composables/useListingConditionTexts.ts](../composables/useListingConditionTexts.ts)，API 在 `/api/shop/conditions`，限 owner。
 - 上架/編輯彈窗的售價欄下方顯示該購買紀錄的單件購買價格（四捨五入），購買單價一律用 [composables/usePurchaseUnitPrice.ts](../composables/usePurchaseUnitPrice.ts) 的 `getPurchaseUnitPriceTWD`（從 store 的 `myModelList` 依購買紀錄 id 取、換算台幣），不要為此讓商品 API 帶出進價。
 - 上架管理的「已上架」商品卡片與「可上架」購買紀錄都有「查看模型」連到後台模型頁（`getModelAdminPath`，同分頁開啟，回上一頁保留分頁與篩選）；已上架卡片另有「查看商品頁」連到前台商品頁（只限上架中）。
-- 上架管理的列表多選（可上架的批次上架、已上架的匯出蝦皮 Excel）共用 [composables/useTabSelection.ts](../composables/useTabSelection.ts)（勾選跨子分頁累積，「全選此分頁」只選目前子分頁篩選後的項目；點整張卡片/整列也能切換勾選，用 `toggleByClick`，點到卡片內的按鈕、連結或選取文字時不切換）與工具列 [components/Shop/SelectionToolbar.vue](../components/Shop/SelectionToolbar.vue)，新增多選動作時沿用。
+- 上架管理的列表多選（可上架的批次上架、已上架的批次編輯與匯出蝦皮 Excel）共用 [composables/useTabSelection.ts](../composables/useTabSelection.ts)（勾選跨子分頁累積，「全選此分頁」只選目前子分頁篩選後的項目；點整張卡片/整列也能切換勾選，用 `toggleByClick`，點到卡片內的按鈕、連結或選取文字時不切換）與工具列 [components/Shop/SelectionToolbar.vue](../components/Shop/SelectionToolbar.vue)，新增多選動作時沿用。
 - 批次上架：上架管理「可上架」勾選後按「批次上架」開 [components/Shop/BatchListingModal.vue](../components/Shop/BatchListingModal.vue)。
   - 描述與狀態（上架中／已下架）整批共用；描述不開放插圖，避免刪除其中一個商品時清掉其他商品共用的描述圖。
   - 售價、數量（預設帶滿件數）、僅限面交、同時掛蝦皮逐筆設定；上方的僅限面交／同時掛蝦皮勾選會套用到全部。
@@ -21,6 +21,12 @@
   - 勾「同時掛蝦皮」的那筆可填蝦皮售價，留空依加價規則計算（見下方「外部平台售價」）。
   - 不帶標題與實拍照（標題顯示展示名稱、商品圖照 `getListingImages` 規則退回），要補請上架後逐筆編輯。
   - 能建的先建：前端與 server 都逐筆用 `validateListingInput` 檢查（單筆轉換用 `toBatchListingForm`），合法的建立、不合法的留在彈窗顯示原因。一次最多 `MAX_BATCH_LISTINGS` 筆。
+- 批次編輯：上架管理「已上架」勾選後按「批次編輯」開 [components/Shop/BatchEditListingModal.vue](../components/Shop/BatchEditListingModal.vue)。
+  - 售價、蝦皮售價、數量、狀態、僅限面交、同時掛蝦皮逐筆設定，各筆帶入目前的值；上方共用設定可一鍵套用到全部。標題、實拍照、影片不在批次範圍。
+  - 售價規則可選依購買價格或依目前售價（儲存前的售價），共用 `applyPriceRule`；依目前售價的固定金額可輸入負數。
+  - 已售完的商品狀態維持已售完（`toBatchEditListingForm`），其他欄位照改。
+  - 勾「取代全部商品描述」才會改描述，整段換成同一段（不開放插圖）；儲存成功後，舊描述中編輯器上傳、且沒被任何商品／完成資訊描述、常用上架訊息、商品狀況文字引用的插圖從 R2 刪除（server 用 `findUnreferencedDescriptionImages` 判斷後回傳，前端刪檔）。
+  - 能存的先存，不合法的留在彈窗顯示原因；儲存成功的從彈窗隱藏，不影響列表勾選。
 - 匯出蝦皮批次上架 Excel：上架管理「已上架」勾選後按「匯出蝦皮 Excel」開 [components/Shop/ShopeeExportModal.vue](../components/Shop/ShopeeExportModal.vue)。
   - 蝦皮範本第 2 列含賣場專屬資訊，不自己產生檔案：使用者從蝦皮「我的商品 > 批次工具 > 新增商品」下載空白範本（.xlsx），在「蝦皮匯出設定」選擇後存進資料庫（[components/Shop/ShopeeTemplateField.vue](../components/Shop/ShopeeTemplateField.vue)，選檔即存、可更換或刪除），匯出時讀出在瀏覽器裡用 [utils/shopeeWorkbook.ts](../utils/shopeeWorkbook.ts) 的 `fillShopeeTemplate` 從第 7 列填入後下載；範本不放 R2、不放進 repo；exceljs 只在讀寫範本時動態載入。
   - 範本存 `ShopeeExportTemplate`（全站一筆、id 固定 1），API 在 `/api/shop/shopee-export-template`（`GET` 只回檔名與儲存時間（包成 `{ template }`，沒儲存過為 null）、`GET /file` 回 base64 檔案內容且不快取、`PUT` 儲存、`DELETE` 刪除），讀寫都限 owner、寫入不清公開快取；儲存前瀏覽器用 `validateShopeeTemplate` 檢查格式，伺服器用 [utils/shopeeTemplateFile.ts](../utils/shopeeTemplateFile.ts) 的 `parseShopeeTemplateUpload` 檢查副檔名、大小上限（`SHOPEE_TEMPLATE_MAX_BYTES`）與 xlsx 檔頭。
@@ -51,8 +57,8 @@
 
 ## API 與權限
 - 公開：`GET /api/shop/listings`（只回上架中且有剩餘數量，可帶 `modelId`）、`GET /api/shop/listings/[id]`（已下架回 404）。回傳前一律經 `toPublicListing` 拿掉 owner 內部欄位（`purchaseInfoId`、`alsoOnShopee`、`shopeePrice`）並帶上 `platformPrices`（加價規則用 `platformPriceRuleQuery` 與商品放同一個 `$transaction` 查詢、`toPlatformPriceRules` 轉換），前台元件的型別用 `PublicListing`；新增公開商品 API 時比照處理。
-- owner：`GET /api/shop/admin/listings`（可帶 `modelId` 只取該模型的商品）、`POST`/`PUT`/`DELETE /api/shop/listings`、`POST /api/shop/listings/batch`（批次上架，回傳 `created` 與 `failed`），第一行呼叫 `requireOwner`；有 `reserved` 時不能刪除。
-- 回傳的關聯資料統一用 [server/utils/shopListing.ts](../server/utils/shopListing.ts) 的 `listingInclude`，購買紀錄只帶 `id`/`status`/`amount`，不外流進價；表單解析與描述 HTML 清洗用 `parseListingBody`，批次上架用 `parseBatchListingBody`（欄位白名單、描述只清洗一次、狀態限上架中／已下架、筆數上限、購買紀錄不可重複）。
+- owner：`GET /api/shop/admin/listings`（可帶 `modelId` 只取該模型的商品）、`POST`/`PUT`/`DELETE /api/shop/listings`、`POST /api/shop/listings/batch`（批次上架，回傳 `created` 與 `failed`）、`PUT /api/shop/listings/batch`（批次編輯，回傳 `updated`、`failed` 與可刪的舊描述插圖），第一行呼叫 `requireOwner`；有 `reserved` 時不能刪除。
+- 回傳的關聯資料統一用 [server/utils/shopListing.ts](../server/utils/shopListing.ts) 的 `listingInclude`，購買紀錄只帶 `id`/`status`/`amount`，不外流進價；表單解析與描述 HTML 清洗用 `parseListingBody`，批次上架用 `parseBatchListingBody`（欄位白名單、描述只清洗一次、狀態限上架中／已下架、筆數上限、購買紀錄不可重複），批次編輯用 `parseBatchEditListingBody`（同樣的限制，商品不可重複，沒帶描述代表不改）。
 - 前端呼叫集中在 [composables/api/useShopAPI.ts](../composables/api/useShopAPI.ts)：首頁區塊、商品列表、明細走 `useFetchApi`（SSR），其餘用 `fetchApiBase`。
 
 ## 頁面與元件
