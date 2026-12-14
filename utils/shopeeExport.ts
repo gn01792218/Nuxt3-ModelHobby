@@ -144,12 +144,26 @@ export declare interface ShopeeExportPlan {
 
 type ExportListing = Pick<Listing, 'id' | 'title' | 'model' | 'description' | 'price' | 'shopeePrice' | 'quantity' | 'reserved' | 'purchaseInfo' | 'imgs' | 'alsoOnShopee' | 'status'>
 
-// 把勾選的商品轉成要寫進範本的列：售價用 getPlatformPrice 算出的蝦皮售價；不符合蝦皮規則的略過並附原因；圖片網址由呼叫端轉成公開網址（toPublicUrl）
+// 圖片 DB 路徑轉公開網址：實拍照/完成照與模型主圖存在不同 bucket，由呼叫端各自提供
+export declare interface ShopeeImageUrlResolver {
+  finishImage: (img: string) => string
+  mainImage: (img: string) => string
+}
+
+// 商品圖片照 getListingImages 規則（實拍照 → 完成照）最多 SHOPEE_MAX_IMAGES 張，都沒有時退回模型主圖
+export function getShopeeImageUrls(listing: Pick<Listing, 'imgs' | 'purchaseInfo' | 'model'>, urls: ShopeeImageUrlResolver): string[] {
+  const images = getListingImages(listing).slice(0, SHOPEE_MAX_IMAGES).map(urls.finishImage).filter(Boolean)
+  if (images.length) return images
+  const mainImage = listing.model.main_img ? urls.mainImage(listing.model.main_img) : ''
+  return mainImage ? [mainImage] : []
+}
+
+// 把勾選的商品轉成要寫進範本的列：售價用 getPlatformPrice 算出的蝦皮售價；不符合蝦皮規則的略過並附原因；圖片用 getShopeeImageUrls 轉成公開網址
 // 蝦皮規定不同商品的主圖片不能重複，同一份匯出中主圖片重複時第二筆起主圖片留空
 export function buildShopeeExportPlan(
   listings: ExportListing[],
   setting: ShopeeExportSetting,
-  toPublicUrl: (img: string) => string,
+  urls: ShopeeImageUrlResolver,
 ): ShopeeExportPlan {
   const plan: ShopeeExportPlan = { rows: [], skipped: [], warnings: [] }
   const usedCovers = new Set<string>()
@@ -177,8 +191,7 @@ export function buildShopeeExportPlan(
     if (typeof listing.shopeePrice !== 'number' && !setting.priceRule) plan.warnings.push(issue('沒有填蝦皮售價也沒有設定加價規則，以本站售價匯出'))
     if (description.truncated) plan.warnings.push(issue(`商品描述超過 ${SHOPEE_DESCRIPTION_MAX} 字，已截短`))
 
-    const images = getListingImages(listing).slice(0, SHOPEE_MAX_IMAGES).map(toPublicUrl).filter(Boolean)
-    const [cover, ...others] = images
+    const [cover, ...others] = getShopeeImageUrls(listing, urls)
     if (!cover) plan.warnings.push(issue('沒有商品圖片，請上傳後到蝦皮「尚未刊登」補上主商品圖片'))
     const coverDuplicated = !!cover && usedCovers.has(cover)
     if (coverDuplicated) plan.warnings.push(issue('主商品圖片與其他商品重複，已留空，請到蝦皮「尚未刊登」補上'))

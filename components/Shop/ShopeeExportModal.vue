@@ -62,7 +62,7 @@ const isOpen = defineModel<boolean>({ default: false })
 
 const { getShopeeExportSetting, getShopeeExportTemplateInfo, getShopeeExportTemplateFile } = useShopAPI()
 const { setSetting } = useShopeeExportSetting()
-const { getModelFinishImagePublicUrl } = useMyModelImg()
+const { getModelFinishImagePublicUrl, getModelMainImagePublicUrl } = useMyModelImg()
 const { sendToast } = useMyToast()
 
 const setting = ref<ShopeeExportSetting>({ categoryId: '', channels: [], priceRule: null })
@@ -74,8 +74,11 @@ const templateFailed = ref(false)
 const exporting = ref(false)
 const errorMessage = ref('')
 
-//商品實拍照與完成照都存在完成資訊 bucket，轉成公開網址給蝦皮下載
-const plan = computed(() => buildShopeeExportPlan(props.listings, setting.value, getModelFinishImagePublicUrl))
+//商品實拍照與完成照存在完成資訊 bucket、模型主圖存在主圖 bucket，轉成公開網址給蝦皮下載
+const plan = computed(() => buildShopeeExportPlan(props.listings, setting.value, {
+    finishImage: getModelFinishImagePublicUrl,
+    mainImage: getModelMainImagePublicUrl,
+}))
 
 async function loadSetting() {
     settingLoaded.value = false

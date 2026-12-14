@@ -25,6 +25,8 @@ import { buildListing } from '../fixtures/shopListings'
 const LONG_TITLE = '虎式戰車 1/35 完成品 含展示底座'
 const setting = { categoryId: '101387', channels: ['7-ELEVEN', '全家'], priceRule: { mode: PriceRuleMode.倍率, value: 1.1 } }
 const toUrl = (img: string) => `https://cdn.example/${img}`
+const toMainUrl = (img: string) => `https://main.example/${img}`
+const urls = { finishImage: toUrl, mainImage: toMainUrl }
 
 function shopeeListing(overrides: Parameters<typeof buildListing>[0] = {}) {
   return buildListing({ alsoOnShopee: true, title: LONG_TITLE, description: '<p>盒況良好</p>', ...overrides })
@@ -103,7 +105,7 @@ describe('getShopeeTitle', () => {
 describe('buildShopeeExportPlan', () => {
   it('填入名稱、描述、貨號、蝦皮售價（依加價規則）、可買數量、分類與圖片', () => {
     const listing = shopeeListing({ price: 1200, quantity: 3, reserved: 1, imgs: ['a.jpg', 'b.jpg'] })
-    const plan = buildShopeeExportPlan([listing], setting, toUrl)
+    const plan = buildShopeeExportPlan([listing], setting, urls)
     expect(plan.skipped).toEqual([])
     expect(plan.warnings).toEqual([])
     expect(plan.rows[0].values).toEqual({
@@ -120,30 +122,30 @@ describe('buildShopeeExportPlan', () => {
   })
 
   it('手填的蝦皮售價優先於加價規則', () => {
-    const plan = buildShopeeExportPlan([shopeeListing({ price: 1200, shopeePrice: 1500 })], setting, toUrl)
+    const plan = buildShopeeExportPlan([shopeeListing({ price: 1200, shopeePrice: 1500 })], setting, urls)
     expect(plan.rows[0].values[SHOPEE_COLUMNS.price]).toBe(1500)
   })
 
   it('沒手填也沒加價規則時用本站售價並提醒', () => {
-    const plan = buildShopeeExportPlan([shopeeListing({ price: 1200, imgs: ['a.jpg'] })], { ...setting, priceRule: null }, toUrl)
+    const plan = buildShopeeExportPlan([shopeeListing({ price: 1200, imgs: ['a.jpg'] })], { ...setting, priceRule: null }, urls)
     expect(plan.rows[0].values[SHOPEE_COLUMNS.price]).toBe(1200)
     expect(plan.warnings.map(issue => issue.message)).toEqual([expect.stringContaining('加價規則')])
   })
 
   it('蝦皮售價超出範圍時略過', () => {
-    const plan = buildShopeeExportPlan([shopeeListing({ price: 499000 })], setting, toUrl)
+    const plan = buildShopeeExportPlan([shopeeListing({ price: 499000 })], setting, urls)
     expect(plan.rows).toEqual([])
     expect(plan.skipped[0].message).toContain('蝦皮售價')
   })
 
   it('分類代碼留空時不填分類', () => {
-    const plan = buildShopeeExportPlan([shopeeListing({ imgs: ['a.jpg'] })], { ...setting, categoryId: '' }, toUrl)
+    const plan = buildShopeeExportPlan([shopeeListing({ imgs: ['a.jpg'] })], { ...setting, categoryId: '' }, urls)
     expect(plan.rows[0].values).not.toHaveProperty(SHOPEE_COLUMNS.category)
   })
 
   it('圖片最多 9 張：主圖片 + 商品圖片 1～8', () => {
     const imgs = Array.from({ length: 12 }, (_, index) => `${index}.jpg`)
-    const { values } = buildShopeeExportPlan([shopeeListing({ imgs })], setting, toUrl).rows[0]
+    const { values } = buildShopeeExportPlan([shopeeListing({ imgs })], setting, urls).rows[0]
     expect(values[SHOPEE_COLUMNS.cover]).toBe(toUrl('0.jpg'))
     expect(SHOPEE_IMAGE_COLUMNS.map(column => values[column])).toEqual(imgs.slice(1, 9).map(toUrl))
   })
@@ -154,7 +156,7 @@ describe('buildShopeeExportPlan', () => {
       shopeeListing({ title: '虎式' }),
       shopeeListing({ title: '字'.repeat(61) }),
       shopeeListing({ reserved: 3 }),
-    ], setting, toUrl)
+    ], setting, urls)
     expect(plan.rows).toEqual([])
     expect(plan.skipped.map(issue => issue.message)).toEqual([
       expect.stringContaining('同時掛蝦皮'),
@@ -169,7 +171,7 @@ describe('buildShopeeExportPlan', () => {
       shopeeListing({ imgs: ['same.jpg'] }),
       shopeeListing({ imgs: ['same.jpg', 'other.jpg'], status: ListingStatus.已下架 }),
       shopeeListing({ imgs: [] }),
-    ], setting, toUrl)
+    ], setting, urls)
     expect(plan.rows).toHaveLength(3)
     expect(plan.rows[1].values).not.toHaveProperty(SHOPEE_COLUMNS.cover)
     expect(plan.rows[1].values[SHOPEE_IMAGE_COLUMNS[0]]).toBe(toUrl('other.jpg'))
@@ -182,7 +184,24 @@ describe('buildShopeeExportPlan', () => {
 
   it('沒有實拍照時用購買紀錄對應的完成照', () => {
     const listing = shopeeListing({ purchaseInfo: { id: 1, status: 1, amount: 3, finishInfo: { id: 1, gallery: ['finish.jpg'] } } })
-    expect(buildShopeeExportPlan([listing], setting, toUrl).rows[0].values[SHOPEE_COLUMNS.cover]).toBe(toUrl('finish.jpg'))
+    expect(buildShopeeExportPlan([listing], setting, urls).rows[0].values[SHOPEE_COLUMNS.cover]).toBe(toUrl('finish.jpg'))
+  })
+
+  it('沒有實拍照也沒有完成照時用模型主圖當主商品圖片', () => {
+    const listing = shopeeListing()
+    listing.model = { ...listing.model, main_img: 'main.jpg' }
+    const plan = buildShopeeExportPlan([listing], setting, urls)
+    expect(plan.rows[0].values[SHOPEE_COLUMNS.cover]).toBe(toMainUrl('main.jpg'))
+    expect(plan.rows[0].values).not.toHaveProperty(SHOPEE_IMAGE_COLUMNS[0])
+    expect(plan.warnings).toEqual([])
+  })
+
+  it('有實拍照時不附加模型主圖', () => {
+    const listing = shopeeListing({ imgs: ['a.jpg'] })
+    listing.model = { ...listing.model, main_img: 'main.jpg' }
+    const { values } = buildShopeeExportPlan([listing], setting, urls).rows[0]
+    expect(values[SHOPEE_COLUMNS.cover]).toBe(toUrl('a.jpg'))
+    expect(values).not.toHaveProperty(SHOPEE_IMAGE_COLUMNS[0])
   })
 })
 
