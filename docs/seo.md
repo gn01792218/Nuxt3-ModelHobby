@@ -7,3 +7,5 @@
 - 詳細頁找不到資料時（模型、商品）SSR 要回 404 狀態碼：伺服器端等資料抓完後 `setResponseStatus`，不要只顯示「找不到」畫面卻回 200；做法見 [pages/Gallery/[modelId].vue](../pages/Gallery/[modelId].vue)。
 - `sitemap.xml`（[server/routes/sitemap.xml.ts](../server/routes/sitemap.xml.ts)）列出固定公開頁面（`SITEMAP_STATIC_PATHS`）、有完成照的展示頁與上架中商品頁，資料來自公開快取；新增公開頁面時加進 `SITEMAP_STATIC_PATHS`。
 - `robots.txt`（[server/routes/robots.txt.ts](../server/routes/robots.txt.ts)）禁止收錄會員/後台/登入頁面（`ROBOTS_DISALLOW_PATHS`），新增這類頁面時同步加進去。
+- 首頁的 WebSite 結構化資料（JSON-LD）用 [utils/seo.ts](../utils/seo.ts) 的 `buildWebSiteJsonLd` 產生，網站名稱與別名改 `SITE_SCHEMA_NAME`、`SITE_ALTERNATE_NAMES`（搜尋不分英文大小寫，只差大小寫的寫法不用另列別名）；只放在 [pages/index.vue](../pages/index.vue)，其他頁面不要重複加。
+- 每頁只放一個 `<h1>`；首頁的 `<h1>` 用 `sr-only` 隱藏（版面已有頁首站名），內容含網站名稱，不要拿掉。

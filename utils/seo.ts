@@ -2,6 +2,10 @@
 
 export const SITE_NAME = 'Hobby 模時間 Time'
 
+// 結構化資料（WebSite）的網站名稱與別名：讓搜尋引擎把各種寫法的品牌名稱對應到本站
+export const SITE_SCHEMA_NAME = 'Hobby 模時間'
+export const SITE_ALTERNATE_NAMES = ['Hobby 模時間 Time', '模時間', 'Hobby Time', 'Hobby模時間']
+
 // 搜尋引擎可以收錄的固定公開頁面；會員/後台/登入頁面不列入，並由 robots.txt 禁止收錄
 export const SITEMAP_STATIC_PATHS = ['/', '/shop', '/privacy', '/terms']
 export const ROBOTS_DISALLOW_PATHS = ['/User/', '/login', '/signUp']
@@ -17,6 +21,18 @@ export function toAbsoluteUrl(siteUrl: string, path: string): string {
   const base = siteUrl.replace(/\/+$/, '')
   const cleanPath = path.split(/[?#]/)[0] || '/'
   return `${base}${cleanPath.startsWith('/') ? cleanPath : `/${cleanPath}`}`
+}
+
+// 首頁的 WebSite 結構化資料（JSON-LD 字串）；把 < 轉成 <，內容即使含 </script> 也不會跳出 script 標籤
+export function buildWebSiteJsonLd(siteUrl: string): string {
+  const data = {
+    '@context': 'https://schema.org',
+    '@type': 'WebSite',
+    name: SITE_SCHEMA_NAME,
+    alternateName: SITE_ALTERNATE_NAMES,
+    url: toAbsoluteUrl(siteUrl, '/'),
+  }
+  return JSON.stringify(data).replace(/</g, '\\u003c')
 }
 
 function escapeXml(text: string): string {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { SITE_NAME, buildRobotsTxt, buildSitemapXml, toAbsoluteUrl, toPageTitle } from '~/utils/seo'
+import { SITE_ALTERNATE_NAMES, SITE_NAME, SITE_SCHEMA_NAME, buildRobotsTxt, buildSitemapXml, buildWebSiteJsonLd, toAbsoluteUrl, toPageTitle } from '~/utils/seo'
 
 const SITE = 'https://example.com'
 
@@ -39,5 +39,21 @@ describe('buildRobotsTxt', () => {
     const robots = buildRobotsTxt(SITE)
     expect(robots).toContain('Disallow: /User/')
     expect(robots).toContain('Sitemap: https://example.com/sitemap.xml')
+  })
+})
+
+describe('buildWebSiteJsonLd', () => {
+  it('產生 WebSite 結構化資料，網址為首頁', () => {
+    const data = JSON.parse(buildWebSiteJsonLd(`${SITE}/`))
+    expect(data).toEqual({
+      '@context': 'https://schema.org',
+      '@type': 'WebSite',
+      name: SITE_SCHEMA_NAME,
+      alternateName: SITE_ALTERNATE_NAMES,
+      url: 'https://example.com/',
+    })
+  })
+  it('字串裡不出現 <，不會跳出 script 標籤', () => {
+    expect(buildWebSiteJsonLd(SITE)).not.toContain('<')
   })
 })

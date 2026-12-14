@@ -1,5 +1,7 @@
 <template>
     <main class="pt-0 !mt-0">
+        <!-- 頁面主標題只給搜尋引擎與螢幕閱讀器，版面已有頁首站名 -->
+        <h1 class="sr-only">{{ SITE_NAME }}｜模型作品展示與收藏管理</h1>
         <!-- 熱門排行區 -->
         <HomeHighlightBoard />
         <!-- 探索更多模型創作區：篩選 + 展示 -->
@@ -49,6 +51,7 @@
 <script setup lang="ts">
 import type { Model } from "@/types/model"
 import { readQueryCode, toQueryCode } from "~/utils/queryState"
+import { SITE_NAME, buildWebSiteJsonLd } from "~/utils/seo"
 import { useMyModelStore } from "~/store/useMyModelStore"
 
 const { showcaseReadyModels } = useMyModel()
@@ -105,6 +108,12 @@ const { getModelFinishImagePublicUrl } = useMyModelImg()
 usePageSeo(() => {
   const coverImg = latestFinishedModels.value[0]?.finish_infos[0]?.gallery[0]
   return { image: coverImg ? getModelFinishImagePublicUrl(coverImg) : undefined }
+})
+
+// 網站名稱結構化資料：只放首頁（Google 只讀首頁的 WebSite 資料）
+const { siteUrl } = useRuntimeConfig().public
+useHead({
+  script: [{ type: 'application/ld+json', innerHTML: buildWebSiteJsonLd(siteUrl) }],
 })
 
 function reSetFilter() {
