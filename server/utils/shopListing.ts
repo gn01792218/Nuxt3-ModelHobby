@@ -3,6 +3,7 @@ import { MAX_BATCH_LISTINGS } from '~/utils/shopListing'
 import { isBlankRichText, sanitizeDescriptionHtml } from '~/utils/sanitizeDescriptionHtml'
 import { normalizePlatformPriceRule, parsePlatformPriceInput } from '~/utils/platformPrice'
 import { prisma } from '@/server/utils/prisma'
+import { toYouTubeVideoIds } from '~/utils/youtube'
 
 // 商品 API 回傳的關聯資料：購買紀錄只給狀態與件數，不外流進價等成本資訊
 export const listingInclude = {
@@ -21,7 +22,7 @@ export const listingInclude = {
         },
     },
     //購買紀錄對應的完成資訊：商品沒有實拍照時用它的完成照，不用模型的其他完成作品
-    purchaseInfo: { select: { id: true, status: true, amount: true, finishInfo: { select: { id: true, gallery: true } } } },
+    purchaseInfo: { select: { id: true, status: true, amount: true, finishInfo: { select: { id: true, gallery: true, videos: true } } } },
 } as const
 
 // 站長專用的商品 API（上架管理、新增/修改商品）：模型完成資訊多帶名稱並依建立順序排列，給「對應完成資訊」下拉顯示名稱
@@ -45,6 +46,7 @@ export function parseListingBody(body: any): ListingFormRequest {
         quantity: Number(body?.quantity),
         description: body?.description ? sanitizeDescriptionHtml(body.description) : null,
         imgs: Array.isArray(body?.imgs) ? body.imgs.filter((img: unknown) => typeof img === 'string') : [],
+        videos: toYouTubeVideoIds(body?.videos),
         meetupOnly: Boolean(body?.meetupOnly),
         alsoOnShopee: Boolean(body?.alsoOnShopee),
         status: Number(body?.status),

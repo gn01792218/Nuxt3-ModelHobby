@@ -12,6 +12,7 @@ import {
   getListingStatusBadgeColor,
   toPublicListing,
   getListingImages,
+  getListingVideos,
   getLowestPriceListingByModel,
   toBatchListingForm,
 } from '@/utils/shopListing'
@@ -153,7 +154,7 @@ describe('shopListing', () => {
 
   describe('toListingForm', () => {
     it('should keep editable fields and drop relations', () => {
-      const listing = buildListing({ title: '標題', imgs: ['a.webp'], meetupOnly: true, shopeePrice: 1200 })
+      const listing = buildListing({ title: '標題', imgs: ['a.webp'], videos: ['dQw4w9WgXcQ'], meetupOnly: true, shopeePrice: 1200 })
       const form = toListingForm(listing)
       expect(form).toEqual({
         purchaseInfoId: listing.purchaseInfoId,
@@ -163,6 +164,7 @@ describe('shopListing', () => {
         quantity: listing.quantity,
         description: null,
         imgs: ['a.webp'],
+        videos: ['dQw4w9WgXcQ'],
         meetupOnly: true,
         alsoOnShopee: false,
         status: ListingStatus.上架中,
@@ -199,6 +201,22 @@ describe('shopListing', () => {
       const listing = buildListing({ imgs: [] })
       listing.model.finish_infos = [{ id: 9, gallery: ['other.webp'] }] as any
       expect(getListingImages(listing)).toEqual([])
+    })
+  })
+
+  describe('getListingVideos', () => {
+    it('should prefer the listing videos, then the linked finish info videos', () => {
+      const listing = buildListing({ videos: ['listingVid1'] })
+      listing.purchaseInfo.finishInfo = { id: 1, gallery: [], videos: ['finishVid01'] }
+      expect(getListingVideos(listing)).toEqual(['listingVid1'])
+      listing.videos = []
+      expect(getListingVideos(listing)).toEqual(['finishVid01'])
+    })
+
+    it('should return empty when neither has videos', () => {
+      const listing = buildListing({})
+      listing.purchaseInfo.finishInfo = { id: 1, gallery: ['finish.webp'] }
+      expect(getListingVideos(listing)).toEqual([])
     })
   })
 
@@ -259,6 +277,7 @@ describe('shopListing', () => {
         quantity: 2,
         description: '<p>描述</p>',
         imgs: [],
+        videos: [],
         meetupOnly: true,
         alsoOnShopee: true,
         status: ListingStatus.已下架,

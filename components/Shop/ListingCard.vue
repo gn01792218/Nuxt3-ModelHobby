@@ -5,6 +5,7 @@
                 <ModelCoverImage :model="listing.model" :src="getListingImages(listing)[0]" :finish-fallback="false" :alt="title" sizes="50vw sm:33vw lg:300px" />
                 <div class="absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-olive-950/95 to-transparent" />
                 <span v-if="listing.meetupOnly" class="absolute top-2 left-2 rounded-sm bg-earth-600/90 px-2 py-0.5 text-xs font-bold text-earth-50">僅限面交</span>
+                <VideoBadge v-if="getListingVideos(listing).length" class="absolute bottom-2 right-2" />
                 <span v-if="available <= 0" class="absolute top-2 right-2 rounded-sm bg-steel-700/90 px-2 py-0.5 text-xs font-bold text-steel-50">已售完</span>
             </div>
             <!-- 資訊區撐滿剩餘高度，售價列推到底部，同一列卡片的售價對齊 -->

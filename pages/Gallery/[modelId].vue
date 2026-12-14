@@ -48,6 +48,15 @@
         <div v-else-if="saleListing" class="mb-4 flex justify-center">
             <ShopSaleButton :to="`/shop/${saleListing.id}`" :label="`此模型販售中 NT$ ${saleListing.price.toLocaleString('en-US')}`" />
         </div>
+        <!-- 模型本身的影片（例如開箱、介紹），排在各塗裝前面 -->
+        <section v-if="currentModel.videos?.length" class="mb-5 rounded-2xl bg-steel-900/60 p-3 ring-1 ring-steel-500/30 sm:p-5" aria-labelledby="model-videos-title">
+            <h2 id="model-videos-title" class="mb-3 flex items-center gap-2 text-lg font-bold text-steel-50">
+                <UIcon name="i-heroicons-play-circle" class="text-acent-400" /> 影片
+            </h2>
+            <div class="min-w-0">
+                <SwiperThumbs :slider-items="[]" :videos="currentModel.videos" :video-title="`${getModelDisplayName(currentModel)}影片`" />
+            </div>
+        </section>
         <!-- 兩個以上塗裝時提供快速跳轉 -->
         <nav v-if="currentModel.finish_infos.length > 1" class="mb-4 flex flex-wrap justify-center gap-2" aria-label="塗裝快速跳轉">
             <a

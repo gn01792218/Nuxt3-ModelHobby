@@ -4,6 +4,11 @@ export function hasFinishedGallery(model: Model): boolean {
   return !!model.finish_infos?.[0]?.gallery?.length
 }
 
+// 模型本身或任一完成作品有掛影片（卡片角落顯示播放圖示）
+export function hasModelVideo(model: Pick<Model, 'videos' | 'finish_infos'>): boolean {
+  return !!model.videos?.length || !!model.finish_infos?.some(info => info.videos?.length)
+}
+
 export function hasFinishedDate(model: Model): boolean {
   return !!model.finish_infos?.[0]?.finished_date
 }

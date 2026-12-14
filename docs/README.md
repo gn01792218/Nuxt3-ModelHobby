@@ -11,6 +11,7 @@
 - [gallery-detail.md](gallery-detail.md)：展示頁資料來源（單筆公開 API）、模型資訊標籤與塗裝卡片、「探索更多」同類別/品牌/比例隨機清單規則，以及沒有完成照時的選購/詢問引導。
 - [model-filter.md](model-filter.md)：模型品牌/類型/比例/題材篩選共用邏輯（`useModelFilter`），含篩選與排序同步到網址的參數規則。
 - [finish-info-description.md](finish-info-description.md)：完成資訊「描述」欄位的富文本編輯（`RichTextEditor`/`RichTextViewer`）、HTML 清洗規則與描述插圖的 R2 清檔規則（`useDescriptionImageCleanup`）。
+- [video.md](video.md)：模型/完成資訊/商品的 YouTube 影片（只存影片 ID、後台輸入元件、輪播與點擊才載入的播放器、商品影片沿用完成資訊、卡片影片標示）與站長加影片的步驟。
 - [performance.md](performance.md)：效能規則（Prisma JOIN、查詢批次送出、精簡的全站模型清單、公開資料快取與寫入後清除、長列表分批顯示）與尚未實作的優化建議（連線池模式等）。
 - [seo.md](seo.md)：SEO 規則（`usePageSeo` 標題/描述/分享預覽、canonical、詳細頁 404 狀態碼、sitemap 與 robots.txt、首頁網站名稱結構化資料與 h1）。
 - [security.md](security.md)：資安規則（站長身分判斷、公開 API 不外流進價、資料表 RLS、第三方範本存放、安全標頭、註冊蜂蜜罐、收藏頻率限制）與待處理風險清單。

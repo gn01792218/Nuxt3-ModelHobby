@@ -115,6 +115,7 @@ export declare interface Model{
     main_img?:string,
     panting_guid?:string[]
     imgs?:string[],
+    videos?:string[], //YouTube 影片 ID
     PD?:Date, //生產日期
     purchase_infos?:PurchaseInfo[]
     finish_infos:ModelFinishInfo[]

@@ -2,6 +2,7 @@ import type { Prisma } from '@prisma/client'
 import { prisma } from '@/server/utils/prisma'
 import { sanitizeDescriptionHtml } from '~/utils/sanitizeDescriptionHtml'
 import { parsePositiveInt } from '~/utils/parsePositiveInt'
+import { toYouTubeVideoIds } from '~/utils/youtube'
 
 const toStringArray = (value: unknown) => Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []
 
@@ -23,6 +24,7 @@ export function parseFinishInfoBody(body: any) {
             description: sanitizeDescriptionHtml(body?.description),
             process_imgs: toStringArray(body?.process_imgs),
             gallery: toStringArray(body?.gallery),
+            videos: toYouTubeVideoIds(body?.videos),
         },
         purchaseInfoIds: parsePurchaseInfoIds(body?.purchaseInfoIds),
     }
@@ -51,11 +53,11 @@ export async function syncFinishInfoPurchaseInfos(tx: Prisma.TransactionClient, 
 }
 
 // 從購買紀錄這一側設定對應的完成資訊（finishInfoId 為 null 代表取消對應）：完成資訊必須同模型
-// 回傳對應後的完成資訊照片（上架商品沒有實拍照時用），取消對應回傳 null
+// 回傳對應後的完成資訊照片與影片（上架商品沒有實拍照/影片時用），取消對應回傳 null
 export async function linkFinishInfoToPurchaseInfo(purchaseInfoId: number, finishInfoId: number | null) {
     const [purchaseInfo, finishInfo] = await prisma.$transaction([
         prisma.purchaseInfo.findUnique({ where: { id: purchaseInfoId }, select: { modelId: true } }),
-        prisma.modelFinishInfo.findUnique({ where: { id: finishInfoId ?? 0 }, select: { id: true, modelId: true, gallery: true } }),
+        prisma.modelFinishInfo.findUnique({ where: { id: finishInfoId ?? 0 }, select: { id: true, modelId: true, gallery: true, videos: true } }),
     ])
     if (!purchaseInfo) throw createError({ statusCode: 404, message: '找不到這筆購買紀錄' })
     if (finishInfoId !== null && (!finishInfo || finishInfo.modelId !== purchaseInfo.modelId)) {
@@ -68,5 +70,5 @@ export async function linkFinishInfoToPurchaseInfo(purchaseInfoId: number, finis
             throw error
         })
     if (count === 0) throw createError({ statusCode: 404, message: '找不到這筆購買紀錄' })
-    return finishInfo && finishInfoId !== null ? { id: finishInfo.id, gallery: finishInfo.gallery } : null
+    return finishInfo && finishInfoId !== null ? { id: finishInfo.id, gallery: finishInfo.gallery, videos: finishInfo.videos } : null
 }

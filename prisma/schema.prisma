@@ -27,6 +27,7 @@ model MyModel {
   main_img       String?
   panting_guide  String[]         @default([])
   imgs           String[]         @default([])
+  videos         String[]         @default([]) // YouTube 影片 ID
   PD             DateTime?
   purchase_infos PurchaseInfo[]
   finish_infos    ModelFinishInfo[]
@@ -78,6 +79,7 @@ model ModelFinishInfo {
   description   String?
   process_imgs  String[]  @default([])
   gallery       String[]  @default([])
+  videos        String[]  @default([]) // YouTube 影片 ID
   modelId       Int
   model         MyModel   @relation(fields: [modelId], references: [id], onDelete: Cascade)
   purchaseInfos PurchaseInfo[]
@@ -105,6 +107,7 @@ model Listing {
   reserved       Int          @default(0)
   description    String?
   imgs           String[]     @default([])
+  videos         String[]     @default([]) // YouTube 影片 ID
   meetupOnly     Boolean      @default(false)
   alsoOnShopee   Boolean      @default(false)
   status         Int          @default(0)

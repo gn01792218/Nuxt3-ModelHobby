@@ -11,7 +11,8 @@ export default () => {
 
   const finishInfo = ref<CreateFinishInfoRequest>({
     process_imgs: [],
-    gallery: []
+    gallery: [],
+    videos: []
   })
 
   const process_imgs_file_list = ref<File[]>([])

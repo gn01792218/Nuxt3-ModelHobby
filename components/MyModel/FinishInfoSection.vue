@@ -19,7 +19,7 @@
             <RichTextViewer :content="finishInfo.description" class="text-left leading-relaxed text-steel-200" />
         </ExpandableContent>
         <div class="min-w-0">
-            <SwiperThumbs :slider-items="finishInfo.gallery" />
+            <SwiperThumbs :slider-items="finishInfo.gallery" :videos="finishInfo.videos" :video-title="`${finishInfo.title?.trim() || '完成作品'}影片`" />
         </div>
     </section>
 </template>
@@ -27,9 +27,9 @@
 <script setup lang="ts">
 import type { ModelFinishInfo } from '~/types/finishInfo'
 
-// 展示頁的單一塗裝卡片：標題列（標題、完成日期）＋描述＋照片，上下排列；沒有描述時只顯示照片
+// 展示頁的單一塗裝卡片：標題列（標題、完成日期）＋描述＋照片與影片，上下排列；沒有描述時只顯示照片
 const props = defineProps<{
-    finishInfo: Pick<ModelFinishInfo, 'id' | 'title' | 'description' | 'gallery' | 'finished_date'>
+    finishInfo: Pick<ModelFinishInfo, 'id' | 'title' | 'description' | 'gallery' | 'videos' | 'finished_date'>
 }>()
 
 const { formateDateYYYYMM } = useDate()

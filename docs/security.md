@@ -20,12 +20,13 @@
 - 寫入 API 不准把 request body 整包丟給 Prisma，一律用欄位白名單轉換（例如 [server/utils/finishInfo.ts](../server/utils/finishInfo.ts) 的 `parseFinishInfoBody`、`parseListingBody`），避免前端改到 `modelId`、`id`、`userId` 等不該改的欄位。
   - 模型、尺寸、購買紀錄的白名單是 [utils/modelInput.ts](../utils/modelInput.ts) 的 `parseMyModelInput`、`parseModelSizeInput`、`parsePurchaseInfoInput`（純函式，有測試），API 用 [server/utils/requireValidInput.ts](../server/utils/requireValidInput.ts) 的 `requireValidInput` 把檢查失敗轉成 400；新增這類寫入 API 時比照處理。
   - 新增模型的擁有者（`userId`）取登入者，不信任前端傳的值。
+- YouTube 影片只存影片 ID（[utils/youtube.ts](../utils/youtube.ts) 驗證格式），不接受使用者貼的網址或 iframe 語法直接輸出；播放器一律用 `youtube-nocookie.com`、點擊後才載入，iframe 加 `sandbox`（見 [video.md](video.md)）。
 - 富文本一律經 [utils/sanitizeDescriptionHtml.ts](../utils/sanitizeDescriptionHtml.ts) 前後端都清洗，`v-html` 只透過 `RichTextViewer` 輸出。
 - 路由/query 的 id 用 `parsePositiveInt` 解析（見 CLAUDE.md「API 呼叫方式」）。
 - 登入後跳回的 `redirect` 參數一律經 [utils/safeRedirect.ts](../utils/safeRedirect.ts) 的 `getSafeRedirectPath` 過濾，只接受站內相對路徑，避免開放式重新導向；任何地方要導向登入頁（`navigateTo` 或連結/按鈕的 `to`）一律用同檔的 `getLoginRoute` 帶上目前頁面，不要直接寫 `/login`。
 
 ## 濫用防護
-- 安全標頭設在 [nuxt.config.ts](../nuxt.config.ts) 的 `routeRules`（禁止被其他網站嵌入、`nosniff`、Referrer/Permissions Policy）；新增第三方嵌入或需要相機等權限時要同步調整。
+- 安全標頭設在 [nuxt.config.ts](../nuxt.config.ts) 的 `routeRules`（禁止被其他網站嵌入、站內 iframe 只允許本站與 `youtube-nocookie.com`（`frame-src`）、`nosniff`、Referrer/Permissions Policy）；新增第三方嵌入或需要相機等權限時要同步調整。
 - 註冊頁用前端蜂蜜罐（隱藏欄位＋太快送出）擋簡單機器人，判斷在 [utils/botTrap.ts](../utils/botTrap.ts)；疑似機器人時假裝註冊成功、不送出。
 - 收藏/取消收藏依登入帳號限制頻率（[server/utils/favoriteRateLimit.ts](../server/utils/favoriteRateLimit.ts) 的 `FAVORITE_RATE_LIMIT`，兩個動作合併計次），超過回 429；計數存在伺服器記憶體（[utils/rateLimit.ts](../utils/rateLimit.ts)），serverless 多實例時各自計算，屬於基本防護。新增其他一般會員可寫入的 API 時比照加上頻率限制。
 
@@ -34,4 +35,4 @@
 - Supabase Storage：程式已不再上傳到 Supabase Storage，需到 Supabase 後台確認舊 bucket 的 policies 沒有開放匿名上傳/刪除，並移除 [composables/useSupabase.ts](../composables/useSupabase.ts) 未使用的上傳/刪除函式。
 - 註冊防機器人只有前端蜂蜜罐，直接呼叫 Supabase API 的機器人擋不住；要完整防護需在 Supabase 開啟 CAPTCHA（建議 Cloudflare Turnstile），註冊與帳密登入帶 `captchaToken`。
 - R2 上傳/刪除 API（`/api/S3`）信任前端傳入的 bucket 名稱與檔名（限站長），可加 bucket 白名單作為額外防線。
-- 尚未設定完整的 Content-Security-Policy（目前只有 `frame-ancestors`），需盤點 Supabase、R2、Google 登入等外部來源後再加。
+- 尚未設定完整的 Content-Security-Policy（目前只有 `frame-ancestors`、`frame-src`），需盤點 Supabase、R2、Google 登入等外部來源後再加。

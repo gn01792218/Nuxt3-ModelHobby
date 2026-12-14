@@ -67,6 +67,7 @@ export function toListingForm(listing: Listing): ListingFormRequest {
     quantity: listing.quantity,
     description: listing.description ?? null,
     imgs: listing.imgs,
+    videos: listing.videos ?? [],
     meetupOnly: listing.meetupOnly,
     alsoOnShopee: listing.alsoOnShopee,
     status: listing.status,
@@ -78,6 +79,12 @@ export function toListingForm(listing: Listing): ListingFormRequest {
 export function getListingImages(listing: Pick<Listing, 'imgs' | 'purchaseInfo'>): string[] {
   if (listing.imgs.length) return listing.imgs
   return listing.purchaseInfo.finishInfo?.gallery ?? []
+}
+
+// 商品影片：規則同 getListingImages，商品自己沒掛影片時用購買紀錄對應的完成資訊影片
+export function getListingVideos(listing: Pick<Listing, 'videos' | 'purchaseInfo'>): string[] {
+  if (listing.videos?.length) return listing.videos
+  return listing.purchaseInfo.finishInfo?.videos ?? []
 }
 
 // 公開 API 回傳前拿掉 owner 內部欄位（購買紀錄 id、是否同時掛外部平台、手填的平台售價），剩餘數量計算需要的 quantity/reserved 保留
@@ -131,6 +138,7 @@ export function toBatchListingForm(
     quantity: item.quantity,
     description: shared.description ?? null,
     imgs: [],
+    videos: [],
     meetupOnly: item.meetupOnly,
     alsoOnShopee: item.alsoOnShopee,
     status: shared.status,

@@ -77,6 +77,13 @@ describe('modelInput', () => {
       expect(parseMyModelInput({ name_zh: '虎式', imgs: [1] }).error).toBe('圖片格式不正確')
       expect(parseMyModelInput({ name_zh: '虎式', brand: 123 }).error).toBe('品牌格式不正確')
     })
+
+    it('影片只接受 YouTube 影片 ID，去重複並限制支數', () => {
+      expect(parseMyModelInput({ videos: ['dQw4w9WgXcQ', 'dQw4w9WgXcQ'] }, { partial: true }).data).toEqual({ videos: ['dQw4w9WgXcQ'] })
+      expect(parseMyModelInput({ videos: ['https://youtu.be/dQw4w9WgXcQ'] }, { partial: true }).error).toBe('影片格式不正確')
+      const tooMany = Array.from({ length: 11 }, (_, i) => `abcdefghi${String(i).padStart(2, '0')}`)
+      expect(parseMyModelInput({ videos: tooMany }, { partial: true }).error).toBe('影片最多 10 支')
+    })
   })
 
   describe('parseModelSizeInput', () => {

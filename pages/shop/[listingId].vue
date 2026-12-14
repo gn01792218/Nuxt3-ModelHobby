@@ -6,10 +6,12 @@
         <!-- md 以上：主圖在左欄、商品資訊在右欄，縮圖列在第二列橫跨兩欄（圖片區用 md:contents 讓主圖與縮圖直接成為格線項目）；手機依序主圖→縮圖→資訊 -->
         <!-- grid-cols-1 與各區塊的 min-w-0：欄寬不被 Swiper 內部很寬的軌道撐開，避免手機版超出螢幕 -->
         <div class="grid grid-cols-1 gap-6 md:grid-cols-2">
-            <section class="min-w-0" :class="sliderImages.length ? 'md:contents' : ''">
+            <section class="min-w-0" :class="sliderImages.length || sliderVideos.length ? 'md:contents' : ''">
                 <SwiperThumbs
-                    v-if="sliderImages.length"
+                    v-if="sliderImages.length || sliderVideos.length"
                     :slider-items="sliderImages"
+                    :videos="sliderVideos"
+                    :video-title="`${title}影片`"
                     main-class="min-w-0 md:col-start-1 md:row-start-1 md:mb-0"
                     thumbs-class="min-w-0 md:col-span-2 md:row-start-2"
                     :thumbs-per-view-md="6"
@@ -153,6 +155,8 @@ const galleryLink = computed(() => {
 })
 // 實拍照優先，沒有時用購買紀錄對應的完成照；都沒有就不顯示輪播，改用模型主圖
 const sliderImages = computed(() => listing.value ? getListingImages(listing.value) : [])
+// 影片排在圖片後面：商品自己掛的優先，沒有時用購買紀錄對應的完成作品影片
+const sliderVideos = computed(() => listing.value ? getListingVideos(listing.value) : [])
 
 // SEO：分享預覽圖用輪播第一張（實拍照或對應完成照），沒有就用模型主圖
 const { getModelFinishImagePublicUrl, getModelMainImagePublicUrl } = useMyModelImg()

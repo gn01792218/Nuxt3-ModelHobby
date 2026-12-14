@@ -15,11 +15,11 @@ export default defineNuxtConfig({
     },
   },
   routeRules: {
-    //基本安全標頭：禁止被其他網站用 iframe 嵌入（防點擊劫持）、禁止瀏覽器猜測檔案類型、限制 Referer 與裝置權限
+    //基本安全標頭：禁止被其他網站用 iframe 嵌入（防點擊劫持）、站內 iframe 只允許本站與 YouTube 隱私強化網域、禁止瀏覽器猜測檔案類型、限制 Referer 與裝置權限
     "/**": {
       headers: {
         "X-Frame-Options": "SAMEORIGIN",
-        "Content-Security-Policy": "frame-ancestors 'self'",
+        "Content-Security-Policy": "frame-ancestors 'self'; frame-src 'self' https://www.youtube-nocookie.com",
         "X-Content-Type-Options": "nosniff",
         "Referrer-Policy": "strict-origin-when-cross-origin",
         "Permissions-Policy": "camera=(), microphone=(), geolocation=()",

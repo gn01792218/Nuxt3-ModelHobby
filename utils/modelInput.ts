@@ -1,6 +1,7 @@
 import { Currency, SizeUnit } from '~/types/model'
 import { SellingChannel } from '~/types/purchaseInfo'
 import { isValidModelStatus } from '~/utils/modelStatus'
+import { MAX_VIDEOS, isYouTubeVideoId } from '~/utils/youtube'
 
 // 模型、尺寸、購買紀錄寫入 API 的欄位白名單：只挑出允許的欄位並轉成正確型別，前端多送的 id、modelId、userId、關聯資料一律忽略
 // 回傳 { data } 或 { error }（給使用者看的中文訊息）；partial 為 true（修改）時沒帶的欄位不更動，false（新增）時檢查必填欄位
@@ -17,6 +18,12 @@ const readRequiredString: FieldReader = (value, label) => typeof value === 'stri
 const readNullableString: FieldReader = (value, label) => value === null ? null : readString(value, label)
 const readStringArray: FieldReader = (value, label) =>
   Array.isArray(value) && value.every(item => typeof item === 'string') ? value : fail(`${label}格式不正確`)
+// YouTube 影片 ID 清單：每個都要是合法 ID，去重複，最多 MAX_VIDEOS 支
+const readYouTubeVideoIds: FieldReader = (value, label) => {
+  if (!Array.isArray(value) || !value.every(isYouTubeVideoId)) return fail(`${label}格式不正確`)
+  const ids = [...new Set(value)]
+  return ids.length > MAX_VIDEOS ? fail(`${label}最多 ${MAX_VIDEOS} 支`) : ids
+}
 const readNullableDate: FieldReader = (value, label) => {
   if (value === null || value === '') return null
   const date = typeof value === 'string' || typeof value === 'number' || value instanceof Date ? new Date(value) : null
@@ -129,6 +136,7 @@ const myModelFields: Record<string, FieldSpec> = {
   main_img: { label: '主圖', read: readNullableString },
   panting_guide: { label: '塗裝指南', read: readStringArray },
   imgs: { label: '圖片', read: readStringArray },
+  videos: { label: '影片', read: readYouTubeVideoIds },
   PD: { label: '出廠日期', read: readNullableDate },
 }
 
@@ -144,6 +152,7 @@ export type MyModelInput = {
   main_img?: string | null
   panting_guide?: string[]
   imgs?: string[]
+  videos?: string[]
   PD?: Date | null
 }
 

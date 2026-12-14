@@ -41,6 +41,9 @@
                     <input type="file" id="model_main_img" @change="async (e)=> main_img_file =await handleUploadMutipleImgs(e, ref(previewImg))">
                     <NuxtImg v-show="previewImg[0]" format="webp" width="200" :src="previewImg[0]" alt="預覽圖"/>
                 </MyFormGroup>
+                <MyFormGroup label="YouTube 影片（展示頁上方的影片區，例如開箱、介紹）">
+                    <VideoLinksInput v-model="editModel.videos" />
+                </MyFormGroup>
                 <UButton class="mr-5" v-show="currentModel" label="確認修改" color="primary" @click="fetchUpdateModel" />
                 <UButton v-show="currentModel" label="重置資料" color="secondary" variant="outline" @click="resetData" />
             </div>

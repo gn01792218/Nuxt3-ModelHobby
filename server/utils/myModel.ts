@@ -17,6 +17,7 @@ export const publicFinishInfoSelect = {
     description: true,
     process_imgs: true,
     gallery: true,
+    videos: true,
     modelId: true,
 } as const
 
@@ -41,7 +42,8 @@ export const publicModelListSelect = {
     type: true,
     theme: true,
     main_img: true,
-    finish_infos: { select: { id: true, title: true, finished_date: true, gallery: true, modelId: true } },
+    videos: true,
+    finish_infos: { select: { id: true, title: true, finished_date: true, gallery: true, videos: true, modelId: true } },
     favorites: { select: { userId: true } },
 } as const
 

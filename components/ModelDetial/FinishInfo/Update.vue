@@ -31,6 +31,9 @@
                         @click="deleteGalleryUploadImg(index)" />
                 </div>
             </MyFormGroup>
+            <MyFormGroup label="YouTube 影片">
+                <VideoLinksInput v-model="finishInfo.videos" />
+            </MyFormGroup>
             <div class="ml-auto flex">
                 <UButton class="block mr-5" label="確認修改" @click="fetchUpdateFinishInfo" color="primary" />
                 <UButton class="block" label="取消" @click="requestClose" color="secondary" variant="outline" />
@@ -77,10 +80,10 @@ const { uploadMultipleImagesToS3, processRemoveFinishInfoImgs } = useS3()
 const isOpen = computed(() => props.isOpen)
 const originalDescription = ref('') //記錄修改前的描述：取消時還原，並用來判斷哪些描述圖片要清掉
 //開啟時記下可編輯欄位的原值：編輯是直接改 props.finishInfo，取消時整份還原
-type EditableFields = Pick<ModelFinishInfo, 'title' | 'finished_date' | 'process_imgs' | 'gallery'>
+type EditableFields = Pick<ModelFinishInfo, 'title' | 'finished_date' | 'process_imgs' | 'gallery' | 'videos'>
 let originalFields: EditableFields | null = null
 function pickEditableFields(info: ModelFinishInfo): EditableFields {
-    return { title: info.title, finished_date: info.finished_date, process_imgs: [...(info.process_imgs ?? [])], gallery: [...(info.gallery ?? [])] }
+    return { title: info.title, finished_date: info.finished_date, process_imgs: [...(info.process_imgs ?? [])], gallery: [...(info.gallery ?? [])], videos: [...(info.videos ?? [])] }
 }
 const { reset: resetDescriptionImgs, onImageUploaded: onDescriptionImageUploaded, cleanup: cleanupDescriptionImgs } = useDescriptionImageCleanup()
 onMounted(()=>{
@@ -91,7 +94,7 @@ const selectedPurchaseInfoIds = ref<number[]>([]) //對應的購買紀錄（存�
 //圖片比既有圖片清單與新選的檔案數（預覽圖由下方 watch 稍後才帶入，不能拿來比）
 const { isDirty, markClean } = useFormDirty(() => [
     props.finishInfo?.title, props.finishInfo?.description, props.finishInfo?.finished_date, selectedPurchaseInfoIds.value,
-    props.finishInfo?.process_imgs, props.finishInfo?.gallery, process_imgs_file_list.value.length, gallery_imgs_file_list.value.length,
+    props.finishInfo?.process_imgs, props.finishInfo?.gallery, process_imgs_file_list.value.length, gallery_imgs_file_list.value.length, props.finishInfo?.videos,
 ])
 //每次打開面板重新記錄原描述、目前對應的購買紀錄與描述圖片候選
 watch(isOpen, (open) => {
@@ -103,7 +106,7 @@ watch(isOpen, (open) => {
     markClean()
 }, { immediate: true })
 
-//取消（取消、點外面、確認放棄修改都會呼叫）：標題、描述、完成日期、圖片清單都還原成開啟時的內容，並清掉這次上傳但沒存成功的圖片
+//取消（取消、點外面、確認放棄修改都會呼叫）：標題、描述、完成日期、圖片與影片清單都還原成開啟時的內容，並清掉這次上傳但沒存成功的圖片
 function cancel() {
     if (props.finishInfo && originalFields) {
         //儲存失敗時新上傳的圖已加進清單但沒存進資料庫，屬於這次流程上傳的孤兒檔

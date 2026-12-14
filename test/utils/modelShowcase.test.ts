@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { hasFinishedGallery, hasFinishedDate, isShowcaseReady, getModelDisplayName, getModelInfoTags } from '@/utils/modelShowcase'
+import { hasFinishedGallery, hasFinishedDate, hasModelVideo, isShowcaseReady, getModelDisplayName, getModelInfoTags } from '@/utils/modelShowcase'
 import { ModelBrand, ModelScale, ModelTheme, ModelType, type Model } from '~/types/model'
 
 describe('getModelInfoTags', () => {
@@ -36,6 +36,14 @@ describe('modelShowcase', () => {
 
     it('should return false when there are no finish_infos', () => {
       expect(hasFinishedGallery(buildModel())).toBe(false)
+    })
+  })
+
+  describe('hasModelVideo', () => {
+    it('should detect videos on the model or any finish info', () => {
+      expect(hasModelVideo(buildModel({ videos: ['dQw4w9WgXcQ'] }))).toBe(true)
+      expect(hasModelVideo(buildModel({ finish_infos: [{ videos: [] }, { videos: ['dQw4w9WgXcQ'] }] as any }))).toBe(true)
+      expect(hasModelVideo(buildModel({ videos: [], finish_infos: [{ gallery: ['a.jpg'] }] as any }))).toBe(false)
     })
   })
 

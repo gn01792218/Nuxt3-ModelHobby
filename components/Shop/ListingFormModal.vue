@@ -44,6 +44,9 @@
                     />
                 </div>
             </MyFormGroup>
+            <MyFormGroup label="YouTube 影片（未加入時使用對應完成資訊的影片）">
+                <VideoLinksInput v-model="form.videos" />
+            </MyFormGroup>
             <UCheckbox v-model="form.meetupOnly" label="僅限面交（尺寸超過超商限制）" />
             <UCheckbox v-model="form.alsoOnShopee" label="同時掛在蝦皮（有人下單時提醒下架蝦皮）" />
             <MyFormGroup v-if="form.alsoOnShopee" label="蝦皮售價（台幣，留空依加價規則）">
@@ -158,6 +161,7 @@ function buildForm(): ListingFormRequest {
         quantity: listing?.quantity ?? props.source.purchaseInfo.amount,
         description: listing?.description ?? '',
         imgs: listing?.imgs ?? [],
+        videos: [...(listing?.videos ?? [])],
         meetupOnly: listing?.meetupOnly ?? false,
         alsoOnShopee: listing?.alsoOnShopee ?? false,
         status: listing?.status ?? ListingStatus.上架中,

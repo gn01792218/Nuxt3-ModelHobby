@@ -31,6 +31,9 @@
                         @click="deleteGalleryUploadImg(index)" />
                 </div>
             </MyFormGroup>
+            <MyFormGroup label="YouTube 影片">
+                <VideoLinksInput v-model="finishInfo.videos" />
+            </MyFormGroup>
             <div class="ml-auto flex">
                 <UButton class="block mr-5" label="確認修改" @click="fetchCreateFinishInfo" color="primary" />
                 <UButton class="block" label="取消" @click="requestClose" color="secondary" variant="outline" />
@@ -77,7 +80,8 @@ const selectedPurchaseInfoIds = ref<number[]>([]) //對應的購買紀錄，不�
 function resetData(){
     finishInfo.value = {
         process_imgs:[],
-        gallery:[]
+        gallery:[],
+        videos:[]
     }
     previewProcessImgs.value = []
     previewGalleryImgs.value = []
@@ -88,7 +92,7 @@ const { reset: resetDescriptionImgs, onImageUploaded: onDescriptionImageUploaded
 //有修改時點外面不會關閉，改為確認是否放棄（FormModal）；圖片只比數量
 const { isDirty, markClean } = useFormDirty(() => [
     finishInfo.value.title, finishInfo.value.description, finishInfo.value.finished_date, selectedPurchaseInfoIds.value,
-    previewProcessImgs.value.length, previewGalleryImgs.value.length,
+    previewProcessImgs.value.length, previewGalleryImgs.value.length, finishInfo.value.videos,
 ])
 watch(isOpen, (open) => {
     if (!open) return
