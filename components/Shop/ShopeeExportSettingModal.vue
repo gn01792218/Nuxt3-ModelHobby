@@ -3,7 +3,7 @@
         <div class="space-y-4 p-4">
             <div>
                 <h2 class="text-lg font-bold">蝦皮匯出設定</h2>
-                <p class="mt-1 text-sm text-steel-500">匯出蝦皮批次上架 Excel 時，所有商品共用這裡的分類、物流與加價規則，個別商品可上傳後到蝦皮「尚未刊登」調整。</p>
+                <p class="mt-1 text-sm text-steel-500">匯出蝦皮批次上架 Excel 時，所有商品共用這裡的範本、分類、物流與加價規則，個別商品可上傳後到蝦皮「尚未刊登」調整。</p>
             </div>
             <MyFormGroup label="蝦皮售價加價規則（四捨五入到整數）">
                 <div class="flex flex-wrap items-center gap-2">
@@ -32,6 +32,7 @@
                     <UCheckbox v-for="channel in SHOPEE_CHANNELS" :key="channel" v-model="form.channels" :value="channel" :label="channel" />
                 </div>
             </fieldset>
+            <ShopShopeeTemplateField class="border-t border-steel-200 pt-4" />
             <p v-if="errorMessage" class="text-sm text-acent-500" role="alert">{{ errorMessage }}</p>
             <div class="flex justify-end gap-3">
                 <UButton label="取消" color="gray" variant="outline" :disabled="saving" @click="isOpen = false" />

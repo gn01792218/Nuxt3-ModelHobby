@@ -67,6 +67,19 @@ export declare interface ShopeeExportSetting {
     priceRule: PriceRule | null
 }
 
+// 已儲存的蝦皮範本（全站一份，限 owner）：設定彈窗只讀檔名與儲存時間，匯出時才讀檔案內容（data 為 base64）
+export declare interface ShopeeExportTemplateInfo {
+    fileName: string
+    updatedAt: string
+}
+export declare interface ShopeeExportTemplateFile extends ShopeeExportTemplateInfo {
+    data: string
+}
+export declare interface ShopeeExportTemplateRequest {
+    fileName: string
+    data: string
+}
+
 export declare interface ListingFormRequest {
     purchaseInfoId: number
     title?: string | null

@@ -16,4 +16,9 @@ describe('isPublicDataWrite', () => {
     expect(isPublicDataWrite('POST', '/api/auth/login')).toBe(false)
     expect(isPublicDataWrite('POST', '/api/shopping')).toBe(false)
   })
+  it('站長專用、與公開資料無關的寫入不清快取', () => {
+    expect(isPublicDataWrite('PUT', '/api/shop/shopee-export-template')).toBe(false)
+    expect(isPublicDataWrite('DELETE', '/api/shop/shopee-export-template')).toBe(false)
+    expect(isPublicDataWrite('PUT', '/api/shop/shopee-export-setting')).toBe(true)
+  })
 })

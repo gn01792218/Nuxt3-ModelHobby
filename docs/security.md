@@ -13,7 +13,8 @@
 - store 的 `allModelList` 一律先載公開版，站長在瀏覽器端改載完整版（[composables/useFetchMyModels.ts](../composables/useFetchMyModels.ts)）；站長身分消失（登出、換帳號）時 [app.vue](../app.vue) 用 `loadPublicModels` 換回公開版，抓取失敗就清空，不保留完整版。前台畫面只能用公開欄位，進價、賣出價、賣出通路、購買商家/平台、日期只能在後台畫面使用。
 - 公開資料快取（[server/utils/publicCache.ts](../server/utils/publicCache.ts)）只准放對所有訪客相同、已經過公開欄位過濾的資料，不准放站長版資料、使用者個資或依登入者而不同的內容；整頁 HTML 不做 CDN 快取（SSR 會讀登入 cookie，頁面可能帶有登入者資料）。sitemap 只列公開清單裡的頁面，robots.txt 禁止收錄會員/後台/登入頁面（[utils/seo.ts](../utils/seo.ts)）。
 - 公開商品 API 的規則見 [shop.md](shop.md)（`toPublicListing`、聯絡資訊需登入）；公開商品 API 一律用 `listingInclude`，`ownerListingInclude` 只用在限站長的 API；外部平台售價只公開算好的比價售價（`platformPrices`，站長確認要對外比價），手填售價與加價規則不公開，沒有比價的商品也不透露是否同時掛平台。
-- 第三方平台的範本或匯出檔（例如蝦皮批次上架範本，含賣場 ID）只在瀏覽器處理，不上傳伺服器、不 commit 進 repo；匯出內容只用售價與公開圖片網址，不帶進價、購買商家。
+- 第三方平台的範本或匯出檔（例如蝦皮批次上架範本，含賣場 ID）不放 R2（公開 bucket）、不 commit 進 repo；需要保存時存資料庫、讀寫限 owner、回應帶 `Cache-Control: no-store`（見 [shop.md](shop.md)）；匯出內容只用售價與公開圖片網址，不帶進價、購買商家。
+- 資料庫 `public` schema 的資料表一律開啟 RLS 且不建 policy：資料只經 server API 以 Prisma（資料表擁有者連線，不受 RLS 影響）存取，前端不直接用 Supabase client 查表，避免 anon key 透過 Supabase REST 繞過 `requireOwner`。新增資料表時在建表 SQL 加 `ENABLE ROW LEVEL SECURITY`，或執行 [prisma/sql/enable-rls-all-tables.sql](../prisma/sql/enable-rls-all-tables.sql)。
 
 ## 輸入與輸出
 - 寫入 API 不准把 request body 整包丟給 Prisma，一律用欄位白名單轉換（例如 [server/utils/finishInfo.ts](../server/utils/finishInfo.ts) 的 `parseFinishInfoBody`、`parseListingBody`），避免前端改到 `modelId`、`id`、`userId` 等不該改的欄位。

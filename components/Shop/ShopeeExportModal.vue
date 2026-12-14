@@ -4,29 +4,23 @@
             <div>
                 <h2 class="text-lg font-bold">匯出蝦皮批次上架 Excel（{{ listings.length }} 筆）</h2>
                 <p class="mt-1 text-sm text-steel-500">
-                    請先到蝦皮賣家中心「我的商品 &gt; 批次工具 &gt; 新增商品」下載範本（.xlsx），選擇後會在瀏覽器裡直接填好商品資料讓你下載，範本不會上傳到本站。
+                    用「蝦皮匯出設定」儲存的範本，在瀏覽器裡填好商品資料讓你下載。
                 </p>
             </div>
 
             <section class="space-y-1 rounded-md p-3 text-sm ring-1 ring-steel-300">
+                <p v-if="!templateLoaded">範本：讀取中…</p>
+                <p v-else-if="templateFailed" class="flex flex-wrap items-center gap-2 text-acent-600">
+                    範本讀取失敗
+                    <UButton size="xs" label="重試" color="primary" variant="link" :padded="false" @click="loadTemplate" />
+                </p>
+                <p v-else-if="template" class="flex min-w-0 gap-1">範本：<TruncateText :text="describeShopeeTemplate(template)" class="min-w-0" /></p>
+                <p v-else class="font-medium text-acent-600">尚未儲存蝦皮範本，請先到「蝦皮匯出設定」選擇範本</p>
                 <p>分類代碼：{{ setting.categoryId || '不填（由蝦皮推薦）' }}</p>
                 <p>開啟的物流：{{ setting.channels.join('、') || '尚未設定' }}</p>
                 <p>蝦皮售價：有手填的用手填價，其餘{{ describePriceRule(setting.priceRule) }}</p>
-                <UButton size="xs" label="修改蝦皮匯出設定" color="primary" variant="link" :padded="false" @click="emit('open-setting')" />
+                <UButton size="xs" :label="templateLoaded && !templateFailed && !template ? '前往蝦皮匯出設定選擇範本' : '修改蝦皮匯出設定'" color="primary" variant="link" :padded="false" @click="emit('open-setting')" />
             </section>
-
-            <MyFormGroup label="蝦皮範本">
-                <input
-                    ref="fileInput"
-                    type="file"
-                    accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-                    class="block w-full text-sm file:mr-3 file:rounded file:border-0 file:bg-main-600 file:px-3 file:py-1.5 file:text-white"
-                    aria-label="選擇蝦皮範本"
-                    :disabled="exporting"
-                    @change="onFileChange"
-                >
-                <p class="mt-1 text-xs text-steel-500">若下載的是 .xls，請先用 Excel 另存成 .xlsx。請選空白範本，不要選已經匯出過的檔案。</p>
-            </MyFormGroup>
 
             <p class="text-sm font-medium">可匯出 {{ plan.rows.length }} 筆<template v-if="plan.skipped.length">，略過 {{ plan.skipped.length }} 筆</template></p>
             <ShopShopeeExportIssueList v-if="plan.skipped.length" title="不會匯出" color="acent" :issues="plan.skipped" />
@@ -51,8 +45,10 @@
 
 <script setup lang="ts">
 import useShopAPI from "~/composables/api/useShopAPI"
-import type { Listing, ShopeeExportSetting } from "~/types/shop"
+import type { Listing, ShopeeExportSetting, ShopeeExportTemplateFile, ShopeeExportTemplateInfo } from "~/types/shop"
+import { base64ToBytes } from "~/utils/base64"
 import { buildShopeeExportPlan, normalizeShopeeExportSetting } from "~/utils/shopeeExport"
+import { describeShopeeTemplate } from "~/utils/shopeeTemplateFile"
 import { fillShopeeTemplate } from "~/utils/shopeeWorkbook"
 
 // 「修改蝦皮匯出設定」由父層先關掉這個彈窗再開設定彈窗（避免兩個彈窗疊在一起），設定關閉後重新打開時會重新讀取設定
@@ -64,15 +60,17 @@ const emit = defineEmits<{
 }>()
 const isOpen = defineModel<boolean>({ default: false })
 
-const { getShopeeExportSetting } = useShopAPI()
+const { getShopeeExportSetting, getShopeeExportTemplateInfo, getShopeeExportTemplateFile } = useShopAPI()
 const { setSetting } = useShopeeExportSetting()
 const { getModelFinishImagePublicUrl } = useMyModelImg()
 const { sendToast } = useMyToast()
 
 const setting = ref<ShopeeExportSetting>({ categoryId: '', channels: [], priceRule: null })
 const settingLoaded = ref(false)
-const template = ref<ArrayBuffer | null>(null)
-const fileInput = ref<HTMLInputElement | null>(null)
+//開啟時只讀檔名與儲存時間，按下載才讀檔案內容；templateFailed 為讀取失敗（不是沒有範本）
+const template = ref<ShopeeExportTemplateInfo | null>(null)
+const templateLoaded = ref(false)
+const templateFailed = ref(false)
 const exporting = ref(false)
 const errorMessage = ref('')
 
@@ -90,24 +88,37 @@ async function loadSetting() {
 watch(isOpen, (open) => {
     if (!open) return
     errorMessage.value = ''
-    template.value = null
-    if (fileInput.value) fileInput.value.value = ''
     loadSetting()
+    loadTemplate()
 }, { immediate: true })
 
-async function onFileChange(event: Event) {
-    errorMessage.value = ''
-    const file = (event.target as HTMLInputElement).files?.[0]
-    template.value = file ? await file.arrayBuffer() : null
+async function loadTemplate() {
+    templateLoaded.value = false
+    templateFailed.value = false
+    const result = await getShopeeExportTemplateInfo()
+    template.value = result?.template ?? null
+    templateFailed.value = !result
+    templateLoaded.value = true
+}
+
+//檔案請求失敗時 fetchApiBase 已跳錯誤通知，回傳 null 不再重複提示
+function readTemplateFile(file: ShopeeExportTemplateFile): ArrayBuffer | string {
+    const bytes = base64ToBytes(file.data)
+    if (!bytes) return '讀取範本失敗，請到「蝦皮匯出設定」重新選擇範本'
+    return bytes.buffer as ArrayBuffer
 }
 
 async function download() {
     if (!template.value) return
     errorMessage.value = ''
     exporting.value = true
-    const result = await fillShopeeTemplate(template.value, plan.value.rows, setting.value.channels)
-        .catch(() => '匯出失敗，請確認範本檔案後再試一次')
+    const file = await getShopeeExportTemplateFile()
+    const buffer = file ? readTemplateFile(file) : null
+    const result = typeof buffer === 'string' || buffer === null
+        ? buffer
+        : await fillShopeeTemplate(buffer, plan.value.rows, setting.value.channels).catch(() => '匯出失敗，請確認範本檔案後再試一次')
     exporting.value = false
+    if (result === null) return
     if (typeof result === 'string') {
         errorMessage.value = result
         return

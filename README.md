@@ -91,6 +91,7 @@ NUXT_IMAGE_PROVIDER=ipx 即可
 ```
 npx prisma db push
 ```
+推送後（含之後新增資料表時）到 Supabase SQL Editor 執行 `prisma/sql/enable-rls-all-tables.sql`，所有資料表開啟 RLS，規則見 [docs/security.md](docs/security.md)。
 
 # 使用Netilfy進行本地開發
 ## 先安裝Netilfy Cli

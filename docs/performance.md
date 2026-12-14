@@ -16,7 +16,7 @@
 
 ## 公開資料快取
 - 對所有訪客相同的公開資料（模型清單、單一模型詳細資料、全部上架商品）用 [server/utils/publicCache.ts](../server/utils/publicCache.ts) 的 `getCachedPublicData` 快取；正式站存 Netlify Blobs（綁定部署、強一致讀取），本機開發存記憶體（[nuxt.config.ts](../nuxt.config.ts) 的 `nitro.storage`/`devStorage`）。
-- 寫入 API 成功後在回應送出前清掉全部公開快取（[server/plugins/publicCacheInvalidation.ts](../server/plugins/publicCacheInvalidation.ts)），哪些路徑會觸發由 [utils/publicCachePolicy.ts](../utils/publicCachePolicy.ts) 判斷；新的寫入 API 放在 `/api/myModels`、`/api/shop`、`/api/favorites` 底下就會自動清除，放在其他路徑且會影響公開資料時要把路徑加進去。
+- 寫入 API 成功後在回應送出前清掉全部公開快取（[server/plugins/publicCacheInvalidation.ts](../server/plugins/publicCacheInvalidation.ts)），哪些路徑會觸發由 [utils/publicCachePolicy.ts](../utils/publicCachePolicy.ts) 判斷；新的寫入 API 放在 `/api/myModels`、`/api/shop`、`/api/favorites` 底下就會自動清除，放在其他路徑且會影響公開資料時要把路徑加進去；放在這些路徑底下、但確定與公開資料無關的站長專用寫入（例如蝦皮範本）加進排除清單，避免無謂清快取。
 - 快取另有一小時的最長存活時間，只是避免清除與重新寫入交錯時留下舊資料，不要拿來取代寫入後清除。
 - 查無資料（`null`）不寫入快取；快取讀寫失敗時退回直接查資料庫，不讓快取問題擋住頁面。
 - Netlify Blobs 只有 Functions 2.0（`netlify` preset）才會自動連線，[nuxt.config.ts](../nuxt.config.ts) 的 `compatibilityDate` 不要改回 `2024-05-07` 以前（會變成 Lambda 模式的 `netlify-legacy`，快取每次都失敗）。

@@ -21,8 +21,9 @@
   - 不帶標題與實拍照（標題顯示展示名稱、商品圖照 `getListingImages` 規則退回），要補請上架後逐筆編輯。
   - 能建的先建：前端與 server 都逐筆用 `validateListingInput` 檢查（單筆轉換用 `toBatchListingForm`），合法的建立、不合法的留在彈窗顯示原因。一次最多 `MAX_BATCH_LISTINGS` 筆。
 - 匯出蝦皮批次上架 Excel：上架管理「已上架」勾選後按「匯出蝦皮 Excel」開 [components/Shop/ShopeeExportModal.vue](../components/Shop/ShopeeExportModal.vue)。
-  - 蝦皮範本第 2 列含賣場專屬資訊，不自己產生檔案：使用者選從蝦皮「我的商品 > 批次工具 > 新增商品」下載的空白範本（.xlsx），在瀏覽器裡用 [utils/shopeeWorkbook.ts](../utils/shopeeWorkbook.ts) 的 `fillShopeeTemplate` 從第 7 列填入後下載，範本不上傳伺服器、不放進 repo；exceljs 只在匯出時動態載入。
-  - 欄位依範本第 1 列代碼對應、物流欄位依第 3 列名稱對應（`resolveShopeeTemplateColumns`），範本改版缺欄位時擋下並提示重新下載。
+  - 蝦皮範本第 2 列含賣場專屬資訊，不自己產生檔案：使用者從蝦皮「我的商品 > 批次工具 > 新增商品」下載空白範本（.xlsx），在「蝦皮匯出設定」選擇後存進資料庫（[components/Shop/ShopeeTemplateField.vue](../components/Shop/ShopeeTemplateField.vue)，選檔即存、可更換或刪除），匯出時讀出在瀏覽器裡用 [utils/shopeeWorkbook.ts](../utils/shopeeWorkbook.ts) 的 `fillShopeeTemplate` 從第 7 列填入後下載；範本不放 R2、不放進 repo；exceljs 只在讀寫範本時動態載入。
+  - 範本存 `ShopeeExportTemplate`（全站一筆、id 固定 1），API 在 `/api/shop/shopee-export-template`（`GET` 只回檔名與儲存時間（包成 `{ template }`，沒儲存過為 null）、`GET /file` 回 base64 檔案內容且不快取、`PUT` 儲存、`DELETE` 刪除），讀寫都限 owner、寫入不清公開快取；儲存前瀏覽器用 `validateShopeeTemplate` 檢查格式，伺服器用 [utils/shopeeTemplateFile.ts](../utils/shopeeTemplateFile.ts) 的 `parseShopeeTemplateUpload` 檢查副檔名、大小上限（`SHOPEE_TEMPLATE_MAX_BYTES`）與 xlsx 檔頭。
+  - 欄位依範本第 1 列代碼對應、物流欄位依第 3 列名稱對應（`resolveShopeeTemplateColumns`），範本改版缺欄位時擋下並提示重新下載後到設定更換。
   - 每筆要填的內容與檢查規則在 [utils/shopeeExport.ts](../utils/shopeeExport.ts) 的 `buildShopeeExportPlan`：售價為蝦皮售價（`getPlatformPrice`）、名稱為本站標題結尾加斜線格式比例（`getShopeeTitle`，例如 1/72；無比例或標題已含該比例時不加，本站標題不受影響）、描述只放上架描述轉純文字、不附加模型資訊（`buildShopeeDescription`，超過 3000 字截短）、主商品貨號 `MH-{商品id}`、庫存為可買數量、圖片照 `getListingImages` 轉公開網址最多 9 張、危險物品一律填 No；規格、重量、尺寸等其他欄位留空，商品屬性（例如限制級商品、材質、保固、商品保存狀況）不在基礎模板內，要到蝦皮補。
   - 略過不匯出：沒勾「同時掛蝦皮」、名稱（含結尾比例）不是 10～60 字、描述不到 3 字、蝦皮售價超出蝦皮範圍、可買數量為 0；照樣匯出但提醒：本站非上架中、沒手填蝦皮售價也沒設加價規則（以本站售價匯出）、描述被截短、沒有圖片、主圖片與同一份匯出的其他商品重複（蝦皮規定主圖片不可重複，第二筆起留空）。
   - 分類代碼、預設開啟的物流與蝦皮加價規則存 `ShopeeExportSetting`（全站一筆、id 固定 1；加價規則拆成 `priceRuleMode`/`priceRuleValue` 欄位，轉換用 `normalizeShopeeExportSetting`、`toShopeeExportSettingData`），在「上架基礎設置 → 蝦皮匯出設定」編輯（[components/Shop/ShopeeExportSettingModal.vue](../components/Shop/ShopeeExportSettingModal.vue)）；分類留空代表讓蝦皮推薦，物流至少一種、只能選 `SHOPEE_CHANNELS`。API 在 `/api/shop/shopee-export-setting`，讀寫都限 owner。

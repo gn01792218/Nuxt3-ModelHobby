@@ -1,4 +1,4 @@
-import type { BatchListingRequest, BatchListingResult, Listing, ListingConditionText, ListingFormRequest, ListingTemplate, ListingTemplateRequest, PublicListing, SellListingRequest, SellListingResponse, ShopContactInfo, ShopeeExportSetting } from "~/types/shop";
+import type { BatchListingRequest, BatchListingResult, Listing, ListingConditionText, ListingFormRequest, ListingTemplate, ListingTemplateRequest, PublicListing, SellListingRequest, SellListingResponse, ShopContactInfo, ShopeeExportSetting, ShopeeExportTemplateFile, ShopeeExportTemplateInfo, ShopeeExportTemplateRequest } from "~/types/shop";
 import useApiBase from "./useApiBase";
 import { pickFreshCache } from "~/utils/freshCache";
 
@@ -137,7 +137,30 @@ export default () => {
     return setting as ShopeeExportSetting | null
   }
 
+  //owner：已儲存的蝦皮範本（含賣場 ID，存在資料庫）；info 只有檔名與儲存時間，file 才帶檔案內容
+  //info 請求失敗回傳 null，沒儲存過範本回傳 { template: null }
+  async function getShopeeExportTemplateInfo() {
+    const result = await fetchApiBase(`/api/shop/shopee-export-template`, "get")
+    return result as { template: ShopeeExportTemplateInfo | null } | null
+  }
+  async function getShopeeExportTemplateFile() {
+    const file = await fetchApiBase(`/api/shop/shopee-export-template/file`, "get")
+    return file as ShopeeExportTemplateFile | null
+  }
+  async function updateShopeeExportTemplate(payload: ShopeeExportTemplateRequest) {
+    const info = await fetchApiBase(`/api/shop/shopee-export-template`, "put", payload)
+    return info as ShopeeExportTemplateInfo | null
+  }
+  async function deleteShopeeExportTemplate() {
+    const result = await fetchApiBase(`/api/shop/shopee-export-template`, "delete")
+    return !!result
+  }
+
   return {
+    getShopeeExportTemplateInfo,
+    getShopeeExportTemplateFile,
+    updateShopeeExportTemplate,
+    deleteShopeeExportTemplate,
     getShopeeExportSetting,
     updateShopeeExportSetting,
     getContactInfo,

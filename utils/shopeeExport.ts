@@ -4,7 +4,7 @@ import { getListingAvailable, getListingImages, getListingTitle } from "./shopLi
 import { PLATFORM_PRICE_MAX, getPlatformPrice, normalizePlatformPriceRule, validatePlatformPriceRule } from "./platformPrice"
 
 // 蝦皮批次上架範本（賣家中心「我的商品 > 批次工具 > 新增商品」下載的基礎模板）的格式
-// 範本第 2 列含賣場專屬資訊，所以不自己產生檔案，一律填進使用者選的範本
+// 範本第 2 列含賣場專屬資訊，所以不自己產生檔案，一律填進使用者在設定儲存的範本
 export const SHOPEE_TEMPLATE_SHEET = '上傳模板'
 export const SHOPEE_KEY_ROW = 1 //欄位代碼（例如 ps_product_name|1|0，取 | 前面）
 export const SHOPEE_LABEL_ROW = 3 //欄位中文名稱，物流欄位用這列的物流名稱對應

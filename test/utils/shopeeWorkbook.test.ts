@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import ExcelJS from 'exceljs'
-import { fillShopeeTemplate } from '@/utils/shopeeWorkbook'
+import { fillShopeeTemplate, validateShopeeTemplate } from '@/utils/shopeeWorkbook'
 import { SHOPEE_COLUMNS, SHOPEE_DATA_START_ROW, SHOPEE_IMAGE_COLUMNS, SHOPEE_TEMPLATE_SHEET, type ShopeeExportRow } from '@/utils/shopeeExport'
 
 const KEYS = [...Object.values(SHOPEE_COLUMNS), ...SHOPEE_IMAGE_COLUMNS]
@@ -47,5 +47,17 @@ describe('fillShopeeTemplate', () => {
     expect(await fillShopeeTemplate(await buildTemplate({ withData: true }), rows, CHANNELS)).toContain('空白範本')
     expect(await fillShopeeTemplate(await buildTemplate(), rows, ['蝦皮店到店'])).toContain('蝦皮匯出設定')
     expect(await fillShopeeTemplate(await buildTemplate(), [], CHANNELS)).toBe('沒有可以匯出的商品')
+  })
+})
+
+describe('validateShopeeTemplate', () => {
+  it('空白基礎模板通過檢查', async () => {
+    expect(await validateShopeeTemplate(await buildTemplate())).toBeNull()
+  })
+
+  it('讀不到、缺工作表或已有資料時回傳錯誤訊息', async () => {
+    expect(await validateShopeeTemplate(new ArrayBuffer(8))).toContain('無法讀取範本')
+    expect(await validateShopeeTemplate(await buildTemplate({ sheetName: '其他' }))).toContain(SHOPEE_TEMPLATE_SHEET)
+    expect(await validateShopeeTemplate(await buildTemplate({ withData: true }))).toContain('空白範本')
   })
 })
