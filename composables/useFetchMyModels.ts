@@ -8,16 +8,21 @@ export default () => {
   const { getAllModels, getOwnerModels, fetchPublicModels } = useFetchMyModels();
   const { setAllModelList } = useMyModelStore();
   const { isOwner } = useOwner()
+  //站長完整版是否已載入：後台頁面（例如模型詳細頁）SSR 只有公開版清單，不在公開清單的模型要等完整版載入後才找得到
+  const ownerModelsLoaded = useState<boolean>('owner-models-loaded', () => false)
 
   async function loadOwnerModels() {
     const models = await getOwnerModels()
-    if (models) setAllModelList(models)
+    if (!models) return
+    setAllModelList(models)
+    ownerModelsLoaded.value = true
   }
 
   //站長身分消失（登出、換帳號）時改回公開版，不讓進價等欄位留在瀏覽器；抓取失敗就清空清單，寧可暫時沒資料也不保留完整版
   async function loadPublicModels() {
     const models = await fetchPublicModels()
     setAllModelList(models ?? [])
+    ownerModelsLoaded.value = false
   }
 
   //server 為 false 時不在 SSR 抓（用於不需要模型列表才能渲染的頁面，例如商店），資料在瀏覽器端載入後才寫進 store
@@ -35,6 +40,7 @@ export default () => {
 
   return {
     //data
+    ownerModelsLoaded: readonly(ownerModelsLoaded),
     //methods
     fetchALlModels,
     loadOwnerModels,
