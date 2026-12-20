@@ -11,8 +11,9 @@
 - [app.vue](../app.vue) 在每一頁載入公開模型清單 `GET /api/myModels`，會寫進每一頁的 SSR 原始碼，要維持精簡：
   - 只帶前台會用到的模型（有完成照、有上架中商品、有人收藏）與卡片/篩選/排行/搜尋用的欄位（[server/utils/myModel.ts](../server/utils/myModel.ts) 的 `publicModelListWhere`、`publicModelListSelect`）。
   - 完成描述、過程照、尺寸等只有展示頁要用的資料走單筆 API `GET /api/myModels/public/[id]`（見 [gallery-detail.md](gallery-detail.md)），不要加回清單。
-  - 站長登入後在瀏覽器端改載完整清單（`/api/myModels/admin`），後台畫面不受影響。
-- 渲染不需要模型清單的頁面（目前是 `/shop` 底下）改在瀏覽器端載入（`fetchALlModels` 的 `server` 參數），不擋頁面渲染。新增大型頁面區塊時，先確認是否真的需要模型清單，能用頁面自己的 API 就不要依賴它。
+  - 站長登入後在瀏覽器端改載完整清單（`/api/myModels/admin`），後台畫面載入前用 [components/OwnerDataGate.vue](../components/OwnerDataGate.vue) 顯示骨架。
+  - 完整清單約 670 筆、gzip 後約 150 KB，從台灣查詢約 0.4～0.7 秒；完成資訊的描述與過程照只佔約 3%，瘦身效益低，不需要拆欄位。
+- 渲染不需要模型清單的頁面（`/shop` 底下）與後台頁面（`isOwnerOnlyPath`，用的是瀏覽器端的站長完整版）改在瀏覽器端載入（`fetchALlModels` 的 `server` 參數），不擋頁面渲染。新增大型頁面區塊時，先確認是否真的需要模型清單，能用頁面自己的 API 就不要依賴它。
 
 ## 公開資料快取
 - 對所有訪客相同的公開資料（模型清單、單一模型詳細資料、全部上架商品）用 [server/utils/publicCache.ts](../server/utils/publicCache.ts) 的 `getCachedPublicData` 快取；正式站存 Netlify Blobs（綁定部署、強一致讀取），本機開發存記憶體（[nuxt.config.ts](../nuxt.config.ts) 的 `nitro.storage`/`devStorage`）。
@@ -23,7 +24,7 @@
 - 只能快取公開資料，資安限制見 [security.md](security.md)。
 
 ## 長列表分批顯示
-- 一次會有幾十張以上卡片的前台列表用 [composables/useIncrementalList.ts](../composables/useIncrementalList.ts) 分批顯示（SSR 只輸出第一批），列表最後放 [components/LoadMoreTrigger.vue](../components/LoadMoreTrigger.vue) 捲到底自動載入下一批；範例：[pages/index.vue](../pages/index.vue)。
+- 一次會有幾十張以上卡片的列表（前台與後台都算，後台範例：[components/MyModel/CardGroup.vue](../components/MyModel/CardGroup.vue)）用 [composables/useIncrementalList.ts](../composables/useIncrementalList.ts) 分批顯示（SSR 只輸出第一批），列表最後放 [components/LoadMoreTrigger.vue](../components/LoadMoreTrigger.vue) 捲到底自動載入下一批；範例：[pages/index.vue](../pages/index.vue)。
 - `resetOn` 只放篩選、排序等條件，不要放清單本身（收藏數變動也會產生新陣列，會把已載入的卡片收回去）。
 
 ## 優化建議（尚未實作）

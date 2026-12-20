@@ -10,10 +10,16 @@ export default () => {
   const { isOwner } = useOwner()
   //站長完整版是否已載入：後台頁面（例如模型詳細頁）SSR 只有公開版清單，不在公開清單的模型要等完整版載入後才找得到
   const ownerModelsLoaded = useState<boolean>('owner-models-loaded', () => false)
+  //完整版載入失敗：後台頁面改顯示重試按鈕，不要一直停在載入中
+  const ownerModelsFailed = useState<boolean>('owner-models-failed', () => false)
 
   async function loadOwnerModels() {
+    ownerModelsFailed.value = false
     const models = await getOwnerModels()
-    if (!models) return
+    if (!models) {
+      ownerModelsFailed.value = true
+      return
+    }
     setAllModelList(models)
     ownerModelsLoaded.value = true
   }
@@ -23,6 +29,7 @@ export default () => {
     const models = await fetchPublicModels()
     setAllModelList(models ?? [])
     ownerModelsLoaded.value = false
+    ownerModelsFailed.value = false
   }
 
   //server 為 false 時不在 SSR 抓（用於不需要模型列表才能渲染的頁面，例如商店），資料在瀏覽器端載入後才寫進 store
@@ -41,6 +48,7 @@ export default () => {
   return {
     //data
     ownerModelsLoaded: readonly(ownerModelsLoaded),
+    ownerModelsFailed: readonly(ownerModelsFailed),
     //methods
     fetchALlModels,
     loadOwnerModels,

@@ -80,7 +80,7 @@ Nuxt 3 模型收藏/購入管理系統。資料庫用 Prisma，認證/儲存用 
 - 文字顏色要確保對比度至少 4.5:1（WCAG AA），疊在半透明或會變色的底（例如捲動後的頁首）上要以最差情況計算；文字最小用 `text-xs`（12px），不要用 `text-[11px]` 這類更小的自訂字級。
 - 頁首導覽新增項目時只改 [composables/useSiteNav.ts](composables/useSiteNav.ts)：公開頁面加進主選單（[components/NavBar.vue](components/NavBar.vue)，目前頁面用膠囊底色），會員頁面加進頭像選單（[components/MyHeader/UserMenu.vue](components/MyHeader/UserMenu.vue)，目前頁面用左側豎條＋勾勾，頭像按鈕同時亮）；目前頁面由 [utils/navActive.ts](utils/navActive.ts) 的 `findActiveNavPath` 從兩邊一起取最長符合路徑判斷並帶 `aria-current="page"`，不要改用 `NuxtLink` 內建的 active class（上下層路徑會同時亮）。
 - 公開頁面要設定標題、描述、分享預覽圖時用 [composables/usePageSeo.ts](composables/usePageSeo.ts)（標題只傳頁面名稱，會自動接上網站名稱），不要直接寫 `useHead` 的 title/meta；詳細頁找不到資料時 SSR 要回 404 狀態碼，範例：[pages/Gallery/[modelId].vue](pages/Gallery/[modelId].vue)。
-- 前台列表一次會有幾十張以上卡片時用 [composables/useIncrementalList.ts](composables/useIncrementalList.ts) 分批顯示，列表最後放 [components/LoadMoreTrigger.vue](components/LoadMoreTrigger.vue) 捲到底自動載入，不要一次全部畫出；範例：[pages/index.vue](pages/index.vue)。
+- 列表（前台或後台）一次會有幾十張以上卡片時用 [composables/useIncrementalList.ts](composables/useIncrementalList.ts) 分批顯示，列表最後放 [components/LoadMoreTrigger.vue](components/LoadMoreTrigger.vue) 捲到底自動載入，不要一次全部畫出；範例：[pages/index.vue](pages/index.vue)。
 - 介面文字（按鈕、標題、提示）一律用繁體中文，不要混用英文（例如寫「登入」不寫 Login）。
 - 需要吸睛效果（旋轉漸層外框＋呼吸光暈）時用共用元件 [components/GlowBorder.vue](components/GlowBorder.vue)，不要各自重寫外框動畫；範例：[components/Shop/SaleButton.vue](components/Shop/SaleButton.vue)。新增的動畫一律在 `prefers-reduced-motion: reduce` 時停用。
 - 前端要判斷登入者是否為站長（owner）來顯示 owner 限定功能時，用 [composables/useOwner.ts](composables/useOwner.ts) 的 `isOwner`；站長 email 只能放 server 端 runtimeConfig，不准放進 `public` 或前端程式，實際權限仍由 server 的 `requireOwner` 把關。

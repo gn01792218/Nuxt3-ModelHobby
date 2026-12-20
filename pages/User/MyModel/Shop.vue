@@ -12,6 +12,8 @@
                 </template>
             </SectionTitle>
             <p class="mb-3 text-sm text-steel-300">狀態為未組裝、已組裝、完成品的購買紀錄可以上架，一筆購買紀錄只能有一個商品。</p>
+            <!-- 可上架的購買紀錄來自站長完整版模型清單，載入前顯示骨架，避免數量先少後多 -->
+            <OwnerDataGate>
             <ModelFilterPanel
                 v-if="listings.length || listablePurchaseInfos.length"
                 v-model:brand="selectedBrand"
@@ -141,6 +143,7 @@
                     </CountTabs>
                 </template>
             </CountTabs>
+            </OwnerDataGate>
         </section>
 
         <ShopTemplateListModal v-model="showTemplateList" />

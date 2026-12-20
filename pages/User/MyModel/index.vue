@@ -1,6 +1,7 @@
 <template>
    <main>
-      <MyModelStatisticsBoard v-if="myModelList"/>
+      <OwnerDataGate>
+      <MyModelStatisticsBoard />
       <section class="w-full bg-acent-500 flex justify-end rounded-t-md p-1">
          <div>
             <UButton color="amber" variant="solid" @click="showAddModelPanel = !showAddModelPanel">
@@ -121,6 +122,7 @@
       </section>
       <MyModelTabsArea :un-stock-in-models="unStockInModels" :un-finished-models="unFinishedModels"
          :finished-models="finishedModels" :selled-models="selledModels" />
+      </OwnerDataGate>
    </main>
 </template>
 
@@ -149,7 +151,6 @@ const { fetchALlModels } = useFetchMyModels()
 const { handleUploadMutipleImgs } = useUploadImage()
 const { addMyModel, addMyModelsSize, addMyModelFinishInfo } = useMyModelsAPI()
 const {
-   myModelList,
    unStockInModels,
    unFinishedModels,
    finishedModels,

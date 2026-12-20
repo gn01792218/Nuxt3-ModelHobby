@@ -4,25 +4,25 @@
             <div class="flex justify-end mb-2">
                 <MyInput v-model="filterKeyword" icon="i-heroicons-magnifying-glass" placeholder="搜尋此分類" class="w-full sm:w-64" />
             </div>
-            <MyModelCardGroup :group-title="item.label" :card-list="filteredUnFinishedModels" :status="ModelStatus.未組裝" />
+            <MyModelCardGroup :group-title="item.label" :filter-key="filterKeyword" :card-list="filteredUnFinishedModels" :status="ModelStatus.未組裝" />
         </template>
         <template #已組裝="{ item }">
             <div class="flex justify-end mb-2">
                 <MyInput v-model="filterKeyword" icon="i-heroicons-magnifying-glass" placeholder="搜尋此分類" class="w-full sm:w-64" />
             </div>
-            <MyModelCardGroup :group-title="item.label" :card-list="filteredFinishedModels" :status="ModelStatus.已組裝" />
+            <MyModelCardGroup :group-title="item.label" :filter-key="filterKeyword" :card-list="filteredFinishedModels" :status="ModelStatus.已組裝" />
         </template>
         <template #未入庫="{ item }">
             <div class="flex justify-end mb-2">
                 <MyInput v-model="filterKeyword" icon="i-heroicons-magnifying-glass" placeholder="搜尋此分類" class="w-full sm:w-64" />
             </div>
-            <MyModelCardGroup :group-title="item.label" :card-list="filteredUnStockInModels" :status="ModelStatus.未入庫" />
+            <MyModelCardGroup :group-title="item.label" :filter-key="filterKeyword" :card-list="filteredUnStockInModels" :status="ModelStatus.未入庫" />
         </template>
         <template #已賣出="{ item }">
             <div class="flex justify-end mb-2">
                 <MyInput v-model="filterKeyword" icon="i-heroicons-magnifying-glass" placeholder="搜尋此分類" class="w-full sm:w-64" />
             </div>
-            <MyModelCardGroup :group-title="item.label" :card-list="filteredSelledModels" :status="ModelStatus.已賣出" />
+            <MyModelCardGroup :group-title="item.label" :filter-key="filterKeyword" :card-list="filteredSelledModels" :status="ModelStatus.已賣出" />
         </template>
     </CountTabs>
 </template>
@@ -72,4 +72,4 @@ const tabItems = computed(() => [//這裡的順序影響tab的排列順序
 function onTabChange(index: number) {
     setCurrentModelStatusTab(index)
 }
-</script>
+</script>
