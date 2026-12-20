@@ -13,9 +13,14 @@ export default () => {
   //完整版載入失敗：後台頁面改顯示重試按鈕，不要一直停在載入中
   const ownerModelsFailed = useState<boolean>('owner-models-failed', () => false)
 
+  //每次載入（完整版或公開版）都換一個編號：回應回來時已有更新的載入、或已不是站長，就丟掉結果，避免登出後才回來的完整版把進價寫回瀏覽器
+  const loadGeneration = useState<number>('model-list-load-generation', () => 0)
+
   async function loadOwnerModels() {
+    const generation = ++loadGeneration.value
     ownerModelsFailed.value = false
     const models = await getOwnerModels()
+    if (generation !== loadGeneration.value || !isOwner.value) return
     if (!models) {
       ownerModelsFailed.value = true
       return
@@ -24,12 +29,15 @@ export default () => {
     ownerModelsLoaded.value = true
   }
 
-  //站長身分消失（登出、換帳號）時改回公開版，不讓進價等欄位留在瀏覽器；抓取失敗就清空清單，寧可暫時沒資料也不保留完整版
+  //站長身分消失（登出、換帳號）時改回公開版，不讓進價等欄位留在瀏覽器：先清空完整版再抓公開版，抓取失敗就維持空清單
   async function loadPublicModels() {
-    const models = await fetchPublicModels()
-    setAllModelList(models ?? [])
+    const generation = ++loadGeneration.value
+    setAllModelList([])
     ownerModelsLoaded.value = false
     ownerModelsFailed.value = false
+    const models = await fetchPublicModels()
+    if (generation !== loadGeneration.value) return
+    setAllModelList(models ?? [])
   }
 
   //server 為 false 時不在 SSR 抓（用於不需要模型列表才能渲染的頁面，例如商店），資料在瀏覽器端載入後才寫進 store

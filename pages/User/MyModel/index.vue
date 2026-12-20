@@ -1,7 +1,9 @@
 <template>
    <main>
-      <OwnerDataGate>
-      <MyModelStatisticsBoard />
+      <!-- 新增模型不需要完整清單，放在 gate 外面；失敗重試只由統計板這個 gate 顯示 -->
+      <OwnerDataGate skeleton="text">
+         <MyModelStatisticsBoard />
+      </OwnerDataGate>
       <section class="w-full bg-acent-500 flex justify-end rounded-t-md p-1">
          <div>
             <UButton color="amber" variant="solid" @click="showAddModelPanel = !showAddModelPanel">
@@ -120,8 +122,9 @@
             </FormModal>
          </div>
       </section>
-      <MyModelTabsArea :un-stock-in-models="unStockInModels" :un-finished-models="unFinishedModels"
-         :finished-models="finishedModels" :selled-models="selledModels" />
+      <OwnerDataGate skeleton="cards" :show-error="false">
+         <MyModelTabsArea :un-stock-in-models="unStockInModels" :un-finished-models="unFinishedModels"
+            :finished-models="finishedModels" :selled-models="selledModels" />
       </OwnerDataGate>
    </main>
 </template>
