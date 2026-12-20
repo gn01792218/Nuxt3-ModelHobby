@@ -22,6 +22,7 @@
   - 新增模型的擁有者（`userId`）取登入者，不信任前端傳的值。
 - YouTube 影片只存影片 ID（[utils/youtube.ts](../utils/youtube.ts) 驗證格式），不接受使用者貼的網址或 iframe 語法直接輸出；播放器一律用 `youtube-nocookie.com`、點擊後才載入，iframe 加 `sandbox`（見 [video.md](video.md)）。
 - 富文本一律經 [utils/sanitizeDescriptionHtml.ts](../utils/sanitizeDescriptionHtml.ts) 前後端都清洗，`v-html` 只透過 `RichTextViewer` 輸出。
+- R2 相關 API 收到的 bucket 名稱一律經 [utils/r2Cleanup.ts](../utils/r2Cleanup.ts) 的 `resolveR2BucketName` 白名單轉換，只接受 `StorageBucket` 的兩個 bucket；不可逆的 R2 刪除只刪 server 自己判斷符合條件的檔案（見 [r2-cleanup.md](r2-cleanup.md)）。
 - 路由/query 的 id 用 `parsePositiveInt` 解析（見 CLAUDE.md「API 呼叫方式」）。
 - 登入後跳回的 `redirect` 參數一律經 [utils/safeRedirect.ts](../utils/safeRedirect.ts) 的 `getSafeRedirectPath` 過濾，只接受站內相對路徑，避免開放式重新導向；任何地方要導向登入頁（`navigateTo` 或連結/按鈕的 `to`）一律用同檔的 `getLoginRoute` 帶上目前頁面，不要直接寫 `/login`。
 
@@ -34,5 +35,4 @@
 - 依賴套件弱點：`yarn audit` 正式依賴有嚴重/高風險弱點，執行期相關的是 `h3`（request smuggling，需 ≥1.15.5）、`sharp`/libvips（處理上傳圖片）、`@aws-sdk/client-s3` 內的 `fast-xml-parser`、`nuxt-swiper` 內的 `swiper`（prototype pollution）。需升級 `nuxt`、`@nuxt/image`、`@aws-sdk/client-s3`、`sharp`、`nuxt-swiper` 並做回歸測試。`exceljs`（蝦皮匯出）依賴的 `archiver`/`glob`/`uuid` 有中度弱點，但只在站長瀏覽器讀寫使用者自選的範本，不經伺服器、不碰檔案系統，風險低；有修正版時再升級。
 - Supabase Storage：程式已不再上傳到 Supabase Storage，需到 Supabase 後台確認舊 bucket 的 policies 沒有開放匿名上傳/刪除，並移除 [composables/useSupabase.ts](../composables/useSupabase.ts) 未使用的上傳/刪除函式。
 - 註冊防機器人只有前端蜂蜜罐，直接呼叫 Supabase API 的機器人擋不住；要完整防護需在 Supabase 開啟 CAPTCHA（建議 Cloudflare Turnstile），註冊與帳密登入帶 `captchaToken`。
-- R2 上傳/刪除 API（`/api/S3`）信任前端傳入的 bucket 名稱與檔名（限站長），可加 bucket 白名單作為額外防線。
 - 尚未設定完整的 Content-Security-Policy（目前只有 `frame-ancestors`、`frame-src`），需盤點 Supabase、R2、Google 登入等外部來源後再加。

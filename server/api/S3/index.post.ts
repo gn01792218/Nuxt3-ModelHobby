@@ -1,18 +1,19 @@
 import { s3 } from "~/server/utils/S3";
 import { PutObjectCommand } from "@aws-sdk/client-s3";
 import sharp from "sharp";
+import { resolveR2BucketName } from "~/utils/r2Cleanup";
 
 export default defineEventHandler(async (event) => {
   await requireOwner(event);
   const body = await readMultipartFormData(event);
   const file = body?.find((f) => f.name === "file");
-  const bucketName = body
-    ?.find((f) => f.name === "bucketName")
-    ?.data.toString()
-    .replaceAll("_", "-");
+  const bucketName = resolveR2BucketName(body?.find((f) => f.name === "bucketName")?.data.toString());
 
   if (!file) {
     throw createError({ statusCode: 400, statusMessage: "No file uploaded" });
+  }
+  if (!bucketName) {
+    throw createError({ statusCode: 400, statusMessage: "Invalid bucketName" });
   }
 
   const fileName = file.filename?.replace(/\.[^.]+$/, "") + ".webp"; // 改成 webp 副檔名
