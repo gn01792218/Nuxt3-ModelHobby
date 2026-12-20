@@ -22,7 +22,7 @@ export enum WatermarkFont {
     Mono = 'monospace',
 }
 
-// 全站浮水印樣式（只有一筆，限站長讀寫）；百分比欄位都以整數存
+// 浮水印樣式；百分比欄位都以整數存
 export declare interface WatermarkSetting {
     mode: WatermarkMode
     text: string
@@ -39,8 +39,9 @@ export declare interface WatermarkSetting {
     margin: number //距離圖片邊緣，圖片短邊的百分比
 }
 
-// 每張圖的浮水印選項
-export declare interface WatermarkImageOption {
-    enabled: boolean
-    position: WatermarkPosition
+// 一組已儲存的浮水印（可存多組，限站長讀寫），其中一組是預設
+export declare interface Watermark extends WatermarkSetting {
+    id: number
+    name: string
+    isDefault: boolean
 }

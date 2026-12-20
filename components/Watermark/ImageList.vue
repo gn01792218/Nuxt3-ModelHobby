@@ -9,9 +9,9 @@
             <div v-for="(item, index) in list.items.value" :key="item.key" class="space-y-2 rounded bg-steel-900/60 p-2">
                 <div class="relative">
                     <WatermarkPreviewCanvas
-                        v-if="item.watermark && list.setting.value && list.ready.value"
+                        v-if="item.watermark && list.resolveItemWatermark(item)"
                         :src="item.preview"
-                        :setting="list.setting.value"
+                        :setting="list.resolveItemWatermark(item)!"
                         :position="list.resolvePosition(item)!"
                         alt="加浮水印後的預覽圖"
                     />
@@ -24,7 +24,17 @@
                 </p>
                 <template v-else>
                     <UCheckbox v-model="item.watermark" :disabled="!list.ready.value" label="加浮水印" />
-                    <div v-if="item.watermark && list.setting.value && !list.setting.value.tile" class="flex items-center gap-2">
+                    <MySelect
+                        v-if="item.watermark && watermarkOptions.length > 1"
+                        :model-value="list.resolveItemWatermark(item)?.id"
+                        :options="watermarkOptions"
+                        option-attribute="label"
+                        value-attribute="value"
+                        size="xs"
+                        aria-label="選擇浮水印"
+                        @update:model-value="(value: number) => item.watermarkId = value"
+                    />
+                    <div v-if="item.watermark && !list.resolveItemWatermark(item)?.tile" class="flex items-center gap-2">
                         <span class="text-xs text-steel-300">位置</span>
                         <WatermarkPositionPicker :model-value="list.resolvePosition(item)" @update:model-value="(value) => item.position = value" />
                     </div>
@@ -38,12 +48,18 @@
 import type { WatermarkImageList } from '~/composables/useWatermarkImageList'
 import { isWatermarkedImage } from '~/utils/watermark'
 
-// 可逐張選擇加浮水印與位置的圖片上傳清單，狀態由呼叫端的 useWatermarkImageList 管理
+// 可逐張選擇加浮水印、使用哪組浮水印與位置的圖片上傳清單，狀態由呼叫端的 useWatermarkImageList 管理
 const props = defineProps<{ list: WatermarkImageList }>()
+
+// 只列內容可用的浮水印，預設那組標在名稱後面
+const watermarkOptions = computed(() => props.list.readyWatermarks.value.map(watermark => ({
+    value: watermark.id,
+    label: watermark.isDefault ? `${watermark.name}（預設）` : watermark.name,
+})))
 
 const settingLoaded = ref(false)
 onMounted(async () => {
-    await props.list.loadSetting()
+    await props.list.loadWatermarks()
     settingLoaded.value = true
 })
 

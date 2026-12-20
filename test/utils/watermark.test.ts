@@ -1,13 +1,20 @@
 import { describe, it, expect } from 'vitest'
-import { WatermarkMode, WatermarkPosition } from '@/types/watermark'
+import { WatermarkMode, WatermarkPosition, type Watermark } from '@/types/watermark'
 import {
   computeWatermarkLayout,
+  getDefaultWatermark,
+  normalizeWatermarkName,
+  resolveWatermark,
+  toWatermark,
+  validateWatermarkName,
+  WATERMARK_NAME_MAX_LENGTH,
   DEFAULT_WATERMARK_SETTING,
   getR2FileName,
   getR2ObjectKey,
   isSafeR2ObjectKey,
   getWatermarkFileNameTitle,
   isWatermarkedImage,
+  isWatermarkLogoUrl,
   isWatermarkReady,
   normalizeWatermarkSetting,
   validateWatermarkSetting,
@@ -43,7 +50,9 @@ describe('watermark', () => {
     it('should reject logo url that is not https or has unsafe file name', () => {
       expect(validateWatermarkSetting({ ...DEFAULT_WATERMARK_SETTING, logoUrl: 'http://x.com/a.webp' })).not.toBeNull()
       expect(validateWatermarkSetting({ ...DEFAULT_WATERMARK_SETTING, logoUrl: 'https://x.com/a b.webp' })).not.toBeNull()
-      expect(validateWatermarkSetting({ ...DEFAULT_WATERMARK_SETTING, logoUrl: 'https://x.com/images/watermark_logo_1.webp' })).toBeNull()
+      expect(validateWatermarkSetting({ ...DEFAULT_WATERMARK_SETTING, logoUrl: 'https://x.com/images/watermark_logo_modelId_0_abc-123' })).toBeNull()
+      //只接受浮水印 Logo 流程上傳的檔案，其他功能的圖不行
+      expect(validateWatermarkSetting({ ...DEFAULT_WATERMARK_SETTING, logoUrl: 'https://x.com/images/model_gallery_img_modelId_3_abc' })).not.toBeNull()
     })
 
     it('should allow empty content', () => {
@@ -139,5 +148,60 @@ describe('watermark', () => {
     it('should return nothing for empty sizes', () => {
       expect(computeWatermarkLayout({ ...base, markWidth: 0, position: WatermarkPosition.Center }).centers).toEqual([])
     })
+  })
+
+  describe('watermark names', () => {
+    it('should collapse whitespace and reject non-strings', () => {
+      expect(normalizeWatermarkName('  文字   右下 ')).toBe('文字 右下')
+      expect(normalizeWatermarkName(123)).toBe('')
+    })
+
+    it('should require a name within the length limit', () => {
+      expect(validateWatermarkName('')).not.toBeNull()
+      expect(validateWatermarkName('a'.repeat(WATERMARK_NAME_MAX_LENGTH))).toBeNull()
+      expect(validateWatermarkName('a'.repeat(WATERMARK_NAME_MAX_LENGTH + 1))).not.toBeNull()
+    })
+  })
+
+  describe('multiple watermarks', () => {
+    const make = (id: number, overrides: Partial<Watermark> = {}): Watermark => ({
+      ...DEFAULT_WATERMARK_SETTING, id, name: `wm${id}`, isDefault: false, text: `text${id}`, ...overrides,
+    })
+
+    it('toWatermark should keep id/name/isDefault and normalize the style', () => {
+      const result = toWatermark({ id: 3, name: 'a', isDefault: true, scale: 999, createdAt: new Date() } as any)
+      expect(result).toEqual({ ...DEFAULT_WATERMARK_SETTING, id: 3, name: 'a', isDefault: true, scale: 100 })
+    })
+
+    it('getDefaultWatermark should pick the default, else the first', () => {
+      expect(getDefaultWatermark([make(1), make(2, { isDefault: true })])?.id).toBe(2)
+      expect(getDefaultWatermark([make(1), make(2)])?.id).toBe(1)
+      expect(getDefaultWatermark([])).toBeNull()
+    })
+
+    it('resolveWatermark should use the selected one when it is ready', () => {
+      const list = [make(1, { isDefault: true }), make(2)]
+      expect(resolveWatermark(list, 2)?.id).toBe(2)
+      expect(resolveWatermark(list, null)?.id).toBe(1)
+    })
+
+    it('resolveWatermark should fall back when the selected one is missing or not ready', () => {
+      const list = [make(1, { isDefault: true }), make(2, { text: '' })]
+      expect(resolveWatermark(list, 2)?.id).toBe(1)
+      expect(resolveWatermark(list, 99)?.id).toBe(1)
+    })
+
+    it('resolveWatermark should skip a default without content, and return null when nothing is ready', () => {
+      expect(resolveWatermark([make(1, { isDefault: true, text: '' }), make(2)], null)?.id).toBe(2)
+      expect(resolveWatermark([make(1, { isDefault: true, text: '' })], null)).toBeNull()
+    })
+  })
+})
+
+describe('isWatermarkLogoUrl', () => {
+  it('should only accept files uploaded as watermark logos', () => {
+    expect(isWatermarkLogoUrl('https://x.com/watermark_logo_modelId_0_abc')).toBe(true)
+    expect(isWatermarkLogoUrl('https://x.com/model_main_img_modelId_0_abc')).toBe(false)
+    expect(isWatermarkLogoUrl('https://x.com/watermark_logo_hack')).toBe(false)
   })
 })

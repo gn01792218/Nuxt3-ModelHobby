@@ -1,4 +1,4 @@
-import { WatermarkFont, WatermarkMode, WatermarkPosition, type WatermarkSetting } from "~/types/watermark"
+import { WatermarkFont, WatermarkMode, WatermarkPosition, type Watermark, type WatermarkSetting } from "~/types/watermark"
 
 // 數值欄位的範圍：normalize 時夾在範圍內，後台表單的滑桿也用同一份
 export const WATERMARK_RANGES = {
@@ -25,6 +25,13 @@ export const DEFAULT_WATERMARK_SETTING: WatermarkSetting = {
   opacity: 60,
   rotation: 0,
   margin: 3,
+}
+
+// 浮水印 Logo 上傳時的檔名前綴；Logo 網址只接受這個前綴的檔案，刪除浮水印時才不會刪到其他功能的圖
+export const WATERMARK_LOGO_FILE_PREFIX = 'watermark_logo'
+
+export function isWatermarkLogoUrl(url: string): boolean {
+  return (getR2FileName(url) ?? '').startsWith(`${WATERMARK_LOGO_FILE_PREFIX}_modelId_`)
 }
 
 // 加過浮水印的圖片檔名帶這個標記（接在檔名前綴後面），用來判斷不能再加一次
@@ -72,7 +79,7 @@ export function normalizeWatermarkPosition(input: unknown, fallback = DEFAULT_WA
 export function validateWatermarkSetting(input: WatermarkSetting): string | null {
   const setting = normalizeWatermarkSetting(input)
   if (setting.text.length > WATERMARK_TEXT_MAX_LENGTH) return `浮水印文字最多 ${WATERMARK_TEXT_MAX_LENGTH} 字`
-  if (setting.logoUrl && (setting.logoUrl.length > URL_MAX_LENGTH || !/^https:\/\//.test(setting.logoUrl) || !getR2FileName(setting.logoUrl))) return 'Logo 網址不正確'
+  if (setting.logoUrl && (setting.logoUrl.length > URL_MAX_LENGTH || !/^https:\/\//.test(setting.logoUrl) || !isWatermarkLogoUrl(setting.logoUrl))) return 'Logo 網址不正確'
   return null
 }
 
@@ -80,6 +87,38 @@ export function validateWatermarkSetting(input: WatermarkSetting): string | null
 export function isWatermarkReady(setting?: WatermarkSetting | null): boolean {
   if (!setting) return false
   return setting.mode === WatermarkMode.Text ? setting.text !== '' : setting.logoUrl !== ''
+}
+
+// 浮水印可存多組；名稱必填、不可重複（重複由 DB unique 擋）
+export const WATERMARK_MAX_COUNT = 20
+export const WATERMARK_NAME_MAX_LENGTH = 30
+
+export function normalizeWatermarkName(input: unknown): string {
+  return typeof input === 'string' ? input.replace(/\s+/g, ' ').trim() : ''
+}
+
+// 合法時回傳 null
+export function validateWatermarkName(name: string): string | null {
+  if (!name) return '請輸入浮水印名稱'
+  if (name.length > WATERMARK_NAME_MAX_LENGTH) return `浮水印名稱最多 ${WATERMARK_NAME_MAX_LENGTH} 字`
+  return null
+}
+
+// DB 資料轉成前端用的浮水印（只取需要的欄位、樣式經過 normalize）
+export function toWatermark(input: { id: number; name: string; isDefault: boolean } & Partial<Record<keyof WatermarkSetting, unknown>>): Watermark {
+  return { id: input.id, name: input.name, isDefault: input.isDefault, ...normalizeWatermarkSetting(input) }
+}
+
+// 預設的那組；資料異常沒有任何一組標記預設時退回第一組
+export function getDefaultWatermark(watermarks: Watermark[]): Watermark | null {
+  return watermarks.find(watermark => watermark.isDefault) ?? watermarks[0] ?? null
+}
+
+// 上傳時每張圖實際使用的浮水印：選了且內容可用就用選的，否則用預設，預設內容沒填就用第一組可用的；都沒有回傳 null
+export function resolveWatermark(watermarks: Watermark[], selectedId: number | null): Watermark | null {
+  const ready = watermarks.filter(isWatermarkReady)
+  const selected = selectedId === null ? undefined : ready.find(watermark => watermark.id === selectedId)
+  return selected ?? ready.find(watermark => watermark.isDefault) ?? ready[0] ?? null
 }
 
 // R2 網址最後一段檔名；只接受英數、底線、連字號、點組成的檔名，其他回傳 null

@@ -1,6 +1,6 @@
 import type { StorageBucket } from "~/types/storage"
-import type { WatermarkPosition } from "~/types/watermark"
-import { getR2ObjectKey, getWatermarkFileNameTitle, isWatermarkedImage } from "~/utils/watermark"
+import type { Watermark, WatermarkPosition } from "~/types/watermark"
+import { getR2ObjectKey, getWatermarkFileNameTitle, isWatermarkedImage, resolveWatermark } from "~/utils/watermark"
 
 export interface WatermarkImageItem {
   key: string
@@ -8,7 +8,8 @@ export interface WatermarkImageItem {
   file?: File //新選的圖（已壓縮）
   url?: string //既有的圖（DB 路徑）
   watermark: boolean //預設不加
-  position: WatermarkPosition | null //null 代表用後台設定的預設位置
+  watermarkId: number | null //null 代表用預設浮水印
+  position: WatermarkPosition | null //null 代表用該組浮水印的預設位置；換浮水印時保留手動選的位置
 }
 
 export interface WatermarkImageListOption {
@@ -28,7 +29,7 @@ export default function useWatermarkImageList(option: WatermarkImageListOption) 
   const { handleCompress } = useUploadImage()
   const { uploadMultipleImagesToS3, removeImageFromS3Storage } = useS3()
   const { getModelFinishImagePublicUrl } = useMyModelImg()
-  const { setting, ready, loadSetting } = useWatermarkSetting()
+  const { readyWatermarks, ready, loadWatermarks } = useWatermarks()
   const { applyWatermark, fetchR2Original } = useWatermark()
 
   const items = ref<WatermarkImageItem[]>([])
@@ -42,7 +43,7 @@ export default function useWatermarkImageList(option: WatermarkImageListOption) 
 
   function setExisting(urls: string[] | null | undefined) {
     items.value.forEach(revoke)
-    items.value = (urls ?? []).map(url => ({ key: `url-${seq++}`, url, preview: getModelFinishImagePublicUrl(url), watermark: false, position: null }))
+    items.value = (urls ?? []).map(url => ({ key: `url-${seq++}`, url, preview: getModelFinishImagePublicUrl(url), watermark: false, watermarkId: null, position: null }))
     removed.value = []
   }
 
@@ -54,7 +55,7 @@ export default function useWatermarkImageList(option: WatermarkImageListOption) 
         if (!original.type.startsWith('image/')) continue
         const file = await handleCompress(original)
         if (!file) continue
-        items.value.push({ key: `file-${seq++}`, file, preview: URL.createObjectURL(file), watermark: false, position: null })
+        items.value.push({ key: `file-${seq++}`, file, preview: URL.createObjectURL(file), watermark: false, watermarkId: null, position: null })
       }
     } finally {
       compressing.value = false
@@ -74,8 +75,13 @@ export default function useWatermarkImageList(option: WatermarkImageListOption) 
     return !!item.url && item.url.includes('cloudflare') && !!getR2ObjectKey(item.url) && !isWatermarkedImage(item.url)
   }
 
+  // 這張圖實際使用的浮水印（選的那組被刪掉或內容沒填時退回預設）
+  function resolveItemWatermark(item: WatermarkImageItem): Watermark | null {
+    return resolveWatermark(readyWatermarks.value, item.watermarkId)
+  }
+
   function resolvePosition(item: WatermarkImageItem): WatermarkPosition | null {
-    return item.position ?? setting.value?.position ?? null
+    return item.position ?? resolveItemWatermark(item)?.position ?? null
   }
 
   async function uploadOne(source: Blob, watermarked: boolean, modelId: number): Promise<string> {
@@ -93,22 +99,22 @@ export default function useWatermarkImageList(option: WatermarkImageListOption) 
   async function upload(modelId: number): Promise<WatermarkImageUploadResult> {
     const result: WatermarkImageUploadResult = { urls: [], uploaded: [], replaced: [] }
     const needsWatermark = items.value.some(item => item.watermark && canWatermark(item))
-    if (needsWatermark) await loadSetting()
-    const currentSetting = setting.value
+    if (needsWatermark) await loadWatermarks()
     if (needsWatermark && !ready.value) throw new Error('尚未設定浮水印內容')
+    //送出前先決定每張圖用哪組浮水印與位置，上傳過程中清單變動不影響這次結果
+    const plans = items.value.map(item => ({ item, watermark: item.watermark && canWatermark(item), setting: resolveItemWatermark(item), position: resolvePosition(item) }))
     try {
-      for (const item of items.value) {
-        const watermark = item.watermark && canWatermark(item)
-        const position = resolvePosition(item)
+      for (const { item, watermark, setting, position } of plans) {
+        if (watermark && (!setting || !position)) throw new Error('尚未設定浮水印內容')
         if (item.file) {
-          const source = watermark ? await applyWatermark(item.file, currentSetting!, position!) : item.file
+          const source = watermark ? await applyWatermark(item.file, setting!, position!) : item.file
           const url = await uploadOne(source, watermark, modelId)
           result.uploaded.push(url)
           result.urls.push(url)
         } else if (item.url && watermark) {
           const original = await fetchR2Original(option.bucket, item.url)
           if (!original) throw new Error('取回原圖失敗')
-          const url = await uploadOne(await applyWatermark(original, currentSetting!, position!), true, modelId)
+          const url = await uploadOne(await applyWatermark(original, setting!, position!), true, modelId)
           result.uploaded.push(url)
           result.urls.push(url)
           result.replaced.push(item.url)
@@ -148,7 +154,7 @@ export default function useWatermarkImageList(option: WatermarkImageListOption) 
   }
 
   // 給 useFormDirty 比對用：圖片順序、新增/移除與浮水印選項
-  const dirtyState = computed(() => items.value.map(item => [item.url ?? item.key, item.watermark, item.position]))
+  const dirtyState = computed(() => items.value.map(item => [item.url ?? item.key, item.watermark, item.watermarkId, item.position]))
 
   onBeforeUnmount(reset)
 
@@ -156,14 +162,15 @@ export default function useWatermarkImageList(option: WatermarkImageListOption) 
     items,
     removed,
     compressing,
-    setting,
+    readyWatermarks,
     ready,
-    loadSetting,
+    loadWatermarks,
     setExisting,
     addFiles,
     remove,
     reset,
     canWatermark,
+    resolveItemWatermark,
     resolvePosition,
     upload,
     discard,
