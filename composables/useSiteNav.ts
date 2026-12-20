@@ -19,6 +19,7 @@ const MEMBER_LINKS: SiteNavItem[] = [
   { label: '我的模型', to: '/User/MyModel', icon: 'i-heroicons-cube-solid', authority: Authority.SUPER },
   { label: '上架管理', to: '/User/MyModel/Shop', icon: 'i-heroicons-building-storefront-solid', authority: Authority.SUPER },
   { label: '圖片清理', to: '/User/MyModel/ImageCleanup', icon: 'i-heroicons-photo-solid', authority: Authority.SUPER },
+  { label: '浮水印設定', to: '/User/MyModel/Watermark', icon: 'i-heroicons-sparkles-solid', authority: Authority.SUPER },
 ]
 
 // 頁首導覽資料與「目前頁面」判斷：主選單與頭像選單一起取最長符合路徑，同一時間只會有一個項目亮

@@ -159,6 +159,25 @@ model ShopeeExportTemplate {
   data      Bytes
   updatedAt DateTime @updatedAt
 }
+// 圖片浮水印樣式：全站只有一筆（id 固定為 1），讀寫限 owner；欄位意義與範圍見 utils/watermark.ts
+// 資料表需開啟 RLS 且不建 policy（新增資料表後執行 prisma/sql/enable-rls-all-tables.sql）
+model WatermarkSetting {
+  id         Int      @id @default(1)
+  mode       String   @default("text")
+  text       String   @default("")
+  textColor  String   @default("#ffffff")
+  fontFamily String   @default("sans-serif")
+  fontBold   Boolean  @default(true)
+  logoUrl    String   @default("")
+  position   String   @default("bottom-right")
+  tile       Boolean  @default(false)
+  tileGap    Int      @default(80)
+  scale      Int      @default(25)
+  opacity    Int      @default(60)
+  rotation   Int      @default(0)
+  margin     Int      @default(3)
+  updatedAt  DateTime @updatedAt
+}
 // 定義 Profiles 表
 model Profile {
   id   String @id @default(uuid()) @map("id") @db.Uuid

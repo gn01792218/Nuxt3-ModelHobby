@@ -1,0 +1,55 @@
+<template>
+    <div>
+        <input type="file" accept="image/*" multiple :disabled="list.compressing.value" @change="handleSelect">
+        <p v-if="list.compressing.value" class="mt-1 text-xs text-steel-300">圖片處理中…</p>
+        <p v-if="list.items.value.length && settingLoaded && !list.ready.value" class="mt-1 text-xs text-steel-300">
+            尚未設定浮水印內容，<NuxtLink to="/User/MyModel/Watermark" class="text-acent-300 underline">前往浮水印設定</NuxtLink>
+        </p>
+        <div v-if="list.items.value.length" class="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-3">
+            <div v-for="(item, index) in list.items.value" :key="item.key" class="space-y-2 rounded bg-steel-900/60 p-2">
+                <div class="relative">
+                    <WatermarkPreviewCanvas
+                        v-if="item.watermark && list.setting.value && list.ready.value"
+                        :src="item.preview"
+                        :setting="list.setting.value"
+                        :position="list.resolvePosition(item)!"
+                        alt="加浮水印後的預覽圖"
+                    />
+                    <img v-else-if="item.file" :src="item.preview" class="block h-auto w-full" alt="預覽圖">
+                    <NuxtImg v-else :modifiers="{ rotate: null }" format="webp" sizes="200px" :src="item.preview" class="block h-auto w-full" alt="預覽圖" />
+                    <UButton class="absolute right-1 top-1" icon="i-heroicons-trash-solid" size="2xs" color="red" aria-label="移除圖片" @click="list.remove(index)" />
+                </div>
+                <p v-if="item.url && !list.canWatermark(item)" class="text-xs text-steel-300">
+                    {{ isWatermarkedImage(item.url) ? '已加過浮水印' : '舊版儲存空間的圖片無法補加浮水印' }}
+                </p>
+                <template v-else>
+                    <UCheckbox v-model="item.watermark" :disabled="!list.ready.value" label="加浮水印" />
+                    <div v-if="item.watermark && list.setting.value && !list.setting.value.tile" class="flex items-center gap-2">
+                        <span class="text-xs text-steel-300">位置</span>
+                        <WatermarkPositionPicker :model-value="list.resolvePosition(item)" @update:model-value="(value) => item.position = value" />
+                    </div>
+                </template>
+            </div>
+        </div>
+    </div>
+</template>
+
+<script setup lang="ts">
+import type { WatermarkImageList } from '~/composables/useWatermarkImageList'
+import { isWatermarkedImage } from '~/utils/watermark'
+
+// 可逐張選擇加浮水印與位置的圖片上傳清單，狀態由呼叫端的 useWatermarkImageList 管理
+const props = defineProps<{ list: WatermarkImageList }>()
+
+const settingLoaded = ref(false)
+onMounted(async () => {
+    await props.list.loadSetting()
+    settingLoaded.value = true
+})
+
+async function handleSelect(e: Event) {
+    const input = e.target as HTMLInputElement
+    await props.list.addFiles(input.files)
+    input.value = ''
+}
+</script>

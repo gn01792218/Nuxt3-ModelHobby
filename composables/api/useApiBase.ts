@@ -40,21 +40,24 @@ export default () => {
    * @param url 請求路徑
    * @param method HTTP 方法
    * @param body 請求體
+   * @param responseType 回應格式，取回檔案內容時傳 'blob'
    */
   async function fetchApiBase(
-    url: string, 
+    url: string,
     method: 'post' | 'get' | 'delete' | 'patch' | 'put',
-    body?: any
+    body?: any,
+    responseType?: 'json' | 'blob'
   ): Promise<any> {
     const isFormData = body instanceof FormData;
-    
+
     try {
       await ensureFreshSession();
       const data = await $fetch(url, {
         baseURL: apiBaseUrl as string,
         method,
         body: isFormData ? body : JSON.stringify(body),
-        headers: isFormData ? {} : { 'Content-Type': 'application/json' }
+        headers: isFormData ? {} : { 'Content-Type': 'application/json' },
+        responseType,
       });
       
       return data as unknown as any;

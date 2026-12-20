@@ -26,13 +26,7 @@
                 <RichTextEditor ref="descriptionEditor" v-model="form.description" :model-id="source.model.id" @image-uploaded="onDescriptionImageUploaded" />
             </MyFormGroup>
             <MyFormGroup label="實拍照（未上傳時使用模型完成照/主圖）">
-                <input type="file" accept="image/*" multiple @change="handleSelectImgs">
-                <div class="mt-2 flex flex-wrap gap-2">
-                    <div v-for="(img, index) in previewImgs" :key="img" class="relative">
-                        <NuxtImg :modifiers="{rotate: null}" format="webp" width="120" :src="img" alt="實拍照預覽" />
-                        <UButton class="absolute top-1 right-1" icon="i-heroicons-trash-solid" size="2xs" color="red" @click="removeImg(index)" />
-                    </div>
-                </div>
+                <WatermarkImageList :list="imgList" />
                 <!-- 沒實拍照時用購買紀錄對應的完成照；還沒對應時提醒並可直接選（選了立即生效，不用等儲存） -->
                 <div v-if="suggestFinishInfoLink" class="mt-2 space-y-1 rounded bg-steel-900/60 p-2">
                     <p class="text-xs text-acent-300">這筆購買紀錄還沒對應完成資訊，沒上傳實拍照時商品圖只會顯示模型主圖</p>
@@ -58,7 +52,7 @@
             </MyFormGroup>
             <div class="flex justify-end gap-3 pt-2">
                 <UButton label="取消" color="gray" variant="outline" :disabled="submitting" @click="requestClose" />
-                <UButton :label="isEdit ? '儲存' : '上架'" color="primary" :loading="submitting" @click="submit" />
+                <UButton :label="isEdit ? '儲存' : '上架'" color="primary" :loading="submitting" :disabled="imgList.compressing.value" @click="submit" />
             </div>
         </div>
     </FormModal>
@@ -69,6 +63,7 @@ import useShopAPI from "~/composables/api/useShopAPI"
 import { ListingStatus, SalesPlatform, type Listing, type ListingFormRequest, type ListingFormSource } from "~/types/shop"
 import { StorageBucket } from "~/types/storage"
 import { getStatusLabel } from "~/utils/modelStatus"
+import useWatermarkImageList from "~/composables/useWatermarkImageList"
 
 const props = defineProps<{
     source: ListingFormSource
@@ -80,9 +75,6 @@ const emit = defineEmits<{
 const isOpen = defineModel<boolean>({ default: false })
 
 const { addListing, updateListing } = useShopAPI()
-const { handleUploadMutipleImgs } = useUploadImage()
-const { uploadMultipleImagesToS3, processRemoveFinishInfoImgs } = useS3()
-const { getModelFinishImagePublicUrl } = useMyModelImg()
 const { sendToast } = useMyToast()
 
 const isEdit = computed(() => !!props.source.listing)
@@ -110,13 +102,11 @@ const shopeePricePlaceholder = computed(() => {
     if (!Number.isInteger(price) || price <= 0) return '留空依加價規則計算'
     return `留空為 NT$ ${getPlatformPrice({ price, shopeePrice: null }, SalesPlatform.蝦皮, priceRule.value).toLocaleString('en-US')}`
 })
-const keptImgs = ref<string[]>([]) //既有實拍照（DB 路徑）
-const newImgFiles = ref<File[]>([])
-const previewImgs = ref<string[]>([]) //前段對應 keptImgs，後段對應 newImgFiles
-const removedImgs = ref<string[]>([])
+//實拍照：可逐張加浮水印（既有的圖也能補加），送出時才上傳
+const imgList = useWatermarkImageList({ bucket: StorageBucket.model_finish_info_images, fileNameTitle: 'shop_listing_img' })
 const submitting = ref(false)
 const suggestFinishInfoLink = computed(() =>
-    !!props.source.model.finish_infos && shouldSuggestFinishInfoLink(previewImgs.value.length > 0, getPurchaseInfoFinishInfoId(props.source.purchaseInfo), props.source.model.finish_infos)
+    !!props.source.model.finish_infos && shouldSuggestFinishInfoLink(imgList.items.value.length > 0, getPurchaseInfoFinishInfoId(props.source.purchaseInfo), props.source.model.finish_infos)
 )
 
 //常用訊息範本：點選後複製一份內容插入描述游標位置
@@ -131,7 +121,7 @@ const { loadConditionTexts, getConditionText } = useListingConditionTexts()
 const conditionText = computed(() => getConditionText(props.source.purchaseInfo.status))
 
 //有修改時點外面不會關閉，改為確認是否放棄（FormModal）
-const { isDirty, markClean } = useFormDirty(() => [form.value, shopeePriceInput.value, newImgFiles.value, removedImgs.value])
+const { isDirty, markClean } = useFormDirty(() => [form.value, shopeePriceInput.value, imgList.dirtyState.value])
 
 //描述插圖的孤兒檔清理：關閉時保留的描述＝取消/失敗時原描述、儲存成功時新描述
 const { reset: resetDescriptionImgs, onImageUploaded: onDescriptionImageUploaded, cleanup: cleanupDescriptionImgs } = useDescriptionImageCleanup()
@@ -144,10 +134,7 @@ watch(() => [props.source, isOpen.value], () => {
     shopeePriceInput.value = props.source.listing?.shopeePrice ?? ''
     keptDescription = props.source.listing?.description
     resetDescriptionImgs(keptDescription)
-    keptImgs.value = [...(props.source.listing?.imgs ?? [])]
-    previewImgs.value = keptImgs.value.map(img => getModelFinishImagePublicUrl(img))
-    newImgFiles.value = []
-    removedImgs.value = []
+    imgList.setExisting(props.source.listing?.imgs)
     markClean()
 }, { immediate: true })
 
@@ -168,21 +155,6 @@ function buildForm(): ListingFormRequest {
     }
 }
 
-async function handleSelectImgs(e: Event) {
-    const files = await handleUploadMutipleImgs(e, previewImgs)
-    if (files) newImgFiles.value.push(...files)
-    ;(e.target as HTMLInputElement).value = ''
-}
-
-function removeImg(index: number) {
-    previewImgs.value.splice(index, 1)
-    if (index < keptImgs.value.length) {
-        removedImgs.value.push(...keptImgs.value.splice(index, 1))
-        return
-    }
-    newImgFiles.value.splice(index - keptImgs.value.length, 1)
-}
-
 async function submit() {
     const payload: ListingFormRequest = {
         ...form.value,
@@ -195,18 +167,14 @@ async function submit() {
     if (error) return sendToast({ title: '無法儲存', description: error, color: 'red' })
 
     submitting.value = true
-    let uploaded: string[] = []
+    let imgResult
     try {
-        uploaded = await uploadMultipleImagesToS3(newImgFiles.value, {
-            bucketName: StorageBucket.model_finish_info_images,
-            modelId: props.source.model.id,
-            fileNameTitle: 'shop_listing_img',
-        })
-    } catch {
+        imgResult = await imgList.upload(props.source.model.id)
+    } catch (error) {
         submitting.value = false
-        return sendToast({ title: '實拍照上傳失敗', description: '請稍後再試', color: 'red' })
+        return sendToast({ title: '實拍照上傳失敗', description: (error as Error).message || '請稍後再試', color: 'red' })
     }
-    payload.imgs = [...keptImgs.value, ...uploaded]
+    payload.imgs = imgResult.urls
 
     const listing = isEdit.value
         ? await updateListing(props.source.listing!.id, payload)
@@ -215,11 +183,11 @@ async function submit() {
 
     if (!listing) {
         //儲存失敗時清掉剛上傳的圖片，避免 R2 留下孤兒檔
-        processRemoveFinishInfoImgs(uploaded, [])
+        imgList.discard(imgResult)
         return
     }
-    //儲存成功才刪掉被移除的實拍照；描述圖片改以新描述為準，在關閉彈窗時清掉沒被引用的
-    processRemoveFinishInfoImgs(removedImgs.value, [])
+    //儲存成功才刪掉被移除與被浮水印版本取代的實拍照；描述圖片改以新描述為準，在關閉彈窗時清掉沒被引用的
+    imgList.commit(imgResult)
     keptDescription = listing.description
 
     sendToast({ title: isEdit.value ? '已儲存' : '已上架', color: 'green', icon: 'i-heroicons-information-circle' })

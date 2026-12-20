@@ -99,22 +99,10 @@
                      <TimeFormator v-if="modelFinishInfo.finished_date" :date="modelFinishInfo.finished_date" />
                   </MyFormGroup>
                   <MyFormGroup label="製作圖片">
-                     <input type="file" id="model_process_imgs" @change="async (e) => {
-                        process_imgs_file_list =await handleUploadMutipleImgs(e, ref(previewProcessImgs))
-                        previewProcessImgs.length = 0
-                     }" multiple>
-                     <div v-for="img in previewProcessImgs" :key="img">
-                        <NuxtImg format="webp" width="200" :src="img" alt="預覽圖" />
-                     </div>
+                     <WatermarkImageList :list="processList" />
                   </MyFormGroup>
                   <MyFormGroup label="完成圖片">
-                     <input type="file" id="model_finished_imgs" @change="async (e) => {
-                        gallery_imgs_file_list =await handleUploadMutipleImgs(e, ref(previewGalleryImgs))
-                        previewGalleryImgs.length = 0
-                     }" multiple>
-                     <div v-for="img in previewGalleryImgs" :key="img">
-                        <NuxtImg format="webp" width="200" :src="img" alt="預覽圖" />
-                     </div>
+                     <WatermarkImageList :list="galleryList" />
                   </MyFormGroup>
                </div>
                <UButton class="ml-auto block" label="確認" color="primary" @click="fetchAddMyModel" />
@@ -148,6 +136,7 @@ import {
 } from "~/types/purchaseInfo"
 import { type ModelFinishInfo } from "~/types/finishInfo"
 import { StorageBucket } from "~/types/storage"
+import useWatermarkImageList, { uploadWatermarkImageLists } from "~/composables/useWatermarkImageList"
 import { useMyModelStore } from '~/store/useMyModelStore'
 
 const { fetchALlModels } = useFetchMyModels()
@@ -161,8 +150,9 @@ const {
 } = storeToRefs(useMyModelStore())
 
 const { setLoadingState } = useMyModelStore()
-const { uploadMultipleImagesToS3, removeImageFromS3Storage, processRemoveFinishInfoImgs } = useS3()
+const { uploadMultipleImagesToS3, removeImageFromS3Storage } = useS3()
 const { user } = useUser()
+const { sendToast } = useMyToast()
 
 const showAddModelPanel = ref(false)
 const modelSize = ref<ModelSize>({
@@ -194,10 +184,10 @@ const model = reactive<Model>({
    theme: ModelTheme.其他
 })
 const preview_main_Img = ref<string[]>([])
-const previewProcessImgs = ref<string[]>([])
-const previewGalleryImgs = ref<string[]>([])
 const main_img_file = ref<FileList | null>(null)
-const process_imgs_file_list = ref<FileList | null>(null)
+//製作/完成圖片：可逐張加浮水印，送出時才上傳
+const processList = useWatermarkImageList({ bucket: StorageBucket.model_finish_info_images, fileNameTitle: 'model_process_img' })
+const galleryList = useWatermarkImageList({ bucket: StorageBucket.model_finish_info_images, fileNameTitle: 'model_gallery_img' })
 const brandOptions = Object.values(ModelBrand)
 const typeOptions = Object.values(ModelType)
 const scaleOptions = Object.values(ModelScale)
@@ -205,12 +195,11 @@ const themeOptions = Object.values(ModelTheme)
 const sizeUnitOptions = [SizeUnit.MM, SizeUnit.CM]
 const ecommerceOptions = Object.values(Ecommerce)
 const currencyOptions = [Currency.RMB, Currency.TW]
-const gallery_imgs_file_list = ref<FileList | null>(null)
 
 //有修改時點外面不會關閉，改為確認是否放棄（FormModal）
 const { isDirty: isAddModelDirty, markClean: markAddModelClean } = useFormDirty(() => [
    model, modelSize.value, modelPurchaseInfo.value, modelFinishInfo.value.finished_date,
-   main_img_file.value, process_imgs_file_list.value, gallery_imgs_file_list.value,
+   main_img_file.value, processList.dirtyState.value, galleryList.dirtyState.value,
 ])
 watch(showAddModelPanel, (open) => { if (open) markAddModelClean() })
 
@@ -218,21 +207,29 @@ async function fetchAddMyModel() {
    setLoadingState(true)
    if (!user.value) return alert('請先登入會員')
    //先處理圖片
-   const {main_img, process_imgs, gallery} = await processGetUploadImages()
+   let uploads: Awaited<ReturnType<typeof processGetUploadImages>>
+   try {
+      uploads = await processGetUploadImages()
+   } catch (error) {
+      setLoadingState(false)
+      return sendToast({ title: '圖片上傳失敗', description: (error as Error).message || '請稍後再試', color: 'red' })
+   }
+   const { main_img, processResult, galleryResult } = uploads
+   const discardFinishImgs = () => Promise.all([processList.discard(processResult), galleryList.discard(galleryResult)])
    model.userId = user.value?.id //紀錄userId
    //模型與購買明細一起建立，購買明細失敗時模型也不會被建立；fetchApiBase 失敗時回傳 null（錯誤訊息已由它跳出）
    const myModel = await addMyModel(model, modelPurchaseInfo.value).catch(() => null)
    if(!myModel){
       //模型沒建立成功，刪除這次流程上傳的圖片，避免留下孤兒檔
       if (main_img) await removeImageFromS3Storage({bucketName: StorageBucket.images, url:main_img})
-      await processRemoveFinishInfoImgs(process_imgs, gallery)
+      await discardFinishImgs()
       return setLoadingState(false)
    }
    //添加尺寸
    await Promise.allSettled([addMyModelsSize(myModel.id, modelSize.value)])
    //添加完成資訊；失敗時刪除這次上傳的完成照
    const finishInfo = await addMyModelFinishInfo(myModel.id, modelFinishInfo.value).catch(() => null)
-   if(!finishInfo) await processRemoveFinishInfoImgs(process_imgs, gallery)
+   if(!finishInfo) await discardFinishImgs()
    //等待全部完成
    //重新拉取資料
    await fetchALlModels()
@@ -245,43 +242,33 @@ async function fetchAddMyModel() {
    //關閉loading
    setLoadingState(false)
 }
+//製作/完成圖片先上傳（含浮水印合成），主圖上傳失敗時刪掉已上傳的製作/完成圖片
 async function processGetUploadImages() {
-  const [mainImgs, processImgs, gallery] = await Promise.all([
-    uploadMultipleImagesToS3(main_img_file.value!, {
+  const [processResult, galleryResult] = await uploadWatermarkImageLists([processList, galleryList], -1)
+  let mainImgs: string[]
+  try {
+    mainImgs = await uploadMultipleImagesToS3(main_img_file.value ? Array.from(main_img_file.value) : [], {
       bucketName: StorageBucket.images,
       modelId: -1,
       fileNameTitle: 'model_main_img'
-    }),
-    uploadMultipleImagesToS3(process_imgs_file_list.value!, {
-      bucketName: StorageBucket.model_finish_info_images,
-      modelId: -1,
-      fileNameTitle: 'model_process_img'
-    }),
-    uploadMultipleImagesToS3(gallery_imgs_file_list.value!, {
-      bucketName: StorageBucket.model_finish_info_images,
-      modelId: -1,
-      fileNameTitle: 'model_gallery_img'
     })
-  ]);
+  } catch (error) {
+    await Promise.all([processList.discard(processResult), galleryList.discard(galleryResult)])
+    throw error
+  }
 
   //獲取圖片路徑
   model.main_img = mainImgs[0];
-  modelFinishInfo.value.process_imgs = processImgs;
-  modelFinishInfo.value.gallery = gallery;
+  modelFinishInfo.value.process_imgs = processResult.urls;
+  modelFinishInfo.value.gallery = galleryResult.urls;
 
-  return {
-    main_img: model.main_img as string,
-    process_imgs: modelFinishInfo.value.process_imgs as string[],
-    gallery: modelFinishInfo.value.gallery as string[]
-  };
+  return { main_img: model.main_img as string, processResult, galleryResult };
 }
 
 function resetAllUploadImageProcess() {
    preview_main_Img.value.length = 0
    main_img_file.value = null
-   process_imgs_file_list.value = null
-   gallery_imgs_file_list.value = null
-   previewProcessImgs.value.length = 0
-   previewGalleryImgs.value.length = 0
+   processList.reset()
+   galleryList.reset()
 }
 </script>

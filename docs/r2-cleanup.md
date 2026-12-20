@@ -5,7 +5,7 @@
 
 ## 判斷廢圖
 - 比對兩個 bucket（`StorageBucket`）的所有檔案，資料庫沒引用、上傳超過 1 天（`R2_ORPHAN_GRACE_MS`）才列為疑似廢圖；1 天內的只顯示數量，避免刪到表單開著還沒存檔的圖。
-- 引用來源在 `loadReferenceMatcher`：模型 `main_img`／`panting_guide`／`imgs`、完成資訊 `process_imgs`／`gallery`／`description`、商品 `imgs`／`description`、常用上架訊息、商品狀況文字。新增會存 R2 圖片的欄位（含會內嵌圖片的文字欄位）時一定要加進來，否則會被當成廢圖。
+- 引用來源在 `loadReferenceMatcher`：模型 `main_img`／`panting_guide`／`imgs`、完成資訊 `process_imgs`／`gallery`／`description`、商品 `imgs`／`description`、常用上架訊息、商品狀況文字、浮水印 Logo（`WatermarkSetting.logoUrl`）。新增會存 R2 圖片的欄位（含會內嵌圖片的文字欄位）時一定要加進來，否則會被當成廢圖。
 - 比對用 `createReferenceMatcher`，只看檔名（前台組網址也只取最後一段），不分 bucket、只要任一欄位出現就保留；寧可多留不可誤刪。
 
 ## 垃圾區與刪除
