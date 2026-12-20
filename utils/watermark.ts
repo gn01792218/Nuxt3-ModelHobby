@@ -88,6 +88,18 @@ export function getR2FileName(url: string): string | null {
   return /^[A-Za-z0-9_.-]+$/.test(fileName) ? fileName : null
 }
 
+// 取回 R2 原檔用的 key：網址最後一段，檔名有空白、中文等字元也接受（新檔一律用安全的新檔名上傳），
+// 但必須是單層檔名（不含斜線，取不到 trash/ 等其他前綴）、不含控制字元、不是 . 或 ..、長度有上限
+const R2_OBJECT_KEY_MAX_LENGTH = 300
+export function getR2ObjectKey(url: string): string | null {
+  const key = url.split(/[?#]/)[0].split('/').pop() ?? ''
+  return isSafeR2ObjectKey(key) ? key : null
+}
+export function isSafeR2ObjectKey(key: string): boolean {
+  // eslint-disable-next-line no-control-regex
+  return !!key && key !== '.' && key !== '..' && key.length <= R2_OBJECT_KEY_MAX_LENGTH && !/[/\\\u0000-\u001f\u007f]/.test(key)
+}
+
 export function isWatermarkedImage(url: string): boolean {
   return (getR2FileName(url) ?? '').includes(`${WATERMARK_FILE_MARK}_modelId_`)
 }
@@ -126,15 +138,19 @@ export function computeWatermarkLayout(input: WatermarkLayoutInput): WatermarkLa
   const boxH = Math.abs(width * Math.sin(rad)) + Math.abs(height * Math.cos(rad))
 
   if (setting.tile) {
-    const stepX = boxW * (1 + setting.tileGap / 100)
-    const stepY = boxH * (1 + setting.tileGap / 100)
+    let stepX = boxW * (1 + setting.tileGap / 100)
+    let stepY = boxH * (1 + setting.tileGap / 100)
+    //數量會超過上限時（浮水印很小、間距很小、圖片很長）等比放大間距，仍然蓋滿整張圖，不會只排到一半
+    while ((W / stepX + 4) * (H / stepY + 4) > MAX_TILE_COUNT) {
+      stepX *= 1.1
+      stepY *= 1.1
+    }
     const centers: { x: number; y: number }[] = []
     //從圖片外側一格開始排，奇數列錯開半格，邊緣也會被蓋到
     for (let row = -1; row * stepY - stepY / 2 < H + stepY; row++) {
       const offset = Math.abs(row % 2) === 1 ? stepX / 2 : 0
       for (let x = -stepX + offset; x - stepX / 2 < W + stepX; x += stepX) {
         centers.push({ x, y: row * stepY })
-        if (centers.length >= MAX_TILE_COUNT) return { width, height, centers }
       }
     }
     return { width, height, centers }

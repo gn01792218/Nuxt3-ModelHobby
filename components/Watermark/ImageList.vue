@@ -20,7 +20,7 @@
                     <UButton class="absolute right-1 top-1" icon="i-heroicons-trash-solid" size="2xs" color="red" aria-label="移除圖片" @click="list.remove(index)" />
                 </div>
                 <p v-if="item.url && !list.canWatermark(item)" class="text-xs text-steel-300">
-                    {{ isWatermarkedImage(item.url) ? '已加過浮水印' : '舊版儲存空間的圖片無法補加浮水印' }}
+                    {{ isWatermarkedImage(item.url) ? '已加過浮水印' : '這張圖無法取回原檔，不能補加浮水印' }}
                 </p>
                 <template v-else>
                     <UCheckbox v-model="item.watermark" :disabled="!list.ready.value" label="加浮水印" />

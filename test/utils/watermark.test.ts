@@ -4,6 +4,8 @@ import {
   computeWatermarkLayout,
   DEFAULT_WATERMARK_SETTING,
   getR2FileName,
+  getR2ObjectKey,
+  isSafeR2ObjectKey,
   getWatermarkFileNameTitle,
   isWatermarkedImage,
   isWatermarkReady,
@@ -68,6 +70,17 @@ describe('watermark', () => {
       expect(isWatermarkedImage('https://r2/model-finish-info-images/model_gallery_img_modelId_3_abc.webp')).toBe(false)
     })
 
+    it('should accept single-level object keys with any printable characters', () => {
+      expect(getR2ObjectKey('https://r2/bucket/舊 圖 (1).webp')).toBe('舊 圖 (1).webp')
+      expect(getR2ObjectKey('https://r2/bucket/a.webp?x=1')).toBe('a.webp')
+      expect(getR2ObjectKey('https://r2/bucket/..')).toBeNull()
+      expect(getR2ObjectKey('')).toBeNull()
+      expect(isSafeR2ObjectKey('trash/a.webp')).toBe(false)
+      expect(isSafeR2ObjectKey('a\\b.webp')).toBe(false)
+      expect(isSafeR2ObjectKey('a\nb.webp')).toBe(false)
+      expect(isSafeR2ObjectKey('a'.repeat(301))).toBe(false)
+    })
+
     it('should extract safe file name only', () => {
       expect(getR2FileName('https://r2/bucket/a_b-1.webp?x=1')).toBe('a_b-1.webp')
       expect(getR2FileName('https://r2/bucket/../%2e')).toBeNull()
@@ -114,6 +127,13 @@ describe('watermark', () => {
       expect(Math.max(...layout.centers.map(c => c.x))).toBeGreaterThanOrEqual(1000)
       expect(Math.min(...layout.centers.map(c => c.y))).toBeLessThanOrEqual(0)
       expect(Math.max(...layout.centers.map(c => c.y))).toBeGreaterThanOrEqual(500)
+    })
+
+    it('should still cover a tall image when tiles would exceed the cap', () => {
+      const layout = computeWatermarkLayout({ imageWidth: 1080, imageHeight: 1920, markWidth: 300, markHeight: 100, setting: { ...base.setting, scale: 5, tileGap: 0, tile: true }, position: WatermarkPosition.Center })
+      expect(layout.centers.length).toBeLessThanOrEqual(2000)
+      expect(Math.max(...layout.centers.map(c => c.y))).toBeGreaterThanOrEqual(1920)
+      expect(Math.max(...layout.centers.map(c => c.x))).toBeGreaterThanOrEqual(1080)
     })
 
     it('should return nothing for empty sizes', () => {

@@ -1,7 +1,7 @@
 import useWatermarkAPI from "~/composables/api/useWatermarkAPI"
 import { StorageBucket } from "~/types/storage"
 import { WatermarkMode, type WatermarkPosition, type WatermarkSetting } from "~/types/watermark"
-import { getR2FileName } from "~/utils/watermark"
+import { getR2ObjectKey } from "~/utils/watermark"
 import { createTextMark, loadImageElement, renderWatermarkedBlob, type WatermarkMark } from "~/utils/watermarkCanvas"
 
 // 浮水印素材快取：同一份設定只產生/下載一次；匯出用的 Logo 要走 server 取回（跨網域圖片畫進 canvas 後無法匯出），預覽直接用公開網址
@@ -37,9 +37,9 @@ export default () => {
     return markCache.get(key)!
   }
 
-  // 從 R2 取回圖片原檔（只接受安全檔名），失敗回傳 null
+  // 從 R2 取回圖片原檔（只接受單層檔名），失敗回傳 null
   async function fetchR2Original(bucket: StorageBucket, url: string): Promise<Blob | null> {
-    const fileName = getR2FileName(url)
+    const fileName = getR2ObjectKey(url)
     if (!fileName) return null
     return getR2ObjectBlob(bucket, fileName)
   }

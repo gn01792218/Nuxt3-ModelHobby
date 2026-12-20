@@ -1,6 +1,6 @@
 import type { StorageBucket } from "~/types/storage"
 import type { WatermarkPosition } from "~/types/watermark"
-import { getWatermarkFileNameTitle, isWatermarkedImage } from "~/utils/watermark"
+import { getR2ObjectKey, getWatermarkFileNameTitle, isWatermarkedImage } from "~/utils/watermark"
 
 export interface WatermarkImageItem {
   key: string
@@ -68,10 +68,10 @@ export default function useWatermarkImageList(option: WatermarkImageListOption) 
     if (item.url) removed.value.push(item.url)
   }
 
-  // 新選的圖都能加；既有的圖要在 R2（舊版 Supabase 的圖取不回原檔）且還沒加過
+  // 新選的圖都能加；既有的圖要在 R2（舊版 Supabase 的圖取不回原檔）、檔名取得回原檔且還沒加過
   function canWatermark(item: WatermarkImageItem): boolean {
     if (item.file) return true
-    return !!item.url && item.url.includes('cloudflare') && !isWatermarkedImage(item.url)
+    return !!item.url && item.url.includes('cloudflare') && !!getR2ObjectKey(item.url) && !isWatermarkedImage(item.url)
   }
 
   function resolvePosition(item: WatermarkImageItem): WatermarkPosition | null {

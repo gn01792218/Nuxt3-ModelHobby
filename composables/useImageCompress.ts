@@ -1,26 +1,16 @@
-import imageCompression from "browser-image-compression";
+import imageCompression, { type Options } from "browser-image-compression";
+
+// 上傳前壓縮圖片：預設最大 1MB、長邊 1920px；options 可覆寫（例如浮水印 Logo 要轉成 webp 保留透明底）
 export default () => {
-  async function compressImg(imgFile: File) {
-    // console.log("originalFile instanceof Blob", imgFile instanceof Blob); // true
-    console.log(`originalFile size ${imgFile.size / 1024 / 1024} MB`);
-    // alert(`originalFile size ${imgFile.size / 1024 / 1024} MB`);
-    const options = {
-      maxSizeMB: 1,
-      initialQuality:1, //品質參數
-      maxWidthOrHeight: 1920,
-      useWebWorker: true,
-    };
+  async function compressImg(imgFile: File, options?: Options) {
     try {
-      const compressedFile = await imageCompression(imgFile, options);
-      console.log(
-        "compressedFile instanceof Blob",
-        compressedFile instanceof Blob
-      ); // true
-      console.log(
-        `compressedFile size ${compressedFile.size / 1024 / 1024} MB`
-      ); // smaller than maxSizeMB
-      // alert(`compressedFile size ${compressedFile.size / 1024 / 1024} MB`);
-      return compressedFile
+      return await imageCompression(imgFile, {
+        maxSizeMB: 1,
+        initialQuality: 1, //品質參數
+        maxWidthOrHeight: 1920,
+        useWebWorker: true,
+        ...options,
+      });
     } catch (error) {
       console.log(error);
       return null

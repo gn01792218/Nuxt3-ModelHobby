@@ -105,7 +105,7 @@
                      <WatermarkImageList :list="galleryList" />
                   </MyFormGroup>
                </div>
-               <UButton class="ml-auto block" label="確認" color="primary" @click="fetchAddMyModel" />
+               <UButton class="ml-auto block" label="確認" color="primary" :disabled="processList.compressing.value || galleryList.compressing.value" @click="fetchAddMyModel" />
             </div>
             </FormModal>
          </div>

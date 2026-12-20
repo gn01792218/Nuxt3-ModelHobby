@@ -33,8 +33,9 @@
                         <UCheckbox v-model="draft.fontBold" label="粗體" class="pb-2" />
                     </div>
                 </template>
-                <MyFormGroup v-else label="Logo（建議用透明底 PNG，2MB 以內）">
-                    <input type="file" accept="image/png,image/webp,image/jpeg" @change="handleSelectLogo">
+                <MyFormGroup v-else label="Logo（建議用透明底 PNG，會自動壓縮成 2MB 以內的 WebP）">
+                    <input type="file" accept="image/png,image/webp,image/jpeg" :disabled="compressingLogo" @change="handleSelectLogo">
+                    <p v-if="compressingLogo" class="mt-1 text-xs text-steel-300">Logo 壓縮中…</p>
                     <div v-if="logoPreviewSrc" class="mt-2 flex items-center gap-3">
                         <img :src="logoPreviewSrc" alt="Logo 預覽" class="max-h-16 max-w-[10rem] rounded bg-steel-700 p-1">
                         <UButton size="xs" color="red" variant="outline" label="移除 Logo" @click="removeLogo" />
@@ -53,7 +54,7 @@
                 <WatermarkRangeField v-else v-model="draft.margin" label="邊距（占圖片短邊）" unit="%" :range="WATERMARK_RANGES.margin" />
 
                 <div class="flex flex-wrap items-center gap-3 pt-2">
-                    <UButton color="primary" label="儲存" :loading="saving" :disabled="!isDirty" @click="save" />
+                    <UButton color="primary" label="儲存" :loading="saving" :disabled="!isDirty || compressingLogo" @click="save" />
                     <UButton color="gray" variant="outline" label="還原" :disabled="!isDirty || saving" @click="restore" />
                     <p v-if="!isWatermarkReady(draft) && !logoFile" class="text-sm text-acent-300">{{ draft.mode === WatermarkMode.Text ? '尚未輸入文字' : '尚未上傳 Logo' }}，上傳圖片時還不能加浮水印</p>
                 </div>
@@ -88,12 +89,14 @@ import { StorageBucket } from '~/types/storage'
 import { WatermarkFont, WatermarkMode, type WatermarkSetting } from '~/types/watermark'
 import { DEFAULT_WATERMARK_SETTING, isWatermarkReady, normalizeWatermarkSetting, WATERMARK_RANGES, WATERMARK_TEXT_MAX_LENGTH } from '~/utils/watermark'
 
-const LOGO_MAX_BYTES = 2 * 1024 * 1024
+const LOGO_MAX_SIZE_MB = 2
+const LOGO_MAX_DIMENSION = 2000 //Logo 最多占圖片寬度 100%，原圖長邊上限 1920px，再大也用不到
 
 const { updateWatermarkSetting } = useWatermarkAPI()
 const { setting, loadSetting, setSetting } = useWatermarkSetting()
 const { uploadMultipleImagesToS3, removeImageFromS3Storage, getModelImagePublicUrl } = useS3()
 const { sendToast } = useMyToast()
+const { compressImg } = useImageCompress()
 
 const fontOptions = [
     { value: WatermarkFont.Sans, label: '無襯線（黑體）' },
@@ -103,6 +106,7 @@ const fontOptions = [
 
 const loading = ref(true)
 const saving = ref(false)
+const compressingLogo = ref(false)
 const draft = ref<WatermarkSetting>({ ...DEFAULT_WATERMARK_SETTING })
 const logoFile = ref<File | null>(null) //選了還沒上傳的 Logo，按儲存時才上傳
 const logoObjectUrl = ref('')
@@ -124,7 +128,7 @@ onBeforeUnmount(() => {
     if (sampleObjectUrl) URL.revokeObjectURL(sampleObjectUrl)
 })
 
-// 沒選預覽圖時用一張漸層圖示意
+// 沒選預覽圖時用一張漸層圖示意；canvas 無法套用 Tailwind class，這裡的 hex 是色階規則的例外（見 docs/watermark.md）
 function createSampleImage() {
     const canvas = document.createElement('canvas')
     canvas.width = 1200
@@ -145,14 +149,18 @@ function setLogoFile(file: File | null) {
     logoObjectUrl.value = file ? URL.createObjectURL(file) : ''
 }
 
-function handleSelectLogo(e: Event) {
+// 選檔後直接壓成 2MB 以內的 webp（保留透明底），不用自己先縮圖
+async function handleSelectLogo(e: Event) {
     const input = e.target as HTMLInputElement
     const file = input.files?.[0]
     input.value = ''
     if (!file) return
     if (!['image/png', 'image/webp', 'image/jpeg'].includes(file.type)) return sendToast({ title: '只能使用 PNG、WebP 或 JPEG 圖片', color: 'red' })
-    if (file.size > LOGO_MAX_BYTES) return sendToast({ title: 'Logo 請小於 2MB', color: 'red' })
-    setLogoFile(file)
+    compressingLogo.value = true
+    const compressed = await compressImg(file, { maxSizeMB: LOGO_MAX_SIZE_MB, maxWidthOrHeight: LOGO_MAX_DIMENSION, fileType: 'image/webp' })
+    compressingLogo.value = false
+    if (!compressed || compressed.size > LOGO_MAX_SIZE_MB * 1024 * 1024) return sendToast({ title: 'Logo 壓縮失敗', description: '請換一張圖片再試', color: 'red' })
+    setLogoFile(compressed)
 }
 
 function removeLogo() {
@@ -192,11 +200,11 @@ async function save() {
     saving.value = false
     //失敗時錯誤訊息由 API 層 toast，刪掉剛上傳的 Logo
     if (!saved) {
-        if (uploadedLogoUrl) removeImageFromS3Storage({ bucketName: StorageBucket.images, url: uploadedLogoUrl })
+        if (uploadedLogoUrl) removeImageFromS3Storage({ bucketName: StorageBucket.images, url: uploadedLogoUrl }).catch(() => null)
         return
     }
     //儲存成功才刪掉被換掉或移除的舊 Logo（已上傳的圖片浮水印已合成進去，不受影響）
-    if (oldLogoUrl && oldLogoUrl !== saved.logoUrl) removeImageFromS3Storage({ bucketName: StorageBucket.images, url: oldLogoUrl })
+    if (oldLogoUrl && oldLogoUrl !== saved.logoUrl) removeImageFromS3Storage({ bucketName: StorageBucket.images, url: oldLogoUrl }).catch(() => null)
     setSetting(saved)
     restore()
     sendToast({ title: '已儲存浮水印設定', color: 'green', icon: 'i-heroicons-information-circle' })
