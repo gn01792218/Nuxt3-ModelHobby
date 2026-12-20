@@ -8,6 +8,12 @@ export default defineAppConfig({
       wrapper: 'fixed flex flex-col justify-start z-[55]',
       position: 'toast-below-header bottom-auto end-0',
     },
+    //iOS 上 Headless UI 鎖背景捲動時，會在手指碰到的面板外元素（例如面板四周留白）寫上 inline touch-action: none 直到彈窗關閉，
+    //留白所在的 container 夾在面板與捲動層之間，被寫到後整個彈窗都滑不動；用 !important 蓋掉，背景防捲動仍由 Headless UI 的 touchmove 處理
+    modal: {
+      inner: '!touch-auto',
+      container: '!touch-auto',
+    },
   }
 })
 
