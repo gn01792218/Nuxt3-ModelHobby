@@ -32,13 +32,22 @@
             <template v-else-if="info">
                 <template v-if="contactRows.length">
                     <p class="text-sm">{{ intro }}</p>
+                    <section v-if="message" class="space-y-2">
+                        <div class="flex items-center justify-between gap-2">
+                            <h3 class="text-sm font-bold">聯絡訊息</h3>
+                            <UButton size="xs" color="primary" icon="i-heroicons-clipboard-document" label="複製訊息" @click="copy(message, '聯絡訊息')" />
+                        </div>
+                        <p class="whitespace-pre-wrap break-words rounded-md bg-steel-500/10 p-3 text-sm ring-1 ring-steel-500/30">{{ message }}</p>
+                        <p v-if="message.includes('\n數量：\n')" class="text-xs text-steel-500">複製後貼給賣家，記得補上想買的數量。</p>
+                        <p v-else class="text-xs text-steel-500">複製後貼給賣家即可。</p>
+                    </section>
                     <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
                         <template v-for="row in contactRows" :key="row.label">
                             <dt class="text-steel-500">{{ row.label }}</dt>
                             <dd class="flex min-w-0 items-center gap-2 font-medium">
                                 <a v-if="row.href" :href="row.href" class="break-all text-main-500 underline">{{ row.value }}</a>
                                 <span v-else class="break-all">{{ row.value }}</span>
-                                <UButton size="2xs" color="primary" variant="soft" icon="i-heroicons-clipboard-document" label="複製" @click="copy(row.value)" />
+                                <UButton size="2xs" color="primary" variant="soft" icon="i-heroicons-clipboard-document" label="複製" @click="copy(row.value, row.value)" />
                             </dd>
                         </template>
                     </dl>
@@ -61,9 +70,11 @@ import useShopAPI from "~/composables/api/useShopAPI"
 import type { ShopContactInfo } from "~/types/shop"
 
 // 聯絡賣家彈窗（商品頁聯絡購買、展示頁詢問販售共用）：打開時才抓聯絡資訊（需登入，不寫進 SSR HTML），附防詐聲明；未登入時說明登入理由，前往登入帶上目前頁面供登入後跳回
+// 帶入的聯絡訊息唯讀顯示並可複製，Email 連結同時預填主旨與內文
 const props = defineProps<{
     title: string
     intro: string //列出聯絡方式前的說明文字，依使用情境不同
+    buildMessage?: (info: ShopContactInfo, pageUrl: string) => string //組出要帶入的聯絡訊息，pageUrl 為目前頁面網址
 }>()
 const isOpen = defineModel<boolean>({ default: false })
 
@@ -85,19 +96,29 @@ watch(isOpen, async (open) => {
     if (!info.value) isOpen.value = false
 })
 
+const requestUrl = useRequestURL()
+const message = computed(() => {
+    if (!info.value || !props.buildMessage) return ''
+    return props.buildMessage(info.value, toAbsoluteUrl(requestUrl.origin, route.path))
+})
+
 const contactRows = computed(() => {
     if (!info.value) return []
+    const mailQuery = message.value
+        ? `?subject=${encodeURIComponent(props.title)}&body=${encodeURIComponent(message.value)}`
+        : ''
     return [
         { label: 'LINE ID', value: info.value.lineId, href: '' },
-        { label: 'Email', value: info.value.email, href: `mailto:${info.value.email}` },
+        { label: 'Email', value: info.value.email, href: `mailto:${info.value.email}${mailQuery}` },
         { label: '電話', value: info.value.phone, href: `tel:${info.value.phone.replace(/[^\d+]/g, '')}` },
     ].filter(row => row.value)
 })
 
-async function copy(text: string) {
+//label：成功提示顯示的說明（長訊息不整段塞進提示）
+async function copy(text: string, label: string) {
     try {
         await navigator.clipboard.writeText(text)
-        sendToast({ title: '已複製', description: text, color: 'green', icon: 'i-heroicons-clipboard-document-check' })
+        sendToast({ title: '已複製', description: label, color: 'green', icon: 'i-heroicons-clipboard-document-check' })
     } catch {
         sendToast({ title: '複製失敗，請手動選取', color: 'red', icon: 'i-heroicons-exclamation-circle' })
     }

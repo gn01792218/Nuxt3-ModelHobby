@@ -15,6 +15,11 @@ export function getListingTitle(listing: Pick<Listing, 'title' | 'model'>): stri
   return listing.title?.trim() || getModelDisplayName(listing.model)
 }
 
+// 商品貨號：帶本站商品 id，蝦皮主商品貨號與聯絡購買訊息共用，之後可對回本站商品
+export function getListingSku(listing: Pick<Listing, 'id'>): string {
+  return `MH-${listing.id}`
+}
+
 // 剩餘可買數量：以綁定的購買紀錄目前件數為上限（狀態不可上架時為 0），扣掉未完成訂單保留的數量
 export function getListingAvailable(listing: Pick<Listing, 'quantity' | 'reserved' | 'purchaseInfo'>): number {
   if (!canListPurchaseInfo(listing.purchaseInfo)) return 0

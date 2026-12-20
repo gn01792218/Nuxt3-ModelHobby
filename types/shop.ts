@@ -58,6 +58,7 @@ export declare interface ShopContactInfo {
     lineId: string
     email: string
     phone: string
+    buyMessage: string //聯絡購買訊息的開頭，空字串代表用預設開頭
 }
 
 // 蝦皮批次上架 Excel 匯出設定（全站一份）：categoryId 空字串代表不填分類，channels 為預設開啟的物流名稱（對應範本第 3 列）

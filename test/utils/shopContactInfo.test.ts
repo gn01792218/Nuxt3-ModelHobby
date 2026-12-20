@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { EMPTY_CONTACT_INFO, isContactInfoConfigured, normalizeContactInfo, validateContactInfo } from '@/utils/shopContactInfo'
+import { BUY_MESSAGE_MAX_LENGTH, EMPTY_CONTACT_INFO, isContactInfoConfigured, normalizeContactInfo, validateContactInfo } from '@/utils/shopContactInfo'
 
 describe('shopContactInfo', () => {
   describe('normalizeContactInfo', () => {
@@ -11,6 +11,10 @@ describe('shopContactInfo', () => {
     it('should return empty info for null', () => {
       expect(normalizeContactInfo(null)).toEqual(EMPTY_CONTACT_INFO)
     })
+
+    it('should normalize line breaks in buy message', () => {
+      expect(normalizeContactInfo({ buyMessage: ' 您好\r\n想購買\r' }).buyMessage).toBe('您好\n想購買')
+    })
   })
 
   describe('isContactInfoConfigured', () => {
@@ -19,12 +23,21 @@ describe('shopContactInfo', () => {
       expect(isContactInfoConfigured({ ...EMPTY_CONTACT_INFO, lineId: '   ' })).toBe(false)
       expect(isContactInfoConfigured(null)).toBe(false)
     })
+
+    it('should not count buy message as a contact method', () => {
+      expect(isContactInfoConfigured({ ...EMPTY_CONTACT_INFO, buyMessage: '您好' })).toBe(false)
+    })
   })
 
   describe('validateContactInfo', () => {
     it('should accept valid info and all-empty info (clear setting)', () => {
-      expect(validateContactInfo({ lineId: 'seller', email: 'a@b.co', phone: '+886 912-345-678' })).toBeNull()
+      expect(validateContactInfo({ lineId: 'seller', email: 'a@b.co', phone: '+886 912-345-678', buyMessage: '您好' })).toBeNull()
       expect(validateContactInfo(EMPTY_CONTACT_INFO)).toBeNull()
+    })
+
+    it('should reject too long buy message', () => {
+      expect(validateContactInfo({ ...EMPTY_CONTACT_INFO, buyMessage: 'a'.repeat(BUY_MESSAGE_MAX_LENGTH + 1) })).toMatch('訊息')
+      expect(validateContactInfo({ ...EMPTY_CONTACT_INFO, buyMessage: 'a'.repeat(BUY_MESSAGE_MAX_LENGTH) })).toBeNull()
     })
 
     it('should reject invalid email and phone', () => {

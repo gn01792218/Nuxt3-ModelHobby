@@ -1,6 +1,6 @@
 import { ModelScale } from "~/types/model"
 import { ListingStatus, SalesPlatform, type Listing, type ShopeeExportSetting } from "~/types/shop"
-import { getListingAvailable, getListingImages, getListingTitle } from "./shopListing"
+import { getListingAvailable, getListingImages, getListingSku, getListingTitle } from "./shopListing"
 import { PLATFORM_PRICE_MAX, getPlatformPrice, normalizePlatformPriceRule, validatePlatformPriceRule } from "./platformPrice"
 
 // 蝦皮批次上架範本（賣家中心「我的商品 > 批次工具 > 新增商品」下載的基礎模板）的格式
@@ -122,9 +122,9 @@ export function getShopeeTitle(listing: Pick<Listing, 'title' | 'model'>): strin
   return `${title} ${slashScale}`
 }
 
-// 主商品貨號：帶本站商品 id，之後對回本站商品
+// 主商品貨號：與本站商品貨號相同，之後對回本站商品
 export function getShopeeParentSku(listing: Pick<Listing, 'id'>): string {
-  return `MH-${listing.id}`
+  return getListingSku(listing)
 }
 
 export declare interface ShopeeExportRow {

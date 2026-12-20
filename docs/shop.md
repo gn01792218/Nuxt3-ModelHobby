@@ -31,7 +31,7 @@
   - 蝦皮範本第 2 列含賣場專屬資訊，不自己產生檔案：使用者從蝦皮「我的商品 > 批次工具 > 新增商品」下載空白範本（.xlsx），在「蝦皮匯出設定」選擇後存進資料庫（[components/Shop/ShopeeTemplateField.vue](../components/Shop/ShopeeTemplateField.vue)，選檔即存、可更換或刪除），匯出時讀出在瀏覽器裡用 [utils/shopeeWorkbook.ts](../utils/shopeeWorkbook.ts) 的 `fillShopeeTemplate` 從第 7 列填入後下載；範本不放 R2、不放進 repo；exceljs 只在讀寫範本時動態載入。
   - 範本存 `ShopeeExportTemplate`（全站一筆、id 固定 1），API 在 `/api/shop/shopee-export-template`（`GET` 只回檔名與儲存時間（包成 `{ template }`，沒儲存過為 null）、`GET /file` 回 base64 檔案內容且不快取、`PUT` 儲存、`DELETE` 刪除），讀寫都限 owner、寫入不清公開快取；儲存前瀏覽器用 `validateShopeeTemplate` 檢查格式，伺服器用 [utils/shopeeTemplateFile.ts](../utils/shopeeTemplateFile.ts) 的 `parseShopeeTemplateUpload` 檢查副檔名、大小上限（`SHOPEE_TEMPLATE_MAX_BYTES`）與 xlsx 檔頭。
   - 欄位依範本第 1 列代碼對應、物流欄位依第 3 列名稱對應（`resolveShopeeTemplateColumns`），範本改版缺欄位時擋下並提示重新下載後到設定更換。
-  - 每筆要填的內容與檢查規則在 [utils/shopeeExport.ts](../utils/shopeeExport.ts) 的 `buildShopeeExportPlan`：售價為蝦皮售價（`getPlatformPrice`）、名稱為本站標題結尾加斜線格式比例（`getShopeeTitle`，例如 1/72；無比例或標題已含該比例時不加，本站標題不受影響）、描述只放上架描述轉純文字、不附加模型資訊（`buildShopeeDescription`，超過 3000 字截短）、主商品貨號 `MH-{商品id}`、庫存為可買數量、圖片照 `getListingImages` 轉公開網址最多 9 張，都沒有時退回模型主圖當主商品圖片（`getShopeeImageUrls`）、危險物品一律填 No；規格、重量、尺寸等其他欄位留空，商品屬性（例如限制級商品、材質、保固、商品保存狀況）不在基礎模板內，要到蝦皮補。
+  - 每筆要填的內容與檢查規則在 [utils/shopeeExport.ts](../utils/shopeeExport.ts) 的 `buildShopeeExportPlan`：售價為蝦皮售價（`getPlatformPrice`）、名稱為本站標題結尾加斜線格式比例（`getShopeeTitle`，例如 1/72；無比例或標題已含該比例時不加，本站標題不受影響）、描述只放上架描述轉純文字、不附加模型資訊（`buildShopeeDescription`，超過 3000 字截短）、主商品貨號為本站商品貨號（`getListingSku`，`MH-{商品id}`）、庫存為可買數量、圖片照 `getListingImages` 轉公開網址最多 9 張，都沒有時退回模型主圖當主商品圖片（`getShopeeImageUrls`）、危險物品一律填 No；規格、重量、尺寸等其他欄位留空，商品屬性（例如限制級商品、材質、保固、商品保存狀況）不在基礎模板內，要到蝦皮補。
   - 略過不匯出：沒勾「同時掛蝦皮」、名稱（含結尾比例）不是 10～60 字、描述不到 3 字、蝦皮售價超出蝦皮範圍、可買數量為 0；照樣匯出但提醒：本站非上架中、沒手填蝦皮售價也沒設加價規則（以本站售價匯出）、描述被截短、沒有圖片（連模型主圖都沒有）、主圖片與同一份匯出的其他商品重複（蝦皮規定主圖片不可重複，第二筆起留空）。
   - 分類代碼、預設開啟的物流與蝦皮加價規則存 `ShopeeExportSetting`（全站一筆、id 固定 1；加價規則拆成 `priceRuleMode`/`priceRuleValue` 欄位，轉換用 `normalizeShopeeExportSetting`、`toShopeeExportSettingData`），在「上架基礎設置 → 蝦皮匯出設定」編輯（[components/Shop/ShopeeExportSettingModal.vue](../components/Shop/ShopeeExportSettingModal.vue)）；分類留空代表讓蝦皮推薦，物流至少一種、只能選 `SHOPEE_CHANNELS`。API 在 `/api/shop/shopee-export-setting`，讀寫都限 owner。
 - 外部平台售價（目前只有蝦皮）：電商平台有手續費等成本，售價與本站分開。
@@ -94,11 +94,14 @@
 
 ## 轉帳匯款（購物車開放前）
 - 匯款帳號不存進系統、不顯示在網站上，一律由賣家在買家聯絡後私下提供；網站只存賣家聯絡資訊。
-- 聯絡資訊存 `ShopContactInfo`（LINE ID、Email、電話；全站一筆、id 固定 1），在上架管理「上架基礎設置 → 聯絡資訊」編輯（[components/Shop/ContactInfoModal.vue](../components/Shop/ContactInfoModal.vue)）。
-- 欄位整理與檢查用 [utils/shopContactInfo.ts](../utils/shopContactInfo.ts)：`normalizeContactInfo` 整理輸入、`validateContactInfo` 前後端共用（全部留空即清除設定）、是否有設定一律用 `isContactInfoConfigured`（至少一種聯絡方式）。
+- 聯絡資訊存 `ShopContactInfo`（LINE ID、Email、電話、聯絡購買訊息開頭 `buyMessage`；全站一筆、id 固定 1），在上架管理「上架基礎設置 → 聯絡資訊」編輯（[components/Shop/ContactInfoModal.vue](../components/Shop/ContactInfoModal.vue)）。
+- 欄位整理與檢查用 [utils/shopContactInfo.ts](../utils/shopContactInfo.ts)：`normalizeContactInfo` 整理輸入、`validateContactInfo` 前後端共用（全部留空即清除設定、訊息開頭限 `BUY_MESSAGE_MAX_LENGTH` 字）、是否有設定一律用 `isContactInfoConfigured`（至少一種聯絡方式，只填訊息開頭不算）。
+- 聯絡賣家彈窗會帶入一段唯讀、可複製的聯絡訊息（Email 連結同時預填主旨與內文），組法集中在 [utils/contactMessage.ts](../utils/contactMessage.ts)：開頭＋商品/模型資料＋「數量：」「取貨方式：面交」。
+  - 商品頁聯絡購買用 `buildListingBuyMessage`：開頭為 `buyMessage`，留空用 `DEFAULT_BUY_MESSAGE`；附商品名稱、售價、品牌、商品貨號（`getListingSku`，與蝦皮主商品貨號相同）、商品頁網址；剩餘可買數量（`getListingAvailable`）只有 1 件時數量直接帶 1。
+  - 展示頁詢問是否能販售用 `buildModelInquiryMessage`：開頭固定 `INQUIRY_MESSAGE`；附模型展示名稱、品牌、展示頁網址。
 - API：`GET /api/shop/contact-info` 需登入（未登入 401），`PUT` 限 owner；聯絡資訊不放進公開 API 或 SSR 內容，公開明細 API 只帶 `hasContactInfo` 布林。
 - 購物車開放前商品頁不顯示購物車按鈕，購買主按鈕用 [components/Shop/ContactBuyButton.vue](../components/Shop/ContactBuyButton.vue)（「聯絡購買」），商品有剩餘數量且 `hasContactInfo` 為 true 才顯示；已售完改顯示 disabled 的「已售完」按鈕。點按鈕開彈窗時才抓資料。
-- 聯絡賣家彈窗共用 [components/Shop/ContactSellerModal.vue](../components/Shop/ContactSellerModal.vue)（標題與說明文字依情境傳入，含登入檢查、聯絡方式複製、防詐聲明），商品頁聯絡購買與展示頁「聯絡賣家詢問」都用它，不要各自重寫。未登入時說明為什麼要登入（防冒充賣家詐騙）並附可展開的防詐聲明，「前往登入」用 `getLoginRoute` 帶上目前頁面，登入後跳回。
+- 聯絡賣家彈窗共用 [components/Shop/ContactSellerModal.vue](../components/Shop/ContactSellerModal.vue)（標題、說明文字與組聯絡訊息的函式依情境傳入，含登入檢查、聯絡訊息與聯絡方式複製、防詐聲明），商品頁聯絡購買與展示頁「聯絡賣家詢問」都用它，不要各自重寫。未登入時說明為什麼要登入（防冒充賣家詐騙）並附可展開的防詐聲明，「前往登入」用 `getLoginRoute` 帶上目前頁面，登入後跳回。
 - 交易安全與防詐聲明 [components/Shop/AntiFraudNotice.vue](../components/Shop/AntiFraudNotice.vue) 是聯絡賣家彈窗、商品明細頁、條款頁共用的唯一來源，調整文案只改這裡。
 
 ## 運費

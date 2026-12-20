@@ -42,7 +42,7 @@
                     </dd>
                 </dl>
                 <UButton v-if="available <= 0" block size="lg" color="gray" disabled label="已售完" />
-                <ShopContactBuyButton v-else-if="listing.hasContactInfo" />
+                <ShopContactBuyButton v-else-if="listing.hasContactInfo" :listing="listing" />
                 <NuxtLink v-if="galleryLink" :to="galleryLink.to" class="inline-flex items-center gap-1 text-sm text-main-300 underline">
                     <UIcon name="i-heroicons-photo" /> {{ galleryLink.label }}
                 </NuxtLink>

@@ -5,12 +5,18 @@
         <ShopContactSellerModal
             v-model="isOpen"
             title="聯絡購買"
-            intro="請透過以下方式聯絡賣家，告知想購買的商品與取貨方式，賣家確認後會私下提供匯款帳號。"
+            intro="請複製下方訊息，透過以下方式傳給賣家，賣家確認後會私下提供匯款帳號。"
+            :build-message="(info, url) => buildListingBuyMessage(listing, url, info.buyMessage)"
         />
     </div>
 </template>
 
 <script setup lang="ts">
-// 商品頁的購買主按鈕：點擊開啟聯絡賣家彈窗，買家聯絡後由賣家私下提供匯款帳號
+import type { PublicListing } from "~/types/shop"
+
+// 商品頁的購買主按鈕：點擊開啟聯絡賣家彈窗並帶入聯絡購買訊息，買家聯絡後由賣家私下提供匯款帳號
+defineProps<{
+    listing: PublicListing
+}>()
 const isOpen = ref(false)
 </script>

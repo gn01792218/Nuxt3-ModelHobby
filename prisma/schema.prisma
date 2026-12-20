@@ -132,12 +132,14 @@ model ListingConditionText {
   updatedAt DateTime @updatedAt
 }
 // 賣家聯絡資訊：全站只有一筆（id 固定為 1），購物車開放前買家聯絡賣家後由賣家私下提供匯款帳號
+// buyMessage 為聯絡購買訊息的開頭，空字串代表用預設開頭
 model ShopContactInfo {
-  id        Int      @id @default(1)
-  lineId    String   @default("")
-  email     String   @default("")
-  phone     String   @default("")
-  updatedAt DateTime @updatedAt
+  id         Int      @id @default(1)
+  lineId     String   @default("")
+  email      String   @default("")
+  phone      String   @default("")
+  buyMessage String   @default("")
+  updatedAt  DateTime @updatedAt
 }
 // 蝦皮批次上架 Excel 匯出設定：全站只有一筆（id 固定為 1）；categoryId 空字串代表不填、讓蝦皮推薦分類，channels 為預設開啟的物流名稱
 // priceRuleMode/priceRuleValue 為蝦皮售價的加價規則（multiply 倍率、add 加固定金額），mode 空字串代表不加價

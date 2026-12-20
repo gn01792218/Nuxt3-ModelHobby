@@ -40,7 +40,8 @@
                     <ShopContactSellerModal
                         v-model="showContactSeller"
                         title="詢問是否能販售"
-                        :intro="`想購買「${getModelDisplayName(currentModel)}」，請透過以下方式聯絡賣家詢問是否能販售。`"
+                        :intro="`想購買「${getModelDisplayName(currentModel)}」，請複製下方訊息，透過以下方式傳給賣家詢問是否能販售。`"
+                        :build-message="(_info, url) => buildModelInquiryMessage(currentModel!, url)"
                     />
                 </template>
             </div>
