@@ -7,18 +7,19 @@
                 <li>上傳不到 1 天的檔案不列入，避免刪到表單還沒存檔的圖片。</li>
                 <li>勾選的圖片先移到垃圾區，網站上就不會再用到；垃圾區放滿 30 天才能永久刪除，在那之前都能還原。</li>
             </ul>
-            <UButton icon="i-heroicons-magnifying-glass" :loading="scanning" :label="result ? '重新掃描' : '開始掃描'" @click="scan" />
+            <UButton icon="i-heroicons-magnifying-glass" :loading="scanning" :disabled="busy" :label="scanLabel" @click="scan" />
         </section>
 
-        <section v-if="result">
-            <p v-if="result.recentCount" class="mb-2 text-sm text-steel-300">另有 {{ result.recentCount }} 個未被引用的檔案上傳不到 1 天，暫不列入。</p>
+        <section>
+            <p v-if="result?.recentCount" class="mb-2 text-sm text-steel-300">另有 {{ result.recentCount }} 個未被引用的檔案上傳不到 1 天，暫不列入。</p>
             <CountTabs v-model="tabIndex" :items="tabItems">
                 <template #orphans>
-                    <p v-if="!result.orphans.length" class="py-8 text-center text-steel-300">沒有找到廢圖</p>
+                    <p v-if="!result" class="py-8 text-center text-steel-300">{{ pendingText }}</p>
+                    <p v-else-if="!orphans.length" class="py-8 text-center text-steel-300">沒有找到廢圖</p>
                     <template v-else>
                         <div class="mb-3 flex flex-wrap items-center gap-3">
-                            <UCheckbox :model-value="isAllSelected(orphanSelection, result.orphans)" :indeterminate="isPartlySelected(orphanSelection, result.orphans)" label="全選" @update:model-value="(value: boolean) => selectAll(orphanSelection, result!.orphans, value)" />
-                            <span class="text-sm text-steel-300">已選 {{ orphanSelection.size }} 個（{{ formatFileSize(selectedSize(orphanSelection, result.orphans)) }}）</span>
+                            <UCheckbox :model-value="isAllSelected(orphanSelection, orphans)" :indeterminate="isPartlySelected(orphanSelection, orphans)" label="全選" @update:model-value="(value: boolean) => selectAll(orphanSelection, orphans, value)" />
+                            <span class="text-sm text-steel-300">已選 {{ orphanSelection.size }} 個（{{ formatFileSize(selectedSize(orphanSelection, orphans)) }}）</span>
                             <UButton class="ml-auto" icon="i-heroicons-trash" color="primary" :disabled="!orphanSelection.size" label="移到垃圾區" @click="confirmTrashOpen = true" />
                         </div>
                         <div class="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-6">
@@ -30,10 +31,11 @@
                     </template>
                 </template>
                 <template #trash>
-                    <p v-if="!result.trash.length" class="py-8 text-center text-steel-300">垃圾區是空的</p>
+                    <p v-if="!result" class="py-8 text-center text-steel-300">{{ pendingText }}</p>
+                    <p v-else-if="!trash.length" class="py-8 text-center text-steel-300">垃圾區是空的</p>
                     <template v-else>
                         <div class="mb-3 flex flex-wrap items-center gap-3">
-                            <UCheckbox :model-value="isAllSelected(trashSelection, result.trash)" :indeterminate="isPartlySelected(trashSelection, result.trash)" label="全選" @update:model-value="(value: boolean) => selectAll(trashSelection, result!.trash, value)" />
+                            <UCheckbox :model-value="isAllSelected(trashSelection, trash)" :indeterminate="isPartlySelected(trashSelection, trash)" label="全選" @update:model-value="(value: boolean) => selectAll(trashSelection, trash, value)" />
                             <span class="text-sm text-steel-300">已選 {{ trashSelection.size }} 個</span>
                             <div class="ml-auto flex flex-wrap gap-2">
                                 <UButton icon="i-heroicons-arrow-uturn-left" color="primary" variant="outline" :disabled="!trashSelection.size" :loading="restoring" label="還原" @click="restore" />
@@ -81,6 +83,7 @@ const { sendToast } = useMyToast()
 
 const result = ref<R2CleanupScanResult | null>(null)
 const scanning = ref(false)
+const scanFailed = ref(false)
 const moving = ref(false)
 const restoring = ref(false)
 const purging = ref(false)
@@ -92,10 +95,19 @@ const trashSelection = ref(new Set<string>())
 
 const orphans = computed(() => result.value?.orphans ?? [])
 const trash = computed(() => result.value?.trash ?? [])
+// 每次掃描開始都會清掉舊結果，所以沒有結果時只會是「還沒掃描／掃描中／掃描失敗」三種狀態之一
+const pendingText = computed(() => {
+    if (scanning.value) return '掃描中…'
+    if (scanFailed.value) return '掃描失敗，請按「重新掃描」再試一次'
+    return '尚未掃描，請按「開始掃描」查看'
+})
+const scanLabel = computed(() => result.value || scanFailed.value ? '重新掃描' : '開始掃描')
+const busy = computed(() => moving.value || restoring.value || purging.value)
 const expiredCount = computed(() => trash.value.filter(item => item.expired).length)
+// 沒有掃描結果時數量傳 null 顯示「–」，避免看起來像已掃描且是空的
 const tabItems = computed(() => [
-    { label: '疑似廢圖', count: orphans.value.length, slot: 'orphans' },
-    { label: '垃圾區', count: trash.value.length, slot: 'trash' },
+    { label: '疑似廢圖', count: result.value ? orphans.value.length : null, slot: 'orphans' },
+    { label: '垃圾區', count: result.value ? trash.value.length : null, slot: 'trash' },
 ])
 
 const { visibleItems: visibleOrphans, hasMore: hasMoreOrphans, loadMore: loadMoreOrphans } = useIncrementalList(orphans, { stateKey: 'r2-cleanup-orphans', resetOn: [result] })
@@ -133,14 +145,27 @@ function chunk<T>(items: T[]): T[][] {
     return chunks
 }
 
+// 開始就清掉舊結果與勾選：掃描中不能操作過時清單，失敗時也不會留下過時清單
 async function scan() {
+    result.value = null
+    orphanSelection.value = new Set()
+    trashSelection.value = new Set()
+    scanFailed.value = false
     scanning.value = true
     const data = await scanR2Cleanup()
     scanning.value = false
-    if (!data) return
-    result.value = data
-    orphanSelection.value = new Set()
-    trashSelection.value = new Set()
+    if (data) result.value = data
+    else scanFailed.value = true
+}
+
+// 批次操作結束後的通知：全部成功發綠色；中途失敗時錯誤通知已由 fetchApiBase 發出，有部分完成才補一則黃色說明
+function notifyBatchResult(title: string, failed: boolean, done: number, description?: string) {
+    if (!failed) {
+        sendToast({ title, description, color: 'green', icon: 'i-heroicons-information-circle' })
+        return
+    }
+    if (!done) return
+    sendToast({ title: `${title}，其餘批次失敗`, description, color: 'amber', icon: 'i-heroicons-exclamation-triangle' })
 }
 
 // 分批送出（每批上限見 R2_CLEANUP_BATCH_LIMIT），某批失敗就停下，已完成的批次照樣生效
@@ -148,28 +173,38 @@ async function moveSelectedToTrash() {
     moving.value = true
     let moved = 0
     let skipped = 0
+    let failed = false
     for (const items of chunk(selectedItems(orphanSelection.value, orphans.value))) {
         const res = await moveToTrash(items)
-        if (!res) break
+        if (!res) {
+            failed = true
+            break
+        }
         moved += res.moved
         skipped += res.skipped
     }
     moving.value = false
     confirmTrashOpen.value = false
-    sendToast({ title: `已移到垃圾區 ${moved} 個檔案`, description: skipped ? `${skipped} 個已被引用或剛上傳，已略過` : undefined, color: 'green', icon: 'i-heroicons-information-circle' })
+    notifyBatchResult(`已移到垃圾區 ${moved} 個檔案`, failed, moved + skipped, skipped ? `${skipped} 個已被引用或剛上傳，已略過` : undefined)
     await scan()
 }
 
 async function restore() {
     restoring.value = true
     let restored = 0
+    let skipped = 0
+    let failed = false
     for (const items of chunk(selectedItems(trashSelection.value, trash.value))) {
         const res = await restoreFromTrash(items)
-        if (!res) break
+        if (!res) {
+            failed = true
+            break
+        }
         restored += res.restored
+        skipped += res.skipped
     }
     restoring.value = false
-    sendToast({ title: `已還原 ${restored} 個檔案`, color: 'green', icon: 'i-heroicons-information-circle' })
+    notifyBatchResult(`已還原 ${restored} 個檔案`, failed, restored + skipped)
     await scan()
 }
 

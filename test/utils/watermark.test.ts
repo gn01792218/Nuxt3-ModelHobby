@@ -3,6 +3,7 @@ import { WatermarkMode, WatermarkPosition, type Watermark } from '@/types/waterm
 import {
   computeWatermarkLayout,
   getDefaultWatermark,
+  getUniqueWatermarkName,
   normalizeWatermarkName,
   resolveWatermark,
   toWatermark,
@@ -160,6 +161,21 @@ describe('watermark', () => {
       expect(validateWatermarkName('')).not.toBeNull()
       expect(validateWatermarkName('a'.repeat(WATERMARK_NAME_MAX_LENGTH))).toBeNull()
       expect(validateWatermarkName('a'.repeat(WATERMARK_NAME_MAX_LENGTH + 1))).not.toBeNull()
+    })
+
+    it('getUniqueWatermarkName should keep an unused base and number duplicates', () => {
+      expect(getUniqueWatermarkName('新浮水印', [])).toBe('新浮水印')
+      expect(getUniqueWatermarkName('新浮水印', ['新浮水印'])).toBe('新浮水印 2')
+      expect(getUniqueWatermarkName('新浮水印', ['新浮水印', '新浮水印 2'])).toBe('新浮水印 3')
+    })
+
+    it('getUniqueWatermarkName should trim a long base so the suffix still fits', () => {
+      const base = 'a'.repeat(WATERMARK_NAME_MAX_LENGTH + 5)
+      const first = getUniqueWatermarkName(base, [])
+      expect(first).toBe('a'.repeat(WATERMARK_NAME_MAX_LENGTH))
+      const second = getUniqueWatermarkName(base, [first])
+      expect(second).toBe(`${'a'.repeat(WATERMARK_NAME_MAX_LENGTH - 2)} 2`)
+      expect(second.length).toBe(WATERMARK_NAME_MAX_LENGTH)
     })
   })
 

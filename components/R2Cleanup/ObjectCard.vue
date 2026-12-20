@@ -5,7 +5,7 @@
         :class="selected ? 'border-main-400 ring-2 ring-main-400' : 'border-steel-700'"
         @click="onCardClick"
     >
-        <div class="relative aspect-square bg-steel-800">
+        <div class="relative aspect-[1/1] bg-steel-800">
             <NuxtImg :src="url" :alt="item.key" sizes="45vw sm:200px" loading="lazy" class="absolute inset-0 h-full w-full object-cover" />
             <UCheckbox
                 class="absolute left-2 top-2 rounded bg-steel-900/80 p-1"

@@ -16,7 +16,7 @@
         <ul v-if="videos.length" class="flex flex-wrap gap-2">
             <li v-for="(videoId, index) in videos" :key="videoId" class="relative w-40 overflow-hidden rounded bg-black">
                 <a :href="getYouTubeWatchUrl(videoId)" target="_blank" rel="noopener noreferrer" class="block" :title="`在 YouTube 開啟 ${videoId}`">
-                    <img class="aspect-video w-full object-cover" :src="getYouTubeThumbnailUrl(videoId)" :alt="`影片 ${index + 1}`" loading="lazy" referrerpolicy="no-referrer" />
+                    <img class="aspect-[16/9] w-full object-cover" :src="getYouTubeThumbnailUrl(videoId)" :alt="`影片 ${index + 1}`" loading="lazy" referrerpolicy="no-referrer" />
                 </a>
                 <div class="absolute right-1 top-1 flex gap-1">
                     <UButton v-if="index > 0" icon="i-heroicons-arrow-left" size="2xs" color="gray" :aria-label="`影片 ${index + 1} 往前移`" @click="move(index, -1)" />

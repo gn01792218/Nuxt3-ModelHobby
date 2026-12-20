@@ -45,3 +45,11 @@ export declare interface Watermark extends WatermarkSetting {
     name: string
     isDefault: boolean
 }
+
+// 浮水印編輯彈窗要帶入的內容：id 為 null 代表新增（含複製），logo 是複製時另外取回、還沒上傳的 Logo 檔
+export declare interface WatermarkFormSource {
+    id: number | null
+    name: string
+    setting: WatermarkSetting
+    logo: File | null
+}

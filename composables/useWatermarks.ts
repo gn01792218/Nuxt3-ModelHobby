@@ -1,6 +1,7 @@
 import useWatermarkAPI from "~/composables/api/useWatermarkAPI"
+import { StorageBucket } from "~/types/storage"
 import type { Watermark } from "~/types/watermark"
-import { isWatermarkReady, toWatermark } from "~/utils/watermark"
+import { isWatermarkLogoUrl, isWatermarkReady, toWatermark } from "~/utils/watermark"
 
 // 同時載入的呼叫（例如同一張表單的製作圖片與完成圖片清單）共用同一個請求；只在瀏覽器端載入，不會跨 SSR 請求共用
 let pending: Promise<void> | null = null
@@ -9,6 +10,7 @@ let pending: Promise<void> | null = null
 export default () => {
   const watermarks = useState<Watermark[] | null>('watermarks', () => null)
   const { getWatermarks } = useWatermarkAPI()
+  const { removeImageFromS3Storage } = useS3()
 
   function request() {
     const loading: Promise<void> = getWatermarks().then((saved) => {
@@ -30,9 +32,15 @@ export default () => {
     watermarks.value = saved.map(toWatermark)
   }
 
+  // 刪除不再使用的 Logo 檔（API 成功後才呼叫）；只刪浮水印 Logo 流程上傳的檔案，list 裡還有其他組用同一個網址時不刪
+  function removeUnusedLogo(url: string, list: Watermark[]) {
+    if (!url || !isWatermarkLogoUrl(url) || list.some(watermark => watermark.logoUrl === url)) return
+    removeImageFromS3Storage({ bucketName: StorageBucket.images, url }).catch(() => null)
+  }
+
   //內容可用（能拿來加浮水印）的浮水印，上傳表單的下拉選單只列這些
   const readyWatermarks = computed(() => (watermarks.value ?? []).filter(isWatermarkReady))
   const ready = computed(() => readyWatermarks.value.length > 0)
 
-  return { watermarks, readyWatermarks, ready, loadWatermarks, setWatermarks }
+  return { watermarks, readyWatermarks, ready, loadWatermarks, setWatermarks, removeUnusedLogo }
 }

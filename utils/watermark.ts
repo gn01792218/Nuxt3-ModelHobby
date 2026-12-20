@@ -104,6 +104,16 @@ export function validateWatermarkName(name: string): string | null {
   return null
 }
 
+// 不跟既有名稱重複的名稱：base 沒被用過就直接用，否則接上「 2」「 3」…；超過長度上限時截短 base
+export function getUniqueWatermarkName(base: string, existingNames: string[]): string {
+  const names = new Set(existingNames)
+  for (let i = 1; ; i++) {
+    const suffix = i === 1 ? '' : ` ${i}`
+    const name = `${base.slice(0, WATERMARK_NAME_MAX_LENGTH - suffix.length)}${suffix}`
+    if (!names.has(name)) return name
+  }
+}
+
 // DB 資料轉成前端用的浮水印（只取需要的欄位、樣式經過 normalize）
 export function toWatermark(input: { id: number; name: string; isDefault: boolean } & Partial<Record<keyof WatermarkSetting, unknown>>): Watermark {
   return { id: input.id, name: input.name, isDefault: input.isDefault, ...normalizeWatermarkSetting(input) }

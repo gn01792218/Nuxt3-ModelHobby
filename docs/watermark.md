@@ -1,8 +1,8 @@
 # 圖片浮水印
 
 ## 設定（後台）
-- 後台頁面 [pages/User/MyModel/Watermark.vue](../pages/User/MyModel/Watermark.vue)（頭像選單「浮水印設定」，限站長），左邊調樣式、右邊即時預覽（可換成本機圖片，不會上傳）。
-- 可存多組浮水印（上限 `WATERMARK_MAX_COUNT` 組），每組有名稱（必填、不可重複、長度上限 `WATERMARK_NAME_MAX_LENGTH`），其中恰好一組是預設。設定頁上方用下拉選單切換要編輯的那組，旁邊可新增、複製、設為預設、刪除；切換時有未儲存的修改會先確認放棄。
+- 後台頁面 [pages/User/MyModel/Watermark.vue](../pages/User/MyModel/Watermark.vue)（頭像選單「浮水印設定」，限站長）用卡片列出所有浮水印（[components/Watermark/Card.vue](../components/Watermark/Card.vue)，示意圖、名稱、預設標記；卡片上只放「編輯」，複製、設為預設、刪除收在「⋯」選單）。預覽底圖可換成本機圖片，卡片與彈窗共用，不會上傳。
+- 可存多組浮水印（上限 `WATERMARK_MAX_COUNT` 組），每組有名稱（必填、不可重複、長度上限 `WATERMARK_NAME_MAX_LENGTH`），其中恰好一組是預設。新增、編輯在彈窗 [components/Watermark/EditModal.vue](../components/Watermark/EditModal.vue) 裡做（桌機左邊表單、右邊即時預覽，手機預覽在上），有修改時關閉會先確認放棄；複製是開新增彈窗帶入原本那組的內容，按新增才建立；不重複的預設名稱用 `getUniqueWatermarkName`。
 - 存在資料表 `Watermark`（建表 SQL：[prisma/sql/watermarks.sql](../prisma/sql/watermarks.sql)），API 都在 `/api/watermarks` 底下（列表、新增、修改、刪除、`PUT /api/watermarks/[id]/default` 設為預設），每支第一行呼叫 `requireOwner`；body 解析與錯誤轉換在 [server/utils/watermark.ts](../server/utils/watermark.ts)，欄位、預設值、數值範圍與驗證在 [utils/watermark.ts](../utils/watermark.ts)（有測試）。
 - 預設規則由 API 維持：第一組新增時自動成為預設（新增時用 advisory lock 在同一個交易裡判斷數量上限與是否為第一組，同時送出也不會變成兩組預設）；設為預設在同一個交易裡取消其他組；預設那組不能刪（所以至少留一組），`isDefault` 只能透過設為預設 API 改。
 - 前端共用狀態用 [composables/useWatermarks.ts](../composables/useWatermarks.ts)（設定頁異動後 `setWatermarks` 更新，上傳表單不用重抓）。
