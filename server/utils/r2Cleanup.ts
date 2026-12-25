@@ -1,3 +1,4 @@
+import type { Prisma } from '@prisma/client'
 import { CopyObjectCommand, DeleteObjectsCommand, ListObjectsV2Command } from '@aws-sdk/client-s3'
 import { prisma } from '@/server/utils/prisma'
 import { s3 } from '@/server/utils/S3'
@@ -11,7 +12,9 @@ import {
     R2_TRASH_PREFIX,
     resolveR2BucketName,
     toTrashKey,
+    withTrashExpiry,
     type R2CleanupItem,
+    type R2CleanupSnapshot,
     type R2ObjectInfo,
 } from '~/utils/r2Cleanup'
 
@@ -56,7 +59,7 @@ async function loadReferenceMatcher() {
     ])
 }
 
-export async function scanR2Cleanup() {
+async function scanR2Objects(): Promise<R2CleanupSnapshot> {
     const now = Date.now()
     const isReferenced = await loadReferenceMatcher()
     const results = await Promise.all(BUCKETS.map(async (bucket) => {
@@ -65,7 +68,7 @@ export async function scanR2Cleanup() {
         const trash = objects.filter(object => object.key.startsWith(R2_TRASH_PREFIX))
         return {
             orphans: orphans.map(object => ({ bucket, ...object })),
-            trash: trash.map(object => ({ bucket, ...object, expired: isTrashExpired(object.lastModified, now) })),
+            trash: trash.map(object => ({ bucket, ...object })),
             recentCount,
         }
     }))
@@ -74,6 +77,23 @@ export async function scanR2Cleanup() {
         trash: results.flatMap(result => result.trash),
         recentCount: results.reduce((sum, result) => sum + result.recentCount, 0),
     }
+}
+
+const SCAN_ID = 1 //全站只留最近一次掃描結果
+
+// 掃描並覆寫上次結果，之後進頁面不用重掃就看得到
+export async function scanAndSaveR2Cleanup() {
+    const snapshot = await scanR2Objects()
+    const data = { result: snapshot as unknown as Prisma.InputJsonObject, scannedAt: new Date() }
+    const { scannedAt } = await prisma.r2CleanupScan.upsert({ where: { id: SCAN_ID }, create: { id: SCAN_ID, ...data }, update: data, select: { scannedAt: true } })
+    return { ...withTrashExpiry(snapshot, Date.now()), scannedAt }
+}
+
+// 上次掃描結果，從未掃描過回 null；只供顯示，移動與刪除時都會重新判斷
+export async function getSavedR2CleanupScan() {
+    const saved = await prisma.r2CleanupScan.findUnique({ where: { id: SCAN_ID } })
+    if (!saved) return null
+    return { ...withTrashExpiry(saved.result as unknown as R2CleanupSnapshot, Date.now()), scannedAt: saved.scannedAt }
 }
 
 async function runLimited<T>(items: T[], task: (item: T) => Promise<void>) {
@@ -96,7 +116,7 @@ function copySource(bucket: StorageBucket, key: string) {
 
 // 移到垃圾區：不信任前端清單，送出當下重新掃描，只移動仍判定為廢圖（未被引用且超過保護期）的檔案
 export async function moveR2ObjectsToTrash(items: R2CleanupItem[]) {
-    const { orphans } = await scanR2Cleanup()
+    const { orphans } = await scanR2Objects()
     const orphanIds = new Set(orphans.map(getR2CleanupItemId))
     const targets = items.filter(item => orphanIds.has(getR2CleanupItemId(item)))
     const moved: R2CleanupItem[] = []

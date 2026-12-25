@@ -10,6 +10,7 @@ import {
     R2_CLEANUP_BATCH_LIMIT,
     resolveR2BucketName,
     toTrashKey,
+    withTrashExpiry,
 } from '~/utils/r2Cleanup'
 
 const NOW = new Date('2026-12-20T12:00:00Z').getTime()
@@ -100,6 +101,15 @@ describe('parseR2CleanupItems', () => {
         expect(parseR2CleanupItems({ items: [{ bucket: 'images', key: 'trash/a.webp' }] }, { trash: false })).toBeTypeOf('string')
         expect(parseR2CleanupItems({ items: [{ bucket: 'images', key: 'a.webp' }] }, { trash: true })).toBeTypeOf('string')
         expect(parseR2CleanupItems({ items: [{ bucket: 'images', key: 'trash/' }] }, { trash: true })).toBeTypeOf('string')
+    })
+})
+
+describe('withTrashExpiry', () => {
+    it('依讀取當下的時間重算是否滿 30 天，存檔後才到期的也算到期', () => {
+        const file = { bucket: StorageBucket.images, key: 'trash/a.webp', size: 1, lastModified: daysAgo(29) }
+        const snapshot = { orphans: [], trash: [file], recentCount: 2 }
+        expect(withTrashExpiry(snapshot, NOW)).toEqual({ orphans: [], trash: [{ ...file, expired: false }], recentCount: 2 })
+        expect(withTrashExpiry(snapshot, NOW + DAY).trash[0].expired).toBe(true)
     })
 })
 

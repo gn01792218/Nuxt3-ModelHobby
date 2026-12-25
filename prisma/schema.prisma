@@ -181,6 +181,13 @@ model Watermark {
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 }
+// R2 圖片清理的上次掃描結果：全站只有一筆（id 固定為 1），每次掃描覆寫，讀寫限 owner；result 內容為 utils/r2Cleanup.ts 的 R2CleanupSnapshot
+// 資料表需開啟 RLS 且不建 policy（建表 SQL：prisma/sql/r2-cleanup-scan.sql）
+model R2CleanupScan {
+  id        Int      @id @default(1)
+  result    Json
+  scannedAt DateTime
+}
 // 定義 Profiles 表
 model Profile {
   id   String @id @default(uuid()) @map("id") @db.Uuid

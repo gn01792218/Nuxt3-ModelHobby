@@ -1,8 +1,8 @@
-import { scanR2Cleanup } from '@/server/utils/r2Cleanup'
+import { getSavedR2CleanupScan } from '@/server/utils/r2Cleanup'
 
-// R2 廢圖掃描（限站長）：列出資料庫沒引用且超過保護期的檔案，以及垃圾區內容
+// 上次的 R2 廢圖掃描結果（限站長），不重新掃描；從未掃描過時 scan 為 null
 export default defineEventHandler(async (event) => {
     await requireOwner(event)
     setResponseHeader(event, 'Cache-Control', 'no-store')
-    return await scanR2Cleanup()
+    return { scan: await getSavedR2CleanupScan() }
 })

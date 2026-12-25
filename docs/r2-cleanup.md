@@ -1,7 +1,9 @@
 # R2 圖片清理
 
 - 後台頁面 [pages/User/MyModel/ImageCleanup.vue](../pages/User/MyModel/ImageCleanup.vue)（頭像選單「圖片清理」，限站長），手動按掃描（進頁面不自動掃描），不做排程自動刪除。
-- API 在 `/api/admin/r2-cleanup`（掃描 `GET`、移到垃圾區 `POST trash`、還原 `POST restore`、永久刪除 `POST purge`），第一行呼叫 `requireOwner`；實作在 [server/utils/r2Cleanup.ts](../server/utils/r2Cleanup.ts)，判斷規則是 [utils/r2Cleanup.ts](../utils/r2Cleanup.ts) 的純函式（有測試）。
+- 最近一次掃描結果存在 `R2CleanupScan` 資料表（全站一筆，每次掃描覆寫），進頁面先顯示上次的數量、清單與掃描時間；掃描中與掃描失敗都保留上次結果，掃描成功才更新。移到垃圾區、還原、永久刪除後會自動重新掃描。
+- 存的結果只供顯示，移動與刪除不能拿它當依據；是否滿 30 天不存，讀取時用 `withTrashExpiry` 重算。
+- API 在 `/api/admin/r2-cleanup`（讀取上次結果 `GET`、重新掃描 `POST scan`、移到垃圾區 `POST trash`、還原 `POST restore`、永久刪除 `POST purge`），第一行呼叫 `requireOwner`；實作在 [server/utils/r2Cleanup.ts](../server/utils/r2Cleanup.ts)，判斷規則是 [utils/r2Cleanup.ts](../utils/r2Cleanup.ts) 的純函式（有測試）。
 
 ## 判斷廢圖
 - 比對兩個 bucket（`StorageBucket`）的所有檔案，資料庫沒引用、上傳超過 1 天（`R2_ORPHAN_GRACE_MS`）才列為疑似廢圖；1 天內的只顯示數量，避免刪到表單開著還沒存檔的圖。

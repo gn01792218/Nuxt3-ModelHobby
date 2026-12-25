@@ -17,6 +17,17 @@ export interface R2CleanupItem {
     key: string
 }
 
+export interface R2CleanupObject extends R2ObjectInfo {
+    bucket: StorageBucket
+}
+
+// 存進資料庫的掃描結果；是否滿 30 天會隨時間改變，不存，讀取時用 withTrashExpiry 重算
+export interface R2CleanupSnapshot {
+    orphans: R2CleanupObject[]
+    trash: R2CleanupObject[]
+    recentCount: number
+}
+
 // 前端傳來的 bucket 只接受既有的兩個（底線或連字號寫法都可），回傳 R2 實際的 bucket 名稱；其他一律回 null
 export function resolveR2BucketName(input: unknown): string | null {
     if (typeof input !== 'string') return null
@@ -87,6 +98,10 @@ export function findOrphanObjects(objects: R2ObjectInfo[], isReferenced: (key: s
 // 垃圾區檔案的 lastModified 就是移入時間（複製時重設）
 export function isTrashExpired(lastModified: string, now: number): boolean {
     return isOlderThan(lastModified, R2_TRASH_RETENTION_MS, now)
+}
+
+export function withTrashExpiry(snapshot: R2CleanupSnapshot, now: number) {
+    return { ...snapshot, trash: snapshot.trash.map(object => ({ ...object, expired: isTrashExpired(object.lastModified, now) })) }
 }
 
 export function getTrashPurgeDate(lastModified: string): Date {

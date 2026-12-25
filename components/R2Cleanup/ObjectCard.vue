@@ -23,9 +23,8 @@
 </template>
 
 <script setup lang="ts">
-import type { R2CleanupObject } from '~/composables/api/useR2CleanupAPI'
 import { StorageBucket } from '~/types/storage'
-import { formatFileSize } from '~/utils/r2Cleanup'
+import { formatFileSize, type R2CleanupObject } from '~/utils/r2Cleanup'
 import { isInteractiveClick } from '~/utils/isInteractiveClick'
 
 const props = defineProps<{
