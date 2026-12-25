@@ -22,5 +22,5 @@ export default defineEventHandler(async (event)=>{
                 purchase_infos: { create: purchaseInfo },
             }
         })
-    })
+    }, MODEL_OPTION_TX_OPTIONS).catch(rethrowTransactionBusy)
 })

@@ -20,7 +20,7 @@ const RESERVED: Record<ModelOptionKind, { first?: string, last?: string }> = {
   theme: { last: OTHER_THEME },
 }
 
-//新增模型表單優先帶入的比例；清單裡沒有時（被改名或刪除）改帶無比例，見 getNewModelOptionDefaults
+//新增模型表單優先帶入的比例；清單裡沒有時（被改名或刪除）改帶無比例，見 getValidModelOptionValues
 export const DEFAULT_NEW_MODEL_SCALE = '1:72'
 
 export const MODEL_OPTION_NAME_MAX_LENGTH = 30
@@ -109,10 +109,10 @@ export function withCurrentOption(options: string[], current: string | null | un
   return current && !options.includes(current) ? [current, ...options] : options
 }
 
-// 新增模型表單打開時的品牌／比例／題材：沿用上次選的值，但不在目前清單裡（被改名或刪除）時換成預設值
+// 新增模型表單打開時的品牌／比例／題材：沿用上次選的值，但不在目前清單裡（被改名或刪除）或沒選時換成預設值
 // 預設值：比例優先 DEFAULT_NEW_MODEL_SCALE、不在清單就用無比例，題材用其他，品牌不選
 // lists 為 null（清單還沒載入成功）時無法判斷是否被改名或刪除，上次的值一律保留，比例預設 DEFAULT_NEW_MODEL_SCALE
-export function getNewModelOptionDefaults(lists: ModelOptionLists | null, previous: Partial<Record<ModelOptionKind, string | null | undefined>> = {}) {
+export function getValidModelOptionValues(lists: ModelOptionLists | null, previous: Partial<Record<ModelOptionKind, string | null | undefined>> = {}) {
   const keep = (kind: ModelOptionKind) => {
     const value = previous[kind]
     return value && (!lists || lists[kind].includes(value)) ? value : undefined
@@ -122,6 +122,18 @@ export function getNewModelOptionDefaults(lists: ModelOptionLists | null, previo
     scale: keep('scale') ?? (!lists || lists.scale.includes(DEFAULT_NEW_MODEL_SCALE) ? DEFAULT_NEW_MODEL_SCALE : NO_SCALE),
     theme: keep('theme') ?? OTHER_THEME,
   }
+}
+
+// 表單裡「有值但已不在清單裡」（被改名或刪除）的欄位要換成什麼（預設值同 getValidModelOptionValues），沒選的與仍在清單裡的不動
+// 用於送出被擋下、重新載入清單之後，讓使用者看出要重選哪個欄位
+export function getUnknownModelOptionFixes(lists: ModelOptionLists, values: Partial<Record<ModelOptionKind, string | null | undefined>>) {
+  const defaults = getValidModelOptionValues(lists, values)
+  const fixes: Partial<Record<ModelOptionKind, string | undefined>> = {}
+  for (const kind of MODEL_OPTION_KINDS) {
+    const value = values[kind]
+    if (value && !lists[kind].includes(value)) fixes[kind] = defaults[kind]
+  }
+  return fixes
 }
 
 // 選項改名成功後，把已載入的模型清單裡用舊名稱的模型改成新名稱（資料庫已由 API 一併更新）

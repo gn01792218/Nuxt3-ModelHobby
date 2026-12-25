@@ -5,8 +5,9 @@ import useApiBase from "./useApiBase";
 export default () => {
   const { fetchApiBase } = useApiBase()
 
-  async function getModelOptionLists() {
-    return await fetchApiBase(`/api/model-options`, "get") as ModelOptionLists | null
+  //silent：失敗時不跳錯誤通知（背景重新載入用）
+  async function getModelOptionLists(silent = false) {
+    return await fetchApiBase(`/api/model-options`, "get", undefined, undefined, { silentError: silent }) as ModelOptionLists | null
   }
   async function getModelOptionAdminData() {
     return await fetchApiBase(`/api/model-options/admin`, "get") as ModelOptionAdminData | null

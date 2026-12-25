@@ -50,7 +50,7 @@ Nuxt 3 模型收藏/購入管理系統。資料庫用 Prisma，認證/儲存用 
 
 ## API 呼叫方式
 封裝在 [composables/api/useApiBase.ts](composables/api/useApiBase.ts)，有兩種：
-- `fetchApiBase`：純客戶端請求，大部分情境用這個。
+- `fetchApiBase`：純客戶端請求，大部分情境用這個；背景補抓、失敗不需要通知使用者的請求傳 `silentError`（失敗只回傳 null，不跳通知、不動全站 loading）。
 - `useFetchApi`：需要 SSR 的請求（例如首頁模型列表）才用這個。
 
 新增 API 呼叫前先判斷是否需要 SSR，不要自己用裸的 `fetch`/`$fetch`；兩者在瀏覽器端送出前都會先刷新快過期的登入 token（分頁閒置很久後切回來也不會被 `requireOwner` 擋掉），繞過它們就沒有這層保護。

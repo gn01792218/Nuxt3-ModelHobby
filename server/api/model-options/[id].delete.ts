@@ -15,6 +15,6 @@ export default defineEventHandler(async (event) => {
         const used = await tx.myModel.count({ where: { [MODEL_OPTION_FIELDS[option.kind]]: latest.name } })
         if (used > 0) throw createError({ statusCode: 409, message: `還有 ${used} 筆模型使用「${latest.name}」，請先把它們改成其他${label}再刪除` })
         await tx.modelOption.delete({ where: { id: latest.id } })
-    })
+    }, MODEL_OPTION_TX_OPTIONS).catch(rethrowTransactionBusy)
     return await loadModelOptionAdminData()
 })

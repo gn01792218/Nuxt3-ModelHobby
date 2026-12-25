@@ -24,6 +24,7 @@ const { getModelMainImagePublicUrl } = useMyModelImg()
 const { uploadMultipleImagesToS3, removeImageFromS3Storage } = useS3()
 const { setLoadingState, updateMyModelData } = useMyModelStore()
 const { updateMyModel } = useMyModelsAPI()
+const { reloadAndFixModelOptions } = useModelOptions()
 const { sendToast } = useMyToast()
 
 const form = ref<Model>({ ...props.currentModel }) //複本，還沒儲存前不會改到畫面上的資料
@@ -60,7 +61,9 @@ async function save() {
     if (!updated) {
         //更新失敗（錯誤訊息已跳出）：刪掉這次新上傳的圖，彈窗與選的圖都保留，可以直接重試
         if (newCover) await removeImageFromS3Storage({ bucketName: StorageBucket.images, url: newCover })
-        return setLoadingState(false)
+        setLoadingState(false)
+        //可能是品牌／比例／題材剛被改名或刪除：重新載入清單並把已不在清單的欄位換回預設
+        return reloadAndFixModelOptions(form.value)
     }
     //R2 刪檔等 API 成功後才做：有換封面才刪舊圖
     if (newCover && oldCover && oldCover !== newCover) removeImageFromS3Storage({ bucketName: StorageBucket.images, url: oldCover })

@@ -22,5 +22,5 @@ export default defineEventHandler(async (event) => {
     if (!current) throw createError({ statusCode: 404, message: '找不到這個模型' })
     await requireKnownModelOptions(tx, data, current)
     return await tx.myModel.update({ where: { id }, include, data })
-  })
+  }, MODEL_OPTION_TX_OPTIONS).catch(rethrowTransactionBusy)
 });

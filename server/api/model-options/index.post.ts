@@ -19,7 +19,7 @@ export default defineEventHandler(async (event) => {
             ])
             if (count >= MODEL_OPTION_MAX_COUNT) throw createError({ statusCode: 400, message: `${MODEL_OPTION_LABELS[kind]}最多 ${MODEL_OPTION_MAX_COUNT} 個` })
             await tx.modelOption.create({ data: { kind, name, sortOrder: (last?.sortOrder ?? 0) + 1 } })
-        })
+        }, MODEL_OPTION_TX_OPTIONS)
     }
     catch (e) {
         rethrowDuplicateOption(e, kind, name)

@@ -21,6 +21,6 @@ export default defineEventHandler(async (event) => {
             FROM unnest(${ids}::int[]) WITH ORDINALITY AS v(id, ord)
             WHERE o."id" = v.id AND o."kind" = ${kind}`
         if (count !== ids.length) throw createError({ statusCode: 409, message: CHANGED_MESSAGE })
-    })
+    }, MODEL_OPTION_TX_OPTIONS).catch(rethrowTransactionBusy)
     return await loadModelOptionAdminData()
 })

@@ -35,10 +35,19 @@ export async function lockModelOptions(tx: Prisma.TransactionClient, mode: 'excl
     else await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('model-option'))`
 }
 
+// 有取選項鎖的交易：等鎖（例如改名時更新大量模型）會算進交易時間，放寬 Prisma 預設的等連線 2 秒、交易 5 秒
+export const MODEL_OPTION_TX_OPTIONS = { maxWait: 10000, timeout: 15000 } as const
+
+// 交易逾時或等不到連線（P2028）時回 503 與中文訊息，其他錯誤照常拋出
+export function rethrowTransactionBusy(error: unknown): never {
+    if ((error as { code?: string })?.code === 'P2028') throw createError({ statusCode: 503, message: '系統忙碌中（可能正在更新模型選項），請稍後再試' })
+    throw error
+}
+
 // 同種類已有同名選項（unique 衝突）時回 409，其他錯誤照常拋出
 export function rethrowDuplicateOption(error: unknown, kind: ModelOptionKind, name: string): never {
     if ((error as { code?: string })?.code === 'P2002') throw createError({ statusCode: 409, message: `已經有「${name}」這個${MODEL_OPTION_LABELS[kind]}` })
-    throw error
+    rethrowTransactionBusy(error)
 }
 
 // 模型新增／修改時，品牌、比例、題材只接受清單裡的選項或系統保留選項，避免寫進後台管不到的值（例如改名前就開著的表單把舊名稱存回去）

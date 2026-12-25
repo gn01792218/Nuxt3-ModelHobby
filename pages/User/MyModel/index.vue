@@ -59,7 +59,7 @@ import { StorageBucket } from "~/types/storage"
 import useWatermarkImageList, { uploadWatermarkImageLists } from "~/composables/useWatermarkImageList"
 import { useMyModelStore } from '~/store/useMyModelStore'
 import { createEmptyPurchaseInfoForm } from '~/utils/purchaseInfoForm'
-import { getNewModelOptionDefaults } from '~/utils/modelOption'
+import { getValidModelOptionValues } from '~/utils/modelOption'
 
 const { fetchALlModels } = useFetchMyModels()
 const { addMyModel, addMyModelsSize, addMyModelFinishInfo } = useMyModelsAPI()
@@ -88,13 +88,13 @@ const modelFinishInfo = ref<Partial<ModelFinishInfo>>({
    gallery: []
 })
 //清單還沒載入成功時為 null，表單預設值不會因此清掉上次的選擇
-const { lists: modelOptionLists } = useModelOptions()
+const { lists: modelOptionLists, reloadAndFixModelOptions } = useModelOptions()
 const model = reactive<Model>({
    name_zh: '',
    name_en: '',
    display_name: '',
    userId: '',
-   ...getNewModelOptionDefaults(modelOptionLists.value),
+   ...getValidModelOptionValues(modelOptionLists.value),
 })
 const mainImgFile = ref<File | null>(null)
 const compressingCover = ref(false)
@@ -110,7 +110,7 @@ const { isDirty: isAddModelDirty, markClean: markAddModelClean } = useFormDirty(
 //打開時品牌／比例／題材沿用上次選的值，但已被改名或刪除的換成預設值
 watch(showAddModelPanel, (open) => {
    if (!open) return
-   Object.assign(model, getNewModelOptionDefaults(modelOptionLists.value, model))
+   Object.assign(model, getValidModelOptionValues(modelOptionLists.value, model))
    markAddModelClean()
 })
 
@@ -135,7 +135,9 @@ async function fetchAddMyModel() {
       //模型沒建立成功，刪除這次流程上傳的圖片，避免留下孤兒檔
       if (main_img) await removeImageFromS3Storage({bucketName: StorageBucket.images, url:main_img})
       await discardFinishImgs()
-      return setLoadingState(false)
+      setLoadingState(false)
+      //可能是品牌／比例／題材剛被改名或刪除：重新載入清單並把已不在清單的欄位換回預設，表單其他內容保留
+      return reloadAndFixModelOptions(model)
    }
    //添加尺寸
    await Promise.allSettled([addMyModelsSize(myModel.id, modelSize.value)])

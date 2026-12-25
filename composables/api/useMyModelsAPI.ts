@@ -6,7 +6,6 @@ import useApiBase from "./useApiBase";
 export default () => {
   const { fetchApiBase, useFetchApi } = useApiBase()
   const { user } = useUser()
-  const { refreshModelOptions } = useModelOptions()
   //MyModel API
   //公開模型列表：只有前台會展示的模型與卡片用欄位（詳細資料用 usePublicModel）；server 為 false 時不在 SSR 抓，改在瀏覽器端載入（不擋頁面渲染）
   async function getAllModels(options: { server?: boolean } = {}) {
@@ -38,13 +37,10 @@ export default () => {
   //模型與第一筆購買資訊一起建立，任一失敗都不會留下模型
   async function addMyModel(payload: Model, purchaseInfo: CreatePurchaseInfoRequest) {
     const model = await fetchApiBase("/api/myModels","post",{ ...payload, purchase_info: purchaseInfo });
-    //失敗可能是品牌／比例／題材剛被改名或刪除，重新載入清單讓使用者選到最新的選項（表單內容保留）
-    if (!model) refreshModelOptions()
     return model as Model | null;
   }
   async function updateMyModel(modelId:number ,payload: Model) {
     const model = await fetchApiBase(`/api/myModels/MyModel/${modelId}`,"put",payload);
-    if (!model) refreshModelOptions()
     return model as Model | null;
   }
   async function updateMyModelUserId(modelId:number ,payload: {userId:string}) {

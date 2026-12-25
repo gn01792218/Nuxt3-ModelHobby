@@ -17,7 +17,7 @@ export default defineEventHandler(async (event) => {
             const { count } = await tx.modelOption.updateMany({ where: { id: option.id, name: option.name }, data: { name } })
             if (count === 0) throw createError({ statusCode: 409, message: '這個選項剛被修改過，請重新整理後再試' })
             await tx.myModel.updateMany({ where: { [field]: option.name }, data: { [field]: name } })
-        })
+        }, MODEL_OPTION_TX_OPTIONS)
     }
     catch (e) {
         rethrowDuplicateOption(e, option.kind, name)
