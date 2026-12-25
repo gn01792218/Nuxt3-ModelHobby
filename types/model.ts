@@ -32,6 +32,7 @@ export enum ModelBrand{
     SPECIALHOBBY = 'SpecialHobby',
     LS = "株式會社LS_Sun Light",
     BANDAI = '萬代_Bandai',
+    BORDER_MODEL = '邊境模型_Border model',
     OTHER = '其他_未知品牌'
 }
 export enum ModelScale{
