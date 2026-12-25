@@ -1,6 +1,7 @@
 <template>
-    <div>
-        <p>總花費 : <span class="text-acent-500">{{ totalCoast }}</span>台幣（四捨五入）</p>
+    <!-- 頁面固定深藍底：文字指定淺色，不跟著裝置的淺色模式變黑 -->
+    <div class="text-steel-100">
+        <p>總花費 : <span class="text-acent-300">{{ totalCoast }}</span>台幣（四捨五入）</p>
         <p>目前共有{{ myModelCount }} 個模型-賣出{{ selledCount }} = {{ myModelCount - selledCount }}</p>
         <p>未入庫:{{ unStockInCount }}個</p>
         <p>未組裝:{{ unFinishedCount }}個</p>
@@ -10,17 +11,17 @@
     </div>
     <UDivider>
         <p class="text-white">{{ purchaseDate }} 統計資訊</p>
-        <MySelect class="cursor-pointer" v-model="purchaseDate" :options="purchaseDateSelects" option-attribute="name" variant="none" @change="onPurchaseDateChange"/>
+        <MySelect class="cursor-pointer" v-model="purchaseDate" :options="purchaseDateSelects" option-attribute="name" variant="none" select-class="!text-white [&>option]:bg-steel-900 [&>option]:text-white" @change="onPurchaseDateChange"/>
     </UDivider>
-    <div>
-        <p>本月花費 <span class="text-acent-500">{{ thisMonthPurchaseCoast }}</span>元</p>
+    <div class="text-steel-100">
+        <p>本月花費 <span class="text-acent-300">{{ thisMonthPurchaseCoast }}</span>元</p>
         <p class="cursor-pointer" @click="openModelsDetailModal(thisMonthFinishedModels)">已完成<span
-                class="text-green-500">{{ thisMonthFinishedCount }}</span>個模型</p>
+                class="text-olive-300">{{ thisMonthFinishedCount }}</span>個模型</p>
         <p class="cursor-pointer" @click="openModelsDetailModal(thisMonthPurchaseModels)">本月購入了<span
-                class="text-green-800">{{ thisMonthPurchaseModelsCount }}個模型</span></p>
+                class="text-olive-300">{{ thisMonthPurchaseModelsCount }}個模型</span></p>
         <p>模型完成數量順逆差 :
             <span
-                :class="[thisMonthFinishedCount - thisMonthPurchaseModelsCount >= 0 ? 'text-green-500' : 'text-red-500']">
+                :class="[thisMonthFinishedCount - thisMonthPurchaseModelsCount >= 0 ? 'text-olive-300' : 'text-acent-300']">
                 {{ thisMonthFinishedCount - thisMonthPurchaseModelsCount }}
             </span>
         </p>

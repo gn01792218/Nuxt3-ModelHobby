@@ -21,9 +21,18 @@
           @click="navergateToMyModelDetial(modelData.id)" />
         <UButton 
         icon="i-heroicons-trash-solid" size="sm"
-          color="red" variant="solid" :trailing="false" @click="fetchDeleteMyModel" />
+          color="red" variant="solid" :trailing="false" :aria-label="`刪除${modelData.name_zh}`" @click="showDelete = true" />
       </div>
     </template>
+    <ConfirmModal
+      v-model="showDelete"
+      :title="`刪除模型「${modelData.name_zh}」？`"
+      description="這個模型的所有購買紀錄、完成資訊與圖片會一併刪除，無法復原。"
+      confirm-label="刪除"
+      danger
+      :loading="deleting"
+      @confirm="confirmDelete"
+    />
   </UCard>
   <MyModelCardSkeleton v-else />
 </template>
@@ -31,11 +40,12 @@
 <script setup lang="ts">
 import { type Model, ModelStatus } from "~/types/model"
 import { getTabStatusAmounts } from "~/utils/modelStatus"
+import { extractUploadedDescriptionImageFileNames } from "~/utils/extractImageFileNamesFromHtml"
 import { StorageBucket } from "~/types/storage"
 import useFetchMyModels from "~/composables/api/useMyModelsAPI"
 
 const { loadSkeleton } = useSkeleton()
-const { navergateToMyModelDetial, setLoadingState, setAllModelList, allModelList } = useMyModel()
+const { navergateToMyModelDetial, setAllModelList, allModelList } = useMyModel()
 
 const props = defineProps<{
   modelData: Model,
@@ -49,15 +59,18 @@ function fetchDeleteImg() {
   const { modelData } = props
   //刪除mainimg
   if (modelData.main_img) removeImageFromS3Storage({bucketName: StorageBucket.images, url: modelData.main_img})
-  //刪除完成資訊的兩種img
+  //刪除完成資訊的製作圖、完成圖與描述插圖；描述只刪編輯器自己上傳的，貼進描述的其他圖片不刪
   modelData.finish_infos.forEach(info => {
-    processRemoveFinishInfoImgs(info.process_imgs || [], info.gallery || [])
+    processRemoveFinishInfoImgs(info.process_imgs || [], info.gallery || [], extractUploadedDescriptionImageFileNames(info.description))
   })
 }
-async function fetchDeleteMyModel() {
-  setLoadingState(true)
+const showDelete = ref(false)
+const deleting = ref(false)
+async function confirmDelete() {
+  deleting.value = true
   const deleted = await deleteMyModel(props.modelData.id!)
-  setLoadingState(false)
+  deleting.value = false
+  showDelete.value = false
   //刪除成功才清 R2 圖片（例如模型還有商品時 server 會擋下，圖片不能先刪）
   if (!deleted) return
   fetchDeleteImg()

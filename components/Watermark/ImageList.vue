@@ -1,12 +1,12 @@
 <template>
     <div>
-        <input type="file" accept="image/*" multiple :disabled="list.compressing.value" @change="handleSelect">
-        <p v-if="list.compressing.value" class="mt-1 text-xs text-steel-300">圖片處理中…</p>
-        <p v-if="list.items.value.length && settingLoaded && !list.ready.value" class="mt-1 text-xs text-steel-300">
-            尚未設定浮水印內容，<NuxtLink to="/User/MyModel/Watermark" class="text-acent-300 underline">前往浮水印設定</NuxtLink>
+        <FileInput multiple :disabled="list.compressing.value" @select="(files) => list.addFiles(files)" />
+        <p v-if="list.compressing.value" class="mt-1 text-xs text-steel-600 dark:text-steel-300">圖片處理中…</p>
+        <p v-if="list.items.value.length && settingLoaded && !list.ready.value" class="mt-1 text-xs text-steel-600 dark:text-steel-300">
+            尚未設定浮水印內容，<NuxtLink to="/User/MyModel/Watermark" class="text-acent-600 dark:text-acent-300 underline">前往浮水印設定</NuxtLink>
         </p>
         <div v-if="list.items.value.length" class="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-3">
-            <div v-for="(item, index) in list.items.value" :key="item.key" class="space-y-2 rounded bg-steel-900/60 p-2">
+            <div v-for="(item, index) in list.items.value" :key="item.key" class="space-y-2 rounded-md bg-white p-2 ring-1 ring-steel-200 dark:bg-steel-950 dark:ring-steel-700">
                 <div class="relative">
                     <WatermarkPreviewCanvas
                         v-if="item.watermark && list.resolveItemWatermark(item)"
@@ -19,7 +19,7 @@
                     <NuxtImg v-else :modifiers="{ rotate: null }" format="webp" sizes="200px" :src="item.preview" class="block h-auto w-full" alt="預覽圖" />
                     <UButton class="absolute right-1 top-1" icon="i-heroicons-trash-solid" size="2xs" color="red" aria-label="移除圖片" @click="list.remove(index)" />
                 </div>
-                <p v-if="item.url && !list.canWatermark(item)" class="text-xs text-steel-300">
+                <p v-if="item.url && !list.canWatermark(item)" class="text-xs text-steel-600 dark:text-steel-300">
                     {{ isWatermarkedImage(item.url) ? '已加過浮水印' : '這張圖無法取回原檔，不能補加浮水印' }}
                 </p>
                 <template v-else>
@@ -35,7 +35,7 @@
                         @update:model-value="(value: number) => item.watermarkId = value"
                     />
                     <div v-if="item.watermark && !list.resolveItemWatermark(item)?.tile" class="flex items-center gap-2">
-                        <span class="text-xs text-steel-300">位置</span>
+                        <span class="text-xs text-steel-600 dark:text-steel-300">位置</span>
                         <WatermarkPositionPicker :model-value="list.resolvePosition(item)" @update:model-value="(value) => item.position = value" />
                     </div>
                 </template>
@@ -62,10 +62,4 @@ onMounted(async () => {
     await props.list.loadWatermarks()
     settingLoaded.value = true
 })
-
-async function handleSelect(e: Event) {
-    const input = e.target as HTMLInputElement
-    await props.list.addFiles(input.files)
-    input.value = ''
-}
 </script>

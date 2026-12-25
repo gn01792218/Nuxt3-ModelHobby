@@ -1,79 +1,79 @@
 <template>
-    <FormModal v-slot="{ requestClose }" v-model="isOpen" :busy="submitting" :dirty="isDirty" :ui="{ width: 'sm:max-w-3xl' }">
-        <div class="space-y-4 p-4">
-            <h2 class="text-lg font-bold">批次編輯（{{ visibleListings.length }} 筆）</h2>
-            <p class="text-sm text-steel-500">各筆帶入目前的設定，可個別修改或用下方共用設定套用到全部；標題、實拍照、影片請逐筆編輯。已售完的商品狀態維持已售完。</p>
-
-            <!-- 共用設定：按「套用到全部」或勾選全部才會改到各筆，描述要勾「取代全部商品描述」才會改 -->
-            <section class="space-y-3 rounded-md p-3 ring-1 ring-steel-300">
-                <MyFormGroup label="售價規則（四捨五入）">
-                    <div class="flex flex-wrap items-center gap-2">
-                        <MySelect v-model="priceRule.base" :options="priceBaseOptions" option-attribute="label" value-attribute="value" aria-label="售價基準" />
-                        <MySelect v-model="priceRule.mode" :options="priceRuleOptions" option-attribute="label" value-attribute="value" aria-label="售價規則" />
-                        <MyInput v-model="priceRule.value" type="number" class="w-28" :placeholder="rulePlaceholder" aria-label="規則數值" />
-                        <UButton label="套用到全部" color="primary" variant="soft" @click="applyRuleToAll" />
-                    </div>
-                    <p class="mt-1 text-xs text-steel-500">依目前售價時以儲存前的售價計算，可輸入負數（例如 -100 代表每件減 100 元）。</p>
-                </MyFormGroup>
+    <FormModal
+        v-model="isOpen"
+        size="lg"
+        :title="`批次編輯（${visibleListings.length} 筆）`"
+        description="各筆帶入目前的設定，可個別修改或用下方共用設定套用到全部；標題、實拍照、影片請逐筆編輯。已售完的商品狀態維持已售完。"
+        :submit-label="`儲存 ${visibleListings.length} 筆`"
+        :submit-disabled="!visibleListings.length || visibleListings.length > MAX_BATCH_LISTINGS"
+        :error="visibleListings.length > MAX_BATCH_LISTINGS ? `一次最多編輯 ${MAX_BATCH_LISTINGS} 筆，請先移除一些。` : undefined"
+        :busy="submitting"
+        :dirty="isDirty"
+        @submit="submit"
+    >
+        <!-- 共用設定：按「套用到全部」或勾選全部才會改到各筆，描述要勾「取代全部商品描述」才會改 -->
+        <FormSection title="共用設定" :columns="1">
+            <MyFormGroup label="售價規則（四捨五入）">
                 <div class="flex flex-wrap items-center gap-2">
-                    <UButton size="xs" label="全部設為上架中" color="primary" variant="soft" @click="setAllStatus(ListingStatus.上架中)" />
-                    <UButton size="xs" label="全部設為已下架" color="primary" variant="soft" @click="setAllStatus(ListingStatus.已下架)" />
-                    <UButton size="xs" label="蝦皮售價全部改依加價規則" color="primary" variant="soft" @click="clearAllShopeePrice" />
+                    <MySelect v-model="priceRule.base" :options="priceBaseOptions" option-attribute="label" value-attribute="value" aria-label="售價基準" />
+                    <MySelect v-model="priceRule.mode" :options="priceRuleOptions" option-attribute="label" value-attribute="value" aria-label="售價規則" />
+                    <MyInput v-model="priceRule.value" type="number" class="w-28" :placeholder="rulePlaceholder" aria-label="規則數值" />
+                    <UButton label="套用到全部" color="primary" variant="soft" @click="applyRuleToAll" />
                 </div>
-                <div class="flex flex-wrap gap-4">
-                    <UCheckbox :model-value="isAllChecked('meetupOnly')" :indeterminate="isPartlyChecked('meetupOnly')" label="全部僅限面交" @update:model-value="(value: boolean) => setAll('meetupOnly', value)" />
-                    <UCheckbox :model-value="isAllChecked('alsoOnShopee')" :indeterminate="isPartlyChecked('alsoOnShopee')" label="全部同時掛蝦皮" @update:model-value="(value: boolean) => setAll('alsoOnShopee', value)" />
-                </div>
-                <p class="text-xs text-steel-500">蝦皮售價留空時依加價規則計算：{{ describePriceRule(shopeePriceRule) }}（在「上架基礎設置 → 蝦皮匯出設定」修改）。</p>
-                <UCheckbox v-model="replaceDescription" label="取代全部商品描述" />
-                <MyFormGroup v-if="replaceDescription" label="新的商品描述（全部共用，不開放插圖）">
-                    <p class="mb-1 text-xs text-acent-500">儲存後，上方所有商品的描述會整段換成這段內容，原描述裡上傳的插圖會一併刪除。</p>
-                    <ShopTemplateInsertBar @insert="(content) => descriptionEditor?.insertContent(content)" />
-                    <RichTextEditor ref="descriptionEditor" v-model="description" :model-id="0" :allow-image="false" />
-                </MyFormGroup>
-            </section>
-
-            <!-- 逐筆設定 -->
-            <ul class="divide-y divide-steel-300">
-                <li v-for="listing in visibleListings" :key="listing.id" class="space-y-2 py-3">
-                    <div class="flex items-start gap-2">
-                        <div class="min-w-0 flex-1 text-sm">
-                            <TruncateText class="font-bold" :text="getListingTitle(listing)" />
-                            <p class="text-xs text-steel-500">
-                                購買紀錄 #{{ listing.purchaseInfo.id }}・{{ getStatusLabel(listing.purchaseInfo.status) }} {{ listing.purchaseInfo.amount }} 件
-                                <template v-if="listing.reserved">・保留 {{ listing.reserved }} 件</template>
-                                <template v-if="getUnitCost(listing.purchaseInfo.id) !== null">・購買價格約 NT$ {{ Math.round(getUnitCost(listing.purchaseInfo.id)!).toLocaleString('en-US') }} / 件</template>
-                            </p>
-                        </div>
-                        <UButton icon="i-heroicons-x-mark" size="xs" color="gray" variant="ghost" :aria-label="`不編輯${getListingTitle(listing)}`" :disabled="submitting" @click="hide([listing.id])" />
-                    </div>
-                    <div v-if="rows[listing.id]" class="flex flex-wrap items-end gap-2">
-                        <MyFormGroup :label="`售價（原 ${listing.price.toLocaleString('en-US')}）`" class="w-32">
-                            <MyInput v-model="rows[listing.id].price" type="number" placeholder="售價" />
-                        </MyFormGroup>
-                        <MyFormGroup :label="`數量（最多 ${listing.purchaseInfo.amount}）`" class="w-32">
-                            <MyInput v-model="rows[listing.id].quantity" type="number" placeholder="數量" />
-                        </MyFormGroup>
-                        <MyFormGroup label="狀態" class="w-32">
-                            <p v-if="listing.status === ListingStatus.已售完" class="py-1.5 text-sm text-steel-500">已售完（維持）</p>
-                            <MySelect v-else v-model="rows[listing.id].status" :options="statusOptions" option-attribute="label" value-attribute="value" />
-                        </MyFormGroup>
-                        <UCheckbox v-model="rows[listing.id].meetupOnly" label="僅限面交" class="pb-2" />
-                        <UCheckbox v-model="rows[listing.id].alsoOnShopee" label="同時掛蝦皮" class="pb-2" />
-                        <MyFormGroup v-if="rows[listing.id].alsoOnShopee" label="蝦皮售價" class="w-36">
-                            <MyInput v-model="rows[listing.id].shopeePrice" type="number" :placeholder="getShopeePlaceholder(rows[listing.id])" />
-                        </MyFormGroup>
-                    </div>
-                    <p v-if="rowErrors[listing.id]" class="text-sm text-acent-500" role="alert">{{ rowErrors[listing.id] }}</p>
-                </li>
-            </ul>
-
-            <p v-if="visibleListings.length > MAX_BATCH_LISTINGS" class="text-sm text-acent-500">一次最多編輯 {{ MAX_BATCH_LISTINGS }} 筆，請先移除一些。</p>
-            <div class="flex justify-end gap-3">
-                <UButton label="取消" color="gray" variant="outline" :disabled="submitting" @click="requestClose" />
-                <UButton :label="`儲存 ${visibleListings.length} 筆`" color="primary" :loading="submitting" :disabled="!visibleListings.length || visibleListings.length > MAX_BATCH_LISTINGS" @click="submit" />
+                <p class="mt-1 text-xs text-steel-600 dark:text-steel-300">依目前售價時以儲存前的售價計算，可輸入負數（例如 -100 代表每件減 100 元）。</p>
+            </MyFormGroup>
+            <div class="flex flex-wrap items-center gap-2">
+                <UButton size="xs" label="全部設為上架中" color="primary" variant="soft" @click="setAllStatus(ListingStatus.上架中)" />
+                <UButton size="xs" label="全部設為已下架" color="primary" variant="soft" @click="setAllStatus(ListingStatus.已下架)" />
+                <UButton size="xs" label="蝦皮售價全部改依加價規則" color="primary" variant="soft" @click="clearAllShopeePrice" />
             </div>
-        </div>
+            <div class="flex flex-wrap gap-4">
+                <UCheckbox :model-value="isAllChecked('meetupOnly')" :indeterminate="isPartlyChecked('meetupOnly')" label="全部僅限面交" @update:model-value="(value: boolean) => setAll('meetupOnly', value)" />
+                <UCheckbox :model-value="isAllChecked('alsoOnShopee')" :indeterminate="isPartlyChecked('alsoOnShopee')" label="全部同時掛蝦皮" @update:model-value="(value: boolean) => setAll('alsoOnShopee', value)" />
+            </div>
+            <p class="text-xs text-steel-600 dark:text-steel-300">蝦皮售價留空時依加價規則計算：{{ describePriceRule(shopeePriceRule) }}（在「上架基礎設置 → 蝦皮匯出設定」修改）。</p>
+            <UCheckbox v-model="replaceDescription" label="取代全部商品描述" />
+            <MyFormGroup v-if="replaceDescription" label="新的商品描述（全部共用，不開放插圖）">
+                <p class="mb-1 text-xs text-acent-600 dark:text-acent-300">儲存後，上方所有商品的描述會整段換成這段內容，原描述裡上傳的插圖會一併刪除。</p>
+                <ShopTemplateInsertBar @insert="(content) => descriptionEditor?.insertContent(content)" />
+                <RichTextEditor ref="descriptionEditor" v-model="description" :model-id="0" :allow-image="false" />
+            </MyFormGroup>
+        </FormSection>
+
+        <!-- 逐筆設定 -->
+        <ul class="divide-y divide-steel-200 dark:divide-steel-700">
+            <li v-for="listing in visibleListings" :key="listing.id" class="space-y-2 py-3">
+                <div class="flex items-start gap-2">
+                    <div class="min-w-0 flex-1 text-sm">
+                        <TruncateText class="font-bold" :text="getListingTitle(listing)" />
+                        <p class="text-xs text-steel-600 dark:text-steel-300">
+                            購買紀錄 #{{ listing.purchaseInfo.id }}・{{ getStatusLabel(listing.purchaseInfo.status) }} {{ listing.purchaseInfo.amount }} 件
+                            <template v-if="listing.reserved">・保留 {{ listing.reserved }} 件</template>
+                            <template v-if="getUnitCost(listing.purchaseInfo.id) !== null">・購買價格約 NT$ {{ Math.round(getUnitCost(listing.purchaseInfo.id)!).toLocaleString('en-US') }} / 件</template>
+                        </p>
+                    </div>
+                    <UButton icon="i-heroicons-x-mark" size="xs" color="gray" variant="ghost" :aria-label="`不編輯${getListingTitle(listing)}`" :disabled="submitting" @click="hide([listing.id])" />
+                </div>
+                <div v-if="rows[listing.id]" class="flex flex-wrap items-end gap-2">
+                    <MyFormGroup :label="`售價（原 ${listing.price.toLocaleString('en-US')}）`" class="w-32">
+                        <MyInput v-model="rows[listing.id].price" type="number" placeholder="售價" />
+                    </MyFormGroup>
+                    <MyFormGroup :label="`數量（最多 ${listing.purchaseInfo.amount}）`" class="w-32">
+                        <MyInput v-model="rows[listing.id].quantity" type="number" placeholder="數量" />
+                    </MyFormGroup>
+                    <MyFormGroup label="狀態" class="w-32">
+                        <p v-if="listing.status === ListingStatus.已售完" class="py-1.5 text-sm text-steel-600 dark:text-steel-300">已售完（維持）</p>
+                        <MySelect v-else v-model="rows[listing.id].status" :options="statusOptions" option-attribute="label" value-attribute="value" />
+                    </MyFormGroup>
+                    <UCheckbox v-model="rows[listing.id].meetupOnly" label="僅限面交" class="pb-2" />
+                    <UCheckbox v-model="rows[listing.id].alsoOnShopee" label="同時掛蝦皮" class="pb-2" />
+                    <MyFormGroup v-if="rows[listing.id].alsoOnShopee" label="蝦皮售價" class="w-36">
+                        <MyInput v-model="rows[listing.id].shopeePrice" type="number" :placeholder="getShopeePlaceholder(rows[listing.id])" />
+                    </MyFormGroup>
+                </div>
+                <p v-if="rowErrors[listing.id]" class="text-sm text-acent-600 dark:text-acent-300" role="alert">{{ rowErrors[listing.id] }}</p>
+            </li>
+        </ul>
     </FormModal>
 </template>
 

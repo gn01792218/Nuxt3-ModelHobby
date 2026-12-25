@@ -5,7 +5,7 @@
             :key="option.value"
             type="button"
             class="h-7 w-7 rounded-sm ring-1 transition-colors"
-            :class="option.value === modelValue ? 'bg-acent-500 ring-acent-300' : 'bg-white/5 ring-white/20 hover:bg-white/15'"
+            :class="option.value === modelValue ? 'bg-acent-500 ring-acent-300' : 'bg-steel-100 ring-steel-300 hover:bg-steel-200 dark:bg-steel-800 dark:ring-steel-600 dark:hover:bg-steel-700'"
             :aria-label="option.label"
             :aria-pressed="option.value === modelValue"
             :title="option.label"

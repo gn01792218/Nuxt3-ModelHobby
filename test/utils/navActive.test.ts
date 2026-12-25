@@ -10,18 +10,15 @@ describe('findActiveNavPath', () => {
     expect(findActiveNavPath(NAV_PATHS, '/login')).toBeNull()
   })
 
-  it('子頁面也算符合上層項目', () => {
+  it('子頁面不點亮上層項目', () => {
     expect(findActiveNavPath(NAV_PATHS, '/shop')).toBe('/shop')
-    expect(findActiveNavPath(NAV_PATHS, '/shop/12')).toBe('/shop')
-    expect(findActiveNavPath(NAV_PATHS, '/User/MyModel/ModelDetail-5')).toBe('/User/MyModel')
+    expect(findActiveNavPath(NAV_PATHS, '/shop/12')).toBeNull()
+    expect(findActiveNavPath(NAV_PATHS, '/User/MyModel/ModelDetail-5')).toBeNull()
   })
 
-  it('多個符合時取最長的路徑', () => {
+  it('上下層都是導覽項目時只點亮目前那個', () => {
+    expect(findActiveNavPath(NAV_PATHS, '/User/MyModel')).toBe('/User/MyModel')
     expect(findActiveNavPath(NAV_PATHS, '/User/MyModel/Shop')).toBe('/User/MyModel/Shop')
-  })
-
-  it('只比對完整路徑段，不比對字首', () => {
-    expect(findActiveNavPath(NAV_PATHS, '/shopping')).toBeNull()
   })
 
   it('不分大小寫、忽略結尾斜線', () => {

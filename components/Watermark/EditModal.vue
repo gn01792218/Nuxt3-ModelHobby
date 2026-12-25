@@ -1,82 +1,84 @@
 <template>
-    <FormModal v-slot="{ requestClose }" v-model="isOpen" :busy="busy" :dirty="isDirty" :ui="{ width: 'sm:max-w-5xl' }">
-        <div class="space-y-4 p-4">
-            <h2 class="text-lg font-bold">{{ isNew ? '新增浮水印' : '編輯浮水印' }}</h2>
-            <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
-                <!-- 手機預覽放上面，調整時看得到；桌機放右邊 -->
-                <section class="min-w-0 space-y-2 lg:sticky lg:top-4 lg:order-2 lg:self-start">
-                    <div class="flex flex-wrap items-center justify-between gap-2">
-                        <h3 class="font-bold">預覽</h3>
-                        <label class="cursor-pointer text-sm text-acent-300 underline">
-                            換一張預覽圖
-                            <input type="file" accept="image/*" class="sr-only" @change="onSelectSample">
-                        </label>
+    <FormModal
+        v-model="isOpen"
+        size="xl"
+        :title="isNew ? '新增浮水印' : '編輯浮水印'"
+        :icon="isNew ? 'i-heroicons-plus' : undefined"
+        :submit-label="isNew ? '新增' : '儲存'"
+        :submit-disabled="!canSave"
+        :busy="busy"
+        :dirty="isDirty"
+        @submit="save"
+    >
+        <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
+            <!-- 手機預覽放上面，調整時看得到；桌機放右邊 -->
+            <section class="min-w-0 space-y-2 lg:sticky lg:top-24 lg:order-2 lg:self-start">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <h3 class="font-bold">預覽</h3>
+                    <FileInput label="換一張預覽圖" @select="onSelectSample" />
+                </div>
+                <WatermarkPreviewCanvas
+                    :src="sampleSrc"
+                    :setting="draft"
+                    :position="draft.position"
+                    :logo-src="logoObjectUrl || undefined"
+                    :max-width="960"
+                    class="overflow-hidden rounded"
+                />
+                <p class="text-xs text-steel-600 dark:text-steel-300">預覽圖只在這台裝置上顯示，不會上傳。</p>
+            </section>
+
+            <section class="min-w-0 space-y-4 lg:order-1">
+                <MyFormGroup :label="`名稱（最多 ${WATERMARK_NAME_MAX_LENGTH} 字，不可重複）`">
+                    <MyInput v-model="draft.name" placeholder="例如 文字右下角" :maxlength="WATERMARK_NAME_MAX_LENGTH" />
+                </MyFormGroup>
+
+                <MyFormGroup label="浮水印內容">
+                    <div class="flex gap-2">
+                        <ToggleChip :active="draft.mode === WatermarkMode.Text" :aria-pressed="draft.mode === WatermarkMode.Text" @click="draft.mode = WatermarkMode.Text">文字</ToggleChip>
+                        <ToggleChip :active="draft.mode === WatermarkMode.Logo" :aria-pressed="draft.mode === WatermarkMode.Logo" @click="draft.mode = WatermarkMode.Logo">Logo 圖片</ToggleChip>
                     </div>
-                    <WatermarkPreviewCanvas
-                        :src="sampleSrc"
-                        :setting="draft"
-                        :position="draft.position"
-                        :logo-src="logoObjectUrl || undefined"
-                        :max-width="960"
-                        class="overflow-hidden rounded"
-                    />
-                    <p class="text-xs text-steel-300">預覽圖只在這台裝置上顯示，不會上傳。</p>
-                </section>
+                </MyFormGroup>
 
-                <section class="min-w-0 space-y-4 lg:order-1">
-                    <MyFormGroup :label="`名稱（最多 ${WATERMARK_NAME_MAX_LENGTH} 字，不可重複）`">
-                        <MyInput v-model="draft.name" placeholder="例如 文字右下角" :maxlength="WATERMARK_NAME_MAX_LENGTH" />
+                <template v-if="draft.mode === WatermarkMode.Text">
+                    <MyFormGroup :label="`文字（最多 ${WATERMARK_TEXT_MAX_LENGTH} 字）`">
+                        <MyInput v-model="draft.text" placeholder="例如 © 網站名稱" :maxlength="WATERMARK_TEXT_MAX_LENGTH" />
                     </MyFormGroup>
-
-                    <MyFormGroup label="浮水印內容">
-                        <div class="flex gap-2">
-                            <ToggleChip :active="draft.mode === WatermarkMode.Text" :aria-pressed="draft.mode === WatermarkMode.Text" @click="draft.mode = WatermarkMode.Text">文字</ToggleChip>
-                            <ToggleChip :active="draft.mode === WatermarkMode.Logo" :aria-pressed="draft.mode === WatermarkMode.Logo" @click="draft.mode = WatermarkMode.Logo">Logo 圖片</ToggleChip>
-                        </div>
-                    </MyFormGroup>
-
-                    <template v-if="draft.mode === WatermarkMode.Text">
-                        <MyFormGroup :label="`文字（最多 ${WATERMARK_TEXT_MAX_LENGTH} 字）`">
-                            <MyInput v-model="draft.text" placeholder="例如 © 網站名稱" :maxlength="WATERMARK_TEXT_MAX_LENGTH" />
+                    <div class="flex flex-wrap items-end gap-4">
+                        <MyFormGroup label="顏色">
+                            <input v-model="draft.textColor" type="color" class="h-9 w-14 cursor-pointer rounded bg-transparent" aria-label="文字顏色">
                         </MyFormGroup>
-                        <div class="flex flex-wrap items-end gap-4">
-                            <MyFormGroup label="顏色">
-                                <input v-model="draft.textColor" type="color" class="h-9 w-14 cursor-pointer rounded bg-transparent" aria-label="文字顏色">
-                            </MyFormGroup>
-                            <MyFormGroup label="字型">
-                                <MySelect v-model="draft.fontFamily" :options="fontOptions" option-attribute="label" value-attribute="value" />
-                            </MyFormGroup>
-                            <UCheckbox v-model="draft.fontBold" label="粗體" class="pb-2" />
-                        </div>
-                    </template>
-                    <MyFormGroup v-else label="Logo（建議用透明底 PNG，會自動壓縮成 2MB 以內的 WebP）">
-                        <input type="file" accept="image/png,image/webp,image/jpeg" :disabled="compressingLogo" @change="handleSelectLogo">
-                        <p v-if="compressingLogo" class="mt-1 text-xs text-steel-300">Logo 壓縮中…</p>
-                        <div v-if="logoPreviewSrc" class="mt-2 flex items-center gap-3">
-                            <img :src="logoPreviewSrc" alt="Logo 預覽" class="max-h-16 max-w-[10rem] rounded bg-steel-700 p-1">
-                            <UButton size="xs" color="red" variant="outline" label="移除 Logo" @click="removeLogo" />
-                        </div>
-                    </MyFormGroup>
+                        <MyFormGroup label="字型">
+                            <MySelect v-model="draft.fontFamily" :options="fontOptions" option-attribute="label" value-attribute="value" />
+                        </MyFormGroup>
+                        <UCheckbox v-model="draft.fontBold" label="粗體" class="pb-2" />
+                    </div>
+                </template>
+                <MyFormGroup v-else label="Logo（建議用透明底 PNG，會自動壓縮成 2MB 以內的 WebP）">
+                    <FileInput label="選擇 Logo" accept="image/png,image/webp,image/jpeg" :disabled="compressingLogo" @select="handleSelectLogo" />
+                    <p v-if="compressingLogo" class="mt-1 text-xs text-steel-600 dark:text-steel-300">Logo 壓縮中…</p>
+                    <div v-if="logoPreviewSrc" class="mt-2 flex items-center gap-3">
+                        <img :src="logoPreviewSrc" alt="Logo 預覽" class="max-h-16 max-w-[10rem] rounded bg-steel-700 p-1">
+                        <UButton size="xs" color="red" variant="outline" label="移除 Logo" @click="removeLogo" />
+                    </div>
+                </MyFormGroup>
 
-                    <UCheckbox v-model="draft.tile" label="平鋪重複整張圖片" />
-                    <MyFormGroup v-if="!draft.tile" label="預設位置（上傳時每張圖可另外選）">
-                        <WatermarkPositionPicker v-model="draft.position" label="預設位置" />
-                    </MyFormGroup>
+                <UCheckbox v-model="draft.tile" label="平鋪重複整張圖片" />
+                <MyFormGroup v-if="!draft.tile" label="預設位置（上傳時每張圖可另外選）">
+                    <WatermarkPositionPicker v-model="draft.position" label="預設位置" />
+                </MyFormGroup>
 
-                    <WatermarkRangeField v-model="draft.scale" label="大小（占圖片寬度）" unit="%" :range="WATERMARK_RANGES.scale" />
-                    <WatermarkRangeField v-model="draft.opacity" label="不透明度" unit="%" :range="WATERMARK_RANGES.opacity" />
-                    <WatermarkRangeField v-model="draft.rotation" label="旋轉" unit="°" :range="WATERMARK_RANGES.rotation" />
-                    <WatermarkRangeField v-if="draft.tile" v-model="draft.tileGap" label="平鋪間距（占浮水印大小）" unit="%" :range="WATERMARK_RANGES.tileGap" />
-                    <WatermarkRangeField v-else v-model="draft.margin" label="邊距（占圖片短邊）" unit="%" :range="WATERMARK_RANGES.margin" />
-                </section>
-            </div>
-
-            <div class="flex flex-wrap items-center justify-end gap-3 pt-2">
-                <p v-if="!isWatermarkReady(draft) && !logoFile" class="mr-auto text-sm text-acent-300">{{ draft.mode === WatermarkMode.Text ? '尚未輸入文字' : '尚未上傳 Logo' }}，上傳圖片時還不能用這組浮水印</p>
-                <UButton label="取消" color="gray" variant="outline" :disabled="busy" @click="requestClose" />
-                <UButton color="primary" :label="isNew ? '新增' : '儲存'" :loading="saving" :disabled="!canSave" @click="save" />
-            </div>
+                <WatermarkRangeField v-model="draft.scale" label="大小（占圖片寬度）" unit="%" :range="WATERMARK_RANGES.scale" />
+                <WatermarkRangeField v-model="draft.opacity" label="不透明度" unit="%" :range="WATERMARK_RANGES.opacity" />
+                <WatermarkRangeField v-model="draft.rotation" label="旋轉" unit="°" :range="WATERMARK_RANGES.rotation" />
+                <WatermarkRangeField v-if="draft.tile" v-model="draft.tileGap" label="平鋪間距（占浮水印大小）" unit="%" :range="WATERMARK_RANGES.tileGap" />
+                <WatermarkRangeField v-else v-model="draft.margin" label="邊距（占圖片短邊）" unit="%" :range="WATERMARK_RANGES.margin" />
+            </section>
         </div>
+
+        <template v-if="!isWatermarkReady(draft) && !logoFile" #footer-start>
+            <p class="text-sm text-acent-600 dark:text-acent-300">{{ draft.mode === WatermarkMode.Text ? '尚未輸入文字' : '尚未上傳 Logo' }}，上傳圖片時還不能用這組浮水印</p>
+        </template>
     </FormModal>
 </template>
 
@@ -152,19 +154,12 @@ watch(() => [props.source, isOpen.value], () => {
 }, { immediate: true })
 onBeforeUnmount(() => setLogoFile(null))
 
-function onSelectSample(e: Event) {
-    const input = e.target as HTMLInputElement
-    const file = input.files?.[0]
-    input.value = ''
-    if (file?.type.startsWith('image/')) emit('selectSample', file)
+function onSelectSample([file]: File[]) {
+    if (file.type.startsWith('image/')) emit('selectSample', file)
 }
 
 // 選檔後直接壓成 2MB 以內的 webp（保留透明底），不用自己先縮圖
-async function handleSelectLogo(e: Event) {
-    const input = e.target as HTMLInputElement
-    const file = input.files?.[0]
-    input.value = ''
-    if (!file) return
+async function handleSelectLogo([file]: File[]) {
     if (!['image/png', 'image/webp', 'image/jpeg'].includes(file.type)) return sendToast({ title: '只能使用 PNG、WebP 或 JPEG 圖片', color: 'red' })
     compressingLogo.value = true
     const compressed = await compressImg(file, { maxSizeMB: LOGO_MAX_SIZE_MB, maxWidthOrHeight: LOGO_MAX_DIMENSION, fileType: 'image/webp' })

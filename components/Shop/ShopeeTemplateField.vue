@@ -1,31 +1,27 @@
 <template>
     <section class="space-y-2">
-        <h3 class="text-sm font-medium">蝦皮範本</h3>
-        <p class="text-xs text-steel-500">
+        <p class="text-xs text-steel-600 dark:text-steel-300">
             從蝦皮賣家中心「我的商品 &gt; 批次工具 &gt; 新增商品」下載空白範本（.xlsx），選擇後會檢查格式並直接儲存，之後匯出不用再選。若下載的是 .xls，請先用 Excel 另存成 .xlsx。
         </p>
-        <p v-if="!loaded" class="text-sm text-steel-500">讀取中…</p>
-        <p v-else-if="loadFailed" class="flex flex-wrap items-center gap-2 text-sm text-acent-600">
+        <p v-if="!loaded" class="text-sm text-steel-600 dark:text-steel-300">讀取中…</p>
+        <p v-else-if="loadFailed" class="flex flex-wrap items-center gap-2 text-sm text-acent-600 dark:text-acent-300">
             範本讀取失敗
             <UButton size="xs" label="重試" color="primary" variant="link" :padded="false" @click="loadInfo" />
         </p>
         <div v-else-if="info" class="flex flex-wrap items-center gap-2 text-sm">
-            <UIcon name="i-heroicons-document-check" class="h-5 w-5 shrink-0 text-olive-600" />
+            <UIcon name="i-heroicons-document-check" class="h-5 w-5 shrink-0 text-olive-600 dark:text-olive-300" />
             <TruncateText :text="describeShopeeTemplate(info)" class="min-w-0 flex-1" />
             <UButton size="xs" label="刪除" color="red" variant="ghost" :disabled="busy" @click="showDeleteConfirm = true" />
         </div>
-        <p v-else class="text-sm text-acent-600">尚未儲存範本，匯出前請先選擇</p>
-        <input
-            ref="fileInput"
-            type="file"
+        <p v-else class="text-sm text-acent-600 dark:text-acent-300">尚未儲存範本，匯出前請先選擇</p>
+        <FileInput
+            :label="info ? '更換蝦皮範本' : '選擇蝦皮範本'"
             accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-            class="block w-full text-sm file:mr-3 file:rounded file:border-0 file:bg-main-600 file:px-3 file:py-1.5 file:text-white"
-            :aria-label="info ? '更換蝦皮範本' : '選擇蝦皮範本'"
             :disabled="busy"
-            @change="onFileChange"
-        >
-        <p v-if="saving" class="text-sm text-steel-500">檢查並儲存中…</p>
-        <p v-if="errorMessage" class="text-sm text-acent-500" role="alert">{{ errorMessage }}</p>
+            @select="onSelectFile"
+        />
+        <p v-if="saving" class="text-sm text-steel-600 dark:text-steel-300">檢查並儲存中…</p>
+        <p v-if="errorMessage" class="text-sm text-acent-600 dark:text-acent-300" role="alert">{{ errorMessage }}</p>
         <ConfirmModal
             v-model="showDeleteConfirm"
             title="刪除蝦皮範本"
@@ -56,7 +52,6 @@ const saving = ref(false)
 const deleting = ref(false)
 const showDeleteConfirm = ref(false)
 const errorMessage = ref('')
-const fileInput = ref<HTMLInputElement | null>(null)
 const busy = computed(() => saving.value || deleting.value)
 
 //讀取失敗（loadFailed）與沒有範本（info 為 null）分開顯示，避免誤以為範本不見而重新上傳
@@ -70,10 +65,8 @@ async function loadInfo() {
 }
 onMounted(loadInfo)
 
-async function onFileChange(event: Event) {
+async function onSelectFile([file]: File[]) {
     errorMessage.value = ''
-    const file = (event.target as HTMLInputElement).files?.[0]
-    if (!file) return
     saving.value = true
     let saved: ShopeeExportTemplateInfo | null = null
     try {
@@ -86,7 +79,6 @@ async function onFileChange(event: Event) {
     }
     finally {
         saving.value = false
-        if (fileInput.value) fileInput.value.value = ''
     }
     if (!saved) return
     info.value = saved

@@ -1,96 +1,93 @@
 <template>
-    <UButton label="新增完成資料" color="primary" @click="processAddFinishInfo" />
-    <section v-for="finish_info in currentModel?.finish_infos" :key="finish_info.id">
-        <div>
-            <p>{{ finish_info.title }}</p>
-            <RichTextViewer :content="finish_info.description" />
-            <p>
-                完成日期 : <TimeFormator v-if="finish_info.finished_date" :date="finish_info.finished_date" /><span v-else>?????</span>
-            </p>
-            <div>
-                製作過程圖片
-                <ul v-for="img in finish_info?.process_imgs" :key="img">
-                    <li>
-                        <NuxtImg loading="lazy" :modifiers="{rotate: null}" class="object-cover" format="webp" width="300" :src="getModelFinishImagePublicUrl(img)"/>
-                    </li>
-                </ul>
-            </div>
-            <div>
-                完成圖片
-                <ul v-for="img in finish_info?.gallery" :key="img">
-                    <li>
-                        <NuxtImg loading="lazy" :modifiers="{rotate: null}" class="object-cover" format="webp" width="300" :src="getModelFinishImagePublicUrl(img)"/>
-                    </li>
-                </ul>
-            </div>
+    <section>
+        <SectionTitle :title="`完成資訊（${finishInfos.length}）`" icon="i-heroicons-flag">
+            <template #actions>
+                <UButton label="新增" icon="i-heroicons-plus" color="primary" aria-label="新增完成資訊" @click="openEdit(null)" />
+            </template>
+        </SectionTitle>
+        <p v-if="!finishInfos.length" class="py-8 text-center text-steel-300">還沒有完成資訊</p>
+        <div v-else class="space-y-4">
+            <ModelDetialFinishInfoCard
+                v-for="(finishInfo, index) in finishInfos"
+                :key="finishInfo.id"
+                :finish-info="finishInfo"
+                :label="getFinishInfoLabel(finishInfo, index)"
+                :purchase-infos="currentModel.purchase_infos ?? []"
+                @edit="openEdit(finishInfo)"
+                @delete="openDelete(finishInfo, index)"
+            />
         </div>
-        <div>
-            <UButton class="mr-2" label="修改" color="primary" @click="processUpdateFinishInfo(finish_info)" />
-            <UButton label="刪除" color="red" variant="outline" @click="fetchDeleteFinishInfo(finish_info.id)" />
-        </div>
+
+        <ModelDetialFinishInfoEditModal
+            v-model="showEdit"
+            :model-id="modelId"
+            :source="editSource"
+            :purchase-infos="currentModel.purchase_infos ?? []"
+            :finish-infos="finishInfos"
+            @saved="onSaved"
+        />
+        <ConfirmModal
+            v-model="showDelete"
+            :title="`刪除完成資訊「${deleteTarget?.label ?? ''}」？`"
+            description="製作圖片、完成圖片與描述裡上傳的插圖會一併刪除，無法復原。"
+            confirm-label="刪除"
+            danger
+            :loading="deleting"
+            @confirm="confirmDelete"
+        />
     </section>
-    <!-- 修改面板只放一個，依目前選的完成資訊重新掛載（key），避免每筆各有一個面板卻共用開關而同時打開 -->
-    <ModelDetialFinishInfoUpdate v-if="updateFinishInfo" :key="updateFinishInfo.id" :is-open="openUpdatePanel" :model-id="modelId" :finish-info="updateFinishInfo"
-        :purchase-infos="currentModel.purchase_infos ?? []" :finish-infos="currentModel.finish_infos ?? []"
-        @close="openUpdatePanel = false"  @success="onUpdateFinishInfoSuccess" />
-    <ModelDetialFinishInfoCreate :is-open="openCreatePanel" :model-id="modelId"
-        :purchase-infos="currentModel.purchase_infos ?? []" :finish-infos="currentModel.finish_infos ?? []"
-        @close="openCreatePanel = false" @success="onCreateFinishInfoSuccess" />
 </template>
 
 <script setup lang="ts">
 import useMyModelsAPI from "~/composables/api/useMyModelsAPI"
-import { type Model } from "~/types/model"
-import { type ModelFinishInfo } from "~/types/finishInfo"
-import { useMyModelStore } from '~/store/useMyModelStore';
+import type { Model } from "~/types/model"
+import type { ModelFinishInfo } from "~/types/finishInfo"
+import { applyFinishInfoPurchaseInfoIds, getFinishInfoLabel } from "~/utils/finishInfo"
+import { upsertItemsById } from "~/utils/replaceItemById"
 
 const props = defineProps<{
-    modelId: number,
+    modelId: number
     currentModel: Model
 }>()
 
-const { setLoadingState } = useMyModelStore()
 const { deleteMyModelFinishInfo } = useMyModelsAPI()
-const { getModelFinishImagePublicUrl } = useMyModelImg()
 const { processRemoveFinishInfoImgs } = useS3()
+const { sendToast } = useMyToast()
+const finishInfos = computed(() => props.currentModel.finish_infos ?? [])
 
-// 以下是修改面板的資訊
-const openCreatePanel = ref(false)
-const openUpdatePanel = ref(false)
-const updateFinishInfo = ref<ModelFinishInfo | null>(null)
+//新增／修改（source 為 null 是新增）
+const showEdit = ref(false)
+const editSource = ref<ModelFinishInfo | null>(null)
+function openEdit(finishInfo: ModelFinishInfo | null) {
+    editSource.value = finishInfo
+    showEdit.value = true
+}
+//存檔成功後同步本地完成資訊與購買紀錄的對應（購買紀錄卡片、上架提醒都讀 finishInfoId）
+function onSaved(finishInfo: ModelFinishInfo, purchaseInfoIds: number[]) {
+    upsertItemsById(props.currentModel.finish_infos, [finishInfo])
+    applyFinishInfoPurchaseInfoIds(props.currentModel.purchase_infos ?? [], finishInfo.id, purchaseInfoIds)
+}
 
-async function processAddFinishInfo() {
-    openCreatePanel.value = true
+const showDelete = ref(false)
+const deleteTarget = ref<{ id: number, label: string }>() //關閉動畫期間保留，標題才不會變空白
+const deleting = ref(false)
+function openDelete(finishInfo: ModelFinishInfo, index: number) {
+    deleteTarget.value = { id: finishInfo.id, label: getFinishInfoLabel(finishInfo, index) }
+    showDelete.value = true
 }
-async function processUpdateFinishInfo(updateTarget:ModelFinishInfo) {
-    //先換目標再打開：面板依 key 重新掛載，掛載時就是開啟狀態
-    updateFinishInfo.value = updateTarget
-    openUpdatePanel.value = true
-}
-async function fetchDeleteFinishInfo(id: number) {
-    setLoadingState(true)
-    const deleteFinishInfo = await deleteMyModelFinishInfo(id)
+async function confirmDelete() {
+    if (!deleteTarget.value) return
+    deleting.value = true
+    const deleted = await deleteMyModelFinishInfo(deleteTarget.value.id)
+    deleting.value = false
+    showDelete.value = false
     //失敗時錯誤訊息由 API 層 toast，圖片不能刪
-    if (!deleteFinishInfo) return setLoadingState(false)
+    if (!deleted) return
     //描述圖片只刪編輯器自己上傳的，貼進描述的其他圖片不刪
-    processRemoveFinishInfoImgs(deleteFinishInfo.process_imgs, deleteFinishInfo.gallery, extractUploadedDescriptionImageFileNames(deleteFinishInfo.description));
-    const deleteIndex = props.currentModel?.finish_infos?.findIndex((info: ModelFinishInfo) => info.id === deleteFinishInfo.id)
-    if (deleteIndex! >= 0) props.currentModel?.finish_infos?.splice(deleteIndex!, 1)
-    applyFinishInfoPurchaseInfoIds(props.currentModel?.purchase_infos ?? [], deleteFinishInfo.id, []) //資料庫已自動清空對應
-    if (updateFinishInfo.value?.id === deleteFinishInfo.id) updateFinishInfo.value = null
-    setLoadingState(false)
-}
-
-//存檔成功後同步本地購買紀錄的對應（購買紀錄卡片、上架提醒都讀 finishInfoId）
-async function onCreateFinishInfoSuccess(finish_info: ModelFinishInfo, purchaseInfoIds: number[]) {
-    props.currentModel.finish_infos.push(finish_info)
-    applyFinishInfoPurchaseInfoIds(props.currentModel.purchase_infos ?? [], finish_info.id, purchaseInfoIds)
-    openCreatePanel.value = false
-    setLoadingState(false)
-}
-async function onUpdateFinishInfoSuccess(purchaseInfoIds: number[]) {
-    if (updateFinishInfo.value) applyFinishInfoPurchaseInfoIds(props.currentModel.purchase_infos ?? [], updateFinishInfo.value.id, purchaseInfoIds)
-    openUpdatePanel.value = false
-    setLoadingState(false)
+    processRemoveFinishInfoImgs(deleted.process_imgs, deleted.gallery, extractUploadedDescriptionImageFileNames(deleted.description))
+    const index = finishInfos.value.findIndex(info => info.id === deleted.id)
+    if (index >= 0) props.currentModel.finish_infos.splice(index, 1)
+    applyFinishInfoPurchaseInfoIds(props.currentModel.purchase_infos ?? [], deleted.id, []) //資料庫已自動清空對應
+    sendToast({ title: '已刪除完成資訊', color: 'green', icon: 'i-heroicons-information-circle' })
 }
 </script>

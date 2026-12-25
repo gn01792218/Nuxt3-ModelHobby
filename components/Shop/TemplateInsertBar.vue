@@ -1,7 +1,7 @@
 <template>
     <!-- 常用訊息範本列：點範本名稱把內容插入描述，鉛筆編輯、新增範本；單筆與批次上架彈窗共用 -->
     <div class="mb-2 flex flex-wrap items-center gap-1">
-        <span class="text-xs text-steel-500">插入常用訊息：</span>
+        <span class="text-xs text-steel-600 dark:text-steel-300">插入常用訊息：</span>
         <UButtonGroup v-for="template in templates" :key="template.id" size="2xs">
             <UButton :label="template.title" color="gray" @click="emit('insert', template.content)" />
             <UButton icon="i-heroicons-pencil-square" color="gray" title="編輯" @click="openTemplateEditor(template)" />

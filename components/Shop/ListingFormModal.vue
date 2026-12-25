@@ -1,60 +1,65 @@
 <template>
-    <FormModal v-slot="{ requestClose }" v-model="isOpen" :busy="submitting" :dirty="isDirty">
-        <div class="p-4 space-y-3">
-            <h2 class="text-lg font-bold">{{ isEdit ? '編輯商品' : '上架商品' }}</h2>
-            <p class="text-sm text-steel-500">
-                {{ source.model.name_zh }}（購買紀錄 #{{ source.purchaseInfo.id }}，目前 {{ getStatusLabel(source.purchaseInfo.status) }} {{ source.purchaseInfo.amount }} 件）
-            </p>
-            <MyFormGroup label="商品標題">
+    <FormModal
+        v-model="isOpen"
+        size="lg"
+        :title="isEdit ? '編輯商品' : '上架商品'"
+        :subtitle="`${source.model.name_zh}（購買紀錄 #${source.purchaseInfo.id}，目前 ${getStatusLabel(source.purchaseInfo.status)} ${source.purchaseInfo.amount} 件）`"
+        icon="i-heroicons-building-storefront"
+        :submit-label="isEdit ? '儲存' : '上架'"
+        :submit-disabled="imgList.compressing.value"
+        :busy="submitting"
+        :dirty="isDirty"
+        @submit="submit"
+    >
+        <FormSection title="銷售">
+            <MyFormGroup label="商品標題" class="sm:col-span-full">
                 <MyInput v-model="form.title" :placeholder="`留空顯示「${getModelDisplayName(source.model)}」`" />
             </MyFormGroup>
-            <div class="flex gap-2">
-                <MyFormGroup label="售價（台幣）" class="flex-1">
-                    <MyInput v-model="form.price" type="number" placeholder="售價" />
-                    <p v-if="purchasePriceTWD !== null" class="mt-1 text-xs text-steel-500">購買價格：約 NT$ {{ purchasePriceTWD.toLocaleString('en-US') }} / 件</p>
-                </MyFormGroup>
-                <MyFormGroup :label="`數量（最多 ${source.purchaseInfo.amount}）`" class="flex-1">
-                    <MyInput v-model="form.quantity" type="number" placeholder="數量" />
-                </MyFormGroup>
+            <MyFormGroup label="售價（台幣）">
+                <MyInput v-model="form.price" type="number" placeholder="售價" />
+                <p v-if="purchasePriceTWD !== null" class="mt-1 text-xs text-steel-600 dark:text-steel-300">購買價格：約 NT$ {{ purchasePriceTWD.toLocaleString('en-US') }} / 件</p>
+            </MyFormGroup>
+            <MyFormGroup :label="`數量（最多 ${source.purchaseInfo.amount}）`">
+                <MyInput v-model="form.quantity" type="number" placeholder="數量" />
+            </MyFormGroup>
+            <MyFormGroup label="狀態">
+                <MySelect v-model="form.status" :options="statusOptions" option-attribute="label" value-attribute="value" />
+            </MyFormGroup>
+            <div class="space-y-2 sm:col-span-full">
+                <UCheckbox v-model="form.meetupOnly" label="僅限面交（尺寸超過超商限制）" />
+                <UCheckbox v-model="form.alsoOnShopee" label="同時掛在蝦皮（有人下單時提醒下架蝦皮）" />
             </div>
+            <MyFormGroup v-if="form.alsoOnShopee" label="蝦皮售價（台幣，留空依加價規則）" class="sm:col-span-full">
+                <MyInput v-model="shopeePriceInput" type="number" :placeholder="shopeePricePlaceholder" />
+                <p class="mt-1 text-xs text-steel-600 dark:text-steel-300">加價規則：{{ describePriceRule(priceRule) }}（在「上架基礎設置 → 蝦皮匯出設定」修改）；蝦皮售價較高時，本站商品頁會顯示比價。</p>
+            </MyFormGroup>
+        </FormSection>
+        <FormSection title="說明" :columns="1">
             <MyFormGroup :label="`商品狀況（${getStatusLabel(source.purchaseInfo.status)}，在「上架基礎設置」修改）`">
-                <RichTextViewer v-if="conditionText" :content="conditionText" class="text-sm text-steel-500" />
-                <p v-else class="text-sm text-steel-400">尚未設定，商品頁不會顯示商品狀況</p>
+                <RichTextViewer v-if="conditionText" :content="conditionText" class="text-sm text-steel-600 dark:text-steel-300" />
+                <p v-else class="text-sm text-steel-600 dark:text-steel-300">尚未設定，商品頁不會顯示商品狀況</p>
             </MyFormGroup>
             <MyFormGroup label="商品描述">
                 <ShopTemplateInsertBar @insert="(content) => descriptionEditor?.insertContent(content)" />
                 <RichTextEditor ref="descriptionEditor" v-model="form.description" :model-id="source.model.id" @image-uploaded="onDescriptionImageUploaded" />
             </MyFormGroup>
-            <MyFormGroup label="實拍照（未上傳時使用模型完成照/主圖）">
-                <WatermarkImageList :list="imgList" />
-                <!-- 沒實拍照時用購買紀錄對應的完成照；還沒對應時提醒並可直接選（選了立即生效，不用等儲存） -->
-                <div v-if="suggestFinishInfoLink" class="mt-2 space-y-1 rounded bg-steel-900/60 p-2">
-                    <p class="text-xs text-acent-300">這筆購買紀錄還沒對應完成資訊，沒上傳實拍照時商品圖只會顯示模型主圖</p>
-                    <ModelDetialPurchaseInfoFinishInfoLinkSelect
-                        :purchase-info-id="source.purchaseInfo.id"
-                        :linked-finish-info-id="null"
-                        :finish-infos="source.model.finish_infos!"
-                        @linked="(finishInfo) => emit('finishInfoLinked', finishInfo)"
-                    />
-                </div>
-            </MyFormGroup>
-            <MyFormGroup label="YouTube 影片（未加入時使用對應完成資訊的影片）">
-                <VideoLinksInput v-model="form.videos" />
-            </MyFormGroup>
-            <UCheckbox v-model="form.meetupOnly" label="僅限面交（尺寸超過超商限制）" />
-            <UCheckbox v-model="form.alsoOnShopee" label="同時掛在蝦皮（有人下單時提醒下架蝦皮）" />
-            <MyFormGroup v-if="form.alsoOnShopee" label="蝦皮售價（台幣，留空依加價規則）">
-                <MyInput v-model="shopeePriceInput" type="number" :placeholder="shopeePricePlaceholder" />
-                <p class="mt-1 text-xs text-steel-500">加價規則：{{ describePriceRule(priceRule) }}（在「上架基礎設置 → 蝦皮匯出設定」修改）；蝦皮售價較高時，本站商品頁會顯示比價。</p>
-            </MyFormGroup>
-            <MyFormGroup label="狀態">
-                <MySelect v-model="form.status" :options="statusOptions" option-attribute="label" value-attribute="value" />
-            </MyFormGroup>
-            <div class="flex justify-end gap-3 pt-2">
-                <UButton label="取消" color="gray" variant="outline" :disabled="submitting" @click="requestClose" />
-                <UButton :label="isEdit ? '儲存' : '上架'" color="primary" :loading="submitting" :disabled="imgList.compressing.value" @click="submit" />
+        </FormSection>
+        <FormSection title="實拍照" hint="未上傳時使用模型完成照／主圖" :columns="1">
+            <WatermarkImageList :list="imgList" />
+            <!-- 沒實拍照時用購買紀錄對應的完成照；還沒對應時提醒並可直接選（選了立即生效，不用等儲存） -->
+            <div v-if="suggestFinishInfoLink" class="space-y-1 rounded-md p-3 ring-1 ring-acent-300 dark:ring-acent-700">
+                <p class="text-xs text-acent-600 dark:text-acent-300">這筆購買紀錄還沒對應完成資訊，沒上傳實拍照時商品圖只會顯示模型主圖</p>
+                <ModelDetialPurchaseInfoFinishInfoLinkSelect
+                    :purchase-info-id="source.purchaseInfo.id"
+                    :linked-finish-info-id="null"
+                    :finish-infos="source.model.finish_infos!"
+                    @linked="(finishInfo) => emit('finishInfoLinked', finishInfo)"
+                />
             </div>
-        </div>
+        </FormSection>
+        <FormSection title="YouTube 影片" hint="未加入時使用對應完成資訊的影片" :columns="1">
+            <VideoLinksInput v-model="form.videos" />
+        </FormSection>
     </FormModal>
 </template>
 

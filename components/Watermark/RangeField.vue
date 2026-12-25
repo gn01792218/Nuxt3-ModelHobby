@@ -1,8 +1,8 @@
 <template>
     <MyFormGroup>
         <div class="mb-1 flex items-center justify-between text-sm">
-            <label :for="id" class="text-steel-200">{{ label }}</label>
-            <span class="font-mono text-steel-100">{{ modelValue }}{{ unit }}</span>
+            <label :for="id" class="text-steel-600 dark:text-steel-300">{{ label }}</label>
+            <span class="font-mono text-steel-600 dark:text-steel-300">{{ modelValue }}{{ unit }}</span>
         </div>
         <URange :id="id" :model-value="modelValue" :min="range.min" :max="range.max" :step="step" @update:model-value="(value: number) => emit('update:modelValue', Number(value))" />
     </MyFormGroup>

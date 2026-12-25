@@ -10,93 +10,24 @@
                <UIcon name="i-heroicons-plus-circle-16-solid" />
                添加模型
             </UButton>
-            <FormModal v-model="showAddModelPanel" :dirty="isAddModelDirty">
-            <div class="p-4">
-               <div>
-                  <MyFormGroup label="中文名稱">
-                     <MyInput placeholder="中文名稱" v-model="model.name_zh" />
-                  </MyFormGroup>
-                  <MyFormGroup label="英文名稱">
-                     <MyInput placeholder="英文名稱" v-model="model.name_en" />
-                  </MyFormGroup>
-                  <MyFormGroup label="展示名稱">
-                     <MyInput placeholder="展示名稱（未填則顯示中文名稱）" v-model="model.display_name" />
-                  </MyFormGroup>
-                  <MyFormGroup label="品牌">
-                     <MySelect v-model="model.brand" :options="brandOptions" placeholder="選擇品牌" />
-                  </MyFormGroup>
-                  <MyFormGroup label="類型">
-                     <MySelect v-model="model.type" :options="typeOptions" placeholder="選擇類型" />
-                  </MyFormGroup>
-                  <MyFormGroup label="比例">
-                     <MySelect v-model="model.scale" :options="scaleOptions" placeholder="選擇比例" />
-                  </MyFormGroup>
-                  <MyFormGroup label="題材">
-                     <MySelect v-model="model.theme" :options="themeOptions" placeholder="選擇題材" />
-                  </MyFormGroup>
-                  <MyFormGroup label="產品編號">
-                     <MyInput placeholder="產品編號" v-model="model.article_number" />
-                  </MyFormGroup>
-                  <MyFormGroup label="封面圖片">
-                     <input type="file" id="model_main_img"
-                        @change="async (e) => main_img_file =await handleUploadMutipleImgs(e, toRef(preview_main_Img))">
-                     <NuxtImg v-show="preview_main_Img[0]" format="webp" width="200" :src="preview_main_Img[0]"
-                        alt="預覽圖" />
-                  </MyFormGroup>
-                  <UDivider label="模型尺寸資訊" />
-                  <MyFormGroup label="選擇尺吋單位">
-                     <MySelect v-model="modelSize.unit" :options="sizeUnitOptions" placeholder="選擇尺吋單位" />
-                  </MyFormGroup>
-                  <MyFormGroup label="長度">
-                     <MyInput type="number" step="0.0001" placeholder="長度" v-model="modelSize.length" />
-                  </MyFormGroup>
-                  <MyFormGroup label="寬度">
-                     <MyInput type="number" step="0.0001" placeholder="寬度" v-model="(modelSize.width)" />
-                  </MyFormGroup>
-                  <MyFormGroup label="高度">
-                     <MyInput type="number" step="0.0001" placeholder="高度" v-model="(modelSize.height)" />
-                  </MyFormGroup>
-                  <UDivider label="購買訊息" />
-                  <MyFormGroup label="選擇狀態">
-                     <ModelStatusSelect v-model="modelPurchaseInfo.status" />
-                  </MyFormGroup>
-                  <MyFormGroup label="購買平台">
-                     <MySelect v-model="modelPurchaseInfo.e_commerce_name" :options="ecommerceOptions" placeholder="選擇購買平台" />
-                  </MyFormGroup>
-                  <MyFormGroup label="幣種">
-                     <MySelect v-model="modelPurchaseInfo.currency" :options="currencyOptions" placeholder="選擇幣種" />
-                  </MyFormGroup>
-                  <MyFormGroup label="價格">
-                     <div class="flex gap-2">
-                        <MyInput type="number" step="0.0001" placeholder="價格" v-model="(modelPurchaseInfo.price)" />
-                        <MyInput v-if="modelPurchaseInfo.currency === Currency.RMB" type="number"
-                           placeholder="匯率(留空使用預設匯率)" v-model="modelPurchaseInfo.exchangeRate" />
-                     </div>
-                  </MyFormGroup>
-                  <MyFormGroup label="賣出價格">
-                     <MyInput type="number" step="0.0001" placeholder="賣出價格" v-model="(modelPurchaseInfo.sellingPrice)" />
-                  </MyFormGroup>
-                  <MyFormGroup label="賣出幣種">
-                     <MySelect v-model="modelPurchaseInfo.sellingCurrency" :options="currencyOptions" placeholder="選擇幣種" />
-                  </MyFormGroup>
-                  <MyFormGroup label="數量">
-                     <MyInput type="number" placeholder="數量" v-model="(modelPurchaseInfo.amount)" />
-                  </MyFormGroup>
-                  <MyFormGroup label="店家名稱">
-                     <MyInput placeholder="店家名稱" v-model="modelPurchaseInfo.shop_name" />
-                  </MyFormGroup>
-                  <MyFormGroup label="購買日期">
-                     <VDatePicker v-model="modelPurchaseInfo.purchase_date" />
-                     <TimeFormator v-if="modelPurchaseInfo.purchase_date" :date="modelPurchaseInfo.purchase_date" />
-                  </MyFormGroup>
-                  <MyFormGroup label="賣出日期">
-                     <VDatePicker v-model="modelPurchaseInfo.sellingDate" />
-                     <TimeFormator v-if="modelPurchaseInfo.sellingDate" :date="modelPurchaseInfo.sellingDate" />
-                  </MyFormGroup>
-                  <UDivider label="完成資訊" />
+            <FormModal
+               v-model="showAddModelPanel"
+               size="lg"
+               title="新增模型"
+               icon="i-heroicons-plus"
+               submit-label="新增"
+               :submit-disabled="compressingCover || processList.compressing.value || galleryList.compressing.value"
+               :dirty="isAddModelDirty"
+               :busy="submitting"
+               @submit="submit"
+            >
+               <ModelFormBaseFields :form="model" />
+               <ModelFormCoverField v-model="mainImgFile" v-model:compressing="compressingCover" />
+               <ModelFormSizeFields :form="modelSize" />
+               <ModelFormPurchaseFields :form="modelPurchaseInfo" />
+               <FormSection title="完成資訊" hint="還沒完成可以先不填" :columns="1">
                   <MyFormGroup label="完成日期">
-                     <VDatePicker v-model="modelFinishInfo.finished_date" />
-                     <TimeFormator v-if="modelFinishInfo.finished_date" :date="modelFinishInfo.finished_date" />
+                     <DateField v-model="modelFinishInfo.finished_date" label="完成日期" />
                   </MyFormGroup>
                   <MyFormGroup label="製作圖片">
                      <WatermarkImageList :list="processList" />
@@ -104,9 +35,7 @@
                   <MyFormGroup label="完成圖片">
                      <WatermarkImageList :list="galleryList" />
                   </MyFormGroup>
-               </div>
-               <UButton class="ml-auto block" label="確認" color="primary" :disabled="processList.compressing.value || galleryList.compressing.value" @click="fetchAddMyModel" />
-            </div>
+               </FormSection>
             </FormModal>
          </div>
       </section>
@@ -122,25 +51,18 @@ import useMyModelsAPI from "~/composables/api/useMyModelsAPI"
 import {
    type ModelSize,
    type Model,
-   ModelStatus,
    SizeUnit,
-   Ecommerce,
-   Currency,
-   ModelBrand,
-   ModelType,
    ModelScale,
    ModelTheme
 } from "~/types/model"
-import {
-   type CreatePurchaseInfoRequest
-} from "~/types/purchaseInfo"
+import type { PurchaseInfoForm } from "~/types/purchaseInfo"
 import { type ModelFinishInfo } from "~/types/finishInfo"
 import { StorageBucket } from "~/types/storage"
 import useWatermarkImageList, { uploadWatermarkImageLists } from "~/composables/useWatermarkImageList"
 import { useMyModelStore } from '~/store/useMyModelStore'
+import { createEmptyPurchaseInfoForm } from '~/utils/purchaseInfoForm'
 
 const { fetchALlModels } = useFetchMyModels()
-const { handleUploadMutipleImgs } = useUploadImage()
 const { addMyModel, addMyModelsSize, addMyModelFinishInfo } = useMyModelsAPI()
 const {
    unStockInModels,
@@ -161,16 +83,7 @@ const modelSize = ref<ModelSize>({
    length: 0,
    height: 0
 })
-const modelPurchaseInfo = ref<CreatePurchaseInfoRequest>({
-   status: ModelStatus.未入庫,
-   e_commerce_name: Ecommerce.淘寶,
-   currency: Currency.RMB,
-   price: 0,
-   exchangeRate: null,
-   sellingPrice:0,
-   sellingCurrency: Currency.TW,
-   amount: 1
-})
+const modelPurchaseInfo = ref<PurchaseInfoForm>(createEmptyPurchaseInfoForm())
 const modelFinishInfo = ref<Partial<ModelFinishInfo>>({
    process_imgs: [],
    gallery: []
@@ -183,29 +96,23 @@ const model = reactive<Model>({
    scale: ModelScale.S72,
    theme: ModelTheme.其他
 })
-const preview_main_Img = ref<string[]>([])
-const main_img_file = ref<FileList | null>(null)
+const mainImgFile = ref<File | null>(null)
+const compressingCover = ref(false)
 //製作/完成圖片：可逐張加浮水印，送出時才上傳
 const processList = useWatermarkImageList({ bucket: StorageBucket.model_finish_info_images, fileNameTitle: 'model_process_img' })
 const galleryList = useWatermarkImageList({ bucket: StorageBucket.model_finish_info_images, fileNameTitle: 'model_gallery_img' })
-const brandOptions = Object.values(ModelBrand)
-const typeOptions = Object.values(ModelType)
-const scaleOptions = Object.values(ModelScale)
-const themeOptions = Object.values(ModelTheme)
-const sizeUnitOptions = [SizeUnit.MM, SizeUnit.CM]
-const ecommerceOptions = Object.values(Ecommerce)
-const currencyOptions = [Currency.RMB, Currency.TW]
 
 //有修改時點外面不會關閉，改為確認是否放棄（FormModal）
 const { isDirty: isAddModelDirty, markClean: markAddModelClean } = useFormDirty(() => [
    model, modelSize.value, modelPurchaseInfo.value, modelFinishInfo.value.finished_date,
-   main_img_file.value, processList.dirtyState.value, galleryList.dirtyState.value,
+   mainImgFile.value, processList.dirtyState.value, galleryList.dirtyState.value,
 ])
 watch(showAddModelPanel, (open) => { if (open) markAddModelClean() })
 
+const { submitting, submit } = useSubmitting(fetchAddMyModel)
 async function fetchAddMyModel() {
+   if (!user.value) return sendToast({ title: '請先登入會員', color: 'red' })
    setLoadingState(true)
-   if (!user.value) return alert('請先登入會員')
    //先處理圖片
    let uploads: Awaited<ReturnType<typeof processGetUploadImages>>
    try {
@@ -247,7 +154,7 @@ async function processGetUploadImages() {
   const [processResult, galleryResult] = await uploadWatermarkImageLists([processList, galleryList], -1)
   let mainImgs: string[]
   try {
-    mainImgs = await uploadMultipleImagesToS3(main_img_file.value ? Array.from(main_img_file.value) : [], {
+    mainImgs = await uploadMultipleImagesToS3(mainImgFile.value ? [mainImgFile.value] : [], {
       bucketName: StorageBucket.images,
       modelId: -1,
       fileNameTitle: 'model_main_img'
@@ -266,8 +173,7 @@ async function processGetUploadImages() {
 }
 
 function resetAllUploadImageProcess() {
-   preview_main_Img.value.length = 0
-   main_img_file.value = null
+   mainImgFile.value = null
    processList.reset()
    galleryList.reset()
 }

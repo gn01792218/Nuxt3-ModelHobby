@@ -41,7 +41,7 @@
   - 上架彈窗、批次上架彈窗勾同時掛蝦皮時顯示蝦皮售價欄（提示留空時的計算結果）；上架管理列表顯示蝦皮售價並標示「依規則」。後台取得蝦皮匯出設定共用 [composables/useShopeeExportSetting.ts](../composables/useShopeeExportSetting.ts)，設定彈窗儲存後用 `setSetting` 更新。
   - 前台比價：公開 API 只帶 `platformPrices`（有同時掛該平台且售價高於本站的平台售價），不帶手填售價與加價規則；顯示一律用 [components/Shop/PlatformSaving.vue](../components/Shop/PlatformSaving.vue)（`detail` 商品明細；`card` 商品卡片與模型卡片販售中按鈕上方；`chip` 跑馬燈小卡、熱門排行列與輪播卡牌）；熱門排行的項目由 [utils/highlight.ts](../utils/highlight.ts) 帶 `compare`（模型項目取 `getSaleListing` 那件商品），省下金額與百分比用 `getPlatformSaving`（以售價最高的平台計算、百分比無條件捨去）。
 - 上架管理的上架相關設定（常用上架訊息、商品狀況文字、聯絡資訊、蝦皮匯出設定）收在標題列右側的「上架基礎設置」齒輪選單（已上架與可上架都會用到），新增設定時加進選單的 `baseSettingItems`，不另外散放在頁面上。
-- 我的模型詳細頁的每張購買資訊卡片也能上架（[components/ModelDetial/PurchaseInfo/index.vue](../components/ModelDetial/PurchaseInfo/index.vue)），只對 owner 顯示：已有商品時不論商品狀態都顯示商品狀態標籤＋「編輯商品」，沒有商品時只有可上架的狀態才顯示「上架」；共用同一個上架彈窗 [components/Shop/ListingFormModal.vue](../components/Shop/ListingFormModal.vue)。
+- 我的模型詳細頁的每張購買紀錄卡片也能上架（[components/ModelDetial/PurchaseInfo/Card.vue](../components/ModelDetial/PurchaseInfo/Card.vue)），只對 owner 顯示：已有商品時不論商品狀態都顯示商品狀態標籤＋「編輯商品」，沒有商品時只有可上架的狀態才顯示「上架」；共用同一個上架彈窗 [components/Shop/ListingFormModal.vue](../components/Shop/ListingFormModal.vue)。
 - 商品狀態標籤顏色一律用 `getListingStatusBadgeColor`。
 
 ## 賣出商品

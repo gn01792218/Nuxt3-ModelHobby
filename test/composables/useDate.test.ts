@@ -176,6 +176,18 @@ describe('useDateUtils', () => {
     })
   })
 
+  describe('formatDateYYYYMMDD', () => {
+    it('月、日補零', () => {
+      const { formatDateYYYYMMDD } = useDateUtils()
+      expect(formatDateYYYYMMDD(new Date(2024, 2, 5))).toBe('2024/03/05')
+    })
+
+    it('沒有日期時回傳空字串', () => {
+      const { formatDateYYYYMMDD } = useDateUtils()
+      expect(formatDateYYYYMMDD('')).toBe('')
+    })
+  })
+
   describe('Integration tests', () => {
     it('should be able to combine multiple methods', () => {
       const { getYear, getMonth, formateDateYYYYMM } = useDateUtils()

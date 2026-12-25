@@ -10,7 +10,7 @@
 
 ## 後台輸入
 - 表單用共用元件 [components/VideoLinksInput.vue](../components/VideoLinksInput.vue)（`v-model` 綁影片 ID 陣列）：貼網址或 ID 加入，可調整順序、刪除。
-- 掛在模型基本資料（[components/ModelDetial/BaseInfo.vue](../components/ModelDetial/BaseInfo.vue)）、完成資訊新增/修改、上架商品表單（[components/Shop/ListingFormModal.vue](../components/Shop/ListingFormModal.vue)）。
+- 掛在模型基本資料（[components/ModelDetial/BaseInfoModal.vue](../components/ModelDetial/BaseInfoModal.vue)）、完成資訊新增/修改、上架商品表單（[components/Shop/ListingFormModal.vue](../components/Shop/ListingFormModal.vue)）。
 - 送出整份商品表單的地方（例如快速上下架的 `toListingForm`）要帶上 `videos`，沒帶會被存成空陣列。
 
 ## 前台顯示

@@ -1,21 +1,21 @@
 <template>
-    <UModal v-model="isOpen" :prevent-close="exporting" :ui="{ width: 'sm:max-w-2xl' }">
-        <div class="space-y-4 p-4">
-            <div>
-                <h2 class="text-lg font-bold">匯出蝦皮批次上架 Excel（{{ listings.length }} 筆）</h2>
-                <p class="mt-1 text-sm text-steel-500">
-                    用「蝦皮匯出設定」儲存的範本，在瀏覽器裡填好商品資料讓你下載。
-                </p>
-            </div>
-
-            <section class="space-y-1 rounded-md p-3 text-sm ring-1 ring-steel-300">
+    <UModal v-model="isOpen" :prevent-close="exporting" :ui="{ width: 'w-full sm:max-w-2xl' }" aria-label="匯出蝦皮批次上架 Excel">
+        <ModalLayout
+            :title="`匯出蝦皮批次上架 Excel（${listings.length} 筆）`"
+            description="用「蝦皮匯出設定」儲存的範本，在瀏覽器裡填好商品資料讓你下載。"
+            icon="i-heroicons-arrow-down-tray"
+            :error="errorMessage"
+            :busy="exporting"
+            @close="isOpen = false"
+        >
+            <section class="space-y-1 rounded-lg bg-steel-50 p-4 text-sm ring-1 ring-steel-200 dark:bg-steel-900 dark:ring-steel-700">
                 <p v-if="!templateLoaded">範本：讀取中…</p>
-                <p v-else-if="templateFailed" class="flex flex-wrap items-center gap-2 text-acent-600">
+                <p v-else-if="templateFailed" class="flex flex-wrap items-center gap-2 text-acent-600 dark:text-acent-300">
                     範本讀取失敗
                     <UButton size="xs" label="重試" color="primary" variant="link" :padded="false" @click="loadTemplate" />
                 </p>
                 <p v-else-if="template" class="flex min-w-0 gap-1">範本：<TruncateText :text="describeShopeeTemplate(template)" class="min-w-0" /></p>
-                <p v-else class="font-medium text-acent-600">尚未儲存蝦皮範本，請先到「蝦皮匯出設定」選擇範本</p>
+                <p v-else class="font-medium text-acent-600 dark:text-acent-300">尚未儲存蝦皮範本，請先到「蝦皮匯出設定」選擇範本</p>
                 <p>分類代碼：{{ setting.categoryId || '不填（由蝦皮推薦）' }}</p>
                 <p>開啟的物流：{{ setting.channels.join('、') || '尚未設定' }}</p>
                 <p>蝦皮售價：有手填的用手填價，其餘{{ describePriceRule(setting.priceRule) }}</p>
@@ -25,10 +25,9 @@
             <p class="text-sm font-medium">可匯出 {{ plan.rows.length }} 筆<template v-if="plan.skipped.length">，略過 {{ plan.skipped.length }} 筆</template></p>
             <ShopShopeeExportIssueList v-if="plan.skipped.length" title="不會匯出" color="acent" :issues="plan.skipped" />
             <ShopShopeeExportIssueList v-if="plan.warnings.length" title="會匯出，但請上傳後到蝦皮確認" color="earth" :issues="plan.warnings" />
-            <p class="text-xs text-steel-500">重量、尺寸、規格等其他欄位不會填，需要時請上傳後到蝦皮「尚未刊登」補上。</p>
+            <p class="text-xs text-steel-600 dark:text-steel-300">重量、尺寸、規格等其他欄位不會填，需要時請上傳後到蝦皮「尚未刊登」補上。</p>
 
-            <p v-if="errorMessage" class="text-sm text-acent-500" role="alert">{{ errorMessage }}</p>
-            <div class="flex justify-end gap-3">
+            <template #footer>
                 <UButton label="取消" color="gray" variant="outline" :disabled="exporting" @click="isOpen = false" />
                 <UButton
                     :label="`下載 Excel（${plan.rows.length} 筆）`"
@@ -38,8 +37,8 @@
                     :disabled="!template || !plan.rows.length || !settingLoaded"
                     @click="download"
                 />
-            </div>
-        </div>
+            </template>
+        </ModalLayout>
     </UModal>
 </template>
 

@@ -1,28 +1,29 @@
 <template>
-    <UModal v-model="isOpen" :ui="{ width: 'sm:max-w-2xl' }">
-        <div class="p-4">
-            <div class="mb-2 flex items-center justify-between gap-2">
-                <h2 class="text-lg font-bold">常用訊息</h2>
-                <UButton size="xs" icon="i-heroicons-plus" label="新增" color="primary" @click="openEditor(null)" />
-            </div>
-            <p class="mb-3 text-sm text-steel-500">上架時可在商品描述點選插入，插入的是一份複本，之後修改或刪除範本不會影響已上架的商品。</p>
-            <div v-if="!templates.length" class="rounded-md bg-steel-100 p-4 text-sm text-steel-500">還沒有常用訊息</div>
-            <div class="max-h-[60vh] space-y-3 overflow-y-auto">
-                <div v-for="template in templates" :key="template.id" class="rounded-md p-3 ring-1 ring-steel-200">
-                    <div class="mb-2 flex items-center justify-between gap-2">
-                        <TruncateText class="font-bold" :text="template.title" />
-                        <div class="flex shrink-0 gap-2">
-                            <UButton size="xs" label="編輯" color="primary" variant="outline" @click="openEditor(template)" />
-                            <UButton size="xs" label="刪除" color="red" variant="outline" @click="deleteTarget = template" />
-                        </div>
+    <UModal v-model="isOpen" :ui="{ width: 'w-full sm:max-w-2xl' }" aria-label="常用訊息">
+        <ModalLayout
+            title="常用訊息"
+            description="上架時可在商品描述點選插入，插入的是一份複本，之後修改或刪除範本不會影響已上架的商品。"
+            icon="i-heroicons-chat-bubble-bottom-center-text"
+            @close="isOpen = false"
+        >
+            <template #actions>
+                <UButton icon="i-heroicons-plus" label="新增" color="primary" aria-label="新增常用訊息" @click="openEditor(null)" />
+            </template>
+            <p v-if="!templates.length" class="py-6 text-center text-sm text-steel-600 dark:text-steel-300">還沒有常用訊息</p>
+            <div v-for="template in templates" :key="template.id" class="rounded-lg bg-steel-50 p-4 ring-1 ring-steel-200 dark:bg-steel-900 dark:ring-steel-700">
+                <div class="mb-2 flex items-center justify-between gap-2">
+                    <TruncateText class="font-bold" :text="template.title" />
+                    <div class="flex shrink-0 gap-2">
+                        <UButton size="xs" label="編輯" color="primary" variant="outline" @click="openEditor(template)" />
+                        <UButton size="xs" label="刪除" color="red" variant="outline" @click="deleteTarget = template" />
                     </div>
-                    <RichTextViewer :content="template.content" class="max-h-32 overflow-hidden text-sm" />
                 </div>
+                <RichTextViewer :content="template.content" class="max-h-32 overflow-hidden text-sm" />
             </div>
-            <div class="mt-4 flex justify-end">
+            <template #footer>
                 <UButton label="關閉" color="gray" variant="outline" @click="isOpen = false" />
-            </div>
-        </div>
+            </template>
+        </ModalLayout>
         <ShopTemplateEditorModal v-model="showEditor" :template="editingTemplate" />
         <ConfirmModal
             :model-value="!!deleteTarget"

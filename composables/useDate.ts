@@ -38,6 +38,10 @@ export default () => {
     if(!date) return ''
     return `${getYear(date)}${symbol}${getMonth(date)}`
   }
+  function formatDateYYYYMMDD(date:Date | string){ //2024/03/05
+    if(!date) return ''
+    return `${getYear(date)}/${getMonth(date)}/${String(new Date(date).getDate()).padStart(2, '0')}`
+  }
 
   return {
     //data
@@ -49,6 +53,7 @@ export default () => {
     getThisMonth,
     isThisMoth,
     sortDateArray,
-    formateDateYYYYMM
+    formateDateYYYYMM,
+    formatDateYYYYMMDD
   };
 };

@@ -22,7 +22,7 @@ const MEMBER_LINKS: SiteNavItem[] = [
   { label: '浮水印設定', to: '/User/MyModel/Watermark', icon: 'i-heroicons-sparkles-solid', authority: Authority.SUPER },
 ]
 
-// 頁首導覽資料與「目前頁面」判斷：主選單與頭像選單一起取最長符合路徑，同一時間只會有一個項目亮
+// 頁首導覽資料與「目前頁面」判斷：網址跟項目完全相同才亮，進到子頁面（例如商品詳細頁）時都不亮
 export default () => {
   const route = useRoute()
   const { user } = useUser()

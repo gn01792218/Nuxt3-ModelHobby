@@ -1,28 +1,35 @@
 <template>
-    <FormModal v-slot="{ requestClose }" v-model="isOpen" :busy="submitting" :dirty="isDirty">
-        <div class="p-4 space-y-3">
-            <h2 class="text-lg font-bold">賣出商品</h2>
-            <p class="text-sm text-steel-500">
-                {{ getListingTitle(listing) }}（購買紀錄 #{{ listing.purchaseInfo.id }}，可賣出 {{ sellable }} 件）
-            </p>
-            <div class="flex gap-2">
-                <MyFormGroup :label="`賣出數量（最多 ${sellable}）`" class="flex-1">
-                    <MyInput v-model="form.quantity" type="number" placeholder="賣出數量" />
-                </MyFormGroup>
-                <MyFormGroup label="賣出通路" class="flex-1">
-                    <MySelect v-model="form.sellingChannel" :options="SELLING_CHANNEL_OPTIONS" option-attribute="label" value-attribute="value" />
-                </MyFormGroup>
-            </div>
+    <FormModal
+        v-model="isOpen"
+        title="賣出商品"
+        :subtitle="`${getListingTitle(listing)}（購買紀錄 #${listing.purchaseInfo.id}，可賣出 ${sellable} 件）`"
+        icon="i-heroicons-banknotes"
+        submit-label="確認賣出"
+        :error="formError"
+        :busy="submitting"
+        :dirty="isDirty"
+        @submit="submit"
+    >
+        <FormSection>
+            <MyFormGroup :label="`賣出數量（最多 ${sellable}）`">
+                <MyInput v-model="form.quantity" type="number" placeholder="賣出數量" />
+            </MyFormGroup>
+            <MyFormGroup label="賣出日期">
+                <DateField v-model="form.sellingDate" label="賣出日期" />
+            </MyFormGroup>
+            <MyFormGroup label="賣出通路">
+                <MySelect v-model="form.sellingChannel" :options="SELLING_CHANNEL_OPTIONS" option-attribute="label" value-attribute="value" />
+            </MyFormGroup>
             <MyFormGroup v-if="form.sellingChannel === SellingChannel.其他" :label="`通路說明（選填，最多 ${SELLING_CHANNEL_NOTE_MAX_LENGTH} 字）`">
                 <MyInput v-model="form.sellingChannelNote" placeholder="例如：露天、朋友轉讓" />
             </MyFormGroup>
-            <MyFormGroup label="賣出價格（單價）">
-                <div class="flex gap-2">
-                    <MyInput v-model="price" type="number" placeholder="賣出價格" />
-                    <MySelect v-model="form.sellingCurrency" :options="currencyOptions" />
-                    <MyInput v-if="form.sellingCurrency === Currency.RMB" v-model="form.sellingExchangeRate" type="number" placeholder="匯率(留空使用預設匯率)" />
+            <MyFormGroup label="賣出價格（單價）" class="sm:col-span-full">
+                <div class="flex flex-wrap gap-2">
+                    <MyInput v-model="price" type="number" placeholder="賣出價格" class="min-w-32 flex-1" />
+                    <MySelect v-model="form.sellingCurrency" :options="currencyOptions" option-attribute="label" value-attribute="value" />
+                    <MyInput v-if="form.sellingCurrency === Currency.RMB" v-model="form.sellingExchangeRate" type="number" placeholder="匯率（留空使用預設匯率）" class="min-w-40 flex-1" />
                 </div>
-                <p class="mt-1 flex flex-wrap items-center gap-2 text-xs text-steel-500">
+                <p class="mt-1 flex flex-wrap items-center gap-2 text-xs text-steel-600 dark:text-steel-300">
                     <span v-if="manualPrice === null">依通路帶入{{ form.sellingChannel === SellingChannel.蝦皮 ? '蝦皮售價' : '本站售價' }}</span>
                     <template v-else>
                         <span>已手動修改</span>
@@ -32,19 +39,11 @@
                     <span v-if="estimatedProfit !== null">預估毛利 <span :class="profitClass(estimatedProfit)">{{ profitText(estimatedProfit) }}</span></span>
                 </p>
             </MyFormGroup>
-            <MyFormGroup label="賣出日期">
-                <VDatePicker v-model="form.sellingDate" />
-            </MyFormGroup>
-            <ul class="list-disc space-y-1 pl-5 text-xs text-steel-500">
-                <li>{{ planText }}</li>
-                <li v-if="listing.alsoOnShopee && form.sellingChannel !== SellingChannel.蝦皮" class="text-acent-300">這個商品同時掛在蝦皮，記得到蝦皮調整庫存或下架</li>
-            </ul>
-            <p v-if="formError" class="text-sm text-acent-300" role="alert">{{ formError }}</p>
-            <div class="flex justify-end gap-3 pt-2">
-                <UButton label="取消" color="gray" variant="outline" :disabled="submitting" @click="requestClose" />
-                <UButton label="確認賣出" color="primary" :loading="submitting" @click="submit" />
-            </div>
-        </div>
+        </FormSection>
+        <ul class="list-disc space-y-1 pl-5 text-xs text-steel-600 dark:text-steel-300">
+            <li>{{ planText }}</li>
+            <li v-if="listing.alsoOnShopee && form.sellingChannel !== SellingChannel.蝦皮" class="text-acent-600 dark:text-acent-300">這個商品同時掛在蝦皮，記得到蝦皮調整庫存或下架</li>
+        </ul>
     </FormModal>
 </template>
 
@@ -69,7 +68,7 @@ const { priceRule, loadSetting: loadShopeeSetting } = useShopeeExportSetting()
 const { getPurchaseUnitPriceTWD } = usePurchaseUnitPrice()
 const { toTWD } = useExchange()
 const { profitText, profitClass } = useProfit()
-const currencyOptions = [Currency.TW, Currency.RMB]
+const currencyOptions = [{ value: Currency.TW, label: '台幣' }, { value: Currency.RMB, label: '人民幣' }]
 
 const sellable = computed(() => getSellableQuantity(props.listing))
 const form = ref(buildForm())

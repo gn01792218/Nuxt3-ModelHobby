@@ -1,18 +1,15 @@
 <template>
-    <fieldset class="mb-4">
-        <legend class="mb-1 text-sm font-medium">對應購買紀錄（可多選；上架時用這筆完成資訊的照片）</legend>
-        <p v-if="!purchaseInfos.length" class="text-xs text-steel-500">這款模型還沒有購買紀錄</p>
-        <div v-else class="space-y-1">
-            <UCheckbox
-                v-for="option in options"
-                :key="option.id"
-                :model-value="modelValue.includes(option.id)"
-                :label="option.label"
-                :help="option.help"
-                @update:model-value="(checked: boolean) => toggle(option.id, checked)"
-            />
-        </div>
-    </fieldset>
+    <p v-if="!purchaseInfos.length" class="text-sm text-steel-600 dark:text-steel-300">這款模型還沒有購買紀錄</p>
+    <div v-else class="space-y-1">
+        <UCheckbox
+            v-for="option in options"
+            :key="option.id"
+            :model-value="modelValue.includes(option.id)"
+            :label="option.label"
+            :help="option.help"
+            @update:model-value="(checked: boolean) => toggle(option.id, checked)"
+        />
+    </div>
 </template>
 
 <script setup lang="ts">

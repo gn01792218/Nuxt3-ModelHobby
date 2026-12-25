@@ -88,7 +88,7 @@ export default () => {
   }
   async function splitMyModelPurchaseInfo(purchaseInfoId: number, payload: SplitPurchaseInfoRequest) {
     const result = await fetchApiBase(`/api/myModels/PurchaseInfo/split/${purchaseInfoId}`, "post",payload);
-    return result as SplitPurchaseInfoResponse;
+    return result as SplitPurchaseInfoResponse | null;
   }
   //從購買紀錄設定對應的完成資訊（null 取消對應）；失敗回傳 null（錯誤訊息由 API 層 toast）
   async function linkPurchaseInfoFinishInfo(purchaseInfoId: number, finishInfoId: number | null) {

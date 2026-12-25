@@ -1,19 +1,19 @@
 <template>
-    <FormModal v-slot="{ requestClose }" v-model="isOpen" :busy="saving" :dirty="isDirty" :ui="{ width: 'sm:max-w-2xl' }">
-        <div class="p-4">
-            <h2 class="mb-1 text-lg font-bold">商品狀況文字</h2>
-            <p class="mb-4 text-sm text-steel-500">依購買紀錄狀態各設定一段，同狀態的商品共用；留空的狀態在商品頁不顯示「商品狀況」。</p>
-            <div class="max-h-[60vh] space-y-4 overflow-y-auto">
-                <MyFormGroup v-for="status in LISTABLE_STATUSES" :key="status" :label="getStatusLabel(status)">
-                    <!-- 同一段文字會顯示在多個商品，不開放插圖 -->
-                    <RichTextEditor v-model="form[status]" :model-id="0" :allow-image="false" />
-                </MyFormGroup>
-            </div>
-            <div class="mt-4 flex justify-end gap-3">
-                <UButton label="取消" color="gray" variant="outline" :disabled="saving" @click="requestClose" />
-                <UButton label="儲存" color="primary" :loading="saving" @click="submit" />
-            </div>
-        </div>
+    <FormModal
+        v-model="isOpen"
+        title="商品狀況文字"
+        description="依購買紀錄狀態各設定一段，同狀態的商品共用；留空的狀態在商品頁不顯示「商品狀況」。"
+        icon="i-heroicons-document-text"
+        :busy="saving"
+        :dirty="isDirty"
+        @submit="submit"
+    >
+        <FormSection :columns="1">
+            <MyFormGroup v-for="status in LISTABLE_STATUSES" :key="status" :label="getStatusLabel(status)">
+                <!-- 同一段文字會顯示在多個商品，不開放插圖 -->
+                <RichTextEditor v-model="form[status]" :model-id="0" :allow-image="false" />
+            </MyFormGroup>
+        </FormSection>
     </FormModal>
 </template>
 
