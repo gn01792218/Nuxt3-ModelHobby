@@ -11,13 +11,16 @@ export default defineEventHandler(async (event)=>{
     if (!purchase_info) throw createError({ statusCode: 400, message: '請填寫購買資訊' })
     const model = requireValidInput(parseMyModelInput(modelBody))
     const purchaseInfo = requireValidInput(parsePurchaseInfoInput(purchase_info))
-    await requireKnownModelOptions(model)
-
-    return await prisma.myModel.create({
-        data:{
-            ...model,
-            userId: user?.id ?? null,
-            purchase_infos: { create: purchaseInfo },
-        }
+    //品牌、比例、題材的檢查與建立在同一個交易裡（取選項共用鎖），檢查後不會有選項被改名或刪除
+    return await prisma.$transaction(async (tx) => {
+        await lockModelOptions(tx, 'shared')
+        await requireKnownModelOptions(tx, model)
+        return await tx.myModel.create({
+            data:{
+                ...model,
+                userId: user?.id ?? null,
+                purchase_infos: { create: purchaseInfo },
+            }
+        })
     })
 })

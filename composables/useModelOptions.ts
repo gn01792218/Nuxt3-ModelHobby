@@ -30,5 +30,5 @@ export default () => {
     if (saved) lists.value = saved
   }
 
-  return { lists, options, brandOptions, scaleOptions, themeOptions, optionsOf, setLists, setFromAdminData, refreshModelOptions }
+  return { lists, brandOptions, scaleOptions, themeOptions, optionsOf, setLists, setFromAdminData, refreshModelOptions }
 }

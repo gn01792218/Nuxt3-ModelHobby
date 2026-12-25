@@ -111,14 +111,15 @@ export function withCurrentOption(options: string[], current: string | null | un
 
 // 新增模型表單打開時的品牌／比例／題材：沿用上次選的值，但不在目前清單裡（被改名或刪除）時換成預設值
 // 預設值：比例優先 DEFAULT_NEW_MODEL_SCALE、不在清單就用無比例，題材用其他，品牌不選
-export function getNewModelOptionDefaults(lists: ModelOptionLists, previous: Partial<Record<ModelOptionKind, string | null | undefined>> = {}) {
+// lists 為 null（清單還沒載入成功）時無法判斷是否被改名或刪除，上次的值一律保留，比例預設 DEFAULT_NEW_MODEL_SCALE
+export function getNewModelOptionDefaults(lists: ModelOptionLists | null, previous: Partial<Record<ModelOptionKind, string | null | undefined>> = {}) {
   const keep = (kind: ModelOptionKind) => {
     const value = previous[kind]
-    return value && lists[kind].includes(value) ? value : undefined
+    return value && (!lists || lists[kind].includes(value)) ? value : undefined
   }
   return {
     brand: keep('brand'),
-    scale: keep('scale') ?? (lists.scale.includes(DEFAULT_NEW_MODEL_SCALE) ? DEFAULT_NEW_MODEL_SCALE : NO_SCALE),
+    scale: keep('scale') ?? (!lists || lists.scale.includes(DEFAULT_NEW_MODEL_SCALE) ? DEFAULT_NEW_MODEL_SCALE : NO_SCALE),
     theme: keep('theme') ?? OTHER_THEME,
   }
 }

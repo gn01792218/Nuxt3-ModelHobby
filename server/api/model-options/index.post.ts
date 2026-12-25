@@ -11,8 +11,8 @@ export default defineEventHandler(async (event) => {
 
     try {
         await prisma.$transaction(async (tx) => {
-            //同時新增時用 advisory lock 排隊，數量上限與排序位置才不會算錯
-            await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('model-option'))`
+            //取得選項鎖排隊，同時新增時數量上限與排序位置才不會算錯
+            await lockModelOptions(tx)
             const [count, last] = await Promise.all([
                 tx.modelOption.count({ where: { kind } }),
                 tx.modelOption.findFirst({ where: { kind }, orderBy: { sortOrder: 'desc' }, select: { sortOrder: true } }),

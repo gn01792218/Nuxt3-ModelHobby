@@ -8,20 +8,19 @@ export default defineEventHandler(async (event) => {
   const id = parsePositiveInt(event.context.params?.myModelId)
   if (!id) throw createError({ statusCode: 404, message: '找不到這個模型' })
   const data = requireValidInput(parseMyModelInput(await readBody(event), { partial: true }))
-  //品牌、比例、題材有變動時才檢查是否在選項清單內
-  if (data.brand !== undefined || data.scale !== undefined || data.theme !== undefined) {
-    const current = await prisma.myModel.findUnique({ where: { id }, select: { brand: true, scale: true, theme: true } })
-    if (!current) throw createError({ statusCode: 404, message: '找不到這個模型' })
-    await requireKnownModelOptions(data, current)
-  }
+  const include = { size: true, finish_infos: true, purchase_infos: true } as const
 
-  return await prisma.myModel.update({
-    where: { id },
-    include: {
-      size: true,
-      finish_infos: true,
-      purchase_infos: true,
-    },
-    data,
-  }).catch(error => rethrowNotFound(error, '找不到這個模型'))
+  //品牌、比例、題材沒有變動時直接更新
+  if (data.brand === undefined && data.scale === undefined && data.theme === undefined) {
+    return await prisma.myModel.update({ where: { id }, include, data })
+      .catch(error => rethrowNotFound(error, '找不到這個模型'))
+  }
+  //有變動時，檢查是否在選項清單內與更新在同一個交易裡（取選項共用鎖），檢查後不會有選項被改名或刪除
+  return await prisma.$transaction(async (tx) => {
+    await lockModelOptions(tx, 'shared')
+    const current = await tx.myModel.findUnique({ where: { id }, select: { brand: true, scale: true, theme: true } })
+    if (!current) throw createError({ statusCode: 404, message: '找不到這個模型' })
+    await requireKnownModelOptions(tx, data, current)
+    return await tx.myModel.update({ where: { id }, include, data })
+  })
 });

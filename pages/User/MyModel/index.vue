@@ -87,7 +87,8 @@ const modelFinishInfo = ref<Partial<ModelFinishInfo>>({
    process_imgs: [],
    gallery: []
 })
-const { options: modelOptionLists } = useModelOptions()
+//清單還沒載入成功時為 null，表單預設值不會因此清掉上次的選擇
+const { lists: modelOptionLists } = useModelOptions()
 const model = reactive<Model>({
    name_zh: '',
    name_en: '',

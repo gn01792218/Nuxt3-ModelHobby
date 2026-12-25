@@ -117,4 +117,8 @@ describe("getNewModelOptionDefaults", () => {
   it("預設比例不在清單裡時用無比例", () => {
     expect(getNewModelOptionDefaults({ ...lists, scale: [NO_SCALE, "1:35"] }).scale).toBe(NO_SCALE)
   })
+  it("清單還沒載入成功時保留上次的值，比例預設 1:72", () => {
+    expect(getNewModelOptionDefaults(null, { brand: "萌_Meng", theme: "二戰" })).toEqual({ brand: "萌_Meng", scale: DEFAULT_NEW_MODEL_SCALE, theme: "二戰" })
+    expect(getNewModelOptionDefaults(null)).toEqual({ brand: undefined, scale: DEFAULT_NEW_MODEL_SCALE, theme: OTHER_THEME })
+  })
 })
