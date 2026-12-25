@@ -2,7 +2,7 @@
     <div class="flex items-center gap-2">
         <MySelect v-model="modelValue" class="min-w-0 flex-1" :options="options" :placeholder="`選擇${label}`" />
         <UButton icon="i-heroicons-plus" color="gray" variant="outline" :aria-label="`新增${label}`" :title="`新增${label}`" @click="adding = true" />
-        <ModelOptionEditModal v-model="adding" :kind="kind" @saved="name => modelValue = name" />
+        <ModelOptionEditModal v-model="adding" :kind="kind" select-existing @saved="name => modelValue = name" />
     </div>
 </template>
 

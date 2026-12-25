@@ -11,6 +11,7 @@ export default defineEventHandler(async (event)=>{
     if (!purchase_info) throw createError({ statusCode: 400, message: '請填寫購買資訊' })
     const model = requireValidInput(parseMyModelInput(modelBody))
     const purchaseInfo = requireValidInput(parsePurchaseInfoInput(purchase_info))
+    await requireKnownModelOptions(model)
 
     return await prisma.myModel.create({
         data:{

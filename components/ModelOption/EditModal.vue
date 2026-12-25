@@ -25,15 +25,17 @@ import { MODEL_OPTION_LABELS, MODEL_OPTION_NAME_MAX_LENGTH, normalizeModelOption
 
 // 新增或修改品牌／比例／題材名稱（後台設定頁與模型表單的快速新增共用）；option 有值為改名
 // 成功後更新全站的下拉選單清單，改名時一併更新已載入的模型，再 emit saved（帶新名稱與更新後的後台清單）
+// selectExisting：新增時先重新取得清單，已有同名（例如在別的裝置剛新增）就不送出、直接當作選取，saved 的後台清單為 null
 const props = defineProps<{
     kind: ModelOptionKind
     option?: { id: number, name: string, usageCount: number } | null
+    selectExisting?: boolean
 }>()
-const emit = defineEmits<{ saved: [name: string, data: ModelOptionAdminData] }>()
+const emit = defineEmits<{ saved: [name: string, data: ModelOptionAdminData | null] }>()
 const isOpen = defineModel<boolean>({ default: false })
 
 const { createModelOption, renameModelOption } = useModelOptionAPI()
-const { setFromAdminData } = useModelOptions()
+const { setFromAdminData, refreshModelOptions, optionsOf } = useModelOptions()
 const store = useMyModelStore()
 const { sendToast } = useMyToast()
 
@@ -67,6 +69,15 @@ const { submitting, submit } = useSubmitting(async () => {
     }
     error.value = ''
     const original = props.option
+    if (!original && props.selectExisting) {
+        await refreshModelOptions()
+        if (optionsOf(props.kind).includes(result.name)) {
+            sendToast({ title: `已有${label.value}「${result.name}」，直接選取`, color: 'green', icon: 'i-heroicons-information-circle' })
+            emit('saved', result.name, null)
+            isOpen.value = false
+            return
+        }
+    }
     const data = original ? await renameModelOption(original.id, result.name) : await createModelOption(props.kind, result.name)
     if (!data) return
     setFromAdminData(data)

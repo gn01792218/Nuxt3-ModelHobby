@@ -39,7 +39,7 @@
             </PanelCard>
         </section>
 
-        <ModelOptionEditModal v-model="editorOpen" :kind="currentKind" :option="editingOption" @saved="(_, data) => adminData = data" />
+        <ModelOptionEditModal v-model="editorOpen" :kind="currentKind" :option="editingOption" @saved="(_, data) => { if (data) adminData = data }" />
         <ConfirmModal
             :model-value="!!deleteTarget"
             :title="`刪除${currentLabel}「${deleteTarget?.name ?? ''}」？`"

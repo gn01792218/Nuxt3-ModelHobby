@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
   buildModelOptionLists,
+  DEFAULT_NEW_MODEL_SCALE,
+  getNewModelOptionDefaults,
   emptyModelOptionLists,
   isValidModelOptionOrder,
   moveItem,
@@ -98,5 +100,21 @@ describe('renameOptionInModels', () => {
     const models = [{ brand: '舊', theme: '舊' }, { brand: '別的' }]
     renameOptionInModels(models, 'brand', '舊', '新')
     expect(models).toEqual([{ brand: '新', theme: '舊' }, { brand: '別的' }])
+  })
+})
+
+describe("getNewModelOptionDefaults", () => {
+  const lists = { brand: ["萌_Meng", OTHER_BRAND], scale: [NO_SCALE, "1:35", DEFAULT_NEW_MODEL_SCALE], theme: ["二戰", OTHER_THEME] }
+  it("沒有上次的值時用預設值", () => {
+    expect(getNewModelOptionDefaults(lists)).toEqual({ brand: undefined, scale: DEFAULT_NEW_MODEL_SCALE, theme: OTHER_THEME })
+  })
+  it("沿用仍在清單裡的上次值", () => {
+    expect(getNewModelOptionDefaults(lists, { brand: "萌_Meng", scale: "1:35", theme: "二戰" })).toEqual({ brand: "萌_Meng", scale: "1:35", theme: "二戰" })
+  })
+  it("上次的值已被改名或刪除時換成預設值", () => {
+    expect(getNewModelOptionDefaults(lists, { brand: "舊品牌", scale: "1:76", theme: "舊題材" })).toEqual({ brand: undefined, scale: DEFAULT_NEW_MODEL_SCALE, theme: OTHER_THEME })
+  })
+  it("預設比例不在清單裡時用無比例", () => {
+    expect(getNewModelOptionDefaults({ ...lists, scale: [NO_SCALE, "1:35"] }).scale).toBe(NO_SCALE)
   })
 })

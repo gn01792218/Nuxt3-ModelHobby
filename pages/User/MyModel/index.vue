@@ -59,7 +59,7 @@ import { StorageBucket } from "~/types/storage"
 import useWatermarkImageList, { uploadWatermarkImageLists } from "~/composables/useWatermarkImageList"
 import { useMyModelStore } from '~/store/useMyModelStore'
 import { createEmptyPurchaseInfoForm } from '~/utils/purchaseInfoForm'
-import { DEFAULT_NEW_MODEL_SCALE, OTHER_THEME } from '~/utils/modelOption'
+import { getNewModelOptionDefaults } from '~/utils/modelOption'
 
 const { fetchALlModels } = useFetchMyModels()
 const { addMyModel, addMyModelsSize, addMyModelFinishInfo } = useMyModelsAPI()
@@ -87,13 +87,13 @@ const modelFinishInfo = ref<Partial<ModelFinishInfo>>({
    process_imgs: [],
    gallery: []
 })
+const { options: modelOptionLists } = useModelOptions()
 const model = reactive<Model>({
    name_zh: '',
    name_en: '',
    display_name: '',
    userId: '',
-   scale: DEFAULT_NEW_MODEL_SCALE,
-   theme: OTHER_THEME
+   ...getNewModelOptionDefaults(modelOptionLists.value),
 })
 const mainImgFile = ref<File | null>(null)
 const compressingCover = ref(false)
@@ -106,7 +106,12 @@ const { isDirty: isAddModelDirty, markClean: markAddModelClean } = useFormDirty(
    model, modelSize.value, modelPurchaseInfo.value, modelFinishInfo.value.finished_date,
    mainImgFile.value, processList.dirtyState.value, galleryList.dirtyState.value,
 ])
-watch(showAddModelPanel, (open) => { if (open) markAddModelClean() })
+//打開時品牌／比例／題材沿用上次選的值，但已被改名或刪除的換成預設值
+watch(showAddModelPanel, (open) => {
+   if (!open) return
+   Object.assign(model, getNewModelOptionDefaults(modelOptionLists.value, model))
+   markAddModelClean()
+})
 
 const { submitting, submit } = useSubmitting(fetchAddMyModel)
 async function fetchAddMyModel() {

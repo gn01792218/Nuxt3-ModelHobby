@@ -3,6 +3,7 @@ import { prisma } from '@/server/utils/prisma'
 import {
     getReservedModelOptions,
     isModelOptionKind,
+    isReservedModelOption,
     MODEL_OPTION_KINDS,
     MODEL_OPTION_LABELS,
     sortModelOptionRows,
@@ -31,6 +32,21 @@ export async function requireModelOption(event: H3Event) {
 export function rethrowDuplicateOption(error: unknown, kind: ModelOptionKind, name: string): never {
     if ((error as { code?: string })?.code === 'P2002') throw createError({ statusCode: 409, message: `已經有「${name}」這個${MODEL_OPTION_LABELS[kind]}` })
     throw error
+}
+
+// 模型新增／修改時，品牌、比例、題材只接受清單裡的選項或系統保留選項，避免寫進後台管不到的值（例如改名前就開著的表單把舊名稱存回去）
+// current 為修改前的模型：值沒變時照常接受，不讓清單外的舊資料擋住其他欄位的修改；空值（未選）不檢查
+export async function requireKnownModelOptions(data: Partial<Record<ModelOptionKind, string | null | undefined>>, current?: Partial<Record<ModelOptionKind, string | null>> | null) {
+    const pending = MODEL_OPTION_KINDS
+        .map(kind => ({ kind, name: data[kind] }))
+        .filter((item): item is { kind: ModelOptionKind, name: string } =>
+            !!item.name && item.name !== current?.[item.kind] && !isReservedModelOption(item.kind, item.name))
+    if (!pending.length) return
+    const found = await prisma.modelOption.findMany({ where: { OR: pending }, select: { kind: true, name: true } })
+    const missing = pending.find(item => !found.some(option => option.kind === item.kind && option.name === item.name))
+    if (missing) {
+        throw createError({ statusCode: 400, message: `${MODEL_OPTION_LABELS[missing.kind]}「${missing.name}」已不在選項清單中（可能剛被改名或刪除），請重新選擇` })
+    }
 }
 
 // 後台管理用：所有選項（依排序）＋各自被幾筆模型使用，以及保留選項的使用數；寫入 API 成功後也回傳這份，前端直接替換

@@ -20,7 +20,7 @@ const RESERVED: Record<ModelOptionKind, { first?: string, last?: string }> = {
   theme: { last: OTHER_THEME },
 }
 
-//新增模型表單預設帶入的比例；後台刪掉這個比例時表單仍會顯示（withCurrentOption），可再改選
+//新增模型表單優先帶入的比例；清單裡沒有時（被改名或刪除）改帶無比例，見 getNewModelOptionDefaults
 export const DEFAULT_NEW_MODEL_SCALE = '1:72'
 
 export const MODEL_OPTION_NAME_MAX_LENGTH = 30
@@ -107,6 +107,20 @@ export function emptyModelOptionLists(): ModelOptionLists {
 // 下拉選單的選項：目前的值不在清單裡（例如舊資料）時補在最前面，避免編輯時被清空
 export function withCurrentOption(options: string[], current: string | null | undefined): string[] {
   return current && !options.includes(current) ? [current, ...options] : options
+}
+
+// 新增模型表單打開時的品牌／比例／題材：沿用上次選的值，但不在目前清單裡（被改名或刪除）時換成預設值
+// 預設值：比例優先 DEFAULT_NEW_MODEL_SCALE、不在清單就用無比例，題材用其他，品牌不選
+export function getNewModelOptionDefaults(lists: ModelOptionLists, previous: Partial<Record<ModelOptionKind, string | null | undefined>> = {}) {
+  const keep = (kind: ModelOptionKind) => {
+    const value = previous[kind]
+    return value && lists[kind].includes(value) ? value : undefined
+  }
+  return {
+    brand: keep('brand'),
+    scale: keep('scale') ?? (lists.scale.includes(DEFAULT_NEW_MODEL_SCALE) ? DEFAULT_NEW_MODEL_SCALE : NO_SCALE),
+    theme: keep('theme') ?? OTHER_THEME,
+  }
 }
 
 // 選項改名成功後，把已載入的模型清單裡用舊名稱的模型改成新名稱（資料庫已由 API 一併更新）
