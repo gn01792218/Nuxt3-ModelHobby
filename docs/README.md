@@ -9,6 +9,7 @@
 - [model-permissions.md](model-permissions.md)：模型新增/修改/刪除限定 owner 的權限規則。
 - [favorites.md](favorites.md)：收藏功能（唯一開放一般會員寫入的例外、愛心元件、熱門排行的資料來源與項目格式、模型出清中緞帶、「大家都想買」商品排行）。
 - [gallery-detail.md](gallery-detail.md)：展示頁資料來源（單筆公開 API）、模型資訊標籤與塗裝卡片、「探索更多」同類別/品牌/比例隨機清單規則，以及沒有完成照時的選購/詢問引導。
+- [model-options.md](model-options.md)：品牌／比例／題材選項存資料表、後台設定頁（新增、改名連帶更新模型、使用中不能刪、排序）、系統保留選項、名稱檢查規則、模型表單快速新增與全站清單載入。
 - [model-filter.md](model-filter.md)：模型品牌/類型/比例/題材篩選共用邏輯（`useModelFilter`），含篩選與排序同步到網址的參數規則。
 - [finish-info-description.md](finish-info-description.md)：完成資訊「描述」欄位的富文本編輯（`RichTextEditor`/`RichTextViewer`）、HTML 清洗規則與描述插圖的 R2 清檔規則（`useDescriptionImageCleanup`）。
 - [video.md](video.md)：模型/完成資訊/商品的 YouTube 影片（只存影片 ID、後台輸入元件、輪播與點擊才載入的播放器、商品影片沿用完成資訊、卡片影片標示）與站長加影片的步驟。

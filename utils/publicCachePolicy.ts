@@ -1,6 +1,6 @@
 // 哪些請求會影響公開資料、成功後要清掉公開快取（server/utils/publicCache.ts）
-// 模型/完成資訊/尺寸/購買紀錄、商品與商店設定（影響售價與上架狀態）、收藏（影響收藏數）；新的寫入 API 放在這些路徑底下就會自動清除
-const INVALIDATING_PATH_PREFIXES = ['/api/myModels', '/api/shop', '/api/favorites']
+// 模型/完成資訊/尺寸/購買紀錄、商品與商店設定（影響售價與上架狀態）、收藏（影響收藏數）、模型選項（篩選清單，改名也會改到模型）；新的寫入 API 放在這些路徑底下就會自動清除
+const INVALIDATING_PATH_PREFIXES = ['/api/myModels', '/api/shop', '/api/favorites', '/api/model-options']
 // 上述路徑底下確定與公開資料無關的寫入（只有站長自己用的檔案），不清快取
 const NON_PUBLIC_PATH_PREFIXES = ['/api/shop/shopee-export-template']
 const WRITE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])

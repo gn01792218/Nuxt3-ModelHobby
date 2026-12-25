@@ -1,4 +1,4 @@
-import { ModelScale } from "~/types/model"
+import { NO_SCALE } from "~/utils/modelOption"
 import { ListingStatus, SalesPlatform, type Listing, type ShopeeExportSetting } from "~/types/shop"
 import { getListingAvailable, getListingImages, getListingSku, getListingTitle } from "./shopListing"
 import { PLATFORM_PRICE_MAX, getPlatformPrice, normalizePlatformPriceRule, validatePlatformPriceRule } from "./platformPrice"
@@ -116,7 +116,7 @@ export function buildShopeeDescription(listing: Pick<Listing, 'description'>): {
 export function getShopeeTitle(listing: Pick<Listing, 'title' | 'model'>): string {
   const title = getListingTitle(listing)
   const scale = listing.model.scale
-  if (!scale || scale === ModelScale.S0) return title
+  if (!scale || scale === NO_SCALE) return title
   const slashScale = scale.replace(':', '/')
   if (title.includes(scale) || title.includes(slashScale)) return title
   return `${title} ${slashScale}`

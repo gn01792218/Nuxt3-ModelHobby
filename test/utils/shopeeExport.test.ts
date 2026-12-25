@@ -18,7 +18,8 @@ import {
   toShopeeExportSettingData,
   validateShopeeExportSetting,
 } from '@/utils/shopeeExport'
-import { ModelScale, type Model } from '~/types/model'
+import { type Model } from '~/types/model'
+import { NO_SCALE } from "~/utils/modelOption"
 import { ListingStatus, PriceRuleMode } from '~/types/shop'
 import { buildListing } from '../fixtures/shopListings'
 
@@ -84,21 +85,21 @@ describe('buildShopeeDescription', () => {
 })
 
 describe('getShopeeTitle', () => {
-  const model = (scale?: ModelScale) => ({ name_zh: '虎式戰車', scale } as Model)
+  const model = (scale?: string) => ({ name_zh: '虎式戰車', scale } as Model)
 
   it('標題結尾加上斜線格式的比例', () => {
-    expect(getShopeeTitle({ title: '虎式戰車 完成品', model: model(ModelScale.S72) })).toBe('虎式戰車 完成品 1/72')
+    expect(getShopeeTitle({ title: '虎式戰車 完成品', model: model("1:72") })).toBe('虎式戰車 完成品 1/72')
   })
   it('無比例或沒填比例時不加', () => {
-    expect(getShopeeTitle({ title: '虎式戰車 完成品', model: model(ModelScale.S0) })).toBe('虎式戰車 完成品')
+    expect(getShopeeTitle({ title: '虎式戰車 完成品', model: model(NO_SCALE) })).toBe('虎式戰車 完成品')
     expect(getShopeeTitle({ title: '虎式戰車 完成品', model: model() })).toBe('虎式戰車 完成品')
   })
   it('標題已含該比例（任一寫法）時不重複加', () => {
-    expect(getShopeeTitle({ title: '虎式戰車 1/35 完成品', model: model(ModelScale.S35) })).toBe('虎式戰車 1/35 完成品')
-    expect(getShopeeTitle({ title: '虎式戰車 1:35 完成品', model: model(ModelScale.S35) })).toBe('虎式戰車 1:35 完成品')
+    expect(getShopeeTitle({ title: '虎式戰車 1/35 完成品', model: model("1:35") })).toBe('虎式戰車 1/35 完成品')
+    expect(getShopeeTitle({ title: '虎式戰車 1:35 完成品', model: model("1:35") })).toBe('虎式戰車 1:35 完成品')
   })
   it('沒有本站標題時用模型名稱加比例', () => {
-    expect(getShopeeTitle({ title: null, model: model(ModelScale.S35) })).toBe('虎式戰車 1/35')
+    expect(getShopeeTitle({ title: null, model: model("1:35") })).toBe('虎式戰車 1/35')
   })
 })
 

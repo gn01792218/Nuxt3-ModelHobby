@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { ModelBrand, type Model } from '~/types/model'
+import { type Model } from '~/types/model'
 import { DEFAULT_BUY_MESSAGE, INQUIRY_MESSAGE, buildListingBuyMessage, buildModelInquiryMessage } from '@/utils/contactMessage'
 import { buildListing } from '../fixtures/shopListings'
 
@@ -12,13 +12,13 @@ describe('contactMessage', () => {
         id: 12,
         title: '虎式戰車 完成品',
         price: 12000,
-        model: { id: 1, name_zh: '虎式戰車', brand: ModelBrand.MENG } as Model,
+        model: { id: 1, name_zh: '虎式戰車', brand: "萌_Meng" } as Model,
       })
       expect(buildListingBuyMessage(listing, URL, '  哈囉，想買這個\n謝謝  ')).toBe([
         '哈囉，想買這個\n謝謝',
         '商品名稱：虎式戰車 完成品',
         '售價：NT$ 12,000',
-        `品牌：${ModelBrand.MENG}`,
+        `品牌：${"萌_Meng"}`,
         '商品貨號：MH-12',
         `商品頁：${URL}`,
         '數量：',
@@ -43,11 +43,11 @@ describe('contactMessage', () => {
 
   describe('buildModelInquiryMessage', () => {
     it('should use display name and gallery url without price or sku', () => {
-      const model = { name_zh: '虎式戰車', display_name: '虎式 初期型', brand: ModelBrand.MENG } as Model
+      const model = { name_zh: '虎式戰車', display_name: '虎式 初期型', brand: "萌_Meng" } as Model
       expect(buildModelInquiryMessage(model, 'https://example.com/Gallery/5')).toBe([
         INQUIRY_MESSAGE,
         '模型名稱：虎式 初期型',
-        `品牌：${ModelBrand.MENG}`,
+        `品牌：${"萌_Meng"}`,
         '展示頁：https://example.com/Gallery/5',
         '數量：',
         '取貨方式：面交',

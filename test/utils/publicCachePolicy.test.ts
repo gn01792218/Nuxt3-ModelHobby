@@ -7,6 +7,8 @@ describe('isPublicDataWrite', () => {
     expect(isPublicDataWrite('PUT', '/api/myModels/MyModel/3')).toBe(true)
     expect(isPublicDataWrite('DELETE', '/api/shop/listings/5')).toBe(true)
     expect(isPublicDataWrite('post', '/api/favorites/7?x=1')).toBe(true)
+    expect(isPublicDataWrite('PUT', '/api/model-options/2')).toBe(true)
+    expect(isPublicDataWrite('PUT', '/api/model-options/order')).toBe(true)
   })
   it('讀取不清快取', () => {
     expect(isPublicDataWrite('GET', '/api/myModels')).toBe(false)

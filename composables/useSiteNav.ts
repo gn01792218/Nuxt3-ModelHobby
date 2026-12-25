@@ -20,6 +20,7 @@ const MEMBER_LINKS: SiteNavItem[] = [
   { label: '上架管理', to: '/User/MyModel/Shop', icon: 'i-heroicons-building-storefront-solid', authority: Authority.SUPER },
   { label: '圖片清理', to: '/User/MyModel/ImageCleanup', icon: 'i-heroicons-photo-solid', authority: Authority.SUPER },
   { label: '浮水印設定', to: '/User/MyModel/Watermark', icon: 'i-heroicons-sparkles-solid', authority: Authority.SUPER },
+  { label: '模型選項設定', to: '/User/MyModel/ModelOptions', icon: 'i-heroicons-tag-solid', authority: Authority.SUPER },
 ]
 
 // 頁首導覽資料與「目前頁面」判斷：網址跟項目完全相同才亮，進到子頁面（例如商品詳細頁）時都不亮

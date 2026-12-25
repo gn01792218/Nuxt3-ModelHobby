@@ -51,9 +51,7 @@ import useMyModelsAPI from "~/composables/api/useMyModelsAPI"
 import {
    type ModelSize,
    type Model,
-   SizeUnit,
-   ModelScale,
-   ModelTheme
+   SizeUnit
 } from "~/types/model"
 import type { PurchaseInfoForm } from "~/types/purchaseInfo"
 import { type ModelFinishInfo } from "~/types/finishInfo"
@@ -61,6 +59,7 @@ import { StorageBucket } from "~/types/storage"
 import useWatermarkImageList, { uploadWatermarkImageLists } from "~/composables/useWatermarkImageList"
 import { useMyModelStore } from '~/store/useMyModelStore'
 import { createEmptyPurchaseInfoForm } from '~/utils/purchaseInfoForm'
+import { DEFAULT_NEW_MODEL_SCALE, OTHER_THEME } from '~/utils/modelOption'
 
 const { fetchALlModels } = useFetchMyModels()
 const { addMyModel, addMyModelsSize, addMyModelFinishInfo } = useMyModelsAPI()
@@ -93,8 +92,8 @@ const model = reactive<Model>({
    name_en: '',
    display_name: '',
    userId: '',
-   scale: ModelScale.S72,
-   theme: ModelTheme.其他
+   scale: DEFAULT_NEW_MODEL_SCALE,
+   theme: OTHER_THEME
 })
 const mainImgFile = ref<File | null>(null)
 const compressingCover = ref(false)

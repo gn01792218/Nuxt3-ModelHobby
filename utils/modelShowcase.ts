@@ -1,4 +1,5 @@
-import { ModelScale, ModelType, type Model } from "~/types/model"
+import { ModelType, type Model } from "~/types/model"
+import { NO_SCALE } from "~/utils/modelOption"
 
 export function hasFinishedGallery(model: Model): boolean {
   return !!model.finish_infos?.[0]?.gallery?.length
@@ -36,7 +37,7 @@ export declare interface ModelInfoTag {
 export function getModelInfoTags(model: Pick<Model, 'brand' | 'scale' | 'type' | 'theme'>): ModelInfoTag[] {
   const tags: ModelInfoTag[] = []
   if (model.brand) tags.push({ label: '品牌', value: model.brand, query: { brand: model.brand } })
-  if (model.scale && model.scale !== ModelScale.S0) tags.push({ label: '比例', value: model.scale, query: { scale: model.scale } })
+  if (model.scale && model.scale !== NO_SCALE) tags.push({ label: '比例', value: model.scale, query: { scale: model.scale } })
   if (model.type) tags.push({ label: '類型', value: model.type, query: SHOWCASE_EXCLUDED_TYPES.includes(model.type) ? undefined : { type: model.type } })
   if (model.theme) tags.push({ label: '題材', value: model.theme, query: { theme: model.theme } })
   return tags

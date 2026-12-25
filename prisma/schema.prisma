@@ -188,6 +188,20 @@ model R2CleanupScan {
   result    Json
   scannedAt DateTime
 }
+// 模型的品牌、比例、題材選項（kind 為 brand/scale/theme），後台可新增、改名、刪除、排序，讀取公開、寫入限 owner；規則見 utils/modelOption.ts
+// 模型存的是選項名稱字串，不是外鍵；系統保留選項（無比例、其他）不存在這裡
+// 資料表需開啟 RLS 且不建 policy（建表 SQL：prisma/sql/model-options.sql）
+model ModelOption {
+  id        Int      @id @default(autoincrement())
+  kind      String
+  name      String
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([kind, name])
+  @@index([kind, sortOrder])
+}
 // 定義 Profiles 表
 model Profile {
   id   String @id @default(uuid()) @map("id") @db.Uuid
