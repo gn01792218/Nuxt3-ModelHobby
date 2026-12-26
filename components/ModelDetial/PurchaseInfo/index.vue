@@ -68,7 +68,7 @@ const listings = ref<Listing[]>([])
 const showListingForm = ref(false)
 const listingFormSource = ref<ListingFormSource>()
 watch(() => [isOwner.value, props.currentModel.id] as const, async ([owner, modelId]) => {
-    listings.value = owner && modelId ? await getAdminListings(modelId) : []
+    listings.value = owner && modelId ? (await getAdminListings(modelId) ?? []) : []
 }, { immediate: true })
 function getListing(purchaseInfoId: number) {
     return listings.value.find(listing => listing.purchaseInfoId === purchaseInfoId)

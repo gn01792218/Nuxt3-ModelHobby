@@ -331,7 +331,7 @@ useQuerySync({
 onMounted(async () => {
     setLoadingState(true)
     const [adminListings] = await Promise.all([getAdminListings(), loadTemplates(true), loadShopeeSetting()])
-    listings.value = adminListings
+    listings.value = adminListings ?? []
     setLoadingState(false)
 })
 

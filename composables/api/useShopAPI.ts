@@ -60,11 +60,11 @@ export default () => {
     return useFetchApi<PublicListing>(`/api/shop/listings/${id}`, "get", undefined, { key: `shop-listing-${id}`, lazy: true, silentError: true })
   }
   //owner：上架管理
-  //帶 modelId 只取該模型的商品（含已下架、已售完）
+  //帶 modelId 只取該模型的商品（含已下架、已售完）；載入失敗回傳 null，跟「沒有商品」的空陣列區分
   async function getAdminListings(modelId?: number) {
     const query = modelId ? `?modelId=${modelId}` : ''
     const listings = await fetchApiBase(`/api/shop/admin/listings${query}`, "get")
-    return (listings ?? []) as Listing[]
+    return listings as Listing[] | null
   }
   async function addListing(payload: ListingFormRequest) {
     const listing = await fetchApiBase(`/api/shop/listings`, "post", payload)

@@ -1,5 +1,6 @@
 import type { Coupon, Prisma } from '@prisma/client'
 import { prisma } from '@/server/utils/prisma'
+import { rethrowTransactionBusy } from '@/server/utils/modelOption'
 import type { ShippingMethod } from '~/data/shop'
 import {
     CouponDistribution, type AdminCoupon, type CheckoutCoupon, type CouponDiscountType, type CouponInput, type CouponOption,
@@ -248,8 +249,9 @@ export function toCouponData(input: CouponInput) {
 }
 
 // 適用範圍新加入的品牌、比例、題材要在選項清單裡（或是系統保留選項），新加入的指定商品要存在
-// 編輯時傳入目前的券：原本就在範圍裡的值不再檢查，商品被刪除或選項被刪除後仍能儲存（例如停用）；失效的值由編輯視窗標示讓站長取消
-export async function requireValidCouponScope(input: CouponInput, current?: Coupon) {
+// 編輯時傳入鎖住後重新讀取的券：原本就在範圍裡的值不再檢查，商品被刪除或選項被刪除後仍能儲存（例如停用）；失效的值由編輯視窗標示讓站長取消
+// 要在寫入券的同一個交易裡、取得選項共用鎖（lockModelOptions 的 shared）之後呼叫，選項改名（取得獨占鎖再同步券的範圍）才不會跟寫入交錯
+export async function requireValidCouponScope(tx: Prisma.TransactionClient, input: CouponInput, current?: Coupon | null) {
     const fields: Record<ModelOptionKind, { next: string[], prev: string[] }> = {
         brand: { next: input.scope.brands, prev: current?.scopeBrands ?? [] },
         scale: { next: input.scope.scales, prev: current?.scopeScales ?? [] },
@@ -259,10 +261,8 @@ export async function requireValidCouponScope(input: CouponInput, current?: Coup
         .filter(name => !fields[kind].prev.includes(name) && !isReservedModelOption(kind, name))
         .map(name => ({ kind, name })))
     const addedListingIds = input.scope.listingIds.filter(id => !current?.scopeListingIds.includes(id))
-    const [options, listingCount] = await prisma.$transaction([
-        prisma.modelOption.findMany({ where: { OR: pending.length ? pending : [{ id: -1 }] }, select: { kind: true, name: true } }),
-        prisma.listing.count({ where: { id: { in: addedListingIds } } }),
-    ])
+    const options = pending.length ? await tx.modelOption.findMany({ where: { OR: pending }, select: { kind: true, name: true } }) : []
+    const listingCount = addedListingIds.length ? await tx.listing.count({ where: { id: { in: addedListingIds } } }) : 0
     const missing = pending.find(item => !options.some(option => option.kind === item.kind && option.name === item.name))
     if (missing) throw createError({ statusCode: 400, message: `${MODEL_OPTION_LABELS[missing.kind]}「${missing.name}」已不在選項清單中，請重新選擇` })
     if (listingCount !== addedListingIds.length) throw createError({ statusCode: 400, message: '有指定商品已被刪除，請重新選擇' })
@@ -284,8 +284,8 @@ export async function renameCouponScopeOption(tx: Prisma.TransactionClient, kind
     }
 }
 
-// 同一個優惠碼已被使用（unique 衝突）時回 409，其他錯誤照常拋出
+// 同一個優惠碼已被使用（unique 衝突）時回 409，等不到選項鎖（P2028）回 503，其他錯誤照常拋出
 export function rethrowDuplicateCode(error: unknown, code: string | null): never {
     if ((error as { code?: string })?.code === 'P2002') throw createError({ statusCode: 409, message: `優惠碼「${code}」已經有其他優惠券在用` })
-    throw error
+    rethrowTransactionBusy(error)
 }

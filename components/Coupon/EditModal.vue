@@ -174,7 +174,7 @@ const percentLabel = computed(() => {
 const listings = ref<Listing[]>([])
 const listingsLoading = ref(false)
 const listingsLoaded = ref(false)
-// 已被刪除的指定商品：清單載入成功後才判斷，放進下拉選單標成「已刪除」讓站長可以取消勾選
+// 已被刪除的指定商品：這次開啟視窗時清單載入成功才判斷，放進下拉選單標成「已刪除」讓站長可以取消勾選
 const staleListingIds = computed(() => listingsLoaded.value
     ? form.value.scope.listingIds.filter(id => !listings.value.some(listing => listing.id === id))
     : [])
@@ -186,13 +186,18 @@ const staleScopeText = computed(() => [
     ...staleListingIds.value.map(id => `商品 #${id}（已刪除）`),
     ...STRING_SCOPE_FIELDS.flatMap(field => staleStrings.value[field.key].map(name => `${field.label}「${name}」`)),
 ].join('、'))
+// 每次開啟都重新載入：沿用舊清單會把之後新上架的商品誤標成已刪除；載入失敗時不判斷失效
+let listingsRequest = 0
 async function loadListings() {
-    if (listingsLoaded.value || listingsLoading.value) return
+    const request = ++listingsRequest
+    listingsLoaded.value = false
     listingsLoading.value = true
-    //載入失敗時回傳空陣列，沒有商品就不判斷失效，避免把全部指定商品誤標成已刪除
-    listings.value = await getAdminListings()
-    listingsLoaded.value = listings.value.length > 0
+    const result = await getAdminListings()
+    if (request !== listingsRequest) return
     listingsLoading.value = false
+    if (!result) return
+    listings.value = result
+    listingsLoaded.value = true
 }
 
 watch(isOpen, (open) => {

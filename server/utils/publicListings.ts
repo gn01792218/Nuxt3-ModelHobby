@@ -1,7 +1,7 @@
 import { prisma } from '@/server/utils/prisma'
 import { listingInclude, platformPriceRuleQuery, toPlatformPriceRules } from '@/server/utils/shopListing'
 import { isListingPurchasable, toPublicListing } from '~/utils/shopListing'
-import { ListingStatus, type Listing } from '~/types/shop'
+import { ListingStatus } from '~/types/shop'
 
 // 公開商品列表：只回傳上架中且還有剩餘數量的商品，欄位經 toPublicListing 過濾；可帶 modelId 只查單一模型
 // 外部平台比價售價需要加價規則，與商品一起用 $transaction 批次送出
@@ -19,7 +19,7 @@ export async function fetchPublicListings(modelId?: number) {
     ])
     const rules = toPlatformPriceRules(shopeeSetting)
     return listings
-        .filter((listing) => isListingPurchasable(listing as unknown as Listing))
+        .filter(listing => isListingPurchasable(listing))
         .map(listing => toPublicListing(listing, rules))
 }
 

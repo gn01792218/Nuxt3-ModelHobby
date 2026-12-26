@@ -176,10 +176,10 @@ export async function createOrder(user: { id: string, email?: string | null }, i
         })
         const lines = input.items.map((item) => {
             const listing = listings.find(row => row.id === item.listingId)
-            if (!listing || !isListingPurchasable(listing as never)) {
+            if (!listing || !isListingPurchasable(listing)) {
                 throw createError({ statusCode: 409, message: `${listing ? `「${getListingTitle(listing as never)}」` : '有商品'}已售完或下架，請回購物車確認` })
             }
-            const available = getListingAvailable(listing as never)
+            const available = getListingAvailable(listing)
             if (item.quantity > available) throw createError({ statusCode: 409, message: `「${getListingTitle(listing as never)}」只剩 ${available} 件，請回購物車調整數量` })
             return { listing, quantity: item.quantity, unitPrice: listing.price, meetupOnly: listing.meetupOnly }
         })
