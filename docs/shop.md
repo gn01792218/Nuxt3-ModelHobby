@@ -132,7 +132,9 @@
   - 買家端（結帳狀態、訂單明細、通知信、建立訂單）一律用 [server/utils/paymentAccount.ts](../server/utils/paymentAccount.ts) 的 `findActivePaymentInfo`／`getActivePaymentInfo` 讀使用中那組，只取匯款欄位；待匯款訂單永遠顯示目前使用中的帳號，不鎖定下單當時的帳號。
   - 每組可填站長自己辨識用的名稱（`label`，選填，不給買家看）；清單沒填名稱時顯示「銀行名稱＋末四碼」（`getPaymentAccountTitle`）。
   - 第一組（或目前沒有使用中帳號時新增的那組）自動設為使用中，其餘新增的先備用，要在清單按「設為使用中」切換；使用中的帳號不能刪，要先切換或「停用收款」（全部改為未使用、帳號保留，結帳暫停）。
-  - 寫入一律經 [server/utils/paymentAccountAdmin.ts](../server/utils/paymentAccountAdmin.ts) 的 `changePaymentAccounts`（advisory lock 排隊，保證同時最多一組使用中，並比對前後的使用中帳號決定是否寄通知）。
+  - 寫入一律經 [server/utils/paymentAccountAdmin.ts](../server/utils/paymentAccountAdmin.ts) 的 `changePaymentAccounts`（advisory lock 排他鎖排隊，保證同時最多一組使用中，並比對前後的使用中帳號決定是否寄通知）；建立訂單先取同一把的共享鎖（`lockPaymentAccountsShared`）再讀使用中帳號，停用或切換進行中會等它完成。
+  - 寫入 API 回傳的 `activeInfoChanged` 是依資料庫實際結果判斷的「買家看到的帳號是否改變」，前端儲存／切換後的提示一律看它，不用開彈窗時的畫面資料推算。
+  - 設為使用中時 server 會重新檢查帳號資料（`assertPaymentAccountUsable`，例如銀行已不在清單），不合法回 409；清單上這類帳號不顯示「設為使用中」並提示先編輯。
   - 銀行只能從 [data/banks.ts](../data/banks.ts) 的清單選（財金資訊公司公開的參加機構清單，只收銀行與中華郵政，檔頭註明來源與整理日期，銀行合併或新設時照來源更新）；銀行名稱一律由 server 依代碼帶入（`resolvePaymentInfo`），不採用前端送來的名稱。已存的代碼不在清單時，編輯時要求重新選。
   - 帳號位數跟該銀行常見位數不同時只提醒、不擋儲存（`getAccountLengthHint`，位數存在清單的 `accountLengths`）；沒有官方資料，只列有把握的銀行，沒列的不提醒。
   - 儲存與切換前先預覽買家看到的匯款資訊（沿用 `PaymentInfoCard`），並顯示目前待匯款訂單數；買家看到的帳號改變後提醒站長轉 1 元測試（`PAYMENT_ACCOUNT_TEST_TRANSFER_TOAST`）。

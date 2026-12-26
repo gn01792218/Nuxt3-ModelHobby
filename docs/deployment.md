@@ -15,8 +15,9 @@
 
 ## 資料庫異動
 - `prisma/schema.prisma` 有新增資料表或欄位時，同時寫一份 [prisma/sql/](../prisma/sql/) 底下的 SQL：開頭註解寫用途，盡量可重複執行（`IF NOT EXISTS`），新資料表加 `ENABLE ROW LEVEL SECURITY`。
-- 部署新版程式**之前**先在正式資料庫執行對應 SQL（程式比資料表先上線會讓相關 API 失敗）：在 Supabase SQL Editor 貼上執行，或用直連網址執行 `npx prisma db execute --file prisma/sql/<檔名>.sql --url <DIRECT_URL>`。
-- 執行後用 `npx prisma migrate diff --from-schema-datasource prisma/schema.prisma --to-schema-datamodel prisma/schema.prisma --script` 確認輸出是空的 migration（資料庫與 schema 一致），並確認新資料表的 RLS 已開啟；漏開時執行 [prisma/sql/enable-rls-all-tables.sql](../prisma/sql/enable-rls-all-tables.sql)。
+- 刪除資料表或欄位（含搬移資料後刪舊表）拆成另一支 SQL，在新版程式**部署完成後**才執行，檔頭註明執行時機：部署期間舊程式仍在線上，先刪會讓它的 API 失敗；範例：[prisma/sql/shop-payment-info-drop.sql](../prisma/sql/shop-payment-info-drop.sql)。
+- 新增資料表、欄位的 SQL 在部署新版程式**之前**先在正式資料庫執行（程式比資料表先上線會讓相關 API 失敗）：在 Supabase SQL Editor 貼上執行，或用直連網址執行 `npx prisma db execute --file prisma/sql/<檔名>.sql --url <DIRECT_URL>`。
+- 執行後（有部署後才執行的刪除 SQL 時，等它也執行完）用 `npx prisma migrate diff --from-schema-datasource prisma/schema.prisma --to-schema-datamodel prisma/schema.prisma --script` 確認輸出是空的 migration（資料庫與 schema 一致），並確認新資料表的 RLS 已開啟；漏開時執行 [prisma/sql/enable-rls-all-tables.sql](../prisma/sql/enable-rls-all-tables.sql)。
 - 推 schema 或執行 DDL 一律用直連（`DIRECT_URL`），不要用連線池網址（`pgbouncer=true`）。
 - 本機 `.env` 若指向正式資料庫，任何寫入資料庫的指令都會直接影響正式站，執行前先確認連線對象。
 
@@ -27,4 +28,5 @@
 - `nuxt.config.ts` 的 `compatibilityDate` 不要改回 `2024-05-07` 以前，否則公開快取會失效（見 [performance.md](performance.md)）。
 
 ## 部署後設定
+- 本次有標明「部署完成後執行」的 SQL 時，確認新版正常運作後再執行。
 - 自營購物：到「上架管理 → 上架基礎設置 → 收款帳號」新增至少一組帳號並設為使用中才會開放結帳（見 [shop.md](shop.md)）。

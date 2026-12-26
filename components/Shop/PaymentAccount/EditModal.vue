@@ -71,7 +71,7 @@ import {
 } from "~/utils/shopPaymentInfo"
 
 // 新增/編輯一組收款帳號：銀行從財金公司清單選（名稱依代碼帶入，不能自己改）；先預覽買家看到的樣子，確認後才儲存
-// 會影響買家的情況（改到使用中那組、或新增時目前沒有使用中帳號而直接啟用）才提示通知信與待匯款訂單數
+// 會影響買家的情況（改到使用中那組、或新增時目前沒有使用中帳號而直接啟用）才提示通知信與待匯款訂單數；儲存後的提示依 server 回傳的 activeInfoChanged
 const isOpen = defineModel<boolean>({ default: false })
 const props = defineProps<{
     account: ShopPaymentAccount | null //null 代表新增
@@ -131,13 +131,13 @@ function onSubmit() {
 const { submitting, submit: save } = useSubmitting(async () => {
     errorMessage.value = validatePaymentAccount(previewInfo.value) ?? ''
     if (errorMessage.value) return
-    const notifyBuyers = affectsBuyers.value
     const setting = props.account
         ? await updatePaymentAccount(props.account.id, previewInfo.value)
         : await createPaymentAccount(previewInfo.value)
     if (!setting) return
     emit('saved', setting)
-    sendToast(notifyBuyers ? PAYMENT_ACCOUNT_TEST_TRANSFER_TOAST : { title: '已儲存收款帳號', color: 'green', icon: 'i-heroicons-information-circle' })
+    //依 server 實際結果決定提示（另一個分頁可能已改過使用中帳號，畫面上的預覽說明不一定準）
+    sendToast(setting.activeInfoChanged ? PAYMENT_ACCOUNT_TEST_TRANSFER_TOAST : { title: '已儲存收款帳號', color: 'green', icon: 'i-heroicons-information-circle' })
     isOpen.value = false
 })
 </script>

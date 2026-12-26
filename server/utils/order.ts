@@ -6,7 +6,7 @@ import { prisma } from '@/server/utils/prisma'
 import { applyListingSale } from '@/server/utils/listingSale'
 import { lockListings } from '@/server/utils/shopListing'
 import { sendOrderMails } from '@/server/utils/orderMail'
-import { findActivePaymentInfo } from '@/server/utils/paymentAccount'
+import { findActivePaymentInfo, lockPaymentAccountsShared } from '@/server/utils/paymentAccount'
 import { ModelStatus, Currency } from '~/types/model'
 import { SellingChannel } from '~/types/purchaseInfo'
 import { ListingStatus } from '~/types/shop'
@@ -154,6 +154,7 @@ export async function createOrder(user: { id: string, email?: string | null }, i
     if (!user.email) throw createError({ statusCode: 400, message: '帳號沒有 Email，無法下單' })
     await releaseExpiredOrders()
     const created = await prisma.$transaction(async (tx) => {
+        await lockPaymentAccountsShared(tx)
         const paymentInfo = await findActivePaymentInfo(tx)
         if (!isPaymentInfoConfigured(paymentInfo)) throw createError({ statusCode: 409, message: '賣家尚未設定收款帳號，暫時無法下單' })
         //同一位買家的下單排隊處理，平行送出也不會超過待付款筆數上限；商品列先上鎖，讀到的庫存與保留數在寫入前不會被改掉

@@ -124,9 +124,11 @@ export declare interface ShopPaymentAccount extends PaymentAccountInput {
 }
 
 // 站長讀取收款帳號設定（各個寫入 API 也回傳這個）：附上目前待匯款（含待補運費）的訂單數
+// activeInfoChanged 只有寫入 API 會帶：這次寫入是否讓買家看到的使用中帳號（代碼、帳號、戶名）改變，依資料庫實際結果
 export declare interface PaymentAccountSetting {
     accounts: ShopPaymentAccount[]
     pendingTransferOrders: number
+    activeInfoChanged?: boolean
 }
 
 // 訂單明細 API：待匯款（含待補運費）時才帶收款帳號

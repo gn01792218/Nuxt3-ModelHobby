@@ -33,9 +33,11 @@
                                     <span v-if="account.isActive" class="shrink-0 rounded-full bg-main-600 px-2 py-0.5 text-xs font-bold text-white">使用中</span>
                                 </div>
                                 <p class="mt-1 break-all text-sm text-steel-700 dark:text-steel-200">{{ account.bankCode }} {{ account.bankName }}｜{{ account.accountNo }}｜{{ account.accountName }}</p>
+                                <!-- 銀行已不在清單（例如合併）等資料不合法的帳號不能設為使用中，server 也會擋 -->
+                                <p v-if="validatePaymentInfo(account)" class="mt-1 text-sm font-bold text-acent-700 dark:text-acent-300">資料需要更新（{{ validatePaymentInfo(account) }}），請先編輯</p>
                             </div>
                             <div class="flex shrink-0 flex-wrap gap-2">
-                                <UButton v-if="!account.isActive" size="xs" label="設為使用中" color="primary" :disabled="busy" @click="activateTarget = account" />
+                                <UButton v-if="!account.isActive && !validatePaymentInfo(account)" size="xs" label="設為使用中" color="primary" :disabled="busy" @click="activateTarget = account" />
                                 <UButton size="xs" label="編輯" color="primary" variant="outline" :disabled="busy" @click="openEditor(account)" />
                                 <UButton v-if="!account.isActive" size="xs" label="刪除" color="red" variant="outline" :disabled="busy" @click="deleteTarget = account" />
                             </div>
@@ -108,7 +110,7 @@
 <script setup lang="ts">
 import useOrderAPI from "~/composables/api/useOrderAPI"
 import type { PaymentAccountSetting, ShopPaymentAccount } from "~/types/order"
-import { PAYMENT_ACCOUNT_LIMIT, PAYMENT_ACCOUNT_TEST_TRANSFER_TOAST, getPaymentAccountTitle, isSamePaymentInfo } from "~/utils/shopPaymentInfo"
+import { PAYMENT_ACCOUNT_LIMIT, PAYMENT_ACCOUNT_TEST_TRANSFER_TOAST, getPaymentAccountTitle, isSamePaymentInfo, validatePaymentInfo } from "~/utils/shopPaymentInfo"
 
 // 上架基礎設置 →「收款帳號」：管理多組收款帳號，切換使用中的那組（買家只看得到使用中那組）
 // 使用中的帳號不能刪（先切換或停用收款）；新增、編輯在 EditModal，切換、刪除、停用用 ConfirmModal 確認
@@ -131,11 +133,15 @@ const isFull = computed(() => (setting.value?.accounts.length ?? 0) >= PAYMENT_A
 //切換後買家看到的帳號是否真的不同（例如兩組只差在名稱就不寄通知）
 const activateChangesInfo = computed(() => !!activateTarget.value && (!activeAccount.value || !isSamePaymentInfo(activeAccount.value, activateTarget.value)))
 
+//快速關掉再打開時，只採用最後一次載入的結果，晚回來的舊回應不覆蓋
+let loadId = 0
 watch(isOpen, async (open) => {
     if (!open) return
+    const id = ++loadId
     setting.value = null
     loadFailed.value = false
     const result = await getPaymentAccounts()
+    if (id !== loadId || !isOpen.value) return
     if (result) setting.value = result
     else loadFailed.value = true
 }, { immediate: true })
@@ -149,23 +155,22 @@ function onSaved(result: PaymentAccountSetting) {
     setting.value = result
 }
 
-//執行寫入並換成最新的設定；失敗時 fetchApiBase 已跳通知，回傳 false
-async function run(action: () => Promise<PaymentAccountSetting | null>): Promise<boolean> {
+//執行寫入並換成最新的設定，回傳 server 的結果；失敗時 fetchApiBase 已跳通知，回傳 null
+async function run(action: () => Promise<PaymentAccountSetting | null>): Promise<PaymentAccountSetting | null> {
     busy.value = true
     const result = await action()
     busy.value = false
-    if (!result) return false
-    setting.value = result
-    return true
+    if (result) setting.value = result
+    return result
 }
 
 async function confirmActivate() {
     const target = activateTarget.value
     if (!target) return
-    const changesInfo = activateChangesInfo.value
-    if (!await run(() => activatePaymentAccount(target.id))) return
+    const result = await run(() => activatePaymentAccount(target.id))
+    if (!result) return
     activateTarget.value = null
-    sendToast(changesInfo ? PAYMENT_ACCOUNT_TEST_TRANSFER_TOAST : { title: '已切換收款帳號', color: 'green', icon: 'i-heroicons-information-circle' })
+    sendToast(result.activeInfoChanged ? PAYMENT_ACCOUNT_TEST_TRANSFER_TOAST : { title: '已切換收款帳號', color: 'green', icon: 'i-heroicons-information-circle' })
 }
 
 async function confirmDelete() {

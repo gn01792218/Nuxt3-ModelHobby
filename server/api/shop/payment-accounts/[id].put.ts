@@ -1,5 +1,5 @@
 import { setNoStore } from '@/server/utils/order'
-import { changePaymentAccounts, findPaymentAccountOrThrow, getPaymentAccountSetting } from '@/server/utils/paymentAccountAdmin'
+import { changePaymentAccounts, findPaymentAccountOrThrow } from '@/server/utils/paymentAccountAdmin'
 import { parsePositiveInt } from '~/utils/parsePositiveInt'
 import { resolvePaymentAccountInput, validatePaymentAccount } from '~/utils/shopPaymentInfo'
 
@@ -11,9 +11,8 @@ export default defineEventHandler(async (event) => {
     const input = resolvePaymentAccountInput(await readBody(event))
     const error = validatePaymentAccount(input)
     if (error) throw createError({ statusCode: 400, message: error })
-    await changePaymentAccounts(async (tx) => {
+    return await changePaymentAccounts(async (tx) => {
         const account = await findPaymentAccountOrThrow(tx, id)
         await tx.shopPaymentAccount.update({ where: { id: account.id }, data: input })
     })
-    return await getPaymentAccountSetting()
 })
