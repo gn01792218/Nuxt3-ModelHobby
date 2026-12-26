@@ -4,11 +4,12 @@
             <UIcon name="i-heroicons-arrow-left" /> 繼續逛商品
         </NuxtLink>
         <SectionTitle title="購物車" icon="i-heroicons-shopping-cart" />
+        <ShopCartAdjustedNotice v-if="!checking" v-model="adjustedNotices" class="mt-4" />
         <CouponPromotionList v-if="lines.length" class="mt-4" title="結帳可用的優惠" />
         <!-- 購物車存在瀏覽器，讀回並核對最新商品資料前顯示載入中 -->
-        <div v-if="!ready" class="py-16 text-center text-steel-300">載入中…</div>
+        <div v-if="!ready || checking" class="py-16 text-center text-steel-300">載入中…</div>
         <div v-else-if="!lines.length" class="py-16 text-center text-steel-300">
-            <p class="mb-4">購物車是空的。</p>
+            <p class="mb-4">{{ allUnavailable ? '購物車裡的商品目前都無法購買，看看其他商品吧。' : '購物車是空的。' }}</p>
             <UButton to="/shop" color="primary" label="去逛逛商品" />
         </div>
         <div v-else class="mt-4 grid grid-cols-1 items-start gap-6 md:grid-cols-[1fr_18rem]">
@@ -42,43 +43,30 @@
                 <p class="text-xs text-steel-300">一律以銀行轉帳付款，賣家確認入帳後才出貨或面交。</p>
             </PanelCard>
         </div>
-        <UAlert v-if="adjustedNotice" class="mt-4" color="amber" variant="subtle" icon="i-heroicons-exclamation-triangle" :description="adjustedNotice"
-            :close-button="{ icon: 'i-heroicons-x-mark-20-solid', color: 'gray', variant: 'link' }" @close="adjustedNotice = ''" />
     </main>
 </template>
 
 <script setup lang="ts">
 import useShopAPI from "~/composables/api/useShopAPI"
 import { SHIPPING_FEE_TABLE, SHOP_RULES } from "~/data/shop"
-import { reconcileCart } from "~/utils/cart"
 import { MAX_ITEM_QUANTITY } from "~/utils/order"
 
 const { user } = useUser()
-const { cart, loaded, setQuantity, remove, replace } = useCart()
+const { loaded, setQuantity, remove } = useCart()
 const { useListings } = useShopAPI()
 //公開商品列表（與商店頁共用同一份資料）：只含上架中且還有剩餘數量的商品，購物車裡不在列表的就是買不到了
 const { data: listings, status } = useListings()
 
 const ready = computed(() => loaded.value && status.value !== 'pending' && status.value !== 'idle')
-const reconciled = computed(() => reconcileCart(cart.value, listings.value ?? []))
+//買不到或數量超過剩餘數量的商品：從購物車移除或調降，並在上方提示是哪一件
+const { reconciled, notices: adjustedNotices, allUnavailable, checking } = useCartReconcile(
+    computed(() => listings.value ?? []),
+    computed(() => ready.value && status.value !== 'error'),
+)
 const lines = computed(() => reconciled.value.lines)
 const itemsTotal = computed(() => lines.value.reduce((sum, line) => sum + line.listing.price * line.quantity, 0))
 const hasMeetupOnly = computed(() => lines.value.some(line => line.listing.meetupOnly))
 const minCvsFee = Math.min(...Object.values(SHIPPING_FEE_TABLE).map(tiers => tiers[0].fee))
-
-//買不到或數量超過剩餘數量的商品：從購物車移除或調降，並提示一次
-const adjustedNotice = ref('')
-watch(ready, (isReady) => {
-    if (!isReady || status.value === 'error') return
-    const { removed } = reconciled.value
-    const capped = lines.value.filter(line => line.capped).length
-    if (!removed.length && !capped) return
-    replace(reconciled.value.cart)
-    adjustedNotice.value = [
-        removed.length ? `${removed.length} 件商品已售完或下架，已從購物車移除` : '',
-        capped ? `${capped} 件商品剩餘數量不足，已調整為可購買的數量` : '',
-    ].filter(Boolean).join('；')
-}, { immediate: true })
 
 function quantityOptions(available: number) {
     return Array.from({ length: Math.min(available, MAX_ITEM_QUANTITY) }, (_, index) => ({ label: `${index + 1} 件`, value: index + 1 }))

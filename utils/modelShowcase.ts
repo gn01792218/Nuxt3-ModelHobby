@@ -20,7 +20,8 @@ export function isShowcaseReady(model: Model): boolean {
 }
 
 // 展示用名稱：有設定展示名稱就用展示名稱，否則退回中文名稱
-export function getModelDisplayName(model: Pick<Model, 'name_zh' | 'display_name'>): string {
+export type ModelNameSource = Pick<Model, 'name_zh'> & { display_name?: string | null } //資料庫直接查出的 display_name 可能是 null
+export function getModelDisplayName(model: ModelNameSource): string {
   return model.display_name?.trim() || model.name_zh
 }
 

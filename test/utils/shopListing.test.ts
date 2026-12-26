@@ -242,10 +242,10 @@ describe('shopListing', () => {
   })
 
   describe('getListingStatusBadgeColor', () => {
-    it('should map 上架中 to green, 已售完 to gray, 已下架 to amber', () => {
+    it('should map 上架中 to green, 已售完 to gray, 已下架 to ochre', () => {
       expect(getListingStatusBadgeColor(ListingStatus.上架中)).toBe('green')
       expect(getListingStatusBadgeColor(ListingStatus.已售完)).toBe('gray')
-      expect(getListingStatusBadgeColor(ListingStatus.已下架)).toBe('amber')
+      expect(getListingStatusBadgeColor(ListingStatus.已下架)).toBe('ochre')
     })
   })
 

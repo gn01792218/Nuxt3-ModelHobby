@@ -28,8 +28,8 @@ export function getOrderStatusLabel(status: OrderStatus): string {
 }
 
 // 訂單狀態標籤（UBadge）顏色：等買家動作琥珀、等站長動作藍、進行中綠、結束灰、取消/退款紅
-export function getOrderStatusBadgeColor(status: OrderStatus): 'amber' | 'blue' | 'green' | 'gray' | 'red' {
-  if (status === OrderStatus.待付款) return 'amber'
+export function getOrderStatusBadgeColor(status: OrderStatus): 'ochre' | 'blue' | 'green' | 'gray' | 'red' {
+  if (status === OrderStatus.待付款) return 'ochre'
   if (status === OrderStatus.待確認入帳 || status === OrderStatus.待出貨 || status === OrderStatus.待面交) return 'blue'
   if (status === OrderStatus.已出貨) return 'green'
   if (status === OrderStatus.已完成) return 'gray'

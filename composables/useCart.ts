@@ -1,18 +1,17 @@
-import type { CartItem } from "~/types/order"
 import type { PublicListing } from "~/types/shop"
-import { addCartItem, getCartCount, normalizeCart, removeCartItem, setCartItemQuantity } from "~/utils/cart"
-import { getListingAvailable } from "~/utils/shopListing"
+import { addCartItem, getCartCount, normalizeCart, removeCartItem, setCartItemQuantity, type StoredCartItem } from "~/utils/cart"
+import { getListingAvailable, getListingTitle } from "~/utils/shopListing"
 
 // 購物車：存在瀏覽器 localStorage，未登入也能用；SSR 時為空，瀏覽器載入後由 plugins/cart.client.ts 讀回
-// 只存商品 id 與數量，價格與剩餘數量一律用最新的公開商品資料核對（utils/cart.ts 的 reconcileCart）
+// 存商品 id、數量與加入時的名稱（商品下架後提示用），價格與剩餘數量一律用最新的公開商品資料核對（utils/cart.ts 的 reconcileCart）
 export const CART_STORAGE_KEY = 'hobby-time-cart'
 
 export default () => {
-  const cart = useState<CartItem[]>('cart', () => [])
+  const cart = useState<StoredCartItem[]>('cart', () => [])
   const loaded = useState('cart-loaded', () => false)
   const count = computed(() => getCartCount(cart.value))
 
-  function save(next: CartItem[]) {
+  function save(next: StoredCartItem[]) {
     cart.value = next
     if (import.meta.client) {
       try { localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(next)) }
@@ -29,7 +28,7 @@ export default () => {
 
   // 加入購物車：數量最多到剩餘可買數量；回傳結果讓呼叫端顯示提示
   function add(listing: PublicListing, quantity = 1) {
-    const result = addCartItem(cart.value, listing.id, quantity, getListingAvailable(listing))
+    const result = addCartItem(cart.value, listing.id, quantity, getListingAvailable(listing), getListingTitle(listing))
     if (!result.full) save(result.cart)
     return result
   }
@@ -43,7 +42,7 @@ export default () => {
   function removeMany(listingIds: number[]) {
     save(cart.value.filter(item => !listingIds.includes(item.listingId)))
   }
-  function replace(next: CartItem[]) {
+  function replace(next: StoredCartItem[]) {
     save(next)
   }
   function getQuantity(listingId: number) {

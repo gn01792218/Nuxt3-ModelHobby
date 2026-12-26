@@ -9,7 +9,7 @@ export default function useCopyText() {
       sendToast({ id: 'text-copied', title: '已複製', description, color: 'green', icon: 'i-heroicons-clipboard-document-check' })
     }
     catch {
-      sendToast({ title: '無法複製，請手動選取', color: 'amber', icon: 'i-heroicons-exclamation-triangle' })
+      sendToast({ title: '無法複製，請手動選取', color: 'ochre', icon: 'i-heroicons-exclamation-triangle' })
     }
   }
 

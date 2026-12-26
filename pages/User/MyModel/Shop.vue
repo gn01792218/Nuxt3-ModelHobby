@@ -76,7 +76,7 @@
                                     </div>
                                     <div class="mt-2 flex flex-wrap gap-1">
                                         <UBadge :color="getListingStatusBadgeColor(listing.status)" variant="solid" size="xs">{{ ListingStatus[listing.status] }}</UBadge>
-                                        <UBadge v-if="listing.meetupOnly" color="amber" variant="soft" size="xs">僅限面交</UBadge>
+                                        <UBadge v-if="listing.meetupOnly" color="ochre" variant="soft" size="xs">僅限面交</UBadge>
                                         <UBadge v-if="listing.alsoOnShopee" color="orange" variant="soft" size="xs">同時掛蝦皮</UBadge>
                                         <UBadge v-if="listing.status !== ListingStatus.已售完 && !canListPurchaseInfo(listing.purchaseInfo)" color="red" variant="soft" size="xs">購買紀錄狀態不可上架</UBadge>
                                     </div>

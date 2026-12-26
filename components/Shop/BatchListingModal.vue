@@ -151,7 +151,7 @@ function applyRuleToAll() {
         else rows.value[purchaseInfo.id].price = price
     }
     if (skipped === props.items.length) return sendToast({ title: '無法套用售價規則', description: '請確認規則數值，且購買紀錄有購買價格', color: 'red' })
-    if (skipped) sendToast({ title: `有 ${skipped} 筆沒有套用`, description: '沒有購買價格或算出來不是正數，請手填售價', color: 'amber' })
+    if (skipped) sendToast({ title: `有 ${skipped} 筆沒有套用`, description: '沒有購買價格或算出來不是正數，請手填售價', color: 'ochre' })
 }
 
 function isAllChecked(flag: RowFlag) {
@@ -199,6 +199,6 @@ async function submit() {
         isOpen.value = false
         return
     }
-    sendToast({ title: `已上架 ${result.created.length} 筆，${failedCount} 筆未上架`, description: '未上架的項目留在彈窗中，請依提示修正', color: 'amber' })
+    sendToast({ title: `已上架 ${result.created.length} 筆，${failedCount} 筆未上架`, description: '未上架的項目留在彈窗中，請依提示修正', color: 'ochre' })
 }
 </script>

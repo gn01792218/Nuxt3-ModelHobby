@@ -1,7 +1,7 @@
 import { ModelStatus, type Model } from "~/types/model"
 import type { PurchaseInfo } from "~/types/purchaseInfo"
 import { ListingSort, ListingStatus, SalesPlatform, type BatchEditListingItem, type BatchListingItem, type Listing, type ListingFormRequest, type PlatformPrice, type PlatformPriceRules } from "~/types/shop"
-import { getModelDisplayName } from "./modelShowcase"
+import { getModelDisplayName, type ModelNameSource } from "./modelShowcase"
 import { getPlatformComparePrices, validatePlatformPriceInput } from "./platformPrice"
 
 // 可上架的購買紀錄狀態（未入庫、已賣出不能上架）；不能用 isInStatus，它的未組裝分類包含未入庫
@@ -11,7 +11,7 @@ export function canListPurchaseInfo(purchaseInfo: Pick<PurchaseInfo, 'status'>):
   return LISTABLE_STATUSES.includes(purchaseInfo.status)
 }
 
-export function getListingTitle(listing: Pick<Listing, 'title' | 'model'>): string {
+export function getListingTitle(listing: Pick<Listing, 'title'> & { model: ModelNameSource }): string {
   return listing.title?.trim() || getModelDisplayName(listing.model)
 }
 
@@ -129,10 +129,10 @@ export function getLowestPriceListingByModel<T extends Pick<Listing, 'modelId' |
 }
 
 // 商品狀態標籤（UBadge）顏色：上架中綠、已售完灰、已下架琥珀
-export function getListingStatusBadgeColor(status: ListingStatus): 'green' | 'gray' | 'amber' {
+export function getListingStatusBadgeColor(status: ListingStatus): 'green' | 'gray' | 'ochre' {
   if (status === ListingStatus.上架中) return 'green'
   if (status === ListingStatus.已售完) return 'gray'
-  return 'amber'
+  return 'ochre'
 }
 
 export function sortListings<T extends Pick<Listing, 'price' | 'createdAt'>>(listings: T[], sort: ListingSort): T[] {

@@ -4,7 +4,7 @@
             <div class="flex flex-wrap items-center gap-2">
                 <span class="font-bold text-steel-50">{{ order.orderNo }}</span>
                 <ShopOrderStatusBadge :status="order.status" />
-                <UBadge v-if="!order.extraFeePaid" color="amber" variant="subtle" :label="order.extraTransferLast5 ? '補匯已回報' : '待補運費'" />
+                <UBadge v-if="!order.extraFeePaid" color="ochre" variant="subtle" :label="order.extraTransferLast5 ? '補匯已回報' : '待補運費'" />
             </div>
             <span class="text-xs text-steel-300">{{ formatOrderTime(order.createdAt) }}</span>
         </div>

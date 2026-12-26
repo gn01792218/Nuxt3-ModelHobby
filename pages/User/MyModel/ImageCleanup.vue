@@ -193,7 +193,7 @@ function notifyBatchResult(title: string, failed: boolean, done: number, descrip
         return
     }
     if (!done) return
-    sendToast({ title: `${title}，其餘批次失敗`, description, color: 'amber', icon: 'i-heroicons-exclamation-triangle' })
+    sendToast({ title: `${title}，其餘批次失敗`, description, color: 'ochre', icon: 'i-heroicons-exclamation-triangle' })
 }
 
 // 分批送出（每批上限見 R2_CLEANUP_BATCH_LIMIT），某批失敗就停下，已完成的批次照樣生效

@@ -40,7 +40,7 @@
             </ul>
         </details>
 
-        <UAlert v-if="modelValue" color="amber" variant="subtle" icon="i-heroicons-exclamation-triangle" title="優惠券一經下單即使用、不退還" :description="COUPON_NO_REFUND_NOTICE" />
+        <UAlert v-if="modelValue" color="ochre" variant="subtle" icon="i-heroicons-exclamation-triangle" title="優惠券一經下單即使用、不退還" :description="COUPON_NO_REFUND_NOTICE" />
     </PanelCard>
 </template>
 

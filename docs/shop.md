@@ -107,7 +107,9 @@
 
 ## 購物車與訂單
 - 付款只有銀行轉帳（面交也要先匯款，不收現金），站長確認入帳後才出貨或面交；付款方式存在 `Order.paymentMethod`（目前只有 `PaymentMethod.匯款`）。
-- 購物車存瀏覽器 localStorage（[composables/useCart.ts](../composables/useCart.ts)，[plugins/cart.client.ts](../plugins/cart.client.ts) 在畫面掛載後讀回，SSR 時為空），未登入也能加入；只存商品 id 與數量，計算與檢查用 [utils/cart.ts](../utils/cart.ts)：讀回時用 `normalizeCart` 清洗、加入用 `addCartItem`（最多到剩餘可買數量）、顯示前用 `reconcileCart` 對最新的公開商品列表核對（買不到的移除、數量超過的調降）。
+- 購物車存瀏覽器 localStorage（[composables/useCart.ts](../composables/useCart.ts)，[plugins/cart.client.ts](../plugins/cart.client.ts) 在畫面掛載後讀回，SSR 時為空），未登入也能加入；存商品 id、數量與加入時的商品名稱（只在瀏覽器用來提示已下架、刪除的商品是哪一件，不送到 server），計算與檢查用 [utils/cart.ts](../utils/cart.ts)：讀回時用 `normalizeCart` 清洗、加入用 `addCartItem`（最多到剩餘可買數量）、顯示前用 `reconcileCart` 對最新的公開商品列表核對（買不到的移除、數量超過的調降）。
+  - 購物車頁與結帳頁（含送出失敗重抓資料後）的核對共用 [composables/useCartReconcile.ts](../composables/useCartReconcile.ts)：公開列表只有買得到的商品，查不到的再問購物車狀態 API `GET /api/shop/cart-status`（不快取，判斷規則 `getCartListingStatus`），分成「被搶先下單」（上架中、剩下的件數都被待付款訂單保留）與「已售完或下架」；每次核對後購物車內容或名稱有變就寫回，舊購物車也會補上名稱。
+  - 頁面上方用 [components/Shop/CartAdjustedNotice.vue](../components/Shop/CartAdjustedNotice.vue) 逐行列出商品名稱（文字由 `getCartAdjustedNotices` 產生，每次核對重設）；被搶先下單的商品另外說明對方逾期未付款會重新開放；查不到名稱的只列件數；全部商品都買不到時購物車清空，提示照樣列出每一件，空狀態改說「目前都無法購買」。
 - 頁首有購物車圖示（[components/MyHeader/CartButton.vue](../components/MyHeader/CartButton.vue)，件數用 `ClientOnly` 顯示），商品頁主按鈕 [components/Shop/AddToCartButton.vue](../components/Shop/AddToCartButton.vue)。
 - 頁面：`/shop/cart` 購物車（任何人）、`/shop/checkout` 結帳、`/shop/order/[orderNo]` 訂單明細、`/User/Orders` 我的訂單（限登入，見 [utils/restrictedRoutes.ts](../utils/restrictedRoutes.ts)）、`/User/MyModel/Orders` 站長訂單管理；這些頁面不給搜尋引擎收錄。訂單含個資，一律在瀏覽器端抓（[composables/api/useOrderAPI.ts](../composables/api/useOrderAPI.ts)），不走 SSR。
 - 共用計算與檢查在 [utils/order.ts](../utils/order.ts)（前端與 server 共用，有測試）：

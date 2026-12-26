@@ -6,7 +6,7 @@
       </OwnerDataGate>
       <section class="w-full bg-acent-500 flex justify-end rounded-t-md p-1">
          <div>
-            <UButton color="amber" variant="solid" @click="showAddModelPanel = !showAddModelPanel">
+            <UButton color="ochre" variant="solid" @click="showAddModelPanel = !showAddModelPanel">
                <UIcon name="i-heroicons-plus-circle-16-solid" />
                添加模型
             </UButton>

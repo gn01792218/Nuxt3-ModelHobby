@@ -1,6 +1,7 @@
 import type { BatchEditListingRequest, BatchEditListingResult, BatchListingRequest, BatchListingResult, Listing, ListingConditionText, ListingFormRequest, ListingTemplate, ListingTemplateRequest, PublicListing, SellListingRequest, SellListingResponse, ShopContactInfo, ShopeeExportSetting, ShopeeExportTemplateFile, ShopeeExportTemplateInfo, ShopeeExportTemplateRequest } from "~/types/shop";
 import useApiBase from "./useApiBase";
 import { pickFreshCache } from "~/utils/freshCache";
+import type { CartListingStatus } from "~/utils/cart";
 
 //公開商品列表（/api/shop/listings）的各個 key，「更多商品」可沿用其中任一份
 const LISTINGS_KEYS = ['shop-listings', 'sale-listings', 'shop-related-listings'] as const
@@ -160,7 +161,14 @@ export default () => {
     return !!result
   }
 
+  //購物車裡公開列表查不到的商品：查是被搶先下單還是已無法購買；只是補充提示用，失敗回傳 null、不跳通知
+  async function getCartStatuses(listingIds: number[]) {
+    const result = await fetchApiBase(`/api/shop/cart-status?ids=${listingIds.join(',')}`, "get", undefined, undefined, { silentError: true })
+    return result as CartListingStatus[] | null
+  }
+
   return {
+    getCartStatuses,
     getShopeeExportTemplateInfo,
     getShopeeExportTemplateFile,
     updateShopeeExportTemplate,

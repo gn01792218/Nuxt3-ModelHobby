@@ -39,6 +39,10 @@ export default defineNuxtConfig({
     "nuxt-time",
     "@nuxt/image",
   ],
+  ui: {
+    //自訂色階要當 Nuxt UI 的 color 用、且顏色由函式回傳（例如狀態標籤）時，要列在這裡才會產生對應 class
+    safelistColors: ["primary", "ochre"],
+  },
   image: {
     provider: process.env.NUXT_IMAGE_PROVIDER, //部署在netlify中，需要透過他來轉換圖片
     quality: 90, // 设置預設压缩质量为 ?%

@@ -183,7 +183,7 @@ function applyRuleToAll() {
         const hint = priceRule.value.base === PriceBase.目前售價 ? '請確認規則數值，且算出來的售價要大於 0' : '請確認規則數值，且購買紀錄有購買價格'
         return sendToast({ title: '無法套用售價規則', description: hint, color: 'red' })
     }
-    if (skipped) sendToast({ title: `有 ${skipped} 筆沒有套用`, description: '沒有購買價格或算出來不是正數，請手填售價', color: 'amber' })
+    if (skipped) sendToast({ title: `有 ${skipped} 筆沒有套用`, description: '沒有購買價格或算出來不是正數，請手填售價', color: 'ochre' })
 }
 
 function setAllStatus(status: ListingStatus) {
@@ -244,6 +244,6 @@ async function submit() {
         return
     }
     hide(result.updated.map(listing => listing.id))
-    sendToast({ title: `已儲存 ${result.updated.length} 筆，${failedCount} 筆未儲存`, description: '未儲存的項目留在彈窗中，請依提示修正', color: 'amber' })
+    sendToast({ title: `已儲存 ${result.updated.length} 筆，${failedCount} 筆未儲存`, description: '未儲存的項目留在彈窗中，請依提示修正', color: 'ochre' })
 }
 </script>

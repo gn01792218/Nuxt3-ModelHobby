@@ -4,19 +4,20 @@
             <UIcon name="i-heroicons-arrow-left" /> 回購物車
         </NuxtLink>
         <SectionTitle title="結帳" icon="i-heroicons-credit-card" />
-        <div v-if="!ready" class="py-16 text-center text-steel-300">載入中…</div>
+        <ShopCartAdjustedNotice v-if="ready && !checking && !loadFailed" v-model="adjustedNotices" class="mb-4" />
+        <div v-if="!ready || checking" class="py-16 text-center text-steel-300">載入中…</div>
         <div v-else-if="loadFailed" class="py-16 text-center text-steel-300">
             <p class="mb-4">商品資料載入失敗，請稍後再試。</p>
             <UButton color="primary" label="重新載入" @click="loadData" />
         </div>
         <div v-else-if="!lines.length" class="py-16 text-center text-steel-300">
-            <p class="mb-4">購物車裡沒有可購買的商品。</p>
+            <p class="mb-4">{{ allUnavailable ? '購物車裡的商品目前都無法購買，看看其他商品吧。' : '購物車裡沒有可購買的商品。' }}</p>
             <UButton to="/shop" color="primary" label="去逛逛商品" />
         </div>
         <form v-else class="mt-4 grid grid-cols-1 gap-6 md:grid-cols-[1fr_20rem]" novalidate @submit.prevent="submit">
             <div class="min-w-0 space-y-4">
-                <UAlert v-if="!checkoutStatus?.paymentReady" color="amber" variant="subtle" icon="i-heroicons-exclamation-triangle" description="賣家尚未設定收款帳號，暫時無法下單，請稍後再試或聯絡賣家。" />
-                <UAlert v-else-if="pendingFull" color="amber" variant="subtle" icon="i-heroicons-exclamation-triangle">
+                <UAlert v-if="!checkoutStatus?.paymentReady" color="ochre" variant="subtle" icon="i-heroicons-exclamation-triangle" description="賣家尚未設定收款帳號，暫時無法下單，請稍後再試或聯絡賣家。" />
+                <UAlert v-else-if="pendingFull" color="ochre" variant="subtle" icon="i-heroicons-exclamation-triangle">
                     <template #description>
                         您已有 {{ checkoutStatus?.pendingOrders }} 筆待付款訂單（上限 {{ checkoutStatus?.maxPendingOrders }} 筆），請先到 <NuxtLink to="/User/Orders" class="underline">我的訂單</NuxtLink> 完成匯款或取消其他訂單。
                     </template>
@@ -115,7 +116,6 @@ import { CVS_STORE_SEARCH_LINKS, SHOP_RULES, ShippingMethod } from "~/data/shop"
 import type { CouponOption } from "~/types/coupon"
 import type { CheckoutRequest } from "~/types/order"
 import type { PublicListing } from "~/types/shop"
-import { reconcileCart } from "~/utils/cart"
 import { COUPON_NO_REFUND_NOTICE } from "~/utils/coupon"
 import {
     CVS_STORE_NAME_MAX_LENGTH, MEETUP_NOTE_MAX_LENGTH, ORDER_NOTE_MAX_LENGTH, RECEIVER_NAME_MAX_LENGTH,
@@ -123,7 +123,7 @@ import {
 } from "~/utils/order"
 
 // 結帳（限登入）：商品與價格每次進頁面都重抓最新的公開商品資料，送出時 server 會再重新計算一次，金額不同就擋下
-const { cart, loaded, removeMany, replace } = useCart()
+const { loaded, removeMany } = useCart()
 const { getCheckoutStatus, createOrder } = useOrderAPI()
 const { fetchApiBase } = useApiBase()
 const router = useRouter()
@@ -145,12 +145,9 @@ async function loadData() {
 }
 onMounted(loadData)
 
-const reconciled = computed(() => reconcileCart(cart.value, listings.value))
+//買不到或數量不足的商品從購物車移除或調降並提示是哪一件，結帳頁只結可買的部分（送出失敗重抓資料後也會再核對一次）
+const { reconciled, notices: adjustedNotices, allUnavailable, checking } = useCartReconcile(listings, computed(() => ready.value && !loadFailed.value))
 const lines = computed(() => reconciled.value.lines)
-//買不到或數量不足的商品回購物車處理，結帳頁只結可買的部分
-watch(ready, (isReady) => {
-    if (isReady && !loadFailed.value && (reconciled.value.removed.length || lines.value.some(line => line.capped))) replace(reconciled.value.cart)
-})
 
 const hasMeetupOnly = computed(() => lines.value.some(line => line.listing.meetupOnly))
 const allowedMethods = computed(() => getAllowedShippingMethods(lines.value.map(line => line.listing)))

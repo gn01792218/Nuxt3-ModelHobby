@@ -36,7 +36,7 @@ watch(maxQuantity, (max) => { if (quantity.value > max) quantity.value = max })
 function addToCart() {
     const result = add(props.listing, Number(quantity.value))
     if (result.full) {
-        sendToast({ title: '購物車已滿', description: '購物車最多放 20 種商品，請先結帳或移除部分商品', color: 'amber', icon: 'i-heroicons-exclamation-triangle' })
+        sendToast({ title: '購物車已滿', description: '購物車最多放 20 種商品，請先結帳或移除部分商品', color: 'ochre', icon: 'i-heroicons-exclamation-triangle' })
         return
     }
     sendToast({
