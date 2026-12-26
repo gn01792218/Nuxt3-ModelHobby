@@ -1,5 +1,6 @@
 import { ListingStatus, SalesPlatform, type BatchEditListingItem, type BatchEditListingRequest, type BatchListingItem, type BatchListingRequest, type ListingFormRequest, type PlatformPriceRules } from '~/types/shop'
-import { MAX_BATCH_LISTINGS } from '~/utils/shopListing'
+import { Prisma } from '@prisma/client'
+import { MAX_BATCH_LISTINGS, getReservationConflict, getSyncedListingQuantity } from '~/utils/shopListing'
 import { isBlankRichText, sanitizeDescriptionHtml } from '~/utils/sanitizeDescriptionHtml'
 import { extractImageFileNamesFromHtml } from '~/utils/extractImageFileNamesFromHtml'
 import { normalizePlatformPriceRule, parsePlatformPriceInput } from '~/utils/platformPrice'
@@ -150,4 +151,30 @@ export const platformPriceRuleQuery = () => prisma.shopeeExportSetting.findUniqu
 // 查詢結果轉成各平台的加價規則（只在 server 端使用，不回傳給前端）
 export function toPlatformPriceRules(shopeeSetting: { priceRuleMode: string, priceRuleValue: number } | null): PlatformPriceRules {
     return { [SalesPlatform.蝦皮]: normalizePlatformPriceRule(shopeeSetting?.priceRuleMode, shopeeSetting?.priceRuleValue) }
+}
+
+// 鎖住商品列（SELECT ... FOR UPDATE，交易結束才釋放）：下單保留數量、修改商品或購買紀錄都要先鎖，
+// 確保讀到的保留件數在寫入前不會被其他交易改掉；多筆時依 id 排序上鎖避免死結
+export async function lockListings(tx: Prisma.TransactionClient, ids: number[]) {
+    if (!ids.length) return
+    const sorted = [...new Set(ids)].sort((a, b) => a - b)
+    await tx.$queryRaw`SELECT id FROM "Listing" WHERE id IN (${Prisma.join(sorted)}) ORDER BY id FOR UPDATE`
+}
+
+// 修改或拆分已上架的購買紀錄時（需在 transaction 內呼叫）：先鎖住商品列，再用 getReservationConflict 擋掉會動到訂單保留件數的修改（回 409），
+// 寫入後再呼叫 syncListingQuantity 把商品數量調降到不超過購買紀錄件數
+export async function assertReservationKept(tx: Prisma.TransactionClient, purchaseInfoId: number, next: { amount: number, status: number }) {
+    await tx.$queryRaw`SELECT id FROM "Listing" WHERE "purchaseInfoId" = ${purchaseInfoId} FOR UPDATE`
+    const listing = await tx.listing.findUnique({ where: { purchaseInfoId }, select: { id: true, reserved: true } })
+    if (!listing) return
+    const error = getReservationConflict(listing.reserved, next)
+    if (error) throw createError({ statusCode: 409, message: error })
+}
+export async function syncListingQuantity(tx: Prisma.TransactionClient, purchaseInfoId: number, amount: number) {
+    const listing = await tx.listing.findUnique({ where: { purchaseInfoId }, select: { id: true, quantity: true, reserved: true } })
+    if (!listing) return
+    const quantity = getSyncedListingQuantity(listing, amount)
+    if (quantity === null) return
+    const { count } = await tx.listing.updateMany({ where: { id: listing.id, quantity: listing.quantity, reserved: listing.reserved }, data: { quantity } })
+    if (!count) throw createError({ statusCode: 409, message: '商品剛被修改過，請重新整理後再試' })
 }

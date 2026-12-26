@@ -26,6 +26,19 @@ export function getListingAvailable(listing: Pick<Listing, 'quantity' | 'reserve
   return Math.max(0, Math.min(listing.quantity, listing.purchaseInfo.amount) - listing.reserved)
 }
 
+// 已上架的購買紀錄要改件數或狀態時（修改、拆分）：有訂單保留中的件數就不能改到低於保留數量或改成不可上架，回傳錯誤訊息，可以改時回傳 null
+export function getReservationConflict(reserved: number, next: Pick<PurchaseInfo, 'status' | 'amount'>): string | null {
+  if (reserved <= 0) return null
+  if (!canListPurchaseInfo(next) || next.amount < reserved) return `這筆購買紀錄有 ${reserved} 件在訂單保留中，請先到訂單管理處理訂單`
+  return null
+}
+
+// 購買紀錄件數減少後，商品數量跟著調降到不超過件數（但不低於保留數量）；不需調整時回傳 null
+export function getSyncedListingQuantity(listing: Pick<Listing, 'quantity' | 'reserved'>, amount: number): number | null {
+  if (listing.quantity <= amount) return null
+  return Math.max(amount, listing.reserved, 1)
+}
+
 export function isListingPurchasable(listing: Pick<Listing, 'status' | 'quantity' | 'reserved' | 'purchaseInfo'>): boolean {
   return listing.status === ListingStatus.上架中 && getListingAvailable(listing) > 0
 }

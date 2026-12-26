@@ -107,8 +107,9 @@ describe('shopSale', () => {
       expect(planSale(buildListing({ quantity: 1, purchaseInfo: { id: 1, status: ModelStatus.未組裝, amount: 3 } }), 1))
         .toEqual({ splitPurchaseInfo: true, listingQuantity: 1, listingStatus: ListingStatus.已售完 })
     })
-    it('剩下的件數都被保留時也算賣完', () => {
-      expect(planSale(buildListing({ quantity: 3, reserved: 1 }), 2).listingStatus).toBe(ListingStatus.已售完)
+    it('剩下的件數都被其他訂單保留時不算賣完，扣掉數量維持上架中', () => {
+      expect(planSale(buildListing({ quantity: 3, reserved: 1 }), 2))
+        .toEqual({ splitPurchaseInfo: true, listingQuantity: 1, listingStatus: ListingStatus.上架中 })
     })
     it('已下架的商品部分賣出時維持已下架', () => {
       expect(planSale(buildListing({ status: ListingStatus.已下架 }), 1).listingStatus).toBe(ListingStatus.已下架)

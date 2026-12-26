@@ -16,7 +16,8 @@
                         <span class="block text-xs tracking-[0.3em] text-main-200">TIME</span>
                     </span>
                 </NuxtLink>
-                <div class="order-2 ml-auto md:order-5 md:ml-0">
+                <div class="order-2 ml-auto flex items-center gap-1 md:order-5 md:ml-0">
+                    <MyHeaderCartButton />
                     <MyHeaderUserMenu v-if="user" />
                     <!-- 帶上目前頁面，登入後跳回原頁 -->
                     <NuxtLink v-else :to="getLoginRoute(route.fullPath)"

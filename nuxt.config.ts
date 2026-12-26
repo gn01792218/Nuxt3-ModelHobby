@@ -9,6 +9,9 @@ export default defineNuxtConfig({
   runtimeConfig: {
     //只有這個帳號能新增/修改/刪除模型；只放 server 端，不能移到 public（會出現在每個頁面的原始碼）
     ownerEmail: process.env.OWNER_EMAIL,
+    //訂單通知信用 Gmail SMTP 寄送（應用程式密碼）；只放 server 端，沒設定時不寄信、訂單照常運作
+    gmailUser: process.env.GMAIL_USER,
+    gmailAppPassword: process.env.GMAIL_APP_PASSWORD,
     public: {
       //網站正式網址：canonical、Open Graph、sitemap 產生絕對網址用（公開資訊）
       siteUrl: process.env.NUXT_PUBLIC_SITE_URL || "https://hobby-time.netlify.app",
@@ -38,7 +41,6 @@ export default defineNuxtConfig({
   ],
   image: {
     provider: process.env.NUXT_IMAGE_PROVIDER, //部署在netlify中，需要透過他來轉換圖片
-    dir: "assets/images", //設置靜態圖片資源的資料夾；使用時直接src="/cat.png"即可
     quality: 90, // 设置預設压缩质量为 ?%
     domains: [process.env.SUPABASE_URL || ""], //外部網址的圖片，都需要設置這個
     defaults:{

@@ -1,0 +1,196 @@
+<template>
+    <main class="mx-auto max-w-4xl">
+        <NuxtLink to="/shop/cart" class="mb-3 inline-flex items-center gap-1 text-sm text-steel-300 hover:text-steel-100">
+            <UIcon name="i-heroicons-arrow-left" /> 回購物車
+        </NuxtLink>
+        <SectionTitle title="結帳" icon="i-heroicons-credit-card" />
+        <div v-if="!ready" class="py-16 text-center text-steel-300">載入中…</div>
+        <div v-else-if="loadFailed" class="py-16 text-center text-steel-300">
+            <p class="mb-4">商品資料載入失敗，請稍後再試。</p>
+            <UButton color="primary" label="重新載入" @click="loadData" />
+        </div>
+        <div v-else-if="!lines.length" class="py-16 text-center text-steel-300">
+            <p class="mb-4">購物車裡沒有可購買的商品。</p>
+            <UButton to="/shop" color="primary" label="去逛逛商品" />
+        </div>
+        <form v-else class="mt-4 grid grid-cols-1 gap-6 md:grid-cols-[1fr_20rem]" novalidate @submit.prevent="submit">
+            <div class="min-w-0 space-y-4">
+                <UAlert v-if="!checkoutStatus?.paymentReady" color="amber" variant="subtle" icon="i-heroicons-exclamation-triangle" description="賣家尚未設定收款帳號，暫時無法下單，請稍後再試或聯絡賣家。" />
+                <UAlert v-else-if="pendingFull" color="amber" variant="subtle" icon="i-heroicons-exclamation-triangle">
+                    <template #description>
+                        您已有 {{ checkoutStatus?.pendingOrders }} 筆待付款訂單（上限 {{ checkoutStatus?.maxPendingOrders }} 筆），請先到 <NuxtLink to="/User/Orders" class="underline">我的訂單</NuxtLink> 完成匯款或取消其他訂單。
+                    </template>
+                </UAlert>
+
+                <PanelCard class="space-y-3">
+                    <h2 class="font-bold text-steel-50">取貨方式</h2>
+                    <URadioGroup v-model="form.shippingMethod" :options="shippingOptions" :ui="{ fieldset: 'space-y-2' }" />
+                    <p v-if="hasMeetupOnly" class="text-xs text-earth-200">購物車有僅限面交的商品，整筆訂單只能選面交。</p>
+                    <p v-if="isCvs && amounts.itemsTotal > SHOP_RULES.cvsCompensationLimit" class="text-xs text-acent-300">
+                        超商運送理賠上限約 NT$ {{ SHOP_RULES.cvsCompensationLimit.toLocaleString('en-US') }}，高單價商品建議選面交。
+                    </p>
+                </PanelCard>
+
+                <PanelCard class="space-y-3">
+                    <h2 class="font-bold text-steel-50">收件資訊</h2>
+                    <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        <UFormGroup label="收件人姓名" :hint="isCvs ? '需與證件相同，取貨時核對' : undefined">
+                            <MyInput v-model="form.receiverName" autocomplete="name" :maxlength="RECEIVER_NAME_MAX_LENGTH" />
+                        </UFormGroup>
+                        <UFormGroup label="手機號碼">
+                            <MyInput v-model="form.receiverPhone" type="tel" autocomplete="tel" inputmode="tel" placeholder="09xxxxxxxx" />
+                        </UFormGroup>
+                        <template v-if="isCvs">
+                            <UFormGroup label="取件門市店號">
+                                <MyInput v-model="form.cvsStoreId" inputmode="numeric" maxlength="7" placeholder="例如 123456" />
+                            </UFormGroup>
+                            <UFormGroup label="取件門市名稱">
+                                <MyInput v-model="form.cvsStoreName" :maxlength="CVS_STORE_NAME_MAX_LENGTH" placeholder="例如 台中市府門市" />
+                            </UFormGroup>
+                            <p class="text-xs text-steel-300 sm:col-span-full">
+                                查詢門市：
+                                <a v-for="link in CVS_STORE_SEARCH_LINKS" :key="link.url" :href="link.url" target="_blank" rel="noopener noreferrer" class="mr-3 text-main-300 underline">{{ link.label }}</a>
+                                門市填錯導致的退件由買家負擔。
+                            </p>
+                        </template>
+                        <UFormGroup v-else :label="`希望的面交區域／時段（限${SHOP_RULES.meetupCity}）`" class="sm:col-span-full">
+                            <UTextarea v-model="form.meetupNote" :rows="2" autoresize :maxlength="MEETUP_NOTE_MAX_LENGTH" placeholder="例如：平日晚上 7 點後，台中火車站附近" />
+                        </UFormGroup>
+                        <UFormGroup label="備註（選填）" class="sm:col-span-full">
+                            <UTextarea v-model="form.note" :rows="2" autoresize :maxlength="ORDER_NOTE_MAX_LENGTH" />
+                        </UFormGroup>
+                    </div>
+                    <p class="text-xs text-steel-300">通知信會寄到您登入帳號的 Email。</p>
+                </PanelCard>
+
+                <PanelCard class="space-y-3">
+                    <h2 class="font-bold text-steel-50">付款方式</h2>
+                    <p class="text-sm text-steel-200">銀行轉帳：下單後在訂單頁顯示匯款帳號，請於 {{ SHOP_RULES.paymentDeadlineHours }} 小時內匯款並回報帳號末五碼，賣家確認入帳後才出貨或面交。</p>
+                </PanelCard>
+
+                <PanelCard>
+                    <button type="button" class="flex w-full items-center justify-between font-bold text-steel-50" :aria-expanded="showNotice" @click="showNotice = !showNotice">
+                        下單須知
+                        <UIcon name="i-heroicons-chevron-down-20-solid" class="h-5 w-5 transition-transform motion-reduce:transition-none" :class="showNotice ? 'rotate-180' : ''" />
+                    </button>
+                    <CollapseSection :open="showNotice">
+                        <div class="pt-3 text-steel-200"><ShopOrderNotice :meetup-only="!isCvs" /></div>
+                    </CollapseSection>
+                </PanelCard>
+            </div>
+
+            <PanelCard class="h-fit space-y-4">
+                <h2 class="font-bold text-steel-50">訂單內容</h2>
+                <ul class="space-y-2 text-sm">
+                    <li v-for="line in lines" :key="line.listing.id" class="flex justify-between gap-3">
+                        <TruncateText :text="`${getListingTitle(line.listing)} × ${line.quantity}`" class="min-w-0 text-steel-200" />
+                        <span class="shrink-0 text-steel-50">NT$ {{ (line.listing.price * line.quantity).toLocaleString('en-US') }}</span>
+                    </li>
+                </ul>
+                <ShopOrderAmountSummary :items-total="amounts.itemsTotal" :shipping-fee="amounts.shippingFee" :shipping-method="form.shippingMethod" :total="amounts.total" />
+                <UCheckbox v-model="form.agreeTerms">
+                    <template #label>
+                        <span class="text-sm text-steel-200">我已閱讀並同意 <NuxtLink to="/terms" target="_blank" class="underline">服務條款</NuxtLink> 與下單須知（不接受退換貨）</span>
+                    </template>
+                </UCheckbox>
+                <p v-if="formError" class="text-sm text-acent-300" role="alert">{{ formError }}</p>
+                <UButton type="submit" block size="lg" color="primary" label="確認下單" :loading="submitting" :disabled="!canSubmit" />
+            </PanelCard>
+        </form>
+    </main>
+</template>
+
+<script setup lang="ts">
+import useOrderAPI from "~/composables/api/useOrderAPI"
+import useApiBase from "~/composables/api/useApiBase"
+import { CVS_STORE_SEARCH_LINKS, SHOP_RULES, ShippingMethod } from "~/data/shop"
+import type { CheckoutRequest } from "~/types/order"
+import type { PublicListing } from "~/types/shop"
+import { reconcileCart } from "~/utils/cart"
+import {
+    CVS_STORE_NAME_MAX_LENGTH, MEETUP_NOTE_MAX_LENGTH, ORDER_NOTE_MAX_LENGTH, RECEIVER_NAME_MAX_LENGTH,
+    calculateOrderAmounts, getAllowedShippingMethods, isCvsShipping, parseCheckoutInput,
+} from "~/utils/order"
+
+// 結帳（限登入）：商品與價格每次進頁面都重抓最新的公開商品資料，送出時 server 會再重新計算一次，金額不同就擋下
+const { cart, loaded, removeMany, replace } = useCart()
+const { getCheckoutStatus, createOrder } = useOrderAPI()
+const { fetchApiBase } = useApiBase()
+const router = useRouter()
+
+const listings = ref<PublicListing[]>([])
+const checkoutStatus = ref<Awaited<ReturnType<typeof getCheckoutStatus>>>(null)
+const dataLoaded = ref(false)
+const loadFailed = ref(false)
+const ready = computed(() => loaded.value && dataLoaded.value)
+
+async function loadData() {
+    dataLoaded.value = false
+    loadFailed.value = false
+    const [result, status] = await Promise.all([fetchApiBase(`/api/shop/listings`, 'get'), getCheckoutStatus()])
+    loadFailed.value = !result
+    listings.value = (result ?? []) as PublicListing[]
+    checkoutStatus.value = status
+    dataLoaded.value = true
+}
+onMounted(loadData)
+
+const reconciled = computed(() => reconcileCart(cart.value, listings.value))
+const lines = computed(() => reconciled.value.lines)
+//買不到或數量不足的商品回購物車處理，結帳頁只結可買的部分
+watch(ready, (isReady) => {
+    if (isReady && !loadFailed.value && (reconciled.value.removed.length || lines.value.some(line => line.capped))) replace(reconciled.value.cart)
+})
+
+const hasMeetupOnly = computed(() => lines.value.some(line => line.listing.meetupOnly))
+const allowedMethods = computed(() => getAllowedShippingMethods(lines.value.map(line => line.listing)))
+const shippingOptions = computed(() => allowedMethods.value.map(method => ({
+    value: method,
+    label: method === ShippingMethod.面交 ? `面交（${SHOP_RULES.meetupCity}，免運）` : `${method} 超商取貨`,
+})))
+
+const form = ref({
+    shippingMethod: ShippingMethod.面交 as ShippingMethod,
+    receiverName: '',
+    receiverPhone: '',
+    cvsStoreId: '',
+    cvsStoreName: '',
+    meetupNote: '',
+    note: '',
+    agreeTerms: false,
+})
+watch(allowedMethods, (methods) => {
+    if (!methods.includes(form.value.shippingMethod)) form.value.shippingMethod = methods[0]
+})
+const isCvs = computed(() => isCvsShipping(form.value.shippingMethod))
+const amounts = computed(() => calculateOrderAmounts(lines.value.map(line => ({ unitPrice: line.listing.price, quantity: line.quantity })), form.value.shippingMethod))
+
+const showNotice = ref(false)
+const formError = ref('')
+const submitting = ref(false)
+const pendingFull = computed(() => !!checkoutStatus.value && checkoutStatus.value.pendingOrders >= checkoutStatus.value.maxPendingOrders)
+const canSubmit = computed(() => !!checkoutStatus.value?.paymentReady && !pendingFull.value && !submitting.value)
+
+async function submit() {
+    const payload: CheckoutRequest = {
+        ...form.value,
+        items: lines.value.map(line => ({ listingId: line.listing.id, quantity: line.quantity })),
+        expectedTotal: amounts.value.total,
+    }
+    const parsed = parseCheckoutInput(payload)
+    formError.value = parsed.error ?? ''
+    if (parsed.error !== undefined) return
+    submitting.value = true
+    const result = await createOrder(payload)
+    submitting.value = false
+    if (!result) {
+        //價格、庫存變動等錯誤已由 API 層提示，重抓最新資料讓畫面跟著更新
+        await loadData()
+        return
+    }
+    removeMany(payload.items.map(item => item.listingId))
+    await router.push(`/shop/order/${result.orderNo}`)
+}
+
+usePageSeo(() => ({ title: '結帳' }))
+</script>

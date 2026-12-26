@@ -1,6 +1,6 @@
 # 自營購物：上架與商品頁
 
-- 尚未實作的部分（購物車、結帳、訂單、通知信）規劃見 [plans/shop.md](plans/shop.md)。
+- 尚未實作的部分（綠界金流與物流、現金面交、蝦皮 API 同步）規劃見 [plans/shop.md](plans/shop.md)。
 
 ## 商品（`Listing`）與庫存來源
 - 一個商品綁定一筆購買紀錄（`purchaseInfoId` 唯一），庫存以該購買紀錄為準。
@@ -49,8 +49,9 @@
 - 計算與檢查都在 [utils/shopSale.ts](../utils/shopSale.ts)，前端與 server 共用：
   - 可賣件數用 `getSellableQuantity`：已售完為 0，其餘同前台可買數量（`getListingAvailable`），已下架的商品也能賣。
   - 表單檢查用 `parseSaleInput`：賣出欄位沿用購買紀錄白名單 `parsePurchaseInfoInput` 的規則，另檢查數量、通路、日期必填。
-  - 結果用 `planSale`：部分賣出時拆一筆已賣出的購買紀錄（沿用 `splitPurchaseInfo`，對應的完成資訊一起帶過去）並扣商品數量；全部賣出時原紀錄整筆改成已賣出（拆分規定原紀錄至少留 1 件）。賣完時商品改成已售完且數量不動，原紀錄若還有未賣的件數可直接重新上架。
+  - 結果用 `planSale`：部分賣出時拆一筆已賣出的購買紀錄（沿用 `splitPurchaseInfo`，對應的完成資訊一起帶過去）並扣商品數量；全部賣出時原紀錄整筆改成已賣出（拆分規定原紀錄至少留 1 件）。賣完時商品改成已售完且數量不動，原紀錄若還有未賣的件數可直接重新上架；剩下的件數都被其他訂單保留時不算賣完，那些訂單取消或逾期後件數會回到前台。
 - 賣價是單價，預設值用 `getDefaultSalePrice`：選蝦皮帶蝦皮售價（手填或依加價規則），其他通路帶本站售價；手動改過就不再跟著通路變，可按「改回預設售價」。商品同時掛蝦皮、但不是在蝦皮賣出時提醒到蝦皮調整庫存。
+- 購買紀錄拆分與商品數量更新寫在 [server/utils/listingSale.ts](../server/utils/listingSale.ts) 的 `applyListingSale`，手動賣出與訂單確認入帳共用，不要另外複製一份。
 - server 在同一個 interactive transaction 內處理，購買紀錄與商品都用條件式更新（件數、狀態、數量、保留數量與讀取時相同才改），被搶先修改就回 409（部分賣出時傳讀到的件數與狀態給 `splitPurchaseInfo` 一起比對）；回傳更新後的商品與異動的購買紀錄。
 - 開啟賣出彈窗與成功後同步本地商品、購買紀錄用共用 composable [composables/useSellListing.ts](../composables/useSellListing.ts)，呼叫端只提供要同步的商品列表與購買紀錄列表。
 - 賣出通路記在購買紀錄的 `sellingChannel`（本站、蝦皮、面交、其他，代碼見 `SellingChannel`，null 為未記錄）與 `sellingChannelNote`（「其他」的說明，選填、最多 50 字，通路不是其他時一律清空，部分更新時只能跟通路一起送）；顯示用 `getSellingChannelLabel`，購買資訊卡片顯示、修改視窗可改。只在後台使用，不公開。
@@ -62,7 +63,7 @@
 - 前端呼叫集中在 [composables/api/useShopAPI.ts](../composables/api/useShopAPI.ts)：首頁區塊、商品列表、明細走 `useFetchApi`（SSR），其餘用 `fetchApiBase`。
 
 ## 頁面與元件
-- `/shop` 列表、`/shop/[listingId]` 明細、首頁 [components/Home/ShopSection.vue](../components/Home/ShopSection.vue)、`/User/MyModel/Shop` 上架管理、`/terms`、`/privacy`；頁首主選單有「商店」，頭像選單有 owner 的「上架管理」。
+- `/shop` 列表、`/shop/[listingId]` 明細、首頁 [components/Home/ShopSection.vue](../components/Home/ShopSection.vue)、`/User/MyModel/Shop` 上架管理、`/terms`、`/privacy`，購物車與訂單頁面見「購物車與訂單」；頁首主選單有「商店」、右上角有購物車圖示，頭像選單有會員的「我的訂單」與 owner 的「上架管理」「訂單管理」。
 - 商品描述常用訊息範本（`ListingTemplate`）：上架管理頁「上架基礎設置」裡的「常用上架訊息」按鈕開啟列表彈窗 [components/Shop/TemplateListModal.vue](../components/Shop/TemplateListModal.vue) 新增/編輯/刪除，上架彈窗可新增/編輯並點選插入描述游標位置（沒點過編輯區時加在最後）；插入列是共用元件 [components/Shop/TemplateInsertBar.vue](../components/Shop/TemplateInsertBar.vue)（單筆與批次上架彈窗共用）；清單共用 [composables/useListingTemplates.ts](../composables/useListingTemplates.ts) 的同一份清單，編輯彈窗為 [components/Shop/TemplateEditorModal.vue](../components/Shop/TemplateEditorModal.vue)。插入的是內容複本，改/刪範本不影響已上架商品；範本不開放插圖，避免刪商品時清掉範本共用的圖片。API 在 `/api/shop/templates`，限 owner。
 - 上架管理用外層分頁切換「已上架／可上架」（預設已上架），兩個分頁內再各自依狀態分子分頁；外層與子分頁的數量都是篩選後筆數。
 - 已上架的商品依狀態分「上架中／已下架／已售完」子分頁（預設上架中，分頁內依建立時間新到舊）；商品不論狀態都佔用其購買紀錄，刪除商品後該購買紀錄才回到「可上架」。
@@ -92,17 +93,49 @@
 - 僅限面交（`meetupOnly`）的商品頁不顯示超商運費表，改顯示一句面交取貨說明；下單須知傳 `meetup-only` 隱藏超商寄送專用的條目（運費與分箱、超商理賠、超商取貨期限、門市資訊、運送損壞）。新增超商專用的下單須知條目時同樣加上這個判斷；條款頁維持完整內容。
 - 下單須知 [components/Shop/OrderNotice.vue](../components/Shop/OrderNotice.vue) 與運費表 [components/Shop/ShippingFeeTable.vue](../components/Shop/ShippingFeeTable.vue) 是明細頁、條款頁（之後的結帳頁）共用的唯一來源，文案裡的數字從 `SHOP_RULES` 帶入。
 
-## 轉帳匯款（購物車開放前）
-- 匯款帳號不存進系統、不顯示在網站上，一律由賣家在買家聯絡後私下提供；網站只存賣家聯絡資訊。
+## 聯絡賣家
 - 聯絡資訊存 `ShopContactInfo`（LINE ID、Email、電話、聯絡購買訊息開頭 `buyMessage`；全站一筆、id 固定 1），在上架管理「上架基礎設置 → 聯絡資訊」編輯（[components/Shop/ContactInfoModal.vue](../components/Shop/ContactInfoModal.vue)）。
 - 欄位整理與檢查用 [utils/shopContactInfo.ts](../utils/shopContactInfo.ts)：`normalizeContactInfo` 整理輸入、`validateContactInfo` 前後端共用（全部留空即清除設定、訊息開頭限 `BUY_MESSAGE_MAX_LENGTH` 字）、是否有設定一律用 `isContactInfoConfigured`（至少一種聯絡方式，只填訊息開頭不算）。
 - 聯絡賣家彈窗會帶入一段唯讀、可複製的聯絡訊息（Email 連結同時預填主旨與內文），組法集中在 [utils/contactMessage.ts](../utils/contactMessage.ts)：開頭＋商品/模型資料＋「數量：」「取貨方式：面交」。
   - 商品頁聯絡購買用 `buildListingBuyMessage`：開頭為 `buyMessage`，留空用 `DEFAULT_BUY_MESSAGE`；附商品名稱、售價、品牌、商品貨號（`getListingSku`，與蝦皮主商品貨號相同）、商品頁網址；剩餘可買數量（`getListingAvailable`）只有 1 件時數量直接帶 1。
   - 展示頁詢問是否能販售用 `buildModelInquiryMessage`：開頭固定 `INQUIRY_MESSAGE`；附模型展示名稱、品牌、展示頁網址。
 - API：`GET /api/shop/contact-info` 需登入（未登入 401），`PUT` 限 owner；聯絡資訊不放進公開 API 或 SSR 內容，公開明細 API 只帶 `hasContactInfo` 布林。
-- 購物車開放前商品頁不顯示購物車按鈕，購買主按鈕用 [components/Shop/ContactBuyButton.vue](../components/Shop/ContactBuyButton.vue)（「聯絡購買」），商品有剩餘數量且 `hasContactInfo` 為 true 才顯示；已售完改顯示 disabled 的「已售完」按鈕。點按鈕開彈窗時才抓資料。
-- 聯絡賣家彈窗共用 [components/Shop/ContactSellerModal.vue](../components/Shop/ContactSellerModal.vue)（標題、說明文字與組聯絡訊息的函式依情境傳入，含登入檢查、聯絡訊息與聯絡方式複製、防詐聲明），商品頁聯絡購買與展示頁「聯絡賣家詢問」都用它，不要各自重寫。未登入時說明為什麼要登入（防冒充賣家詐騙）並附可展開的防詐聲明，「前往登入」用 `getLoginRoute` 帶上目前頁面，登入後跳回。
+- 商品頁購買主按鈕是「加入購物車」（見下方「購物車與訂單」），旁邊的次要按鈕「聯絡賣家詢問」用 [components/Shop/ContactBuyButton.vue](../components/Shop/ContactBuyButton.vue)，`hasContactInfo` 為 true 才顯示，給下單前想先詢問的買家；已售完改顯示 disabled 的「已售完」按鈕。點按鈕開彈窗時才抓資料。
+- 聯絡賣家彈窗共用 [components/Shop/ContactSellerModal.vue](../components/Shop/ContactSellerModal.vue)（標題、說明文字與組聯絡訊息的函式依情境傳入，含登入檢查、聯絡訊息與聯絡方式複製、防詐聲明），商品頁與展示頁的「聯絡賣家詢問」都用它，不要各自重寫。未登入時說明為什麼要登入（防冒充賣家詐騙）並附可展開的防詐聲明，「前往登入」用 `getLoginRoute` 帶上目前頁面，登入後跳回。
 - 交易安全與防詐聲明 [components/Shop/AntiFraudNotice.vue](../components/Shop/AntiFraudNotice.vue) 是聯絡賣家彈窗、商品明細頁、條款頁共用的唯一來源，調整文案只改這裡。
+
+## 購物車與訂單
+- 付款只有銀行轉帳（面交也要先匯款，不收現金），站長確認入帳後才出貨或面交；付款方式存在 `Order.paymentMethod`（目前只有 `PaymentMethod.匯款`）。
+- 購物車存瀏覽器 localStorage（[composables/useCart.ts](../composables/useCart.ts)，[plugins/cart.client.ts](../plugins/cart.client.ts) 在畫面掛載後讀回，SSR 時為空），未登入也能加入；只存商品 id 與數量，計算與檢查用 [utils/cart.ts](../utils/cart.ts)：讀回時用 `normalizeCart` 清洗、加入用 `addCartItem`（最多到剩餘可買數量）、顯示前用 `reconcileCart` 對最新的公開商品列表核對（買不到的移除、數量超過的調降）。
+- 頁首有購物車圖示（[components/MyHeader/CartButton.vue](../components/MyHeader/CartButton.vue)，件數用 `ClientOnly` 顯示），商品頁主按鈕 [components/Shop/AddToCartButton.vue](../components/Shop/AddToCartButton.vue)。
+- 頁面：`/shop/cart` 購物車（任何人）、`/shop/checkout` 結帳、`/shop/order/[orderNo]` 訂單明細、`/User/Orders` 我的訂單（限登入，見 [utils/restrictedRoutes.ts](../utils/restrictedRoutes.ts)）、`/User/MyModel/Orders` 站長訂單管理；這些頁面不給搜尋引擎收錄。訂單含個資，一律在瀏覽器端抓（[composables/api/useOrderAPI.ts](../composables/api/useOrderAPI.ts)），不走 SSR。
+- 共用計算與檢查在 [utils/order.ts](../utils/order.ts)（前端與 server 共用，有測試）：
+  - 金額用 `calculateOrderAmounts`（運費沿用 `getShippingFee`），購物車有僅限面交的商品時 `getAllowedShippingMethods` 只回面交。
+  - 結帳欄位白名單用 `parseCheckoutInput`：超商必填門市店號與名稱，面交必填希望的區域／時段，手機只收台灣手機（`normalizeMobilePhone`），一律要勾同意條款；一筆最多 `MAX_ORDER_ITEMS` 種、單一商品最多 `MAX_ITEM_QUANTITY` 件。
+  - 狀態流程與誰能做什麼集中在 `ORDER_ACTION_RULES`，判斷一律用 `resolveOrderAction`／`getAvailableOrderActions`，畫面依它決定顯示哪些按鈕，不要各自寫狀態判斷。
+    - 超商：待付款 →（買家回報匯款）待確認入帳 →（站長確認入帳）待出貨 →（填寄件單號）已出貨 →（買家確認收貨或站長標記）已完成。
+    - 面交：待付款 → 待確認入帳 → 待面交（可約定面交時間）→（站長按面交完成）已完成。
+    - 取消：買家只能取消待付款；站長可取消待付款、待確認入帳（買家已匯款時要另外退匯）。退款：待出貨、待面交、已出貨可退款，已完成不能退。
+    - 追加運費（只限超商、一筆一次）：待付款時併入應付總額並重算匯款期限；已匯款後標記 `extraFeePaid = false`，買家回報補匯、站長確認補匯前不能出貨。
+  - 匯款期限 `SHOP_RULES.paymentDeadlineHours`（`getPaymentDeadline`）；待匯款（含待補運費）時才顯示收款帳號（`needsTransfer`）。
+- 庫存：server 流程在 [server/utils/order.ts](../server/utils/order.ts)，全部在 transaction 內用條件式更新，被搶先修改回 409。
+  - 會讀保留數量再寫入的流程（下單、修改商品、修改或拆分已上架的購買紀錄）先用 [server/utils/shopListing.ts](../server/utils/shopListing.ts) 的 `lockListings`（或 `assertReservationKept`）鎖住商品列，避免檢查後才被其他交易加上保留；同一位買家的下單另外用 advisory lock 排隊，平行送出也不會超過待付款筆數上限。批次編輯商品用條件式更新（保留數量與購買紀錄沒變才寫入），被改過的那筆回報失敗。
+  - 建立訂單時金額由 server 依資料庫重新計算，與結帳頁送來的 `expectedTotal` 不同就回 409；每件商品用條件式加上 `reserved`（保留數量），任一件不足整筆失敗。
+  - 取消（買家、站長、逾期）釋放 `reserved`；確認入帳時用 `applyListingSale` 把每件記成本站賣出（賣價為下單單價、賣出日期為確認時間），同時扣掉 `reserved`，並在 `OrderItem` 記下拆出的已賣出紀錄、原狀態與商品數量扣掉的件數。
+  - 退款還原：整筆賣出的原紀錄改回原狀態；拆出的紀錄在原紀錄狀態沒變時併回原紀錄，否則改回原狀態留在可上架清單；併回時商品數量加回、已售完改回上架中。
+  - 逾期未匯款的訂單不靠排程，由 `releaseExpiredOrders` 在讀取訂單、建立訂單時處理；公開商品 API 與上架管理也會呼叫（`throttle`：同一伺服器實例 1 分鐘最多查一次，失敗只記錄錯誤），有釋放就清公開快取。
+  - 已上架的購買紀錄被修改或拆分時，用 `assertReservationKept` 擋掉會動到保留件數的修改（低於保留數量或改成不可上架），寫入後 `syncListingQuantity` 把商品數量調降到不超過件數；判斷用 [utils/shopListing.ts](../utils/shopListing.ts) 的 `getReservationConflict`、`getSyncedListingQuantity`。
+- 訂單明細 `OrderItem` 是下單當下的快照（標題、單價、圖片路徑與種類），商品之後改價或刪除不影響訂單；顯示用共用元件 [components/Shop/Order/ItemList.vue](../components/Shop/Order/ItemList.vue)、金額 [AmountSummary.vue](../components/Shop/Order/AmountSummary.vue)、收件與取貨 [DeliveryInfo.vue](../components/Shop/Order/DeliveryInfo.vue)（`masked` 遮罩姓名與手機）、狀態標籤 [StatusBadge.vue](../components/Shop/Order/StatusBadge.vue)，買家與站長頁面共用；時間顯示一律用 `formatOrderTime`（台灣時間）。
+- 買家訂單頁顯示收款帳號 [PaymentInfoCard.vue](../components/Shop/Order/PaymentInfoCard.vue)，回報匯款／補匯用 [TransferReportModal.vue](../components/Shop/Order/TransferReportModal.vue)（檢查用 `parseTransferReport`）；狀態說明用 `getBuyerOrderHint`。
+- 站長訂單管理依「待處理／待付款／已出貨／已完成／取消／退款／全部」分頁（分頁與搜尋關鍵字同步到網址 `tab`、`q`），卡片 [AdminCard.vue](../components/Shop/Order/AdminCard.vue) 個資預設遮罩；所有站長動作共用 [AdminActionModal.vue](../components/Shop/Order/AdminActionModal.vue)（依動作顯示說明與欄位），商品同時掛蝦皮時在確認入帳與退款提醒調整蝦皮庫存。
+- 收款帳號存 `ShopPaymentInfo`（全站一筆、id 固定 1），在上架管理「上架基礎設置 → 收款帳號」編輯（[components/Shop/PaymentInfoModal.vue](../components/Shop/PaymentInfoModal.vue)），整理與檢查用 [utils/shopPaymentInfo.ts](../utils/shopPaymentInfo.ts)；四個欄位都填（`isPaymentInfoConfigured`）才能下單。
+- API（訂單相關回應一律 `Cache-Control: no-store`）：
+  - 登入者：`GET /api/shop/checkout-status`（只回收款帳號是否設定的布林值與待付款訂單數）、`POST /api/shop/orders`（建立訂單）、`GET /api/shop/orders`（本人訂單）、`GET /api/shop/orders/[orderNo]`（本人訂單明細，待匯款時附收款帳號）、`POST /api/shop/orders/[orderNo]/action`（買家動作）。userId 與通知信 Email 一律取自登入 token，查詢都加上 `userId` 條件，別人的訂單回 404。
+  - 站長：`GET /api/shop/admin/orders`、`POST /api/shop/admin/orders/[orderNo]/action`、`GET`/`PUT /api/shop/payment-info`，第一行呼叫 `requireOwner`。
+  - 訂單編號 `formatOrderNo`（日期＋8 碼隨機碼，server 用 `crypto` 產生），路由參數用 `isValidOrderNo` 驗證。
+  - 濫用防護：建立訂單與訂單動作有頻率限制（[server/utils/memberRateLimit.ts](../server/utils/memberRateLimit.ts)），每人同時最多 `MAX_PENDING_ORDERS` 筆待付款訂單。
+- 通知信：Gmail SMTP（環境變數 `GMAIL_USER`、`GMAIL_APP_PASSWORD`，放 server 端 runtimeConfig；沒設定就不寄，訂單照常運作），寄送在 [server/utils/orderMail.ts](../server/utils/orderMail.ts)，內容在 [utils/orderMail.ts](../utils/orderMail.ts) 的 `buildOrderMail`（純文字、主旨去掉換行）。哪個動作寄給誰見 `ACTION_MAILS`；買家的信只寄到下單帳號的 Email，站長的信寄到 `OWNER_EMAIL`；寄信失敗只記錄錯誤，不影響訂單操作；SMTP 連線設短逾時，整批寄信最多等幾秒就先回應 API，避免 serverless 函式逾時讓買家以為下單失敗而重送。
+- 建表 SQL 在 [prisma/sql/shop-orders.sql](../prisma/sql/shop-orders.sql)（含開啟 RLS），部署前先在 Supabase 執行。
 
 ## 運費
 - 費率表放 [data/shop.ts](../data/shop.ts) 的 `SHIPPING_FEE_TABLE`，計算用 [utils/shippingFee.ts](../utils/shippingFee.ts) 的 `getShippingFee`（面交免運、超商依商品總額級距整筆收一次），表格顯示用 `getShippingFeeRows`；超商調價只改設定檔。

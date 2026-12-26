@@ -1,3 +1,5 @@
+import type { Ref } from "vue"
+
 // 篩選/排序/分頁狀態與網址 query 互轉用的純函式；網址內容由使用者控制，一律驗證後才採用
 
 export type RawQueryValue = string | null | (string | null)[] | undefined
@@ -47,4 +49,17 @@ export function isSameQuery(a: Record<string, RawQueryValue>, b: Record<string, 
         if (JSON.stringify(a[key] ?? null) !== JSON.stringify(b[key] ?? null)) return false
     }
     return true
+}
+
+// 分頁標籤（以索引記在 state）同步到網址：網址存分頁名稱，只接受 labels 內的值，預設第一個分頁不寫進網址
+export function tabQueryField(state: Ref<number>, labels: string[]) {
+  return {
+    state,
+    defaultValue: 0,
+    fromQuery: (raw: RawQueryValue) => {
+      const label = readQueryOption(raw, labels)
+      return label === undefined ? undefined : labels.indexOf(label)
+    },
+    toQuery: (index: number) => labels[index],
+  }
 }

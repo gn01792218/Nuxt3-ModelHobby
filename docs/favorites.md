@@ -1,6 +1,6 @@
 # 收藏功能（Favorite）
 
-- 目前唯一開放「所有登入者」（不限 owner，見 [docs/model-permissions.md](model-permissions.md)）寫入的功能：`server/api/favorites/[modelId].post.ts`/`.delete.ts` 不呼叫 `requireOwner`，改用 `serverSupabaseUser` 解析登入者，userId 一律取自 token、不信任前端傳入值，並呼叫 `enforceFavoriteRateLimit` 限制頻率（超過回 429，前端樂觀更新會自動復原）；新增其他「一般會員可寫入」的 API 時比照這個模式並加上頻率限制。
+- 開放「所有登入者」（不限 owner，見 [docs/model-permissions.md](model-permissions.md)）寫入的功能：`server/api/favorites/[modelId].post.ts`/`.delete.ts` 不呼叫 `requireOwner`，改用 `serverSupabaseUser` 解析登入者，userId 一律取自 token、不信任前端傳入值，並呼叫 `enforceFavoriteRateLimit` 限制頻率（超過回 429，前端樂觀更新會自動復原）；下單與買家訂單動作也比照這個模式（見 [shop.md](shop.md)），新增其他「一般會員可寫入」的 API 時同樣比照並加上頻率限制。
 - 收藏數量/是否收藏一律呼叫 [composables/useFavorite.ts](../composables/useFavorite.ts) 的 `favoriteCount`/`isFavoritedByMe`，不要自己算 `favorites.length` 或比對 `userId`。
 - `toggleFavorite` 用樂觀更新（先改 store 再打 API，失敗才復原原本的收藏名單）並用模組層級的 `pendingModelIds` 鎖擋重複點擊；之後新增類似的即時互動時延用這個模式，不要每次都等 API 回應才更新畫面。
 - 愛心顯示分兩種元件：可點擊收藏/取消收藏用 [components/FavoriteButton.vue](../components/FavoriteButton.vue)；純顯示、不能互動用 [components/FavoriteBadge.vue](../components/FavoriteBadge.vue)（`variant` 為 `heart` 預設或 `flame`）。首頁「熱門排行」等瀏覽情境只能用 `FavoriteBadge`，避免使用者在排行榜/輪播上誤觸收藏。

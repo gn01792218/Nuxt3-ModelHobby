@@ -1,0 +1,168 @@
+import { describe, expect, it } from 'vitest'
+import { ShippingMethod } from '~/data/shop'
+import { OrderAction, OrderStatus } from '~/types/order'
+import {
+  MAX_ITEM_QUANTITY, MAX_ORDER_ITEMS, calculateOrderAmounts, formatOrderNo, getAllowedShippingMethods, getAvailableOrderActions, getBuyerOrderHint,
+  getOrderActionLabel, getPaymentDeadline, isOrderExpired, isValidOrderNo, maskName, maskPhone, needsTransfer, normalizeMobilePhone, parseCartItems,
+  parseCheckoutInput, parseExtraShippingFee, parseTrackingNo, parseTransferReport, resolveOrderAction,
+} from '~/utils/order'
+import { buildOrder } from '../fixtures/orders'
+
+const validCheckout = {
+  items: [{ listingId: 1, quantity: 1 }],
+  shippingMethod: ShippingMethod.SEVEN_ELEVEN,
+  receiverName: ' 王小明 ',
+  receiverPhone: '0912-345-678',
+  cvsStoreId: '123456',
+  cvsStoreName: '測試門市',
+  meetupNote: '不該帶進去',
+  note: '',
+  agreeTerms: true,
+  expectedTotal: 1060,
+}
+
+describe('resolveOrderAction', () => {
+  it('買家回報匯款後變成待確認入帳，站長不能代為回報', () => {
+    const order = buildOrder()
+    expect(resolveOrderAction(order, OrderAction.回報匯款, 'buyer').data).toBe(OrderStatus.待確認入帳)
+    expect(resolveOrderAction(order, OrderAction.回報匯款, 'owner').error).toBeDefined()
+  })
+  it('確認入帳後超商訂單待出貨、面交訂單待面交', () => {
+    const paid = buildOrder({ status: OrderStatus.待確認入帳 })
+    expect(resolveOrderAction(paid, OrderAction.確認入帳, 'owner').data).toBe(OrderStatus.待出貨)
+    expect(resolveOrderAction({ ...paid, shippingMethod: ShippingMethod.面交 }, OrderAction.確認入帳, 'owner').data).toBe(OrderStatus.待面交)
+  })
+  it('買家只能取消待付款的訂單', () => {
+    expect(resolveOrderAction(buildOrder(), OrderAction.買家取消, 'buyer').data).toBe(OrderStatus.已取消)
+    expect(resolveOrderAction(buildOrder({ status: OrderStatus.待確認入帳 }), OrderAction.買家取消, 'buyer').error).toBeDefined()
+  })
+  it('追加運費待補匯時不能出貨', () => {
+    const order = buildOrder({ status: OrderStatus.待出貨, extraShippingFee: 60, extraFeePaid: false })
+    expect(resolveOrderAction(order, OrderAction.出貨, 'owner').error).toContain('補匯')
+    expect(resolveOrderAction({ ...order, extraFeePaid: true }, OrderAction.出貨, 'owner').data).toBe(OrderStatus.已出貨)
+  })
+  it('面交訂單不能追加運費，同一筆訂單只能追加一次', () => {
+    expect(resolveOrderAction(buildOrder({ shippingMethod: ShippingMethod.面交 }), OrderAction.追加運費, 'owner').error).toBeDefined()
+    expect(resolveOrderAction(buildOrder({ extraShippingFee: 60 }), OrderAction.追加運費, 'owner').error).toBeDefined()
+    expect(resolveOrderAction(buildOrder(), OrderAction.追加運費, 'owner').data).toBe(OrderStatus.待付款)
+  })
+  it('退款只限已確認入帳、尚未完成的訂單', () => {
+    expect(resolveOrderAction(buildOrder({ status: OrderStatus.待出貨 }), OrderAction.退款, 'owner').data).toBe(OrderStatus.已退款)
+    expect(resolveOrderAction(buildOrder({ status: OrderStatus.已完成 }), OrderAction.退款, 'owner').error).toBeDefined()
+    expect(resolveOrderAction(buildOrder(), OrderAction.退款, 'owner').error).toBeDefined()
+  })
+  it('只有面交訂單能約定面交時間', () => {
+    expect(resolveOrderAction(buildOrder({ status: OrderStatus.待面交 }), OrderAction.約定面交, 'owner').error).toBeDefined()
+    expect(resolveOrderAction(buildOrder({ status: OrderStatus.待面交, shippingMethod: ShippingMethod.面交 }), OrderAction.約定面交, 'owner').data).toBe(OrderStatus.待面交)
+  })
+  it('列出目前可執行的動作', () => {
+    expect(getAvailableOrderActions(buildOrder(), 'buyer')).toEqual([OrderAction.回報匯款, OrderAction.買家取消])
+    expect(getAvailableOrderActions(buildOrder({ status: OrderStatus.已取消 }), 'owner')).toEqual([OrderAction.站長備註])
+  })
+  it('動作名稱用中文鍵名', () => {
+    expect(getOrderActionLabel(OrderAction.確認入帳)).toBe('確認入帳')
+  })
+})
+
+describe('訂單金額與取貨方式', () => {
+  it('面交免運，超商依商品總額級距整筆收一次', () => {
+    const lines = [{ unitPrice: 600, quantity: 2 }, { unitPrice: 300, quantity: 1 }]
+    expect(calculateOrderAmounts(lines, ShippingMethod.面交)).toEqual({ itemsTotal: 1500, shippingFee: 0, total: 1500 })
+    expect(calculateOrderAmounts(lines, ShippingMethod.SEVEN_ELEVEN)).toEqual({ itemsTotal: 1500, shippingFee: 70, total: 1570 })
+  })
+  it('有僅限面交的商品時只能選面交', () => {
+    expect(getAllowedShippingMethods([{ meetupOnly: false }, { meetupOnly: true }])).toEqual([ShippingMethod.面交])
+    expect(getAllowedShippingMethods([{ meetupOnly: false }])).toHaveLength(3)
+  })
+})
+
+describe('匯款期限', () => {
+  it('下單後 24 小時到期，只有待付款會逾期', () => {
+    const deadline = getPaymentDeadline(new Date('2026-12-26T00:00:00Z'))
+    expect(deadline.toISOString()).toBe('2026-12-27T00:00:00.000Z')
+    const now = new Date('2026-12-27T00:00:01Z')
+    expect(isOrderExpired(buildOrder({ expiresAt: deadline.toISOString() }), now)).toBe(true)
+    expect(isOrderExpired(buildOrder({ status: OrderStatus.待確認入帳, expiresAt: deadline.toISOString() }), now)).toBe(false)
+    expect(isOrderExpired(buildOrder({ expiresAt: deadline.toISOString() }), new Date('2026-12-26T12:00:00Z'))).toBe(false)
+  })
+  it('待付款或待補運費時才顯示收款帳號', () => {
+    expect(needsTransfer(buildOrder())).toBe(true)
+    expect(needsTransfer(buildOrder({ status: OrderStatus.待出貨 }))).toBe(false)
+    expect(needsTransfer(buildOrder({ status: OrderStatus.待出貨, extraFeePaid: false }))).toBe(true)
+  })
+})
+
+describe('parseCheckoutInput', () => {
+  it('超商訂單整理姓名與手機，不帶面交說明', () => {
+    const result = parseCheckoutInput(validCheckout)
+    expect(result.error).toBeUndefined()
+    expect(result.data).toMatchObject({ receiverName: '王小明', receiverPhone: '0912345678', cvsStoreId: '123456', meetupNote: null, note: null })
+  })
+  it('面交訂單必填希望的區域時段，不帶門市', () => {
+    const meetup = { ...validCheckout, shippingMethod: ShippingMethod.面交, meetupNote: '' }
+    expect(parseCheckoutInput(meetup).error).toContain('面交')
+    const result = parseCheckoutInput({ ...meetup, meetupNote: '台中火車站' })
+    expect(result.data).toMatchObject({ meetupNote: '台中火車站', cvsStoreId: null, cvsStoreName: null })
+  })
+  it('擋下不合法的欄位', () => {
+    expect(parseCheckoutInput({ ...validCheckout, receiverPhone: '02-12345678' }).error).toContain('手機')
+    expect(parseCheckoutInput({ ...validCheckout, cvsStoreId: 'abc' }).error).toContain('店號')
+    expect(parseCheckoutInput({ ...validCheckout, agreeTerms: false }).error).toContain('同意')
+    expect(parseCheckoutInput({ ...validCheckout, shippingMethod: '宅配' }).error).toContain('取貨方式')
+    expect(parseCheckoutInput({ ...validCheckout, receiverName: '王\u0000明' }).error).toContain('不允許')
+    expect(parseCheckoutInput({ ...validCheckout, expectedTotal: -1 }).error).toBeDefined()
+  })
+  it('商品清單檢查數量、重複與種類上限', () => {
+    expect(parseCartItems([]).error).toBeDefined()
+    expect(parseCartItems([{ listingId: 1, quantity: 0 }]).error).toBeDefined()
+    expect(parseCartItems([{ listingId: 1, quantity: MAX_ITEM_QUANTITY + 1 }]).error).toBeDefined()
+    expect(parseCartItems([{ listingId: 1, quantity: 1 }, { listingId: 1, quantity: 2 }]).error).toContain('重複')
+    expect(parseCartItems(Array.from({ length: MAX_ORDER_ITEMS + 1 }, (_, index) => ({ listingId: index + 1, quantity: 1 }))).error).toBeDefined()
+  })
+})
+
+describe('訂單動作的輸入檢查', () => {
+  const now = new Date('2026-12-26T12:00:00Z')
+  it('匯款回報要 5 位數字與不晚於現在的時間', () => {
+    expect(parseTransferReport({ transferLast5: '12345', transferAt: '2026-12-26T10:00:00Z' }, now).data?.last5).toBe('12345')
+    expect(parseTransferReport({ transferLast5: '1234', transferAt: '2026-12-26T10:00:00Z' }, now).error).toBeDefined()
+    expect(parseTransferReport({ transferLast5: '12345', transferAt: '2026-12-27T10:00:00Z' }, now).error).toContain('晚於')
+  })
+  it('寄件單號可多個、以逗號分隔', () => {
+    expect(parseTrackingNo('F12345678，F87654321').data).toBe('F12345678, F87654321')
+    expect(parseTrackingNo('<script>').error).toBeDefined()
+    expect(parseTrackingNo('').error).toBeDefined()
+  })
+  it('追加運費限正整數與上限', () => {
+    expect(parseExtraShippingFee('60').data).toBe(60)
+    expect(parseExtraShippingFee(0).error).toBeDefined()
+    expect(parseExtraShippingFee(1.5).error).toBeDefined()
+  })
+  it('手機只接受台灣手機號碼', () => {
+    expect(normalizeMobilePhone('0912 345 678')).toBe('0912345678')
+    expect(normalizeMobilePhone('+886912345678')).toBeNull()
+  })
+})
+
+describe('訂單編號與個資遮罩', () => {
+  it('訂單編號為日期加 8 碼隨機碼', () => {
+    const orderNo = formatOrderNo(new Date(2026, 11, 26), new Uint8Array([0, 1, 2, 3, 4, 5, 6, 31]))
+    expect(orderNo).toBe('261226-ABCDEFG9')
+    expect(isValidOrderNo(orderNo)).toBe(true)
+    expect(isValidOrderNo('261226-abcdefgh')).toBe(false)
+    expect(isValidOrderNo('../261226-ABCDEFGH')).toBe(false)
+  })
+  it('姓名與手機遮罩', () => {
+    expect(maskName('王小明')).toBe('王＊明')
+    expect(maskName('王明')).toBe('王＊')
+    expect(maskPhone('0912345678')).toBe('0912***678')
+  })
+})
+
+describe('getBuyerOrderHint', () => {
+  it('依狀態與待補運費提示買家', () => {
+    expect(getBuyerOrderHint(buildOrder())).toContain('回報匯款')
+    expect(getBuyerOrderHint(buildOrder({ status: OrderStatus.待出貨, extraFeePaid: false }))).toContain('補匯')
+    expect(getBuyerOrderHint(buildOrder({ status: OrderStatus.待面交, shippingMethod: ShippingMethod.面交 }))).toContain('面交')
+  })
+})

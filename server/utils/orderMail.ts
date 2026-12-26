@@ -1,0 +1,77 @@
+import nodemailer from 'nodemailer'
+import type { Transporter } from 'nodemailer'
+import { prisma } from '@/server/utils/prisma'
+import { buildOrderMail, OrderMailEvent } from '~/utils/orderMail'
+import { normalizePaymentInfo } from '~/utils/shopPaymentInfo'
+import type { Order } from '~/types/order'
+
+// 訂單通知信：Gmail SMTP（runtimeConfig 的 gmailUser/gmailAppPassword，只放 server 端）
+// 寄信失敗或沒設定只記錄錯誤，不影響訂單操作；買家的信只寄到下單帳號的 Email（receiverEmail 取自登入 token），不寄到使用者自填的地址
+let transporter: Transporter | null = null
+// SMTP 卡住時不能拖住 API（serverless 函式有執行時限，逾時會讓買家以為下單失敗而重送）：連線設短逾時，整批寄信最多等 MAIL_WAIT_MS 就先回應
+const SMTP_TIMEOUT_MS = 5000
+const MAIL_WAIT_MS = 6000
+
+function getTransporter() {
+    const { gmailUser, gmailAppPassword } = useRuntimeConfig()
+    if (!gmailUser || !gmailAppPassword) return null
+    transporter ??= nodemailer.createTransport({
+        service: 'gmail',
+        connectionTimeout: SMTP_TIMEOUT_MS,
+        greetingTimeout: SMTP_TIMEOUT_MS,
+        socketTimeout: SMTP_TIMEOUT_MS,
+        auth: { user: gmailUser as string, pass: gmailAppPassword as string },
+    })
+    return transporter
+}
+
+const OWNER_EVENTS = new Set([
+    OrderMailEvent.站長新訂單,
+    OrderMailEvent.站長收到匯款回報,
+    OrderMailEvent.站長訂單取消,
+    OrderMailEvent.站長收到補匯回報,
+    OrderMailEvent.站長買家確認收貨,
+])
+// 內文要附收款帳號的事件
+const PAYMENT_EVENTS = new Set([OrderMailEvent.下單, OrderMailEvent.追加運費])
+
+type MailOrder = Parameters<typeof buildOrderMail>[1] & Pick<Order, 'receiverEmail'>
+
+export async function sendOrderMails(events: OrderMailEvent[], order: MailOrder) {
+    const mailer = getTransporter()
+    if (!mailer || !events.length) return
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const timeout = new Promise<void>((resolve) => {
+        timer = setTimeout(() => {
+            console.error('[orderMail] 寄送通知信逾時，先回應請求', order.orderNo)
+            resolve()
+        }, MAIL_WAIT_MS)
+    })
+    await Promise.race([deliver(mailer, events, order), timeout])
+    clearTimeout(timer)
+}
+
+async function deliver(mailer: Transporter, events: OrderMailEvent[], order: MailOrder) {
+    const { gmailUser, ownerEmail, public: { siteUrl } } = useRuntimeConfig()
+    try {
+        const paymentInfo = events.some(event => PAYMENT_EVENTS.has(event))
+            ? normalizePaymentInfo(await prisma.shopPaymentInfo.findUnique({ where: { id: 1 } }))
+            : null
+        const results = await Promise.allSettled(events.map(async (event) => {
+            const isOwner = OWNER_EVENTS.has(event)
+            const to = isOwner ? ownerEmail : order.receiverEmail
+            if (!to) return
+            const orderUrl = isOwner
+                ? `${siteUrl}/User/MyModel/Orders?tab=${encodeURIComponent('全部')}&q=${order.orderNo}`
+                : `${siteUrl}/shop/order/${order.orderNo}`
+            const { subject, text } = buildOrderMail(event, order, { orderUrl, paymentInfo })
+            await mailer.sendMail({ from: `模時間 <${gmailUser}>`, to: to as string, subject, text })
+        }))
+        for (const result of results) {
+            if (result.status === 'rejected') console.error('[orderMail] 寄送通知信失敗', result.reason)
+        }
+    }
+    catch (error) {
+        console.error('[orderMail] 寄送通知信失敗', error)
+    }
+}

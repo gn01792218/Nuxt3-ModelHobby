@@ -1,0 +1,410 @@
+import { randomBytes } from 'node:crypto'
+import type { H3Event } from 'h3'
+import type { Prisma } from '@prisma/client'
+import { serverSupabaseUser } from '#supabase/server'
+import { prisma } from '@/server/utils/prisma'
+import { applyListingSale } from '@/server/utils/listingSale'
+import { lockListings } from '@/server/utils/shopListing'
+import { sendOrderMails } from '@/server/utils/orderMail'
+import { ModelStatus, Currency } from '~/types/model'
+import { SellingChannel } from '~/types/purchaseInfo'
+import { ListingStatus } from '~/types/shop'
+import { OrderAction, OrderStatus, PaymentMethod, type AdminOrder, type Order, type OrderActor, type OrderItemImageType } from '~/types/order'
+import { OrderMailEvent } from '~/utils/orderMail'
+import {
+    MAX_PENDING_ORDERS, ORDER_ACTION_RULES, ORDER_TEXT_MAX_LENGTH, calculateOrderAmounts, cleanOrderText, formatOrderNo, getAllowedShippingMethods,
+    getPaymentDeadline, isOrderAction, isOrderOpen, isValidOrderNo, needsTransfer, parseExtraShippingFee, parseTrackingNo, parseTransferReport, releasesReservation, resolveOrderAction,
+    type CheckoutInput,
+} from '~/utils/order'
+import { canListPurchaseInfo, getListingAvailable, getListingImages, getListingTitle, isListingPurchasable } from '~/utils/shopListing'
+import { isPaymentInfoConfigured, normalizePaymentInfo } from '~/utils/shopPaymentInfo'
+
+// 訂單（購物車結帳）的 server 端流程：建立時保留商品數量（Listing.reserved），確認入帳時才把購買紀錄改成已賣出，取消時釋放保留、退款時還原
+// 一律在 transaction 內用條件式更新，資料在讀取後被改過就回 409；規則見 docs/shop.md「購物車與訂單」
+
+const orderItemSelect = {
+    id: true, listingId: true, modelId: true, title: true, unitPrice: true, quantity: true, image: true, imageType: true, meetupOnly: true,
+} as const
+
+// 下單者看得到的欄位：不含站長備註、下單者 id 與庫存來源
+export const orderSelect = {
+    id: true, orderNo: true, status: true, itemsTotal: true, shippingFee: true, extraShippingFee: true, extraFeeNote: true, extraFeePaid: true,
+    extraTransferLast5: true, extraTransferAt: true, total: true, receiverName: true, receiverPhone: true, receiverEmail: true, shippingMethod: true,
+    paymentMethod: true, cvsStoreId: true, cvsStoreName: true, meetupNote: true, meetupDate: true, trackingNo: true, transferLast5: true, transferAt: true,
+    paidAt: true, expiresAt: true, shippedAt: true, completedAt: true, cancelledAt: true, cancelReason: true, note: true, createdAt: true,
+    items: { select: orderItemSelect, orderBy: { id: 'asc' } },
+} as const
+
+export const adminOrderSelect = {
+    ...orderSelect,
+    userId: true,
+    adminNote: true,
+    items: {
+        select: { ...orderItemSelect, sourcePurchaseInfoId: true, soldPurchaseInfoId: true, listing: { select: { alsoOnShopee: true } } },
+        orderBy: { id: 'asc' },
+    },
+} as const
+
+type AdminOrderRow = Prisma.OrderGetPayload<{ select: typeof adminOrderSelect }>
+export function toAdminOrder(row: AdminOrderRow): AdminOrder {
+    return {
+        ...row,
+        items: row.items.map(({ listing, ...item }) => ({ ...item, alsoOnShopee: listing?.alsoOnShopee ?? false })),
+    } as unknown as AdminOrder
+}
+
+// 訂單含收件人個資：回應一律不快取
+export function setNoStore(event: H3Event) {
+    setResponseHeader(event, 'Cache-Control', 'no-store')
+}
+
+export async function requireUser(event: H3Event) {
+    const user = await serverSupabaseUser(event).catch(() => null)
+    if (!user) throw createError({ statusCode: 401, message: '請先登入' })
+    return user
+}
+
+// 訂單明細回應：待匯款（含待補運費）時才附上收款帳號
+export async function getOrderDetailResponse(orderNo: string, userId: string) {
+    const [order, paymentInfo] = await prisma.$transaction([
+        prisma.order.findFirst({ where: { orderNo, userId }, select: orderSelect }),
+        prisma.shopPaymentInfo.findUnique({ where: { id: 1 } }),
+    ])
+    if (!order) throw createError({ statusCode: 404, message: '找不到這筆訂單' })
+    const showPayment = isOrderOpen(order.status) && needsTransfer(order)
+    return { order: order as unknown as Order, paymentInfo: showPayment ? normalizePaymentInfo(paymentInfo) : null }
+}
+
+// 釋放訂單保留的商品數量（取消、逾期）
+async function releaseReservations(tx: Prisma.TransactionClient, items: { listingId: number | null, quantity: number }[]) {
+    for (const item of items) {
+        if (!item.listingId) continue
+        await tx.listing.updateMany({
+            where: { id: item.listingId, reserved: { gte: item.quantity } },
+            data: { reserved: { decrement: item.quantity } },
+        })
+    }
+}
+
+const mailOrderSelect = { ...orderSelect, items: { select: { title: true, unitPrice: true, quantity: true, listingId: true } } } as const
+
+// 待付款超過匯款期限的訂單自動取消並釋放保留數量（不依賴排程，在讀取商品/訂單時順便處理）
+// throttle：公開商品 API 每次請求都會呼叫，同一個伺服器實例 1 分鐘內只查一次，失敗只記錄錯誤、不擋住商品頁
+let lastExpiryCheckAt = 0
+export async function releaseExpiredOrders(options: { throttle?: boolean } = {}) {
+    const now = new Date()
+    if (options.throttle) {
+        if (now.getTime() - lastExpiryCheckAt < 60_000) return 0
+        lastExpiryCheckAt = now.getTime()
+        return await cancelExpiredOrders(now).catch((error) => {
+            console.error('[order] 處理逾期訂單失敗', error)
+            return 0
+        })
+    }
+    return await cancelExpiredOrders(now)
+}
+
+async function cancelExpiredOrders(now: Date) {
+    const expired = await prisma.order.findMany({
+        where: { status: OrderStatus.待付款, expiresAt: { lte: now } },
+        select: mailOrderSelect,
+        take: 20,
+    })
+    const cancelled: typeof expired = []
+    for (const order of expired) {
+        const cancelReason = '超過匯款期限未回報匯款，系統自動取消'
+        const done = await prisma.$transaction(async (tx) => {
+            const { count } = await tx.order.updateMany({
+                where: { id: order.id, status: OrderStatus.待付款 },
+                data: { status: OrderStatus.已取消, cancelledAt: now, cancelReason },
+            })
+            if (!count) return false
+            await releaseReservations(tx, order.items)
+            return true
+        }, { timeout: 15000 })
+        if (done) cancelled.push({ ...order, status: OrderStatus.已取消, cancelReason })
+    }
+    if (!cancelled.length) return 0
+    //讀取 API 不會觸發寫入後的快取清除，要自己清，前台才會看到釋放出來的數量；通知信一起寄，不逐筆等待
+    await Promise.all([
+        clearPublicCache(),
+        ...cancelled.map(order => sendOrderMails([OrderMailEvent.逾期取消], order as never)),
+    ])
+    return cancelled.length
+}
+
+function getOrderItemImage(listing: Parameters<typeof getListingImages>[0] & { model: { main_img: string | null } }): { image: string | null, imageType: OrderItemImageType | null } {
+    const finish = getListingImages(listing)[0]
+    if (finish) return { image: finish, imageType: 'finish' }
+    if (listing.model.main_img) return { image: listing.model.main_img, imageType: 'main' }
+    return { image: null, imageType: null }
+}
+
+// 建立訂單：檢查庫存、重新計算金額（不採用前端傳來的價格），條件式加上保留數量；任一件不足整筆失敗
+export async function createOrder(user: { id: string, email?: string | null }, input: CheckoutInput) {
+    if (!user.email) throw createError({ statusCode: 400, message: '帳號沒有 Email，無法下單' })
+    await releaseExpiredOrders()
+    const created = await prisma.$transaction(async (tx) => {
+        const paymentInfo = await tx.shopPaymentInfo.findUnique({ where: { id: 1 } })
+        if (!isPaymentInfoConfigured(paymentInfo)) throw createError({ statusCode: 409, message: '賣家尚未設定收款帳號，暫時無法下單' })
+        //同一位買家的下單排隊處理，平行送出也不會超過待付款筆數上限；商品列先上鎖，讀到的庫存與保留數在寫入前不會被改掉
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`shop-order:${user.id}`}))`
+        await lockListings(tx, input.items.map(item => item.listingId))
+        const pending = await tx.order.count({ where: { userId: user.id, status: OrderStatus.待付款 } })
+        if (pending >= MAX_PENDING_ORDERS) throw createError({ statusCode: 409, message: `同時最多 ${MAX_PENDING_ORDERS} 筆待付款訂單，請先完成匯款或取消其他訂單` })
+
+        const listings = await tx.listing.findMany({
+            where: { id: { in: input.items.map(item => item.listingId) } },
+            include: {
+                model: { select: { name_zh: true, display_name: true, main_img: true } },
+                purchaseInfo: { select: { id: true, status: true, amount: true, finishInfo: { select: { id: true, gallery: true } } } },
+            },
+        })
+        const lines = input.items.map((item) => {
+            const listing = listings.find(row => row.id === item.listingId)
+            if (!listing || !isListingPurchasable(listing as never)) {
+                throw createError({ statusCode: 409, message: `${listing ? `「${getListingTitle(listing as never)}」` : '有商品'}已售完或下架，請回購物車確認` })
+            }
+            const available = getListingAvailable(listing as never)
+            if (item.quantity > available) throw createError({ statusCode: 409, message: `「${getListingTitle(listing as never)}」只剩 ${available} 件，請回購物車調整數量` })
+            return { listing, quantity: item.quantity, unitPrice: listing.price, meetupOnly: listing.meetupOnly }
+        })
+        if (!getAllowedShippingMethods(lines).includes(input.shippingMethod)) {
+            throw createError({ statusCode: 400, message: '購物車裡有僅限面交的商品，只能選擇面交' })
+        }
+        const amounts = calculateOrderAmounts(lines, input.shippingMethod)
+        if (amounts.total !== input.expectedTotal) {
+            throw createError({ statusCode: 409, message: '商品價格或運費有變動，請回購物車重新確認金額' })
+        }
+
+        for (const { listing, quantity } of lines) {
+            const { count } = await tx.listing.updateMany({
+                where: {
+                    id: listing.id,
+                    status: ListingStatus.上架中,
+                    quantity: listing.quantity,
+                    reserved: listing.reserved,
+                    purchaseInfo: { is: { amount: listing.purchaseInfo.amount, status: listing.purchaseInfo.status } },
+                },
+                data: { reserved: { increment: quantity } },
+            })
+            if (!count) throw createError({ statusCode: 409, message: `「${getListingTitle(listing as never)}」剛被其他人購買或修改，請回購物車確認` })
+        }
+
+        const now = new Date()
+        return await tx.order.create({
+            data: {
+                orderNo: formatOrderNo(now, new Uint8Array(randomBytes(8))),
+                userId: user.id,
+                status: OrderStatus.待付款,
+                ...amounts,
+                receiverName: input.receiverName,
+                receiverPhone: input.receiverPhone,
+                receiverEmail: user.email!,
+                shippingMethod: input.shippingMethod,
+                paymentMethod: PaymentMethod.匯款,
+                cvsStoreId: input.cvsStoreId,
+                cvsStoreName: input.cvsStoreName,
+                meetupNote: input.meetupNote,
+                note: input.note,
+                expiresAt: getPaymentDeadline(now),
+                items: {
+                    create: lines.map(({ listing, quantity, unitPrice, meetupOnly }) => ({
+                        listingId: listing.id,
+                        modelId: listing.modelId,
+                        sourcePurchaseInfoId: listing.purchaseInfoId,
+                        title: getListingTitle(listing as never),
+                        unitPrice,
+                        quantity,
+                        meetupOnly,
+                        ...getOrderItemImage(listing as never),
+                    })),
+                },
+            },
+            select: mailOrderSelect,
+        })
+    }, { timeout: 15000 })
+    await sendOrderMails([OrderMailEvent.下單, OrderMailEvent.站長新訂單], created as never)
+    return created.orderNo
+}
+
+// 確認入帳：每件商品從購買紀錄記一筆本站賣出（賣價為下單單價），同時釋放保留數量；記下拆出的紀錄與原狀態供退款還原
+async function confirmOrderPayment(tx: Prisma.TransactionClient, items: Prisma.OrderItemGetPayload<object>[], now: Date) {
+    for (const item of items) {
+        const listing = item.listingId ? await tx.listing.findUnique({ where: { id: item.listingId }, include: { purchaseInfo: true } }) : null
+        if (!listing || listing.purchaseInfoId !== item.sourcePurchaseInfoId) {
+            throw createError({ statusCode: 409, message: `「${item.title}」的商品已被刪除或更換，無法確認入帳，請取消訂單` })
+        }
+        if (!canListPurchaseInfo(listing.purchaseInfo) || listing.purchaseInfo.amount < item.quantity || listing.reserved < item.quantity) {
+            throw createError({ statusCode: 409, message: `「${item.title}」的購買紀錄件數或狀態已變更，請先確認庫存` })
+        }
+        const soldData = {
+            status: ModelStatus.已賣出,
+            sellingPrice: item.unitPrice,
+            sellingCurrency: Currency.TW,
+            sellingExchangeRate: null,
+            sellingDate: now,
+            sellingChannel: SellingChannel.本站,
+            sellingChannelNote: null,
+        }
+        const result = await applyListingSale(tx, listing, item.quantity, soldData, item.quantity)
+        await tx.orderItem.update({ where: { id: item.id }, data: result })
+    }
+}
+
+// 退款：把確認入帳時改成已賣出的件數還原。
+// 整筆賣出的 → 原紀錄改回原狀態；拆出的 → 原紀錄狀態沒變就併回原紀錄，否則（例如原紀錄之後也賣掉了）把拆出的那筆改回原狀態、留在可上架清單
+// 併回綁定商品的購買紀錄時，商品數量加回確認入帳時扣掉的件數，已售完的改回上架中
+async function refundOrderItems(tx: Prisma.TransactionClient, items: Prisma.OrderItemGetPayload<object>[]) {
+    const clearSelling = { sellingPrice: 0, sellingCurrency: Currency.TW, sellingExchangeRate: null, sellingDate: null, sellingChannel: null, sellingChannelNote: null }
+    for (const item of items) {
+        if (!item.soldPurchaseInfoId || item.previousStatus === null) continue
+        const sold = await tx.purchaseInfo.findUnique({ where: { id: item.soldPurchaseInfoId } })
+        if (!sold) continue //已賣出的紀錄被站長刪掉，沒有東西可還原
+        let backToListing = false
+        if (sold.id === item.sourcePurchaseInfoId) {
+            await tx.purchaseInfo.update({ where: { id: sold.id }, data: { ...clearSelling, status: item.previousStatus } })
+            backToListing = true
+        }
+        else {
+            const source = await tx.purchaseInfo.findUnique({ where: { id: item.sourcePurchaseInfoId } })
+            if (source && source.status === item.previousStatus && source.modelId === sold.modelId) {
+                await tx.purchaseInfo.update({ where: { id: source.id }, data: { amount: { increment: sold.amount } } })
+                await tx.purchaseInfo.delete({ where: { id: sold.id } })
+                backToListing = true
+            }
+            else {
+                await tx.purchaseInfo.update({ where: { id: sold.id }, data: { ...clearSelling, status: item.previousStatus } })
+            }
+        }
+        if (!backToListing || !item.listingId) continue
+        const listing = await tx.listing.findUnique({ where: { id: item.listingId } })
+        if (!listing || listing.purchaseInfoId !== item.sourcePurchaseInfoId) continue
+        await tx.listing.update({
+            where: { id: listing.id },
+            data: {
+                quantity: { increment: item.listingQuantityDelta },
+                ...(listing.status === ListingStatus.已售完 ? { status: ListingStatus.上架中 } : {}),
+            },
+        })
+    }
+}
+
+// 各動作寄給誰
+const ACTION_MAILS: Partial<Record<OrderAction, OrderMailEvent[]>> = {
+    [OrderAction.回報匯款]: [OrderMailEvent.站長收到匯款回報],
+    [OrderAction.買家取消]: [OrderMailEvent.已取消, OrderMailEvent.站長訂單取消],
+    [OrderAction.確認收貨]: [OrderMailEvent.站長買家確認收貨],
+    [OrderAction.回報補匯]: [OrderMailEvent.站長收到補匯回報],
+    [OrderAction.確認入帳]: [OrderMailEvent.確認入帳],
+    [OrderAction.出貨]: [OrderMailEvent.已出貨],
+    [OrderAction.站長取消]: [OrderMailEvent.已取消],
+    [OrderAction.退款]: [OrderMailEvent.已退款],
+    [OrderAction.追加運費]: [OrderMailEvent.追加運費],
+    [OrderAction.約定面交]: [OrderMailEvent.約定面交],
+}
+
+function requireValid<T>(result: { data?: T, error?: string }): T {
+    if (result.error !== undefined) throw createError({ statusCode: 400, message: result.error })
+    return result.data as T
+}
+
+// 執行訂單動作：買家只能操作自己的訂單，站長動作由呼叫端先 requireOwner；狀態檢查用共用的 resolveOrderAction
+export async function runOrderAction(orderNo: string, userId: string, actor: OrderActor, body: any) {
+    const action = body?.action
+    if (!isOrderAction(action) || ORDER_ACTION_RULES[action].actor !== actor) throw createError({ statusCode: 400, message: '不支援這個操作' })
+    await releaseExpiredOrders()
+    const now = new Date()
+
+    const updated = await prisma.$transaction(async (tx) => {
+        const order = await tx.order.findUnique({ where: { orderNo }, include: { items: true } })
+        if (!order || (actor === 'buyer' && order.userId !== userId)) throw createError({ statusCode: 404, message: '找不到這筆訂單' })
+        const next = resolveOrderAction(order as never, action, actor)
+        if (next.error !== undefined) throw createError({ statusCode: 409, message: next.error })
+
+        const data: Prisma.OrderUpdateManyMutationInput = { status: next.data }
+        switch (action) {
+            case OrderAction.回報匯款: {
+                const report = requireValid(parseTransferReport(body, now))
+                Object.assign(data, { transferLast5: report.last5, transferAt: report.at })
+                break
+            }
+            case OrderAction.回報補匯: {
+                const report = requireValid(parseTransferReport(body, now))
+                Object.assign(data, { extraTransferLast5: report.last5, extraTransferAt: report.at })
+                break
+            }
+            case OrderAction.買家取消:
+                Object.assign(data, { cancelledAt: now, cancelReason: '買家取消' })
+                break
+            case OrderAction.站長取消:
+            case OrderAction.退款: {
+                const reason = requireValid(cleanOrderText(body?.cancelReason, '原因', ORDER_TEXT_MAX_LENGTH, { multiline: true }))
+                Object.assign(data, { cancelledAt: now, cancelReason: reason })
+                break
+            }
+            case OrderAction.確認收貨:
+            case OrderAction.面交完成:
+            case OrderAction.標記完成:
+                data.completedAt = now
+                break
+            case OrderAction.確認入帳:
+                data.paidAt = now
+                break
+            case OrderAction.出貨:
+                Object.assign(data, { trackingNo: requireValid(parseTrackingNo(body?.trackingNo)), shippedAt: now })
+                break
+            case OrderAction.追加運費: {
+                const fee = requireValid(parseExtraShippingFee(body?.extraShippingFee))
+                const note = requireValid(cleanOrderText(body?.extraFeeNote, '追加原因', ORDER_TEXT_MAX_LENGTH, { required: true }))
+                //還沒匯款：併入應付總額、匯款期限重新計算；已匯款：標記待補運費，補足前不能出貨
+                Object.assign(data, { extraShippingFee: fee, extraFeeNote: note, total: order.total + fee })
+                if (order.status === OrderStatus.待付款) data.expiresAt = getPaymentDeadline(now)
+                else data.extraFeePaid = false
+                break
+            }
+            case OrderAction.確認補匯:
+                data.extraFeePaid = true
+                break
+            case OrderAction.約定面交: {
+                const date = new Date(typeof body?.meetupDate === 'string' ? body.meetupDate : NaN)
+                if (Number.isNaN(date.getTime())) throw createError({ statusCode: 400, message: '請選擇面交時間' })
+                data.meetupDate = date
+                break
+            }
+            case OrderAction.站長備註:
+                data.adminNote = requireValid(cleanOrderText(body?.adminNote, '備註', ORDER_TEXT_MAX_LENGTH, { multiline: true }))
+                break
+        }
+
+        //先用條件式更新鎖住訂單：同時送出的同一個動作只有一個會成功，另一個回 409 並整筆還原
+        const { count } = await tx.order.updateMany({ where: { id: order.id, status: order.status, updatedAt: order.updatedAt }, data })
+        if (!count) throw createError({ statusCode: 409, message: '訂單剛被更新過，請重新整理後再試' })
+
+        if (releasesReservation(action)) await releaseReservations(tx, order.items)
+        if (action === OrderAction.確認入帳) await confirmOrderPayment(tx, order.items, now)
+        if (action === OrderAction.退款) await refundOrderItems(tx, order.items)
+
+        return await tx.order.findUniqueOrThrow({ where: { id: order.id }, select: { ...adminOrderSelect } })
+    }, { timeout: 15000 })
+
+    const mails = ACTION_MAILS[action] ?? []
+    //站長取消時買家收到取消通知；買家自己取消時雙方都收到
+    if (mails.length) await sendOrderMails(mails, updated as never)
+    return toAdminOrder(updated)
+}
+
+// 只回給下單者看的欄位
+export function toBuyerOrder(order: AdminOrder): Order {
+    const { userId: _userId, adminNote: _adminNote, items, ...rest } = order
+    return {
+        ...rest,
+        items: items.map(({ sourcePurchaseInfoId: _s, soldPurchaseInfoId: _sold, alsoOnShopee: _shopee, ...item }) => item),
+    }
+}
+
+export function parseOrderNoParam(event: H3Event): string {
+    const orderNo = event.context.params?.orderNo
+    if (!isValidOrderNo(orderNo)) throw createError({ statusCode: 404, message: '找不到這筆訂單' })
+    return orderNo
+}

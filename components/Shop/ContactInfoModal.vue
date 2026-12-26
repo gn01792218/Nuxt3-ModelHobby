@@ -5,7 +5,8 @@
         description="登入的買家可在商品頁按「聯絡購買」查看這些聯絡方式，聯絡後由你私下提供匯款帳號；至少填一種聯絡方式商品頁才會顯示「聯絡購買」按鈕，全部留空即清除設定。"
         icon="i-heroicons-chat-bubble-left-right"
         :error="errorMessage"
-        :busy="saving"
+        :busy="submitting"
+        :submit-disabled="loadFailed"
         :dirty="isDirty"
         @submit="submit"
     >
@@ -41,7 +42,8 @@ const { getContactInfo, updateContactInfo } = useShopAPI()
 const { sendToast } = useMyToast()
 
 const form = ref<ShopContactInfo>({ ...EMPTY_CONTACT_INFO })
-const saving = ref(false)
+//載入失敗時不能用空白表單當初始值，否則直接儲存會把原本的設定清掉
+const loadFailed = ref(false)
 const errorMessage = ref('')
 
 //有修改時點外面不會關閉，改為確認是否放棄（FormModal）
@@ -49,18 +51,24 @@ const { isDirty, markClean } = useFormDirty(() => form.value)
 watch(isOpen, async (open) => {
     if (!open) return
     errorMessage.value = ''
-    form.value = normalizeContactInfo(await getContactInfo())
+    loadFailed.value = false
+    const current = await getContactInfo()
+    if (current === null) {
+        loadFailed.value = true
+        errorMessage.value = '目前的設定載入失敗，請關閉後再試一次'
+        return
+    }
+    form.value = normalizeContactInfo(current)
     markClean()
 }, { immediate: true })
 
-async function submit() {
+const { submitting, submit } = useSubmitting(async () => {
+    if (loadFailed.value) return
     errorMessage.value = validateContactInfo(form.value) ?? ''
     if (errorMessage.value) return
-    saving.value = true
     const saved = await updateContactInfo(normalizeContactInfo(form.value))
-    saving.value = false
     if (!saved) return
     sendToast({ title: '已儲存聯絡資訊', color: 'green', icon: 'i-heroicons-information-circle' })
     isOpen.value = false
-}
+})
 </script>

@@ -79,11 +79,12 @@ export type SalePlan = {
 }
 
 // 賣出後購買紀錄與商品要怎麼變：賣完時商品改成已售完且數量不動（原紀錄若還有未賣的件數，之後能直接重新上架）；沒賣完就扣掉商品數量
+// 剩下的件數都被其他訂單保留時不算賣完：那些訂單取消或逾期後件數要能回到前台
 export function planSale(listing: SaleListing, quantity: number): SalePlan {
   const splitPurchaseInfo = quantity < listing.purchaseInfo.amount
   const remainingAmount = listing.purchaseInfo.amount - quantity
   const remainingQuantity = listing.quantity - quantity
-  const soldOut = Math.min(remainingQuantity, remainingAmount) - listing.reserved <= 0
+  const soldOut = Math.min(remainingQuantity, remainingAmount) <= 0
   return {
     splitPurchaseInfo,
     listingQuantity: soldOut ? listing.quantity : remainingQuantity,

@@ -113,9 +113,84 @@ model Listing {
   status         Int          @default(0)
   createdAt      DateTime     @default(now())
   updatedAt      DateTime     @updatedAt
+  orderItems     OrderItem[]
 
   @@index([modelId])
   @@index([status])
+}
+// 訂單：買家結帳時建立並保留商品數量（Listing.reserved），站長確認入帳後才把購買紀錄改成已賣出；狀態代碼見 types/order.ts 的 OrderStatus
+// 收件人姓名、電話、門市屬於個資：只回給下單者本人與站長，不進公開 API 與公開快取
+model Order {
+  id                 Int         @id @default(autoincrement())
+  orderNo            String      @unique // 對外顯示的訂單編號（隨機、不可猜）
+  userId             String      @db.Uuid // 下單者（取自登入 token）
+  status             Int
+  itemsTotal         Int
+  shippingFee        Int
+  extraShippingFee   Int         @default(0) // 分箱等原因由站長追加的運費
+  extraFeeNote       String?
+  extraFeePaid       Boolean     @default(true) // 已匯款後才追加運費時為 false，買家補匯、站長確認後改回 true；false 時不能出貨
+  extraTransferLast5 String? // 買家回報的補匯帳號末五碼
+  extraTransferAt    DateTime?
+  total              Int // itemsTotal + shippingFee + extraShippingFee
+  receiverName       String
+  receiverPhone      String
+  receiverEmail      String // 下單者登入帳號的 Email，通知信只寄到這裡
+  shippingMethod     String // data/shop.ts 的 ShippingMethod
+  paymentMethod      String      @default("transfer") // 目前只有銀行轉帳
+  cvsStoreId         String?
+  cvsStoreName       String?
+  meetupNote         String? // 買家希望的面交區域/時段
+  meetupDate         DateTime? // 站長與買家約定的面交時間
+  trackingNo         String?
+  transferLast5      String? // 買家回報的匯款帳號末五碼
+  transferAt         DateTime? // 買家回報的匯款時間
+  paidAt             DateTime? // 站長確認入帳時間
+  expiresAt          DateTime? // 匯款期限，超過且尚未回報匯款就自動取消
+  shippedAt          DateTime?
+  completedAt        DateTime?
+  cancelledAt        DateTime?
+  cancelReason       String?
+  note               String? // 買家備註
+  adminNote          String? // 站長備註，不給買家看
+  items              OrderItem[]
+  createdAt          DateTime    @default(now())
+  updatedAt          DateTime    @updatedAt
+
+  @@index([userId])
+  @@index([status])
+}
+// 訂單明細：下單當下的快照（標題、單價、圖片），之後商品改價或刪除不影響訂單
+// 確認入帳時記下拆出的已賣出購買紀錄與商品數量變化，退款時用來還原
+model OrderItem {
+  id                   Int      @id @default(autoincrement())
+  orderId              Int
+  order                Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  listingId            Int?
+  listing              Listing? @relation(fields: [listingId], references: [id], onDelete: SetNull)
+  modelId              Int
+  sourcePurchaseInfoId Int // 庫存來源的購買紀錄
+  soldPurchaseInfoId   Int? // 確認入帳後拆出（或整筆改狀態）的已賣出紀錄
+  previousStatus       Int? // 確認入帳前購買紀錄的狀態，退款時改回
+  listingQuantityDelta Int      @default(0) // 確認入帳時商品數量扣掉的件數
+  title                String
+  unitPrice            Int
+  quantity             Int
+  image                String? // 圖片 DB 路徑
+  imageType            String? // finish（完成照/實拍照 bucket）或 main（模型主圖）
+  meetupOnly           Boolean  @default(false)
+
+  @@index([orderId])
+  @@index([listingId])
+}
+// 收款帳號：全站只有一筆（id 固定為 1），站長在上架基礎設置編輯；只顯示給待匯款訂單的下單者本人
+model ShopPaymentInfo {
+  id          Int      @id @default(1)
+  bankCode    String   @default("")
+  bankName    String   @default("")
+  accountNo   String   @default("")
+  accountName String   @default("")
+  updatedAt   DateTime @updatedAt
 }
 // 上架時可插入商品描述的常用訊息範本
 model ListingTemplate {

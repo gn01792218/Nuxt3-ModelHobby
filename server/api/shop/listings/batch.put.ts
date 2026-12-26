@@ -28,16 +28,27 @@ export default defineEventHandler(async (event): Promise<BatchEditListingResult>
         const { purchaseInfoId: _purchaseInfoId, ...data } = toBatchEditListingForm(listing, item, description)
         const error = validateListingInput(data, listing.purchaseInfo, listing.reserved)
         if (error) return fail(error)
-        return [{ id: listing.id, data, oldDescription: listing.description }]
+        return [{ id: listing.id, data, oldDescription: listing.description, reserved: listing.reserved, purchaseInfo: listing.purchaseInfo }]
     })
 
-    //合法的一次送出（交易模式連線每次查詢都要多等網路往返，不逐筆分開送）
-    const updated = updates.length
-        ? await prisma.$transaction(updates.map(({ id, data }) => prisma.listing.update({ where: { id }, data, include: ownerListingInclude })))
+    //合法的一次送出（交易模式連線每次查詢都要多等網路往返，不逐筆分開送）；用條件式更新，檢查後保留數量或購買紀錄被改過（例如剛有人下單）的那筆不寫入
+    const counts = updates.length
+        ? await prisma.$transaction(updates.map(({ id, data, reserved, purchaseInfo }) => prisma.listing.updateMany({
+            where: { id, reserved, purchaseInfo: { is: { amount: purchaseInfo.amount, status: purchaseInfo.status } } },
+            data,
+        })))
         : []
+    const saved = updates.filter((update, index) => {
+        if (counts[index].count) return true
+        failed.push({ id: update.id, message: '商品剛被修改或有新訂單，請重新整理後再試' })
+        return false
+    })
+    const savedIds = saved.map(({ id }) => id)
+    const rows = savedIds.length ? await prisma.listing.findMany({ where: { id: { in: savedIds } }, include: ownerListingInclude }) : []
+    const updated = savedIds.flatMap(id => rows.filter(row => row.id === id))
 
     const orphanDescriptionImages = description === undefined
         ? []
-        : await findUnreferencedDescriptionImages(updates.flatMap(({ oldDescription }) => extractUploadedDescriptionImageFileNames(oldDescription)))
+        : await findUnreferencedDescriptionImages(saved.flatMap(({ oldDescription }) => extractUploadedDescriptionImageFileNames(oldDescription)))
     return { updated, failed, orphanDescriptionImages }
 })

@@ -1,5 +1,5 @@
 import { prisma } from '@/server/utils/prisma'
-import { ownerListingInclude, parseListingBody } from '@/server/utils/shopListing'
+import { lockListings, ownerListingInclude, parseListingBody } from '@/server/utils/shopListing'
 import { validateListingInput } from '~/utils/shopListing'
 import { parsePositiveInt } from '~/utils/parsePositiveInt'
 
@@ -10,18 +10,22 @@ export default defineEventHandler(async (event) => {
     if (!id) throw createError({ statusCode: 404, message: '找不到這個商品' })
     const { purchaseInfoId: _purchaseInfoId, ...input } = parseListingBody(await readBody(event))
 
-    const listing = await prisma.listing.findUnique({
-        where: { id },
-        include: { purchaseInfo: true },
-    })
-    if (!listing) throw createError({ statusCode: 404, message: '找不到這個商品' })
+    //先鎖住商品列再讀保留數量：檢查到寫入之間不會有新訂單加上保留，數量不會被改到低於保留件數
+    return await prisma.$transaction(async (tx) => {
+        await lockListings(tx, [id])
+        const listing = await tx.listing.findUnique({
+            where: { id },
+            include: { purchaseInfo: true },
+        })
+        if (!listing) throw createError({ statusCode: 404, message: '找不到這個商品' })
 
-    const error = validateListingInput(input, listing.purchaseInfo, listing.reserved)
-    if (error) throw createError({ statusCode: 400, message: error })
+        const error = validateListingInput(input, listing.purchaseInfo, listing.reserved)
+        if (error) throw createError({ statusCode: 400, message: error })
 
-    return await prisma.listing.update({
-        where: { id },
-        data: input,
-        include: ownerListingInclude,
-    })
+        return await tx.listing.update({
+            where: { id },
+            data: input,
+            include: ownerListingInclude,
+        })
+    }, { maxWait: 10000, timeout: 15000 })
 })

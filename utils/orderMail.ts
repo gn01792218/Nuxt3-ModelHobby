@@ -1,0 +1,161 @@
+import { SHOP_RULES } from "~/data/shop"
+import { OrderStatus, type Order, type ShopPaymentInfo } from "~/types/order"
+import { formatOrderTime, getOrderStatusLabel, isCvsShipping } from "./order"
+
+// 訂單通知信的內容（純文字，不輸出 HTML，避免買家填的文字被當成 HTML）；寄送在 server/utils/orderMail.ts
+export enum OrderMailEvent {
+  下單 = 'created',
+  站長新訂單 = 'owner-created',
+  站長收到匯款回報 = 'owner-transfer-reported',
+  確認入帳 = 'payment-confirmed',
+  已出貨 = 'shipped',
+  約定面交 = 'meetup-set',
+  已取消 = 'cancelled',
+  站長訂單取消 = 'owner-cancelled',
+  逾期取消 = 'expired',
+  已退款 = 'refunded',
+  追加運費 = 'extra-fee',
+  站長收到補匯回報 = 'owner-extra-fee-reported',
+  站長買家確認收貨 = 'owner-completed',
+}
+
+type MailOrder = Pick<Order, 'orderNo' | 'status' | 'itemsTotal' | 'shippingFee' | 'extraShippingFee' | 'extraFeeNote' | 'total' | 'receiverName'
+  | 'shippingMethod' | 'cvsStoreId' | 'cvsStoreName' | 'meetupNote' | 'meetupDate' | 'trackingNo' | 'transferLast5' | 'transferAt'
+  | 'expiresAt' | 'cancelReason' | 'note'> & { items: Pick<Order['items'][number], 'title' | 'unitPrice' | 'quantity'>[] }
+
+export type OrderMailContext = {
+  orderUrl: string //買家訂單頁或站長訂單管理頁網址
+  paymentInfo?: ShopPaymentInfo | null
+}
+
+const money = (value: number) => `NT$ ${value.toLocaleString('en-US')}`
+const formatTime = formatOrderTime
+
+// 主旨與內文都去掉換行與控制字元（主旨含買家填的文字時避免標頭注入）
+function oneLine(text: string): string {
+  // eslint-disable-next-line no-control-regex
+  return text.replace(/[\u0000-\u001F\u007F]+/g, ' ').trim()
+}
+
+function itemsBlock(order: MailOrder): string[] {
+  return [
+    '【訂購商品】',
+    ...order.items.map(item => `・${oneLine(item.title)} × ${item.quantity}（${money(item.unitPrice)} / 件）`),
+    `商品總額：${money(order.itemsTotal)}`,
+    `運費：${money(order.shippingFee)}`,
+    ...(order.extraShippingFee ? [`追加運費：${money(order.extraShippingFee)}${order.extraFeeNote ? `（${oneLine(order.extraFeeNote)}）` : ''}`] : []),
+    `應付總額：${money(order.total)}`,
+  ]
+}
+
+function shippingBlock(order: MailOrder): string[] {
+  if (isCvsShipping(order.shippingMethod)) {
+    return ['【取貨方式】', `${order.shippingMethod} 取貨：${oneLine(order.cvsStoreName ?? '')}（店號 ${order.cvsStoreId ?? ''}）`]
+  }
+  return [
+    '【取貨方式】',
+    `面交（${SHOP_RULES.meetupCity}），希望的區域／時段：${oneLine(order.meetupNote ?? '')}`,
+    ...(order.meetupDate ? [`約定時間：${formatTime(order.meetupDate)}`] : []),
+  ]
+}
+
+function paymentBlock(info: ShopPaymentInfo | null | undefined, amount: number, deadline?: string | null): string[] {
+  if (!info?.accountNo) return ['【匯款資訊】', '賣家尚未設定收款帳號，請到訂單頁查看或聯絡賣家。']
+  return [
+    '【匯款資訊】',
+    `銀行：${info.bankCode} ${info.bankName}`,
+    `帳號：${info.accountNo}`,
+    `戶名：${info.accountName}`,
+    `應匯金額：${money(amount)}`,
+    ...(deadline ? [`匯款期限：${formatTime(deadline)}（逾期未回報匯款，訂單會自動取消）`] : []),
+    '匯款後請到訂單頁回報匯款帳號末五碼與匯款時間。',
+  ]
+}
+
+export function buildOrderMail(event: OrderMailEvent, order: MailOrder, context: OrderMailContext): { subject: string, text: string } {
+  const head = `訂單編號：${order.orderNo}`
+  const link = `訂單頁面：${context.orderUrl}`
+  const body = (title: string, lines: string[]) => ({
+    subject: oneLine(`【模時間】${title}（${order.orderNo}）`),
+    text: [`${oneLine(order.receiverName)} 您好：`, '', ...lines, '', head, link, '', '此信由系統自動寄出，請勿直接回覆。'].join('\n'),
+  })
+  const ownerBody = (title: string, lines: string[]) => ({
+    subject: oneLine(`【模時間站長】${title}（${order.orderNo}）`),
+    text: [...lines, '', head, `訂單狀態：${getOrderStatusLabel(order.status)}`, link].join('\n'),
+  })
+
+  switch (event) {
+    case OrderMailEvent.下單:
+      return body('訂單已成立，請於期限內匯款', [
+        '感謝您的訂購，訂單已成立，商品已為您保留。',
+        '',
+        ...paymentBlock(context.paymentInfo, order.total, order.expiresAt),
+        '',
+        ...itemsBlock(order),
+        '',
+        ...shippingBlock(order),
+      ])
+    case OrderMailEvent.站長新訂單:
+      return ownerBody('新訂單', [
+        `買家：${oneLine(order.receiverName)}`,
+        ...itemsBlock(order),
+        ...shippingBlock(order),
+        ...(order.note ? [`買家備註：${oneLine(order.note)}`] : []),
+      ])
+    case OrderMailEvent.站長收到匯款回報:
+      return ownerBody('買家已回報匯款，請確認入帳', [
+        `應收金額：${money(order.total)}`,
+        `匯款帳號末五碼：${order.transferLast5 ?? ''}`,
+        `匯款時間：${formatTime(order.transferAt)}`,
+      ])
+    case OrderMailEvent.確認入帳:
+      return body('已確認收到您的匯款', [
+        '已確認收到您的匯款，商品會盡快為您安排。',
+        isCvsShipping(order.shippingMethod) ? '出貨後會再寄信通知寄件單號。' : '賣家會與您聯繫約定面交時間地點。',
+        '',
+        ...itemsBlock(order),
+      ])
+    case OrderMailEvent.已出貨:
+      return body('商品已出貨', [
+        `商品已寄出，寄件單號：${order.trackingNo ?? ''}`,
+        `請於到店後 ${SHOP_RULES.cvsPickupDays} 天內取貨，取貨後請到訂單頁按「確認收貨」。`,
+        '',
+        ...shippingBlock(order),
+      ])
+    case OrderMailEvent.約定面交:
+      return body('面交時間已約定', [...shippingBlock(order)])
+    case OrderMailEvent.已取消:
+      return body('訂單已取消', [
+        '您的訂單已取消，保留的商品已釋出。',
+        ...(order.cancelReason ? [`原因：${oneLine(order.cancelReason)}`] : []),
+      ])
+    case OrderMailEvent.站長訂單取消:
+      return ownerBody('訂單已取消', [
+        order.status === OrderStatus.已取消 ? '保留的商品已釋出。' : '',
+        ...(order.cancelReason ? [`原因：${oneLine(order.cancelReason)}`] : []),
+      ])
+    case OrderMailEvent.逾期取消:
+      return body('訂單逾期未匯款，已自動取消', [
+        `訂單超過 ${SHOP_RULES.paymentDeadlineHours} 小時未回報匯款，已自動取消，保留的商品已釋出。`,
+        '如仍需要，歡迎重新下單。',
+      ])
+    case OrderMailEvent.已退款:
+      return body('訂單已退款', [
+        '您的訂單已取消並退款，退款會匯回您原本的匯款帳戶，如有問題請聯絡賣家。',
+        ...(order.cancelReason ? [`原因：${oneLine(order.cancelReason)}`] : []),
+      ])
+    case OrderMailEvent.追加運費:
+      return body('訂單需追加運費', [
+        `因「${oneLine(order.extraFeeNote ?? '')}」，需追加運費 ${money(order.extraShippingFee)}。`,
+        order.status === OrderStatus.待付款
+          ? '追加運費已併入應付總額，匯款期限重新計算。'
+          : '請補匯追加運費後到訂單頁回報，補足前無法出貨；不同意可聯絡賣家取消訂單並全額退款。',
+        '',
+        ...paymentBlock(context.paymentInfo, order.status === OrderStatus.待付款 ? order.total : order.extraShippingFee, order.status === OrderStatus.待付款 ? order.expiresAt : null),
+      ])
+    case OrderMailEvent.站長收到補匯回報:
+      return ownerBody('買家已回報補匯運費', [`追加運費：${money(order.extraShippingFee)}`])
+    case OrderMailEvent.站長買家確認收貨:
+      return ownerBody('買家已確認收貨', ['訂單已完成。'])
+  }
+}

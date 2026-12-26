@@ -4,9 +4,11 @@ export function isOwnerOnlyPath(path: string): boolean {
   return path.includes('MyModel')
 }
 
-// 會員限定：需要登入才能看的頁面
+// 會員限定：需要登入才能看的頁面（我的收藏、我的訂單、結帳、訂單明細）
+const MEMBER_ONLY_PREFIXES = ['/shop/checkout', '/shop/order/', '/user/orders']
 export function isMemberOnlyPath(path: string): boolean {
-  return path.includes('WishList')
+  const lower = path.toLowerCase()
+  return path.includes('WishList') || MEMBER_ONLY_PREFIXES.some(prefix => lower === prefix || lower.startsWith(prefix.endsWith('/') ? prefix : `${prefix}/`))
 }
 
 // 登出後不能留在原頁的頁面

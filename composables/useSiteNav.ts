@@ -13,11 +13,16 @@ const MAIN_NAVS: SiteNavItem[] = [
   { label: '商店', to: '/shop', icon: 'i-heroicons-shopping-bag-solid', authority: Authority.All },
 ]
 
+// 頁首右側的購物車按鈕（未登入也看得到，元件是 components/MyHeader/CartButton.vue）
+const CART_NAV: SiteNavItem = { label: '購物車', to: '/shop/cart', icon: 'i-heroicons-shopping-cart', authority: Authority.All }
+
 // 頭像選單裡的會員頁面（只有登入後才會出現頭像選單）
 const MEMBER_LINKS: SiteNavItem[] = [
   { label: '我的收藏', to: '/User/WishList', icon: 'i-heroicons-heart-solid', authority: Authority.MEMBER },
+  { label: '我的訂單', to: '/User/Orders', icon: 'i-heroicons-receipt-percent-solid', authority: Authority.MEMBER },
   { label: '我的模型', to: '/User/MyModel', icon: 'i-heroicons-cube-solid', authority: Authority.SUPER },
   { label: '上架管理', to: '/User/MyModel/Shop', icon: 'i-heroicons-building-storefront-solid', authority: Authority.SUPER },
+  { label: '訂單管理', to: '/User/MyModel/Orders', icon: 'i-heroicons-clipboard-document-list-solid', authority: Authority.SUPER },
   { label: '圖片清理', to: '/User/MyModel/ImageCleanup', icon: 'i-heroicons-photo-solid', authority: Authority.SUPER },
   { label: '浮水印設定', to: '/User/MyModel/Watermark', icon: 'i-heroicons-sparkles-solid', authority: Authority.SUPER },
   { label: '模型選項設定', to: '/User/MyModel/ModelOptions', icon: 'i-heroicons-tag-solid', authority: Authority.SUPER },
@@ -38,7 +43,7 @@ export default () => {
   const mainNavs = computed(() => MAIN_NAVS.filter(isVisible))
   const memberLinks = computed(() => MEMBER_LINKS.filter(isVisible))
   const activePath = computed(() =>
-    findActiveNavPath([...mainNavs.value, ...memberLinks.value].map(item => item.to), route.path),
+    findActiveNavPath([...mainNavs.value, CART_NAV, ...memberLinks.value].map(item => item.to), route.path),
   )
   function isActive(to: string) {
     return activePath.value === to
@@ -46,5 +51,5 @@ export default () => {
   // 目前頁面在頭像選單裡時，頭像按鈕也要亮，讓使用者知道自己在哪一區
   const isMemberActive = computed(() => memberLinks.value.some(link => isActive(link.to)))
 
-  return { mainNavs, memberLinks, isActive, isMemberActive }
+  return { mainNavs, cartNav: CART_NAV, memberLinks, isActive, isMemberActive }
 }

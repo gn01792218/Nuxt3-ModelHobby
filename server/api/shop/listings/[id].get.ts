@@ -2,6 +2,7 @@ import { prisma } from '@/server/utils/prisma'
 import { listingInclude, platformPriceRuleQuery, toPlatformPriceRules } from '@/server/utils/shopListing'
 import { ListingStatus } from '~/types/shop'
 import { isContactInfoConfigured } from '~/utils/shopContactInfo'
+import { releaseExpiredOrders } from '@/server/utils/order'
 import { parsePositiveInt } from '~/utils/parsePositiveInt'
 import { toPublicListing } from '~/utils/shopListing'
 
@@ -13,6 +14,7 @@ import { toPublicListing } from '~/utils/shopListing'
 export default defineEventHandler(async (event) => {
     const id = parsePositiveInt(event.context.params?.id)
     if (!id) throw createError({ statusCode: 404, statusMessage: 'Listing not found' })
+    await releaseExpiredOrders({ throttle: true })
     const [listing, conditions, contactInfo, shopeeSetting] = await prisma.$transaction([
         prisma.listing.findUnique({ where: { id }, include: listingInclude }),
         prisma.listingConditionText.findMany({ select: { status: true, content: true } }),

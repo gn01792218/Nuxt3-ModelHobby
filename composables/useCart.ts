@@ -1,0 +1,54 @@
+import type { CartItem } from "~/types/order"
+import type { PublicListing } from "~/types/shop"
+import { addCartItem, getCartCount, normalizeCart, removeCartItem, setCartItemQuantity } from "~/utils/cart"
+import { getListingAvailable } from "~/utils/shopListing"
+
+// 購物車：存在瀏覽器 localStorage，未登入也能用；SSR 時為空，瀏覽器載入後由 plugins/cart.client.ts 讀回
+// 只存商品 id 與數量，價格與剩餘數量一律用最新的公開商品資料核對（utils/cart.ts 的 reconcileCart）
+export const CART_STORAGE_KEY = 'hobby-time-cart'
+
+export default () => {
+  const cart = useState<CartItem[]>('cart', () => [])
+  const loaded = useState('cart-loaded', () => false)
+  const count = computed(() => getCartCount(cart.value))
+
+  function save(next: CartItem[]) {
+    cart.value = next
+    if (import.meta.client) {
+      try { localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(next)) }
+      catch { /* 無痕模式或空間不足時只保留在記憶體 */ }
+    }
+  }
+
+  function load() {
+    if (!import.meta.client) return
+    try { cart.value = normalizeCart(JSON.parse(localStorage.getItem(CART_STORAGE_KEY) ?? '[]')) }
+    catch { cart.value = [] }
+    loaded.value = true
+  }
+
+  // 加入購物車：數量最多到剩餘可買數量；回傳結果讓呼叫端顯示提示
+  function add(listing: PublicListing, quantity = 1) {
+    const result = addCartItem(cart.value, listing.id, quantity, getListingAvailable(listing))
+    if (!result.full) save(result.cart)
+    return result
+  }
+  function setQuantity(listingId: number, quantity: number) {
+    save(setCartItemQuantity(cart.value, listingId, quantity))
+  }
+  function remove(listingId: number) {
+    save(removeCartItem(cart.value, listingId))
+  }
+  // 下單成功後移除已下單的商品
+  function removeMany(listingIds: number[]) {
+    save(cart.value.filter(item => !listingIds.includes(item.listingId)))
+  }
+  function replace(next: CartItem[]) {
+    save(next)
+  }
+  function getQuantity(listingId: number) {
+    return cart.value.find(item => item.listingId === listingId)?.quantity ?? 0
+  }
+
+  return { cart, loaded, count, load, add, setQuantity, remove, removeMany, replace, getQuantity }
+}

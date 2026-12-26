@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
+  getReservationConflict,
+  getSyncedListingQuantity,
   canListPurchaseInfo,
   getListingTitle,
   getListingAvailable,
@@ -321,5 +323,19 @@ describe('shopListing', () => {
       const item = { purchaseInfoId: 1, price: 100, shopeePrice: null, quantity: 1, meetupOnly: false, alsoOnShopee: false }
       expect(toBatchListingForm(item, { description: undefined, status: ListingStatus.上架中 }).description).toBeNull()
     })
+  })
+})
+
+describe('已上架購買紀錄的修改', () => {
+  it('有訂單保留時，件數不能低於保留數量，也不能改成不可上架的狀態', () => {
+    expect(getReservationConflict(0, { status: ModelStatus.已賣出, amount: 0 })).toBeNull()
+    expect(getReservationConflict(2, { status: ModelStatus.未組裝, amount: 2 })).toBeNull()
+    expect(getReservationConflict(2, { status: ModelStatus.未組裝, amount: 1 })).toContain('保留')
+    expect(getReservationConflict(1, { status: ModelStatus.已賣出, amount: 3 })).toContain('保留')
+  })
+  it('件數減少時商品數量跟著調降，但不低於保留數量', () => {
+    expect(getSyncedListingQuantity({ quantity: 3, reserved: 0 }, 5)).toBeNull()
+    expect(getSyncedListingQuantity({ quantity: 3, reserved: 0 }, 2)).toBe(2)
+    expect(getSyncedListingQuantity({ quantity: 3, reserved: 2 }, 2)).toBe(2)
   })
 })

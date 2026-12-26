@@ -3,7 +3,7 @@
 - 資安是開發流程的最高指導原則（見 [CLAUDE.md](../CLAUDE.md)「最高指導原則：資安優先」），本文件記錄具體規則；開發中發現的新風險一律加進「待處理風險」，處理完就從清單刪除並把作法寫進對應規則章節。
 
 ## 權限與身分
-- 所有寫入 API（含 R2 上傳/刪除）第一行呼叫 `requireOwner`；開放一般會員寫入的例外只有收藏（見 [favorites.md](favorites.md)）。
+- 所有寫入 API（含 R2 上傳/刪除）第一行呼叫 `requireOwner`；開放一般會員寫入的例外只有收藏（見 [favorites.md](favorites.md)）與下單／買家訂單動作（見 [shop.md](shop.md)「購物車與訂單」）：userId 一律取自登入 token、查詢都加上本人條件（別人的資料回 404）、加頻率限制。
 - 模型選項（品牌／比例／題材）的清單讀取公開（只有名稱），新增、改名、刪除、排序與含使用數量的後台清單限站長；名稱在 server 端檢查長度、控制字元與格式（見 [model-options.md](model-options.md)）。
 - 站長 email 只放在 server 端的 `runtimeConfig.ownerEmail`（環境變數 `OWNER_EMAIL`），不准放進 `runtimeConfig.public`；server 判斷用 [server/utils/requireOwner.ts](../server/utils/requireOwner.ts) 的 `isOwnerRequest`/`requireOwner`。
 - 哪些頁面限站長/限會員由 [utils/restrictedRoutes.ts](../utils/restrictedRoutes.ts) 判斷，全域路由守衛與登出共用；新增限定頁面時改這裡。登出時公開頁面留在原頁，限定頁面一律回首頁（[composables/useAuth.ts](../composables/useAuth.ts) 的 `logout`）。
@@ -14,6 +14,9 @@
 - store 的 `allModelList` 一律先載公開版，站長在瀏覽器端改載完整版（[composables/useFetchMyModels.ts](../composables/useFetchMyModels.ts)）；站長身分消失（登出、換帳號）時 [app.vue](../app.vue) 用 `loadPublicModels` 先清空再換回公開版，抓取失敗就維持空清單；每次載入都有編號，完整版回應回來時已不是站長或已有更新的載入就丟掉，不讓登出後才回來的完整版寫回瀏覽器。前台畫面只能用公開欄位，進價、賣出價、賣出通路、購買商家/平台、日期只能在後台畫面使用。後台頁面用到 `allModelList`／`myModelList` 的內容一律包在 [components/OwnerDataGate.vue](../components/OwnerDataGate.vue) 裡：SSR 與剛開頁只有公開清單，完整版載入前顯示骨架、失敗時顯示重試，不渲染用公開清單算出的不完整內容；從清單找單筆模型時，在 gate 內仍找不到才顯示找不到（範例：[pages/User/MyModel/ModelDetail-[modelId].vue](../pages/User/MyModel/ModelDetail-[modelId].vue)）。
 - 公開資料快取（[server/utils/publicCache.ts](../server/utils/publicCache.ts)）只准放對所有訪客相同、已經過公開欄位過濾的資料，不准放站長版資料、使用者個資或依登入者而不同的內容；整頁 HTML 不做 CDN 快取（SSR 會讀登入 cookie，頁面可能帶有登入者資料）。sitemap 只列公開清單裡的頁面，robots.txt 禁止收錄會員/後台/登入頁面（[utils/seo.ts](../utils/seo.ts)）。
 - 公開商品 API 的規則見 [shop.md](shop.md)（`toPublicListing`、聯絡資訊需登入）；公開商品 API 一律用 `listingInclude`，`ownerListingInclude` 只用在限站長的 API；外部平台售價只公開算好的比價售價（`platformPrices`，站長確認要對外比價），手填售價與加價規則不公開，沒有比價的商品也不透露是否同時掛平台。
+- 訂單含收件人姓名、手機、Email、門市等個資：只在本人訂單頁與站長訂單管理顯示，一律瀏覽器端抓、不走 SSR、不進公開快取，回應帶 `Cache-Control: no-store`；站長列表預設遮罩姓名與手機；公開商品 API 不帶任何訂單資料。訂單金額與運費一律由 server 依資料庫重算，不信任前端價格。
+- 收款帳號存在資料庫（`ShopPaymentInfo`），讀寫 API 限站長；買家只在本人訂單待匯款（`needsTransfer`）時從訂單明細 API 與通知信看到，結帳前只回「是否已設定」的布林值；不放 `.env` 以外的前端程式或 `runtimeConfig.public`。
+- 通知信用 Gmail SMTP 寄出，帳號與應用程式密碼只放 server 端 `runtimeConfig`（環境變數 `GMAIL_USER`、`GMAIL_APP_PASSWORD`）；買家通知只寄到下單時登入 token 的 Email，信件只用純文字、主旨去除換行，避免標頭注入。
 - 第三方平台的範本或匯出檔（例如蝦皮批次上架範本，含賣場 ID）不放 R2（公開 bucket）、不 commit 進 repo；需要保存時存資料庫、讀寫限 owner、回應帶 `Cache-Control: no-store`（見 [shop.md](shop.md)）；匯出內容只用售價與公開圖片網址，不帶進價、購買商家。
 - 資料庫 `public` schema 的資料表一律開啟 RLS 且不建 policy：資料只經 server API 以 Prisma（資料表擁有者連線，不受 RLS 影響）存取，前端不直接用 Supabase client 查表，避免 anon key 透過 Supabase REST 繞過 `requireOwner`。新增資料表時在建表 SQL 加 `ENABLE ROW LEVEL SECURITY`，或執行 [prisma/sql/enable-rls-all-tables.sql](../prisma/sql/enable-rls-all-tables.sql)。
 
@@ -32,10 +35,12 @@
 ## 濫用防護
 - 安全標頭設在 [nuxt.config.ts](../nuxt.config.ts) 的 `routeRules`（禁止被其他網站嵌入、站內 iframe 只允許本站與 `youtube-nocookie.com`（`frame-src`）、`nosniff`、Referrer/Permissions Policy）；新增第三方嵌入或需要相機等權限時要同步調整。
 - 註冊頁用前端蜂蜜罐（隱藏欄位＋太快送出）擋簡單機器人，判斷在 [utils/botTrap.ts](../utils/botTrap.ts)；疑似機器人時假裝註冊成功、不送出。
-- 收藏/取消收藏依登入帳號限制頻率（[server/utils/favoriteRateLimit.ts](../server/utils/favoriteRateLimit.ts) 的 `FAVORITE_RATE_LIMIT`，兩個動作合併計次），超過回 429；計數存在伺服器記憶體（[utils/rateLimit.ts](../utils/rateLimit.ts)），serverless 多實例時各自計算，屬於基本防護。新增其他一般會員可寫入的 API 時比照加上頻率限制。
+- 一般會員寫入依登入帳號限制頻率（[server/utils/memberRateLimit.ts](../server/utils/memberRateLimit.ts)：收藏/取消收藏合併計次、建立訂單、買家訂單動作各自計次），超過回 429；另外每位買家同時最多 `MAX_PENDING_ORDERS` 筆待付款訂單（下單時依使用者取 advisory lock，平行送出也不會超過），避免惡意鎖住庫存；計數存在伺服器記憶體（[utils/rateLimit.ts](../utils/rateLimit.ts)），serverless 多實例時各自計算，屬於基本防護。新增其他一般會員可寫入的 API 時比照加上頻率限制。
 
 ## 待處理風險
 - 依賴套件弱點：`yarn audit` 正式依賴有嚴重/高風險弱點，執行期相關的是 `h3`（request smuggling，需 ≥1.15.5）、`sharp`/libvips（處理上傳圖片）、`@aws-sdk/client-s3` 內的 `fast-xml-parser`、`nuxt-swiper` 內的 `swiper`（prototype pollution）。需升級 `nuxt`、`@nuxt/image`、`@aws-sdk/client-s3`、`sharp`、`nuxt-swiper` 並做回歸測試。`exceljs`（蝦皮匯出）依賴的 `archiver`/`glob`/`uuid` 有中度弱點，但只在站長瀏覽器讀寫使用者自選的範本，不經伺服器、不碰檔案系統，風險低；有修正版時再升級。
+- 訂單個資會一直保存在資料庫，尚未有訂單完成一段時間後清除或遮罩的機制（見 [plans/shop.md](plans/shop.md)）。
+- 頻率限制存在伺服器記憶體，serverless 多實例或冷啟動時會被分散或重置，惡意帳號仍可能多開實例刷單；目前靠待付款筆數上限與 24 小時逾期取消兜底，濫用變多時改用資料庫或外部儲存計數。
 - Supabase Storage：程式已不再上傳到 Supabase Storage，需到 Supabase 後台確認舊 bucket 的 policies 沒有開放匿名上傳/刪除，並移除 [composables/useSupabase.ts](../composables/useSupabase.ts) 未使用的上傳/刪除函式。
 - 註冊防機器人只有前端蜂蜜罐，直接呼叫 Supabase API 的機器人擋不住；要完整防護需在 Supabase 開啟 CAPTCHA（建議 Cloudflare Turnstile），註冊與帳密登入帶 `captchaToken`。
 - 尚未設定完整的 Content-Security-Policy（目前只有 `frame-ancestors`、`frame-src`），需盤點 Supabase、R2、Google 登入等外部來源後再加。

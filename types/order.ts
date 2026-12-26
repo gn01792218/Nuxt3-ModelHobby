@@ -1,0 +1,145 @@
+import type { ShippingMethod } from "~/data/shop"
+
+// 訂單狀態（資料庫存數字）：流程與可執行的動作見 utils/order.ts 的 ORDER_ACTION_RULES
+export enum OrderStatus {
+    待付款,
+    待確認入帳,
+    待出貨,
+    已出貨,
+    待面交,
+    已完成,
+    已取消,
+    已退款,
+}
+
+// 付款方式：目前只有銀行轉帳（面交也要先匯款）
+export enum PaymentMethod {
+    匯款 = 'transfer',
+}
+
+// 訂單動作：買家與站長各自能做的動作，權限與狀態限制見 utils/order.ts 的 ORDER_ACTION_RULES
+export enum OrderAction {
+    回報匯款 = 'report-transfer',
+    買家取消 = 'cancel',
+    確認收貨 = 'confirm-received',
+    回報補匯 = 'report-extra-fee',
+    確認入帳 = 'confirm-payment',
+    出貨 = 'ship',
+    面交完成 = 'complete-meetup',
+    標記完成 = 'complete',
+    站長取消 = 'owner-cancel',
+    退款 = 'refund',
+    追加運費 = 'add-extra-fee',
+    確認補匯 = 'confirm-extra-fee',
+    約定面交 = 'set-meetup',
+    站長備註 = 'admin-note',
+}
+
+export type OrderActor = 'buyer' | 'owner'
+
+// 購物車（存在瀏覽器）：只記商品 id 與數量，價格與庫存一律向 server 重新取得
+export declare interface CartItem {
+    listingId: number
+    quantity: number
+}
+
+export declare interface OrderItem {
+    id: number
+    listingId: number | null
+    modelId: number
+    title: string
+    unitPrice: number
+    quantity: number
+    image: string | null
+    imageType: OrderItemImageType | null
+    meetupOnly: boolean
+}
+export type OrderItemImageType = 'finish' | 'main'
+
+// 下單者看得到的訂單（不含站長備註與庫存來源等內部欄位）
+export declare interface Order {
+    id: number
+    orderNo: string
+    status: OrderStatus
+    itemsTotal: number
+    shippingFee: number
+    extraShippingFee: number
+    extraFeeNote: string | null
+    extraFeePaid: boolean
+    extraTransferLast5: string | null
+    extraTransferAt: string | null
+    total: number
+    receiverName: string
+    receiverPhone: string
+    receiverEmail: string
+    shippingMethod: ShippingMethod
+    paymentMethod: PaymentMethod
+    cvsStoreId: string | null
+    cvsStoreName: string | null
+    meetupNote: string | null
+    meetupDate: string | null
+    trackingNo: string | null
+    transferLast5: string | null
+    transferAt: string | null
+    paidAt: string | null
+    expiresAt: string | null
+    shippedAt: string | null
+    completedAt: string | null
+    cancelledAt: string | null
+    cancelReason: string | null
+    note: string | null
+    createdAt: string
+    items: OrderItem[]
+}
+
+// 站長版訂單：多帶站長備註、下單者 id 與明細的庫存來源
+export declare interface AdminOrderItem extends OrderItem {
+    sourcePurchaseInfoId: number
+    soldPurchaseInfoId: number | null
+    alsoOnShopee: boolean //商品同時掛蝦皮時提醒站長調整蝦皮庫存
+}
+export declare interface AdminOrder extends Omit<Order, 'items'> {
+    userId: string
+    adminNote: string | null
+    items: AdminOrderItem[]
+}
+
+// 收款帳號（全站一份，站長在上架基礎設置編輯）
+export declare interface ShopPaymentInfo {
+    bankCode: string
+    bankName: string
+    accountNo: string
+    accountName: string
+}
+
+// 訂單明細 API：待匯款（含待補運費）時才帶收款帳號
+export declare interface OrderDetailResponse {
+    order: Order
+    paymentInfo: ShopPaymentInfo | null
+}
+
+export declare interface CheckoutRequest {
+    items: CartItem[]
+    shippingMethod: ShippingMethod
+    receiverName: string
+    receiverPhone: string
+    cvsStoreId?: string | null
+    cvsStoreName?: string | null
+    meetupNote?: string | null
+    note?: string | null
+    agreeTerms: boolean
+    expectedTotal: number //結帳頁看到的應付總額，與 server 重新計算的不同時回 409，避免價格變動後照舊下單
+}
+
+// 訂單動作的附帶欄位：依動作取用，其餘忽略
+export declare interface OrderActionRequest {
+    action: OrderAction
+    transferLast5?: string
+    transferAt?: string
+    trackingNo?: string
+    meetupDate?: string
+    extraShippingFee?: number
+    extraFeeNote?: string
+    cancelReason?: string
+    adminNote?: string
+}

@@ -8,7 +8,7 @@ export const SITE_ALTERNATE_NAMES = ['Hobby 模時間 Time', '模時間', 'Hobby
 
 // 搜尋引擎可以收錄的固定公開頁面；會員/後台/登入頁面不列入，並由 robots.txt 禁止收錄
 export const SITEMAP_STATIC_PATHS = ['/', '/shop', '/privacy', '/terms']
-export const ROBOTS_DISALLOW_PATHS = ['/User/', '/login', '/signUp']
+export const ROBOTS_DISALLOW_PATHS = ['/User/', '/login', '/signUp', '/shop/cart', '/shop/checkout', '/shop/order/']
 
 // 頁面標題：「頁面名稱 | 網站名稱」，沒有頁面名稱時只用網站名稱
 export function toPageTitle(pageTitle?: string): string {

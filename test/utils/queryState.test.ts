@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { isSameQuery, mergeQuery, QUERY_TEXT_MAX_LENGTH, readQueryCode, readQueryOption, readQueryText, toQueryCode } from '~/utils/queryState'
+import { ref } from 'vue'
+import { isSameQuery, mergeQuery, QUERY_TEXT_MAX_LENGTH, readQueryCode, readQueryOption, readQueryText, tabQueryField, toQueryCode } from '~/utils/queryState'
 
 const SORT_CODES = { latest: '最新上架', 'price-asc': '價格：低→高', 'price-desc': '價格：高→低' }
 
@@ -60,4 +61,13 @@ describe('isSameQuery', () => {
     it('沒有值與 undefined 視為相同', () => {
         expect(isSameQuery({ a: undefined }, {})).toBe(true)
     })
+})
+
+describe('tabQueryField', () => {
+  it('網址存分頁名稱，只接受既有分頁', () => {
+    const field = tabQueryField(ref(0), ['待處理', '全部'])
+    expect(field.fromQuery('全部')).toBe(1)
+    expect(field.fromQuery('亂打')).toBeUndefined()
+    expect(field.toQuery(1)).toBe('全部')
+  })
 })

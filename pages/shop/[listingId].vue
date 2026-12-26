@@ -23,7 +23,8 @@
             <section class="min-w-0 space-y-4 md:col-start-2 md:row-start-1">
                 <div class="flex items-start justify-between gap-3">
                     <h1 class="text-xl sm:text-2xl font-black text-steel-50">{{ title }}</h1>
-                    <FavoriteButton v-if="favoriteModel" class="shrink-0 pt-1 text-steel-100" :model="favoriteModel" />
+                    <!-- 商店頁的模型列表只在瀏覽器端載入（見 app.vue），收藏按鈕只在瀏覽器端渲染，避免 SSR 與水合結果不一致 -->
+                    <ClientOnly><FavoriteButton v-if="favoriteModel" class="shrink-0 pt-1 text-steel-100" :model="favoriteModel" /></ClientOnly>
                 </div>
                 <ModelTagChips :model="listing.model" />
                 <ShopPrice :price="listing.price" size="lg" />
@@ -42,7 +43,10 @@
                     </dd>
                 </dl>
                 <UButton v-if="available <= 0" block size="lg" color="gray" disabled label="已售完" />
-                <ShopContactBuyButton v-else-if="listing.hasContactInfo" :listing="listing" />
+                <template v-else>
+                    <ShopAddToCartButton :listing="listing" />
+                    <ShopContactBuyButton v-if="listing.hasContactInfo" :listing="listing" />
+                </template>
                 <NuxtLink v-if="galleryLink" :to="galleryLink.to" class="inline-flex items-center gap-1 text-sm text-main-300 underline">
                     <UIcon name="i-heroicons-photo" /> {{ galleryLink.label }}
                 </NuxtLink>

@@ -149,6 +149,7 @@
         <ShopTemplateListModal v-model="showTemplateList" />
         <ShopConditionTextModal v-model="showConditionText" />
         <ShopContactInfoModal v-model="showContactInfo" />
+        <ShopPaymentInfoModal v-model="showPaymentInfo" />
         <ShopListingFormModal
             v-if="formSource"
             v-model="showForm"
@@ -198,7 +199,7 @@ import type { PurchaseInfo } from "~/types/purchaseInfo"
 import { ListingStatus, SalesPlatform, type Listing, type ListingFormSource } from "~/types/shop"
 import { replaceItemById } from "~/utils/replaceItemById"
 import { getModelAdminPath } from "~/utils/modelRoute"
-import { readQueryOption, type RawQueryValue } from "~/utils/queryState"
+import { tabQueryField } from "~/utils/queryState"
 
 const { getAdminListings, updateListing, deleteListing } = useShopAPI()
 //蝦皮售價沒手填的商品依加價規則顯示；設定彈窗儲存後共用狀態會跟著更新
@@ -321,17 +322,6 @@ function onShopeeSettingToggle(open: boolean) {
 }
 
 //分頁停在哪一頁也放進網址，用分頁名稱表示（預設分頁不寫進網址）
-function tabQueryField(state: Ref<number>, labels: string[]) {
-    return {
-        state,
-        defaultValue: 0,
-        fromQuery: (raw: RawQueryValue) => {
-            const label = readQueryOption(raw, labels)
-            return label === undefined ? undefined : labels.indexOf(label)
-        },
-        toQuery: (index: number) => labels[index],
-    }
-}
 useQuerySync({
     'tab': tabQueryField(sectionTabIndex, SECTION_TABS.map(tab => tab.label)),
     'listing-tab': tabQueryField(listingTabIndex, LISTING_TAB_STATUSES.map(status => ListingStatus[status])),
@@ -351,10 +341,12 @@ const showTemplateList = ref(false)
 //上架基礎設置（標題列右側的齒輪選單）
 const showConditionText = ref(false)
 const showContactInfo = ref(false)
+const showPaymentInfo = ref(false)
 const baseSettingItems = computed(() => [[
     { label: `常用上架訊息（${templates.value.length}）`, icon: 'i-heroicons-chat-bubble-bottom-center-text', click: () => { showTemplateList.value = true } },
     { label: '商品狀況文字', icon: 'i-heroicons-clipboard-document-check', click: () => { showConditionText.value = true } },
-    { label: '聯絡資訊', icon: 'i-heroicons-banknotes', click: () => { showContactInfo.value = true } },
+    { label: '收款帳號', icon: 'i-heroicons-building-library', click: () => { showPaymentInfo.value = true } },
+    { label: '聯絡資訊', icon: 'i-heroicons-chat-bubble-left-right', click: () => { showContactInfo.value = true } },
     { label: '蝦皮匯出設定', icon: 'i-heroicons-table-cells', click: () => { showShopeeSetting.value = true } },
 ]])
 

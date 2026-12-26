@@ -14,6 +14,14 @@ describe('restrictedRoutes', () => {
     expect(isMemberOnlyPath('/Gallery/3')).toBe(false)
   })
 
+  it('should treat checkout and orders as member only, but not the cart', () => {
+    expect(isMemberOnlyPath('/shop/checkout')).toBe(true)
+    expect(isMemberOnlyPath('/shop/order/261226-ABCDEFGH')).toBe(true)
+    expect(isMemberOnlyPath('/User/Orders')).toBe(true)
+    expect(isMemberOnlyPath('/shop/cart')).toBe(false)
+    expect(isMemberOnlyPath('/shop/checkoutx')).toBe(false)
+  })
+
   it('should only restrict owner or member pages', () => {
     expect(isRestrictedPath('/User/MyModel/Shop')).toBe(true)
     expect(isRestrictedPath('/User/WishList')).toBe(true)
