@@ -27,4 +27,4 @@
 - `nuxt.config.ts` 的 `compatibilityDate` 不要改回 `2024-05-07` 以前，否則公開快取會失效（見 [performance.md](performance.md)）。
 
 ## 部署後設定
-- 自營購物：到「上架管理 → 上架基礎設置 → 收款帳號」選好銀行並填好帳號、戶名才會開放結帳（見 [shop.md](shop.md)）。
+- 自營購物：到「上架管理 → 上架基礎設置 → 收款帳號」新增至少一組帳號並設為使用中才會開放結帳（見 [shop.md](shop.md)）。

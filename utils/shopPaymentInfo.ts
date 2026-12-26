@@ -1,5 +1,19 @@
 import { TW_BANKS, type TwBank } from "~/data/banks"
-import type { ShopPaymentInfo } from "~/types/order"
+import type { PaymentAccountInput, ShopPaymentInfo } from "~/types/order"
+import type { ToastOptions } from "~/types/toast"
+
+// 收款帳號最多存幾組、站長自訂名稱最多幾個字
+export const PAYMENT_ACCOUNT_LIMIT = 10
+export const PAYMENT_ACCOUNT_LABEL_MAX_LENGTH = 20
+
+// 買家看到的收款帳號改變後（新增並啟用、修改或切換使用中帳號）提醒站長先轉 1 元測試
+export const PAYMENT_ACCOUNT_TEST_TRANSFER_TOAST: ToastOptions = {
+  title: '已更新使用中的收款帳號',
+  description: '建議用另一個帳戶轉 1 元到這個帳號，確認帳號、戶名都正確再開始收單。',
+  color: 'green',
+  icon: 'i-heroicons-information-circle',
+  timeout: 15000,
+}
 
 export const EMPTY_PAYMENT_INFO: ShopPaymentInfo = {
   bankCode: '',
@@ -39,18 +53,29 @@ export function resolvePaymentInfo(input?: Partial<Record<keyof ShopPaymentInfo,
   return { ...info, bankName: findBank(info.bankCode)?.name ?? '', accountNo: cleanAccountNo(info.accountNo) }
 }
 
-export function isPaymentInfoEmpty(info: ShopPaymentInfo): boolean {
-  return Object.values(normalizePaymentInfo(info)).every(value => value === '')
-}
-
-// 儲存前檢查，回傳錯誤訊息，合法時回傳 null；全部留空代表清除設定（銀行名稱由代碼帶入，不檢查）
+// 儲存前檢查，回傳錯誤訊息，合法時回傳 null（銀行名稱由代碼帶入，不檢查）
 export function validatePaymentInfo(input: ShopPaymentInfo): string | null {
-  const info = normalizePaymentInfo({ ...input, bankName: '' })
-  if (isPaymentInfoEmpty(info)) return null
+  const info = normalizePaymentInfo(input)
   if (!findBank(info.bankCode)) return '請從清單選擇銀行'
   if (!/^\d{6,16}$/.test(cleanAccountNo(info.accountNo))) return '帳號必須是 6～16 位數字'
   if (!info.accountName || info.accountName.length > 30) return '請填寫戶名（最多 30 字）'
   return null
+}
+
+// 儲存用的收款帳號（含站長自訂名稱）：銀行名稱依代碼帶入、帳號去掉空白與連字號、名稱去頭尾空白
+export function resolvePaymentAccountInput(input: unknown): PaymentAccountInput {
+  const raw = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>
+  return { ...resolvePaymentInfo(raw), label: typeof raw.label === 'string' ? raw.label.trim() : '' }
+}
+
+export function validatePaymentAccount(input: PaymentAccountInput): string | null {
+  if (input.label.length > PAYMENT_ACCOUNT_LABEL_MAX_LENGTH) return `名稱最多 ${PAYMENT_ACCOUNT_LABEL_MAX_LENGTH} 字`
+  return validatePaymentInfo(input)
+}
+
+// 站長清單上顯示的名稱：有自訂名稱用名稱，否則用「銀行名稱 末四碼 xxxx」
+export function getPaymentAccountTitle(account: PaymentAccountInput): string {
+  return account.label || `${account.bankName} ${maskAccountNo(account.accountNo)}`.trim()
 }
 
 // 帳號位數跟該銀行常見位數不同時的提醒文字（只提醒、不擋儲存）；沒有該銀行的位數資料或帳號還沒填時回傳 null

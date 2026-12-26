@@ -104,7 +104,7 @@ export declare interface AdminOrder extends Omit<Order, 'items'> {
     items: AdminOrderItem[]
 }
 
-// 收款帳號（全站一份，站長在上架基礎設置編輯）
+// 買家匯款用的收款帳號欄位（買家只看得到使用中那組的這幾個欄位）
 export declare interface ShopPaymentInfo {
     bankCode: string
     bankName: string
@@ -112,9 +112,20 @@ export declare interface ShopPaymentInfo {
     accountName: string
 }
 
-// 站長讀取收款帳號設定：附上目前待匯款（含待補運費）的訂單數
-export declare interface PaymentInfoSetting {
-    info: ShopPaymentInfo
+// 站長新增/編輯收款帳號送出的內容；label 是站長自己辨識用的名稱，不給買家看
+export declare interface PaymentAccountInput extends ShopPaymentInfo {
+    label: string
+}
+
+// 站長管理的收款帳號（可存多組，同時最多一組使用中）
+export declare interface ShopPaymentAccount extends PaymentAccountInput {
+    id: number
+    isActive: boolean
+}
+
+// 站長讀取收款帳號設定（各個寫入 API 也回傳這個）：附上目前待匯款（含待補運費）的訂單數
+export declare interface PaymentAccountSetting {
+    accounts: ShopPaymentAccount[]
     pendingTransferOrders: number
 }
 

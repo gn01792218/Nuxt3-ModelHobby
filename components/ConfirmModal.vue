@@ -10,6 +10,10 @@
                     <p v-if="description" class="mt-1 text-sm text-steel-500">{{ description }}</p>
                 </div>
             </div>
+            <!-- 需要附上預覽或補充說明時放在 default slot（例如切換收款帳號時預覽買家看到的匯款資訊） -->
+            <div v-if="$slots.default" class="mt-4 space-y-2">
+                <slot />
+            </div>
             <div class="mt-5 flex justify-end gap-3">
                 <UButton label="取消" color="gray" variant="outline" :disabled="loading" @click="isOpen = false" />
                 <UButton :label="confirmLabel" :color="danger ? 'red' : 'primary'" :loading="loading" @click="emit('confirm')" />

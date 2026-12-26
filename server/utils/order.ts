@@ -6,6 +6,7 @@ import { prisma } from '@/server/utils/prisma'
 import { applyListingSale } from '@/server/utils/listingSale'
 import { lockListings } from '@/server/utils/shopListing'
 import { sendOrderMails } from '@/server/utils/orderMail'
+import { findActivePaymentInfo } from '@/server/utils/paymentAccount'
 import { ModelStatus, Currency } from '~/types/model'
 import { SellingChannel } from '~/types/purchaseInfo'
 import { ListingStatus } from '~/types/shop'
@@ -76,7 +77,7 @@ export const pendingTransferOrderWhere: Prisma.OrderWhereInput = {
 export async function getOrderDetailResponse(orderNo: string, userId: string) {
     const [order, paymentInfo] = await prisma.$transaction([
         prisma.order.findFirst({ where: { orderNo, userId }, select: orderSelect }),
-        prisma.shopPaymentInfo.findUnique({ where: { id: 1 } }),
+        findActivePaymentInfo(),
     ])
     if (!order) throw createError({ statusCode: 404, message: '找不到這筆訂單' })
     const showPayment = isOrderOpen(order.status) && needsTransfer(order)
@@ -153,7 +154,7 @@ export async function createOrder(user: { id: string, email?: string | null }, i
     if (!user.email) throw createError({ statusCode: 400, message: '帳號沒有 Email，無法下單' })
     await releaseExpiredOrders()
     const created = await prisma.$transaction(async (tx) => {
-        const paymentInfo = await tx.shopPaymentInfo.findUnique({ where: { id: 1 } })
+        const paymentInfo = await findActivePaymentInfo(tx)
         if (!isPaymentInfoConfigured(paymentInfo)) throw createError({ statusCode: 409, message: '賣家尚未設定收款帳號，暫時無法下單' })
         //同一位買家的下單排隊處理，平行送出也不會超過待付款筆數上限；商品列先上鎖，讀到的庫存與保留數在寫入前不會被改掉
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`shop-order:${user.id}`}))`

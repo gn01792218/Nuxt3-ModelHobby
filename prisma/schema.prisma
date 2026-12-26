@@ -183,13 +183,17 @@ model OrderItem {
   @@index([orderId])
   @@index([listingId])
 }
-// 收款帳號：全站只有一筆（id 固定為 1），站長在上架基礎設置編輯；只顯示給待匯款訂單的下單者本人
-model ShopPaymentInfo {
-  id          Int      @id @default(1)
-  bankCode    String   @default("")
-  bankName    String   @default("")
-  accountNo   String   @default("")
-  accountName String   @default("")
+// 收款帳號：可存多組，同時最多一組使用中（isActive），沒有使用中的帳號時暫停下單
+// 只有使用中那組會顯示給待匯款訂單的下單者本人；label 是站長自己辨識用的名稱，不給買家看
+model ShopPaymentAccount {
+  id          Int      @id @default(autoincrement())
+  label       String   @default("")
+  bankCode    String
+  bankName    String
+  accountNo   String
+  accountName String
+  isActive    Boolean  @default(false)
+  createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 }
 // 上架時可插入商品描述的常用訊息範本

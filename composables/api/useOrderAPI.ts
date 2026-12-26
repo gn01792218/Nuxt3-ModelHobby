@@ -1,4 +1,4 @@
-import type { AdminOrder, CheckoutRequest, Order, OrderActionRequest, OrderDetailResponse, PaymentInfoSetting, ShopPaymentInfo } from "~/types/order";
+import type { AdminOrder, CheckoutRequest, Order, OrderActionRequest, OrderDetailResponse, PaymentAccountInput, PaymentAccountSetting } from "~/types/order";
 import useApiBase from "./useApiBase";
 
 // 購物車結帳與訂單：訂單含收件人個資，一律在瀏覽器端抓（不走 SSR）
@@ -31,12 +31,24 @@ export default () => {
     return await fetchApiBase(`/api/shop/admin/orders/${orderNo}/action`, "post", payload) as AdminOrder | null
   }
 
-  //站長：收款帳號
-  async function getPaymentInfo() {
-    return await fetchApiBase(`/api/shop/payment-info`, "get") as PaymentInfoSetting | null
+  //站長：收款帳號（可存多組、切換使用中），寫入 API 都回傳最新的整份設定
+  async function getPaymentAccounts() {
+    return await fetchApiBase(`/api/shop/payment-accounts`, "get") as PaymentAccountSetting | null
   }
-  async function updatePaymentInfo(payload: ShopPaymentInfo) {
-    return await fetchApiBase(`/api/shop/payment-info`, "put", payload) as ShopPaymentInfo | null
+  async function createPaymentAccount(payload: PaymentAccountInput) {
+    return await fetchApiBase(`/api/shop/payment-accounts`, "post", payload) as PaymentAccountSetting | null
+  }
+  async function updatePaymentAccount(id: number, payload: PaymentAccountInput) {
+    return await fetchApiBase(`/api/shop/payment-accounts/${id}`, "put", payload) as PaymentAccountSetting | null
+  }
+  async function deletePaymentAccount(id: number) {
+    return await fetchApiBase(`/api/shop/payment-accounts/${id}`, "delete") as PaymentAccountSetting | null
+  }
+  async function activatePaymentAccount(id: number) {
+    return await fetchApiBase(`/api/shop/payment-accounts/${id}/activate`, "post") as PaymentAccountSetting | null
+  }
+  async function deactivatePaymentAccounts() {
+    return await fetchApiBase(`/api/shop/payment-accounts/deactivate`, "post") as PaymentAccountSetting | null
   }
 
   return {
@@ -47,7 +59,11 @@ export default () => {
     runBuyerOrderAction,
     getAdminOrders,
     runAdminOrderAction,
-    getPaymentInfo,
-    updatePaymentInfo,
+    getPaymentAccounts,
+    createPaymentAccount,
+    updatePaymentAccount,
+    deletePaymentAccount,
+    activatePaymentAccount,
+    deactivatePaymentAccounts,
   }
 }

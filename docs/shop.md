@@ -128,14 +128,19 @@
 - 訂單明細 `OrderItem` 是下單當下的快照（標題、單價、圖片路徑與種類），商品之後改價或刪除不影響訂單；顯示用共用元件 [components/Shop/Order/ItemList.vue](../components/Shop/Order/ItemList.vue)、金額 [AmountSummary.vue](../components/Shop/Order/AmountSummary.vue)、收件與取貨 [DeliveryInfo.vue](../components/Shop/Order/DeliveryInfo.vue)（`masked` 遮罩姓名與手機）、狀態標籤 [StatusBadge.vue](../components/Shop/Order/StatusBadge.vue)，買家與站長頁面共用；時間顯示一律用 `formatOrderTime`（台灣時間）。
 - 買家訂單頁顯示收款帳號 [PaymentInfoCard.vue](../components/Shop/Order/PaymentInfoCard.vue)，回報匯款／補匯用 [TransferReportModal.vue](../components/Shop/Order/TransferReportModal.vue)（檢查用 `parseTransferReport`）；狀態說明用 `getBuyerOrderHint`。
 - 站長訂單管理依「待處理／待付款／已出貨／已完成／取消／退款／全部」分頁（分頁與搜尋關鍵字同步到網址 `tab`、`q`），卡片 [AdminCard.vue](../components/Shop/Order/AdminCard.vue) 個資預設遮罩；所有站長動作共用 [AdminActionModal.vue](../components/Shop/Order/AdminActionModal.vue)（依動作顯示說明與欄位），商品同時掛蝦皮時在確認入帳與退款提醒調整蝦皮庫存。
-- 收款帳號存 `ShopPaymentInfo`（全站一筆、id 固定 1），在上架管理「上架基礎設置 → 收款帳號」編輯（[components/Shop/PaymentInfoModal.vue](../components/Shop/PaymentInfoModal.vue)），整理與檢查用 [utils/shopPaymentInfo.ts](../utils/shopPaymentInfo.ts)；四個欄位都填（`isPaymentInfoConfigured`）才能下單。
+- 收款帳號存 `ShopPaymentAccount`，可存多組（上限 `PAYMENT_ACCOUNT_LIMIT`），同時最多一組使用中（`isActive`）；在上架管理「上架基礎設置 → 收款帳號」管理（清單 [components/Shop/PaymentAccount/ListModal.vue](../components/Shop/PaymentAccount/ListModal.vue)、新增/編輯 [EditModal.vue](../components/Shop/PaymentAccount/EditModal.vue)），整理與檢查用 [utils/shopPaymentInfo.ts](../utils/shopPaymentInfo.ts)；有使用中的帳號（`isPaymentInfoConfigured`）才能下單。
+  - 買家端（結帳狀態、訂單明細、通知信、建立訂單）一律用 [server/utils/paymentAccount.ts](../server/utils/paymentAccount.ts) 的 `findActivePaymentInfo`／`getActivePaymentInfo` 讀使用中那組，只取匯款欄位；待匯款訂單永遠顯示目前使用中的帳號，不鎖定下單當時的帳號。
+  - 每組可填站長自己辨識用的名稱（`label`，選填，不給買家看）；清單沒填名稱時顯示「銀行名稱＋末四碼」（`getPaymentAccountTitle`）。
+  - 第一組（或目前沒有使用中帳號時新增的那組）自動設為使用中，其餘新增的先備用，要在清單按「設為使用中」切換；使用中的帳號不能刪，要先切換或「停用收款」（全部改為未使用、帳號保留，結帳暫停）。
+  - 寫入一律經 [server/utils/paymentAccountAdmin.ts](../server/utils/paymentAccountAdmin.ts) 的 `changePaymentAccounts`（advisory lock 排隊，保證同時最多一組使用中，並比對前後的使用中帳號決定是否寄通知）。
   - 銀行只能從 [data/banks.ts](../data/banks.ts) 的清單選（財金資訊公司公開的參加機構清單，只收銀行與中華郵政，檔頭註明來源與整理日期，銀行合併或新設時照來源更新）；銀行名稱一律由 server 依代碼帶入（`resolvePaymentInfo`），不採用前端送來的名稱。已存的代碼不在清單時，編輯時要求重新選。
   - 帳號位數跟該銀行常見位數不同時只提醒、不擋儲存（`getAccountLengthHint`，位數存在清單的 `accountLengths`）；沒有官方資料，只列有把握的銀行，沒列的不提醒。
-  - 儲存前先預覽買家看到的匯款資訊（沿用 `PaymentInfoCard`），並顯示目前待匯款訂單數；有變更時儲存成功後提醒站長轉 1 元測試。
-  - 買家匯款用得到的欄位（代碼、帳號、戶名，`isSamePaymentInfo`）有變更時，寄 `buildPaymentInfoChangedMail` 給站長（帳號只寫末四碼），並寄 `OrderMailEvent.收款帳號更新` 給待匯款訂單（`pendingTransferOrderWhere`）的買家；清除設定時不通知買家。
+  - 儲存與切換前先預覽買家看到的匯款資訊（沿用 `PaymentInfoCard`），並顯示目前待匯款訂單數；買家看到的帳號改變後提醒站長轉 1 元測試（`PAYMENT_ACCOUNT_TEST_TRANSFER_TOAST`）。
+  - 使用中帳號的匯款欄位（代碼、帳號、戶名，`isSamePaymentInfo`）因新增、編輯或切換而改變時，寄 `buildPaymentInfoChangedMail` 給站長（帳號只寫末四碼），並寄 `OrderMailEvent.收款帳號更新` 給待匯款訂單（`pendingTransferOrderWhere`）的買家；停用收款時不通知買家，只改名稱或改備用帳號不寄信。
+  - 切換後已匯到舊帳號、還沒回報的買家，站長確認入帳時要兩個帳戶都查，切換確認視窗會提醒。
 - API（訂單相關回應一律 `Cache-Control: no-store`）：
   - 登入者：`GET /api/shop/checkout-status`（只回收款帳號是否設定的布林值與待付款訂單數）、`POST /api/shop/orders`（建立訂單）、`GET /api/shop/orders`（本人訂單）、`GET /api/shop/orders/[orderNo]`（本人訂單明細，待匯款時附收款帳號）、`POST /api/shop/orders/[orderNo]/action`（買家動作）。userId 與通知信 Email 一律取自登入 token，查詢都加上 `userId` 條件，別人的訂單回 404。
-  - 站長：`GET /api/shop/admin/orders`、`POST /api/shop/admin/orders/[orderNo]/action`、`GET`/`PUT /api/shop/payment-info`（GET 另回待匯款訂單數），第一行呼叫 `requireOwner`。
+  - 站長：`GET /api/shop/admin/orders`、`POST /api/shop/admin/orders/[orderNo]/action`、收款帳號 `/api/shop/payment-accounts`（`GET` 清單、`POST` 新增、`PUT`/`DELETE /[id]`、`POST /[id]/activate` 切換、`POST /deactivate` 停用收款，都回傳清單＋待匯款訂單數），第一行呼叫 `requireOwner`。
   - 訂單編號 `formatOrderNo`（日期＋8 碼隨機碼，server 用 `crypto` 產生），路由參數用 `isValidOrderNo` 驗證。
   - 濫用防護：建立訂單與訂單動作有頻率限制（[server/utils/memberRateLimit.ts](../server/utils/memberRateLimit.ts)），每人同時最多 `MAX_PENDING_ORDERS` 筆待付款訂單。
 - 通知信：Gmail SMTP（環境變數 `GMAIL_USER`、`GMAIL_APP_PASSWORD`，放 server 端 runtimeConfig；沒設定就不寄，訂單照常運作），寄送在 [server/utils/orderMail.ts](../server/utils/orderMail.ts)，內容在 [utils/orderMail.ts](../utils/orderMail.ts) 的 `buildOrderMail`（純文字、主旨去掉換行）。哪個動作寄給誰見 `ACTION_MAILS`；買家的信只寄到下單帳號的 Email，站長的信寄到 `OWNER_EMAIL`；寄信失敗只記錄錯誤，不影響訂單操作；SMTP 連線設短逾時，整批寄信最多等幾秒就先回應 API，避免 serverless 函式逾時讓買家以為下單失敗而重送。

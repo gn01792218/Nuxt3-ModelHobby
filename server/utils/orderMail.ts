@@ -1,8 +1,7 @@
 import nodemailer from 'nodemailer'
 import type { Transporter } from 'nodemailer'
-import { prisma } from '@/server/utils/prisma'
 import { buildOrderMail, OrderMailEvent } from '~/utils/orderMail'
-import { normalizePaymentInfo } from '~/utils/shopPaymentInfo'
+import { getActivePaymentInfo } from '@/server/utils/paymentAccount'
 import type { Order } from '~/types/order'
 
 // 訂單通知信：Gmail SMTP（runtimeConfig 的 gmailUser/gmailAppPassword，只放 server 端）
@@ -60,7 +59,7 @@ async function deliver(mailer: Transporter, events: OrderMailEvent[], order: Mai
     const { gmailUser, ownerEmail, public: { siteUrl } } = useRuntimeConfig()
     try {
         const paymentInfo = events.some(event => PAYMENT_EVENTS.has(event))
-            ? normalizePaymentInfo(await prisma.shopPaymentInfo.findUnique({ where: { id: 1 } }))
+            ? await getActivePaymentInfo()
             : null
         const results = await Promise.allSettled(events.map(async (event) => {
             const isOwner = OWNER_EVENTS.has(event)

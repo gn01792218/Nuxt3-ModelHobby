@@ -22,7 +22,8 @@ describe('isPublicDataWrite', () => {
     expect(isPublicDataWrite('PUT', '/api/shop/shopee-export-template')).toBe(false)
     expect(isPublicDataWrite('DELETE', '/api/shop/shopee-export-template')).toBe(false)
     expect(isPublicDataWrite('PUT', '/api/shop/shopee-export-setting')).toBe(true)
-    expect(isPublicDataWrite('PUT', '/api/shop/payment-info')).toBe(false)
+    expect(isPublicDataWrite('POST', '/api/shop/payment-accounts')).toBe(false)
+    expect(isPublicDataWrite('POST', '/api/shop/payment-accounts/3/activate')).toBe(false)
   })
   it('訂單會改到商品保留數量，要清快取', () => {
     expect(isPublicDataWrite('POST', '/api/shop/orders')).toBe(true)

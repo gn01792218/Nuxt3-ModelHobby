@@ -1,4 +1,4 @@
--- 購物車與訂單（Order、OrderItem）、收款帳號（ShopPaymentInfo），部署新版程式前在 Supabase SQL Editor 執行一次；執行後 `npx prisma db push` 應顯示已同步、不需再變更
+-- 購物車與訂單（Order、OrderItem），部署新版程式前在 Supabase SQL Editor 執行一次；執行後 `npx prisma db push` 應顯示已同步、不需再變更
 CREATE TABLE IF NOT EXISTS "Order" (
     "id" SERIAL NOT NULL,
     "orderNo" TEXT NOT NULL,
@@ -62,17 +62,6 @@ CREATE TABLE IF NOT EXISTS "OrderItem" (
 CREATE INDEX IF NOT EXISTS "OrderItem_orderId_idx" ON "OrderItem"("orderId");
 CREATE INDEX IF NOT EXISTS "OrderItem_listingId_idx" ON "OrderItem"("listingId");
 
-CREATE TABLE IF NOT EXISTS "ShopPaymentInfo" (
-    "id" INTEGER NOT NULL DEFAULT 1,
-    "bankCode" TEXT NOT NULL DEFAULT '',
-    "bankName" TEXT NOT NULL DEFAULT '',
-    "accountNo" TEXT NOT NULL DEFAULT '',
-    "accountName" TEXT NOT NULL DEFAULT '',
-    "updatedAt" TIMESTAMP(3) NOT NULL,
-    CONSTRAINT "ShopPaymentInfo_pkey" PRIMARY KEY ("id")
-);
-
--- 只經 server API（Prisma）存取，開啟 RLS 且不建 policy，擋掉 Supabase REST 直接讀寫（訂單含收件人個資、收款帳號）
+-- 只經 server API（Prisma）存取，開啟 RLS 且不建 policy，擋掉 Supabase REST 直接讀寫（訂單含收件人個資）
 ALTER TABLE "Order" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "OrderItem" ENABLE ROW LEVEL SECURITY;
-ALTER TABLE "ShopPaymentInfo" ENABLE ROW LEVEL SECURITY;

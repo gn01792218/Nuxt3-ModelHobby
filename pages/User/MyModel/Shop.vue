@@ -149,7 +149,7 @@
         <ShopTemplateListModal v-model="showTemplateList" />
         <ShopConditionTextModal v-model="showConditionText" />
         <ShopContactInfoModal v-model="showContactInfo" />
-        <ShopPaymentInfoModal v-model="showPaymentInfo" />
+        <ShopPaymentAccountListModal v-model="showPaymentInfo" />
         <ShopListingFormModal
             v-if="formSource"
             v-model="showForm"

@@ -2,7 +2,7 @@
 // 模型/完成資訊/尺寸/購買紀錄、商品與商店設定（影響售價與上架狀態）、收藏（影響收藏數）、模型選項（篩選清單，改名也會改到模型）；新的寫入 API 放在這些路徑底下就會自動清除
 const INVALIDATING_PATH_PREFIXES = ['/api/myModels', '/api/shop', '/api/favorites', '/api/model-options']
 // 上述路徑底下確定與公開資料無關的寫入（只有站長自己用的檔案與設定），不清快取；訂單（/api/shop/orders、/api/shop/admin/orders）會改到商品保留數量，要清
-const NON_PUBLIC_PATH_PREFIXES = ['/api/shop/shopee-export-template', '/api/shop/payment-info']
+const NON_PUBLIC_PATH_PREFIXES = ['/api/shop/shopee-export-template', '/api/shop/payment-accounts']
 const WRITE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
 
 function matchesPrefix(path: string, prefix: string): boolean {

@@ -15,8 +15,8 @@
 - 公開資料快取（[server/utils/publicCache.ts](../server/utils/publicCache.ts)）只准放對所有訪客相同、已經過公開欄位過濾的資料，不准放站長版資料、使用者個資或依登入者而不同的內容；整頁 HTML 不做 CDN 快取（SSR 會讀登入 cookie，頁面可能帶有登入者資料）。sitemap 只列公開清單裡的頁面，robots.txt 禁止收錄會員/後台/登入頁面（[utils/seo.ts](../utils/seo.ts)）。
 - 公開商品 API 的規則見 [shop.md](shop.md)（`toPublicListing`、聯絡資訊需登入）；公開商品 API 一律用 `listingInclude`，`ownerListingInclude` 只用在限站長的 API；外部平台售價只公開算好的比價售價（`platformPrices`，站長確認要對外比價），手填售價與加價規則不公開，沒有比價的商品也不透露是否同時掛平台。
 - 訂單含收件人姓名、手機、Email、門市等個資：只在本人訂單頁與站長訂單管理顯示，一律瀏覽器端抓、不走 SSR、不進公開快取，回應帶 `Cache-Control: no-store`；站長列表預設遮罩姓名與手機；公開商品 API 不帶任何訂單資料。訂單金額與運費一律由 server 依資料庫重算，不信任前端價格。
-- 收款帳號存在資料庫（`ShopPaymentInfo`），讀寫 API 限站長；買家只在本人訂單待匯款（`needsTransfer`）時從訂單明細 API 與通知信看到，結帳前只回「是否已設定」的布林值；不放 `.env` 以外的前端程式或 `runtimeConfig.public`。
-- 收款帳號是被盜帳號後最可能被改的欄位：有變更時一律寄通知信到 `OWNER_EMAIL`（只寫帳號末四碼，不寫完整帳號），讓站長能馬上發現；銀行名稱由 server 依代碼從清單帶入，不信任前端傳的名稱。寄給買家的「收款帳號已更新」通知只寄到待匯款訂單的下單者 Email，信中提醒以訂單頁顯示的帳號為準。
+- 收款帳號存在資料庫（`ShopPaymentAccount`，可多組），讀寫 API 限站長；買家只在本人訂單待匯款（`needsTransfer`）時從訂單明細 API 與通知信看到使用中那組的匯款欄位（`paymentInfoSelect`，不含站長自訂名稱與其他備用帳號），結帳前只回「是否有使用中帳號」的布林值；不放 `.env` 以外的前端程式或 `runtimeConfig.public`。
+- 收款帳號是被盜帳號後最可能被改的欄位：使用中帳號的匯款欄位有變更（含新增並啟用、切換、停用收款）時一律寄通知信到 `OWNER_EMAIL`（只寫帳號末四碼，不寫完整帳號），讓站長能馬上發現；銀行名稱由 server 依代碼從清單帶入，不信任前端傳的名稱。寄給買家的「收款帳號已更新」通知只寄到待匯款訂單的下單者 Email，信中提醒以訂單頁顯示的帳號為準。
 - 通知信用 Gmail SMTP 寄出，帳號與應用程式密碼只放 server 端 `runtimeConfig`（環境變數 `GMAIL_USER`、`GMAIL_APP_PASSWORD`）；買家通知只寄到下單時登入 token 的 Email，信件只用純文字、主旨去除換行，避免標頭注入。
 - 第三方平台的範本或匯出檔（例如蝦皮批次上架範本，含賣場 ID）不放 R2（公開 bucket）、不 commit 進 repo；需要保存時存資料庫、讀寫限 owner、回應帶 `Cache-Control: no-store`（見 [shop.md](shop.md)）；匯出內容只用售價與公開圖片網址，不帶進價、購買商家。
 - 資料庫 `public` schema 的資料表一律開啟 RLS 且不建 policy：資料只經 server API 以 Prisma（資料表擁有者連線，不受 RLS 影響）存取，前端不直接用 Supabase client 查表，避免 anon key 透過 Supabase REST 繞過 `requireOwner`。新增資料表時在建表 SQL 加 `ENABLE ROW LEVEL SECURITY`，或執行 [prisma/sql/enable-rls-all-tables.sql](../prisma/sql/enable-rls-all-tables.sql)。
