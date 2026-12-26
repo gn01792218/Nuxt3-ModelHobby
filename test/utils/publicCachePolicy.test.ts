@@ -25,6 +25,11 @@ describe('isPublicDataWrite', () => {
     expect(isPublicDataWrite('POST', '/api/shop/payment-accounts')).toBe(false)
     expect(isPublicDataWrite('POST', '/api/shop/payment-accounts/3/activate')).toBe(false)
   })
+  it('結帳的優惠試算不清快取，優惠券管理會改到前台宣傳要清', () => {
+    expect(isPublicDataWrite('POST', '/api/shop/coupon-quote')).toBe(false)
+    expect(isPublicDataWrite('POST', '/api/shop/coupons')).toBe(true)
+    expect(isPublicDataWrite('PUT', '/api/shop/coupons/3')).toBe(true)
+  })
   it('訂單會改到商品保留數量，要清快取', () => {
     expect(isPublicDataWrite('POST', '/api/shop/orders')).toBe(true)
     expect(isPublicDataWrite('POST', '/api/shop/admin/orders/261226-ABCDEFGH/action')).toBe(true)

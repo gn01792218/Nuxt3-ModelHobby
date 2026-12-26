@@ -7,6 +7,8 @@ import { applyListingSale } from '@/server/utils/listingSale'
 import { lockListings } from '@/server/utils/shopListing'
 import { sendOrderMails } from '@/server/utils/orderMail'
 import { findActivePaymentInfo, lockPaymentAccountsShared } from '@/server/utils/paymentAccount'
+import { applyCouponInOrder, couponListingSelect, recordCouponRedemption, toCouponLine } from '@/server/utils/coupon'
+import { getDiscountedUnitPrice } from '~/utils/coupon'
 import { ModelStatus, Currency } from '~/types/model'
 import { SellingChannel } from '~/types/purchaseInfo'
 import { ListingStatus } from '~/types/shop'
@@ -32,7 +34,8 @@ export const orderSelect = {
     id: true, orderNo: true, status: true, itemsTotal: true, shippingFee: true, extraShippingFee: true, extraFeeNote: true, extraFeePaid: true,
     extraTransferLast5: true, extraTransferAt: true, total: true, receiverName: true, receiverPhone: true, receiverEmail: true, shippingMethod: true,
     paymentMethod: true, cvsStoreId: true, cvsStoreName: true, meetupNote: true, meetupDate: true, trackingNo: true, transferLast5: true, transferAt: true,
-    paidAt: true, expiresAt: true, shippedAt: true, completedAt: true, cancelledAt: true, cancelReason: true, note: true, createdAt: true,
+    paidAt: true, expiresAt: true, shippedAt: true, completedAt: true, cancelledAt: true, cancelReason: true, note: true, couponTitle: true, discount: true,
+    createdAt: true,
     items: { select: orderItemSelect, orderBy: { id: 'asc' } },
 } as const
 
@@ -41,7 +44,7 @@ export const adminOrderSelect = {
     userId: true,
     adminNote: true,
     items: {
-        select: { ...orderItemSelect, sourcePurchaseInfoId: true, soldPurchaseInfoId: true, listing: { select: { alsoOnShopee: true } } },
+        select: { ...orderItemSelect, sourcePurchaseInfoId: true, soldPurchaseInfoId: true, discountShare: true, listing: { select: { alsoOnShopee: true } } },
         orderBy: { id: 'asc' },
     },
 } as const
@@ -149,7 +152,8 @@ function getOrderItemImage(listing: Parameters<typeof getListingImages>[0] & { m
     return { image: null, imageType: null }
 }
 
-// 建立訂單：檢查庫存、重新計算金額（不採用前端傳來的價格），條件式加上保留數量；任一件不足整筆失敗
+// 建立訂單：檢查庫存、重新計算金額與優惠折抵（不採用前端傳來的價格），條件式加上保留數量；任一件不足整筆失敗
+// 有選優惠券時在同一個交易內鎖住該券檢查並記下使用紀錄：下單就算使用，之後取消或退款都不退還
 export async function createOrder(user: { id: string, email?: string | null }, input: CheckoutInput) {
     if (!user.email) throw createError({ statusCode: 400, message: '帳號沒有 Email，無法下單' })
     await releaseExpiredOrders()
@@ -166,7 +170,7 @@ export async function createOrder(user: { id: string, email?: string | null }, i
         const listings = await tx.listing.findMany({
             where: { id: { in: input.items.map(item => item.listingId) } },
             include: {
-                model: { select: { name_zh: true, display_name: true, main_img: true } },
+                model: { select: { name_zh: true, display_name: true, main_img: true, ...couponListingSelect.model.select } },
                 purchaseInfo: { select: { id: true, status: true, amount: true, finishInfo: { select: { id: true, gallery: true } } } },
             },
         })
@@ -182,9 +186,12 @@ export async function createOrder(user: { id: string, email?: string | null }, i
         if (!getAllowedShippingMethods(lines).includes(input.shippingMethod)) {
             throw createError({ statusCode: 400, message: '購物車裡有僅限面交的商品，只能選擇面交' })
         }
-        const amounts = calculateOrderAmounts(lines, input.shippingMethod)
+        const { shippingFee } = calculateOrderAmounts(lines, input.shippingMethod)
+        const couponLines = lines.map(({ listing, quantity }) => toCouponLine(listing, quantity))
+        const applied = input.coupon ? await applyCouponInOrder(tx, user.id, input.coupon, couponLines, shippingFee) : null
+        const amounts = calculateOrderAmounts(lines, input.shippingMethod, applied?.discount ?? 0)
         if (amounts.total !== input.expectedTotal) {
-            throw createError({ statusCode: 409, message: '商品價格或運費有變動，請回購物車重新確認金額' })
+            throw createError({ statusCode: 409, message: '商品價格、運費或優惠折抵有變動，請回結帳頁重新確認金額' })
         }
 
         for (const { listing, quantity } of lines) {
@@ -202,7 +209,7 @@ export async function createOrder(user: { id: string, email?: string | null }, i
         }
 
         const now = new Date()
-        return await tx.order.create({
+        const order = await tx.order.create({
             data: {
                 orderNo: formatOrderNo(now, new Uint8Array(randomBytes(8))),
                 userId: user.id,
@@ -217,9 +224,11 @@ export async function createOrder(user: { id: string, email?: string | null }, i
                 cvsStoreName: input.cvsStoreName,
                 meetupNote: input.meetupNote,
                 note: input.note,
+                couponId: applied?.coupon.id ?? null,
+                couponTitle: applied?.coupon.title ?? null,
                 expiresAt: getPaymentDeadline(now),
                 items: {
-                    create: lines.map(({ listing, quantity, unitPrice, meetupOnly }) => ({
+                    create: lines.map(({ listing, quantity, unitPrice, meetupOnly }, index) => ({
                         listingId: listing.id,
                         modelId: listing.modelId,
                         sourcePurchaseInfoId: listing.purchaseInfoId,
@@ -227,18 +236,21 @@ export async function createOrder(user: { id: string, email?: string | null }, i
                         unitPrice,
                         quantity,
                         meetupOnly,
+                        discountShare: applied?.shares[index] ?? 0,
                         ...getOrderItemImage(listing as never),
                     })),
                 },
             },
             select: mailOrderSelect,
         })
+        if (applied) await recordCouponRedemption(tx, applied.coupon.id, user.id, order.id, applied.discount)
+        return order
     }, { timeout: 15000 })
     await sendOrderMails([OrderMailEvent.下單, OrderMailEvent.站長新訂單], created as never)
     return created.orderNo
 }
 
-// 確認入帳：每件商品從購買紀錄記一筆本站賣出（賣價為下單單價），同時釋放保留數量；記下拆出的紀錄與原狀態供退款還原
+// 確認入帳：每件商品從購買紀錄記一筆本站賣出（賣價為下單單價扣掉分攤的優惠折抵），同時釋放保留數量；記下拆出的紀錄與原狀態供退款還原
 async function confirmOrderPayment(tx: Prisma.TransactionClient, items: Prisma.OrderItemGetPayload<object>[], now: Date) {
     for (const item of items) {
         const listing = item.listingId ? await tx.listing.findUnique({ where: { id: item.listingId }, include: { purchaseInfo: true } }) : null
@@ -250,7 +262,7 @@ async function confirmOrderPayment(tx: Prisma.TransactionClient, items: Prisma.O
         }
         const soldData = {
             status: ModelStatus.已賣出,
-            sellingPrice: item.unitPrice,
+            sellingPrice: getDiscountedUnitPrice(item.unitPrice, item.quantity, item.discountShare),
             sellingCurrency: Currency.TW,
             sellingExchangeRate: null,
             sellingDate: now,

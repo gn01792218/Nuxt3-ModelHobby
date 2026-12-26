@@ -25,6 +25,7 @@ const CART_NAV: SiteNavItem = { label: '購物車', to: '/shop/cart', icon: 'i-h
 const MEMBER_LINKS: SiteNavItem[] = [
   { label: '我的收藏', to: '/User/WishList', icon: 'i-heroicons-heart-solid', authority: Authority.MEMBER },
   { label: '我的訂單', to: '/User/Orders', icon: 'i-heroicons-receipt-percent-solid', authority: Authority.MEMBER },
+  { label: '我的優惠券', to: '/User/Coupons', icon: 'i-heroicons-ticket-solid', authority: Authority.MEMBER },
 ]
 
 // 站長後台頁面（分組）：頁首「後台」選單與後台頁面的側邊欄共用
@@ -41,6 +42,7 @@ const OWNER_NAV_GROUPS: SiteNavGroup[] = [
     items: [
       { label: '上架管理', to: '/User/MyModel/Shop', icon: 'i-heroicons-building-storefront-solid', authority: Authority.SUPER },
       { label: '訂單管理', to: '/User/MyModel/Orders', icon: 'i-heroicons-clipboard-document-list-solid', authority: Authority.SUPER },
+      { label: '優惠券管理', to: '/User/MyModel/Coupons', icon: 'i-heroicons-ticket-solid', authority: Authority.SUPER },
       { label: '浮水印設定', to: '/User/MyModel/Watermark', icon: 'i-heroicons-sparkles-solid', authority: Authority.SUPER },
     ],
   },

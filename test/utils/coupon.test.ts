@@ -1,0 +1,189 @@
+import { describe, expect, it } from 'vitest'
+import { CouponDiscountType, CouponDistribution, type CouponRule } from '~/types/coupon'
+import { ModelStatus } from '~/types/model'
+import {
+  COUPON_GRANT_EMAILS_MAX, EMPTY_COUPON_SCOPE, allocateDiscount, calculateCouponDiscount, describeCouponConditions, describeCouponRule,
+  formatNtd, formatPercentOff, fromCouponPeriod, getAdminCouponStatus, getCouponLimitError, toCouponPeriod, getCouponLineShares, getDiscountedUnitPrice, isLineInCouponScope, normalizeCouponCode,
+  parseCouponInput, parseGrantEmails, type CouponLine,
+} from '~/utils/coupon'
+
+function line(overrides: Partial<CouponLine> = {}): CouponLine {
+  return { listingId: 1, unitPrice: 1000, quantity: 1, brand: '萬代_BANDAI', type: '科幻', scale: '1:144', theme: '鋼彈', status: ModelStatus.未組裝, ...overrides }
+}
+function rule(overrides: Partial<CouponRule> = {}): CouponRule {
+  return { discountType: CouponDiscountType.折抵金額, discountValue: 100, maxDiscount: null, minSpend: 0, scope: { ...EMPTY_COUPON_SCOPE }, ...overrides }
+}
+const limits = { isActive: true, startsAt: null, endsAt: null, totalLimit: null, perUserLimit: null, usedCount: 0 }
+
+describe('優惠碼', () => {
+  it('去空白、轉大寫，6～20 碼英數字與連字號', () => {
+    expect(normalizeCouponCode(' spring-2027 ')).toBe('SPRING-2027')
+    expect(normalizeCouponCode('abc12')).toBeNull()
+    expect(normalizeCouponCode('含中文的代碼123')).toBeNull()
+    expect(normalizeCouponCode(123456)).toBeNull()
+  })
+})
+
+describe('適用範圍', () => {
+  it('全部空白代表全店', () => {
+    expect(isLineInCouponScope(line(), EMPTY_COUPON_SCOPE)).toBe(true)
+  })
+  it('不同欄位要全部符合，同一欄位符合任一個即可', () => {
+    const scope = { ...EMPTY_COUPON_SCOPE, brands: ['萬代_BANDAI', '田宮_TAMIYA'], statuses: [ModelStatus.完成品] }
+    expect(isLineInCouponScope(line({ status: ModelStatus.完成品 }), scope)).toBe(true)
+    expect(isLineInCouponScope(line({ brand: '田宮_TAMIYA', status: ModelStatus.完成品 }), scope)).toBe(true)
+    expect(isLineInCouponScope(line(), scope)).toBe(false)
+    expect(isLineInCouponScope(line({ brand: null, status: ModelStatus.完成品 }), scope)).toBe(false)
+  })
+  it('可指定商品', () => {
+    const scope = { ...EMPTY_COUPON_SCOPE, listingIds: [2] }
+    expect(isLineInCouponScope(line({ listingId: 2 }), scope)).toBe(true)
+    expect(isLineInCouponScope(line({ listingId: 1 }), scope)).toBe(false)
+  })
+})
+
+describe('折扣計算', () => {
+  it('固定金額不超過適用商品小計', () => {
+    expect(calculateCouponDiscount(rule(), [line()], 60).data).toEqual({ discount: 100, eligibleSubtotal: 1000 })
+    expect(calculateCouponDiscount(rule({ discountValue: 5000 }), [line()], 60).data?.discount).toBe(1000)
+  })
+  it('折抵後整筆至少留 1 元要付', () => {
+    expect(calculateCouponDiscount(rule({ discountValue: 5000 }), [line()], 0).data?.discount).toBe(999)
+    expect(calculateCouponDiscount(rule(), [line({ unitPrice: 1 })], 0).error).toBeDefined()
+  })
+  it('百分比折扣無條件捨去，可設最多折抵金額', () => {
+    expect(calculateCouponDiscount(rule({ discountType: CouponDiscountType.百分比折扣, discountValue: 15 }), [line({ unitPrice: 999 })], 0).data?.discount).toBe(149)
+    expect(calculateCouponDiscount(rule({ discountType: CouponDiscountType.百分比折扣, discountValue: 50, maxDiscount: 200 }), [line()], 0).data?.discount).toBe(200)
+  })
+  it('免運折抵基本運費，不需運費時不能用', () => {
+    const freeShipping = rule({ discountType: CouponDiscountType.免運費, discountValue: 0 })
+    expect(calculateCouponDiscount(freeShipping, [line()], 70).data?.discount).toBe(70)
+    expect(calculateCouponDiscount(freeShipping, [line()], 0).error).toBeDefined()
+  })
+  it('最低消費與折扣只算適用範圍內的商品', () => {
+    const scoped = rule({ minSpend: 1500, scope: { ...EMPTY_COUPON_SCOPE, themes: ['鋼彈'] } })
+    const lines = [line({ unitPrice: 1000 }), line({ listingId: 2, unitPrice: 800, theme: '戰車' })]
+    expect(calculateCouponDiscount(scoped, lines, 0).error).toBe(`適用商品需滿 ${formatNtd(1500)}（目前 ${formatNtd(1000)}）`)
+    expect(calculateCouponDiscount(rule({ minSpend: 1500 }), lines, 0).data?.eligibleSubtotal).toBe(1800)
+    expect(calculateCouponDiscount(rule({ scope: { ...EMPTY_COUPON_SCOPE, themes: ['艦艇'] } }), lines, 0).error).toBe('購物車沒有適用這張優惠券的商品')
+  })
+})
+
+describe('折抵分攤', () => {
+  it('依金額比例分攤，合計剛好等於折抵金額', () => {
+    expect(allocateDiscount([600, 400], 100)).toEqual([60, 40])
+    const shares = allocateDiscount([333, 333, 334], 100)
+    expect(shares.reduce((sum, share) => sum + share, 0)).toBe(100)
+    expect(shares).toEqual([33, 33, 34])
+  })
+  it('不適用的列不分攤，折抵超過總額時以總額為上限', () => {
+    expect(allocateDiscount([0, 500], 100)).toEqual([0, 100])
+    expect(allocateDiscount([100, 0], 500)).toEqual([100, 0])
+    expect(allocateDiscount([0, 0], 100)).toEqual([0, 0])
+  })
+  it('免運不分攤到商品，金額類只分攤到適用範圍內的商品', () => {
+    const lines = [line({ unitPrice: 600 }), line({ listingId: 2, unitPrice: 400, theme: '戰車' })]
+    expect(getCouponLineShares(rule({ discountType: CouponDiscountType.免運費 }), lines, 60)).toEqual([0, 0])
+    expect(getCouponLineShares(rule({ scope: { ...EMPTY_COUPON_SCOPE, themes: ['鋼彈'] } }), lines, 100)).toEqual([100, 0])
+    expect(getCouponLineShares(rule(), lines, 100)).toEqual([60, 40])
+  })
+  it('賣出價為扣掉分攤後的每件平均價', () => {
+    expect(getDiscountedUnitPrice(600, 1, 60)).toBe(540)
+    expect(getDiscountedUnitPrice(500, 3, 100)).toBe(466.67)
+    expect(getDiscountedUnitPrice(500, 2, 0)).toBe(500)
+  })
+})
+
+describe('期間與次數', () => {
+  const now = new Date('2027-01-10T00:00:00Z')
+  it('停用、未開始、已過期、用完、每人次數用完都不能用', () => {
+    expect(getCouponLimitError(limits, 0, now)).toBeNull()
+    expect(getCouponLimitError({ ...limits, isActive: false }, 0, now)).toBe('這張優惠券已停用')
+    expect(getCouponLimitError({ ...limits, startsAt: '2027-01-11T00:00:00Z' }, 0, now)).toBe('這張優惠券還沒開始')
+    expect(getCouponLimitError({ ...limits, endsAt: '2027-01-10T00:00:00Z' }, 0, now)).toBe('這張優惠券已過期')
+    expect(getCouponLimitError({ ...limits, totalLimit: 5, usedCount: 5 }, 0, now)).toBe('這張優惠券已被領用完畢')
+    expect(getCouponLimitError({ ...limits, perUserLimit: 1 }, 1, now)).toContain('每人限用 1 次')
+  })
+})
+
+describe('顯示文字', () => {
+  it('折扣方式', () => {
+    expect(describeCouponRule(rule())).toBe(`折 ${formatNtd(100)}`)
+    expect(describeCouponRule(rule({ discountType: CouponDiscountType.百分比折扣, discountValue: 10, maxDiscount: 300 }))).toBe(`打 9 折（最多折 ${formatNtd(300)}）`)
+    expect(describeCouponRule(rule({ discountType: CouponDiscountType.免運費 }))).toBe('免運費')
+    expect(formatPercentOff(15)).toBe('85 折')
+  })
+  it('使用條件', () => {
+    const conditions = describeCouponConditions({ ...rule({ minSpend: 1000, scope: { ...EMPTY_COUPON_SCOPE, brands: ['萬代_BANDAI'] } }), perUserLimit: 1, totalLimit: 20 })
+    expect(conditions).toEqual([`適用商品滿 ${formatNtd(1000)}`, '限品牌：萬代_BANDAI', '每人限用 1 次', '限量 20 張'])
+  })
+})
+
+describe('站長新增優惠券的欄位檢查', () => {
+  const valid = {
+    name: '新年活動', title: '新年折百', description: '', distribution: CouponDistribution.優惠碼, code: 'newyear2027',
+    discountType: CouponDiscountType.折抵金額, discountValue: 100, minSpend: '', startsAt: '', endsAt: '', totalLimit: '', perUserLimit: 1,
+    scope: { brands: ['萬代_BANDAI'], types: ['科幻'], statuses: [ModelStatus.完成品] },
+  }
+  it('合法時轉型並補預設值', () => {
+    const result = parseCouponInput(valid)
+    expect(result.error).toBeUndefined()
+    expect(result.data).toMatchObject({ code: 'NEWYEAR2027', minSpend: 0, totalLimit: null, perUserLimit: 1, promote: true, isActive: true })
+    expect(result.data?.scope).toEqual({ listingIds: [], brands: ['萬代_BANDAI'], types: ['科幻'], scales: [], themes: [], statuses: [ModelStatus.完成品] })
+  })
+  it('非優惠碼類型不留代碼，會員專屬券不宣傳', () => {
+    const result = parseCouponInput({ ...valid, distribution: CouponDistribution.會員專屬, promote: true })
+    expect(result.data).toMatchObject({ code: null, promote: false })
+  })
+  it('擋掉不合法的值', () => {
+    expect(parseCouponInput({ ...valid, code: 'abc' }).error).toBeDefined()
+    expect(parseCouponInput({ ...valid, discountType: CouponDiscountType.百分比折扣, discountValue: 100 }).error).toBeDefined()
+    expect(parseCouponInput({ ...valid, discountValue: 0 }).error).toBeDefined()
+    expect(parseCouponInput({ ...valid, startsAt: '2027-02-01T00:00:00Z', endsAt: '2027-01-01T00:00:00Z' }).error).toBe('結束時間要晚於開始時間')
+    expect(parseCouponInput({ ...valid, scope: { types: ['不存在的類型'] } }).error).toBeDefined()
+    expect(parseCouponInput({ ...valid, scope: { statuses: [ModelStatus.已賣出] } }).error).toBeDefined()
+    expect(parseCouponInput({ ...valid, name: '' }).error).toBeDefined()
+  })
+  it('免運費不需要折扣數值', () => {
+    expect(parseCouponInput({ ...valid, discountType: CouponDiscountType.免運費, discountValue: '' }).data?.discountValue).toBe(0)
+  })
+})
+
+describe('發券 Email', () => {
+  it('分隔、去重、轉小寫', () => {
+    expect(parseGrantEmails('A@Example.com, b@example.com\na@example.com').data).toEqual(['a@example.com', 'b@example.com'])
+    expect(parseGrantEmails('').data).toEqual([])
+  })
+  it('格式不符或太多時回傳錯誤', () => {
+    expect(parseGrantEmails('not-an-email').error).toBeDefined()
+    const many = Array.from({ length: COUPON_GRANT_EMAILS_MAX + 1 }, (_, index) => `u${index}@example.com`)
+    expect(parseGrantEmails(many).error).toBeDefined()
+  })
+})
+
+describe('站長表單的期間', () => {
+  it('開始日從當天 00:00、結束日用到當天結束', () => {
+    const { startsAt, endsAt } = toCouponPeriod(new Date(2026, 0, 5, 15), new Date(2026, 0, 10, 8))
+    expect(startsAt).toBe(new Date(2026, 0, 5).toISOString())
+    expect(endsAt).toBe(new Date(2026, 0, 11).toISOString())
+    const back = fromCouponPeriod(startsAt, endsAt)
+    expect(back.startDate?.getDate()).toBe(5)
+    expect(back.endDate?.getDate()).toBe(10)
+  })
+  it('沒填就是不限', () => {
+    expect(toCouponPeriod(null, null)).toEqual({ startsAt: null, endsAt: null })
+    expect(fromCouponPeriod(null, null)).toEqual({ startDate: null, endDate: null })
+  })
+})
+
+describe('站長後台狀態', () => {
+  const base = { isActive: true, startsAt: null, endsAt: null, totalLimit: null, perUserLimit: null, usedCount: 0 }
+  const now = new Date('2026-06-01T00:00:00Z')
+  it('依停用、結束、用完、尚未開始判斷', () => {
+    expect(getAdminCouponStatus(base, now)).toEqual({ label: '進行中', active: true })
+    expect(getAdminCouponStatus({ ...base, isActive: false }, now).label).toBe('已停用')
+    expect(getAdminCouponStatus({ ...base, endsAt: '2026-05-01T00:00:00Z' }, now).label).toBe('已結束')
+    expect(getAdminCouponStatus({ ...base, totalLimit: 3, usedCount: 3 }, now).label).toBe('已用完')
+    expect(getAdminCouponStatus({ ...base, startsAt: '2026-07-01T00:00:00Z' }, now).label).toBe('尚未開始')
+  })
+})

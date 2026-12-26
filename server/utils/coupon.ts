@@ -1,0 +1,277 @@
+import type { Coupon, Prisma } from '@prisma/client'
+import { prisma } from '@/server/utils/prisma'
+import type { ShippingMethod } from '~/data/shop'
+import {
+    CouponDistribution, type AdminCoupon, type CheckoutCoupon, type CouponDiscountType, type CouponInput, type CouponOption,
+    type CouponQuoteResponse, type CouponRule, type MyCoupon, type PublicPromotion,
+} from '~/types/coupon'
+import type { CartItem } from '~/types/order'
+import {
+    calculateCouponDiscount, getCouponLimitError, getCouponLineShares, normalizeCouponCode, toCouponSummary, type CouponLine,
+} from '~/utils/coupon'
+import { MODEL_OPTION_KINDS, MODEL_OPTION_LABELS, isReservedModelOption, type ModelOptionKind } from '~/utils/modelOption'
+import { calculateOrderAmounts } from '~/utils/order'
+import { isListingPurchasable } from '~/utils/shopListing'
+
+// 優惠券的 server 端流程：試算、下單時套用（鎖住該券檢查次數）、我的優惠券、前台宣傳；站長管理用的在 couponAdmin.ts
+// 規則與計算都在 utils/coupon.ts（前端共用），這裡只負責讀資料庫；流程見 docs/coupon.md
+
+type CouponDbClient = Prisma.TransactionClient | typeof prisma
+
+export function toCouponRule(coupon: Coupon): CouponRule {
+    return {
+        discountType: coupon.discountType as CouponDiscountType,
+        discountValue: coupon.discountValue,
+        maxDiscount: coupon.maxDiscount,
+        minSpend: coupon.minSpend,
+        scope: {
+            listingIds: coupon.scopeListingIds,
+            brands: coupon.scopeBrands,
+            types: coupon.scopeTypes,
+            scales: coupon.scopeScales,
+            themes: coupon.scopeThemes,
+            statuses: coupon.scopeStatuses,
+        },
+    }
+}
+
+function toSummarySource(coupon: Coupon) {
+    return { ...coupon, ...toCouponRule(coupon), distribution: coupon.distribution as CouponDistribution }
+}
+
+// 計算折扣用的商品明細需要的商品欄位（訂單建立時 createOrder 也用這組欄位查詢）
+export const couponListingSelect = {
+    model: { select: { brand: true, type: true, scale: true, theme: true } },
+    purchaseInfo: { select: { status: true } },
+} as const
+
+type CouponListingRow = { id: number, price: number, model: { brand: string | null, type: string | null, scale: string | null, theme: string | null }, purchaseInfo: { status: number } }
+export function toCouponLine(listing: CouponListingRow, quantity: number): CouponLine {
+    return {
+        listingId: listing.id,
+        unitPrice: listing.price,
+        quantity,
+        brand: listing.model.brand,
+        type: listing.model.type,
+        scale: listing.model.scale,
+        theme: listing.model.theme,
+        status: listing.purchaseInfo.status,
+    }
+}
+
+// 目前可能用得到的券：啟用中、在期間內，且是自動套用、發給這位會員的專屬券，或買家輸入的優惠碼
+function candidateWhere(userId: string, code: string | null, now: Date): Prisma.CouponWhereInput {
+    return {
+        isActive: true,
+        AND: [
+            { OR: [{ startsAt: null }, { startsAt: { lte: now } }] },
+            { OR: [{ endsAt: null }, { endsAt: { gt: now } }] },
+            {
+                OR: [
+                    { distribution: CouponDistribution.自動套用 },
+                    { distribution: CouponDistribution.會員專屬, grants: { some: { userId } } },
+                    ...(code ? [{ distribution: CouponDistribution.優惠碼, code }] : []),
+                ],
+            },
+        ],
+    }
+}
+
+async function countUserRedemptions(client: CouponDbClient, userId: string, couponIds: number[]) {
+    if (!couponIds.length) return new Map<number, number>()
+    const groups = await client.couponRedemption.groupBy({ by: ['couponId'], where: { userId, couponId: { in: couponIds } }, _count: { _all: true } })
+    return new Map(groups.map(group => [group.couponId, group._count._all]))
+}
+
+// 結帳試算：依目前購物車與取貨方式列出可用的券（折抵多到少）與不能用的原因；價格一律以資料庫為準
+export async function quoteCoupons(userId: string, items: CartItem[], shippingMethod: ShippingMethod, rawCode: unknown): Promise<CouponQuoteResponse> {
+    const now = new Date()
+    const enteredCode = typeof rawCode === 'string' && rawCode.trim() ? rawCode : null
+    const code = enteredCode ? normalizeCouponCode(enteredCode) : null
+    const [listings, coupons] = await prisma.$transaction([
+        prisma.listing.findMany({ where: { id: { in: items.map(item => item.listingId) } }, include: { ...couponListingSelect } }),
+        prisma.coupon.findMany({ where: candidateWhere(userId, code, now), orderBy: { id: 'asc' } }),
+    ])
+    const lines = items.flatMap((item) => {
+        const listing = listings.find(row => row.id === item.listingId)
+        return listing && isListingPurchasable(listing as never) ? [toCouponLine(listing, item.quantity)] : []
+    })
+    const { shippingFee } = calculateOrderAmounts(lines, shippingMethod)
+    const used = await countUserRedemptions(prisma, userId, coupons.map(coupon => coupon.id))
+
+    const options: CouponOption[] = []
+    const unavailable: CouponQuoteResponse['unavailable'] = []
+    let codeError: string | null = enteredCode && !code ? '優惠碼格式不正確' : null
+    for (const coupon of coupons) {
+        const result = evaluateCoupon(coupon, lines, shippingFee, used.get(coupon.id) ?? 0, now)
+        const isEntered = coupon.distribution === CouponDistribution.優惠碼
+        if (result.error !== undefined) {
+            unavailable.push({ title: coupon.title, reason: result.error })
+            if (isEntered) codeError = result.error
+            continue
+        }
+        options.push({ ...toCouponSummary(toSummarySource(coupon)), code: isEntered ? coupon.code : null, discount: result.data.discount })
+    }
+    if (code && !coupons.some(coupon => coupon.distribution === CouponDistribution.優惠碼)) {
+        //查不到、已停用或不在期間內一律同一句，不透露代碼是否存在
+        codeError = '這個優惠碼無效或已過期'
+    }
+    options.sort((a, b) => b.discount - a.discount || a.id - b.id)
+    return { options, unavailable, codeError }
+}
+
+function evaluateCoupon(coupon: Coupon, lines: CouponLine[], shippingFee: number, userUsed: number, now: Date) {
+    const limitError = getCouponLimitError(coupon, userUsed, now)
+    if (limitError) return { error: limitError } as const
+    return calculateCouponDiscount(toCouponRule(coupon), lines, shippingFee)
+}
+
+// 鎖住優惠券的資料列（交易結束才放開）：下單、刪除、改發放方式、發放都先取這把鎖再檢查，避免檢查後才被其他交易改掉
+export async function lockCoupon(tx: Prisma.TransactionClient, couponId: number) {
+    await tx.$queryRaw`SELECT "id" FROM "Coupon" WHERE "id" = ${couponId} FOR UPDATE`
+}
+
+// 下單時套用優惠券：鎖住該券的資料列再檢查（同時下單也不會超過次數上限），回傳折抵金額與各列分攤；不能用時回 409 讓買家回結帳頁重新選擇
+// 要在建立訂單的交易內呼叫；優惠碼類型要帶相符的代碼、會員專屬要有發給這位會員，避免直接帶 id 使用別人的券
+export async function applyCouponInOrder(tx: Prisma.TransactionClient, userId: string, input: CheckoutCoupon, lines: CouponLine[], shippingFee: number) {
+    const invalid = (message: string) => createError({ statusCode: 409, message: `${message}，請回結帳頁重新選擇優惠` })
+    await lockCoupon(tx, input.id)
+    const coupon = await tx.coupon.findUnique({ where: { id: input.id } })
+    if (!coupon) throw invalid('這張優惠券已失效')
+    if (coupon.distribution === CouponDistribution.優惠碼 && (!input.code || normalizeCouponCode(input.code) !== coupon.code)) throw invalid('這張優惠券已失效')
+    if (coupon.distribution === CouponDistribution.會員專屬) {
+        const grant = await tx.couponGrant.findUnique({ where: { couponId_userId: { couponId: coupon.id, userId } }, select: { id: true } })
+        if (!grant) throw invalid('這張優惠券已失效')
+    }
+    const userUsed = await tx.couponRedemption.count({ where: { couponId: coupon.id, userId } })
+    const result = evaluateCoupon(coupon, lines, shippingFee, userUsed, new Date())
+    if (result.error !== undefined) throw invalid(result.error)
+    const rule = toCouponRule(coupon)
+    return { coupon, discount: result.data.discount, shares: getCouponLineShares(rule, lines, result.data.discount) }
+}
+
+// 訂單建立後記下使用紀錄並累加次數（同一個交易內，次數已在 applyCouponInOrder 鎖住檢查）
+export async function recordCouponRedemption(tx: Prisma.TransactionClient, couponId: number, userId: string, orderId: number, discount: number) {
+    await tx.couponRedemption.create({ data: { couponId, userId, orderId, discount } })
+    await tx.coupon.update({ where: { id: couponId }, data: { usedCount: { increment: 1 } } })
+}
+
+// 我的優惠券：發給這位會員的專屬券與可用狀態（不含站長名稱與發放名單）
+export async function getMyCoupons(userId: string): Promise<MyCoupon[]> {
+    const now = new Date()
+    const grants = await prisma.couponGrant.findMany({ where: { userId }, include: { coupon: true }, orderBy: { createdAt: 'desc' } })
+    const used = await countUserRedemptions(prisma, userId, grants.map(grant => grant.couponId))
+    return grants.map(({ coupon }) => {
+        const userUsed = used.get(coupon.id) ?? 0
+        const error = getCouponLimitError(coupon, userUsed, now)
+        const remainingUses = coupon.perUserLimit === null ? null : Math.max(coupon.perUserLimit - userUsed, 0)
+        return {
+            ...toCouponSummary(toSummarySource(coupon)),
+            usable: !error,
+            statusText: error ? getMyCouponStatusText(coupon, userUsed, now) : '可使用',
+            remainingUses,
+        }
+    }).sort((a, b) => Number(b.usable) - Number(a.usable))
+}
+
+function getMyCouponStatusText(coupon: Coupon, userUsed: number, now: Date): string {
+    if (coupon.perUserLimit !== null && userUsed >= coupon.perUserLimit) return '已使用'
+    if (coupon.endsAt && coupon.endsAt.getTime() <= now.getTime()) return '已過期'
+    if (coupon.startsAt && coupon.startsAt.getTime() > now.getTime()) return '尚未開始'
+    if (coupon.totalLimit !== null && coupon.usedCount >= coupon.totalLimit) return '已發放完畢'
+    return '已停用'
+}
+
+// 前台宣傳：要宣傳的公開優惠碼與自動套用活動（已開始、未結束、未用完）；走公開快取，回應前再依目前時間過濾
+// 快取裡保留尚未開始的活動，開始時間一到就顯示；還沒開始的不顯示，避免買家提前輸入代碼只得到「無效或已過期」
+export async function getPublicPromotions(): Promise<PublicPromotion[]> {
+    const cached = await getCachedPublicData('promotions', loadPromotions)
+    const now = Date.now()
+    return cached.filter(promotion =>
+        (!promotion.startsAt || new Date(promotion.startsAt).getTime() <= now)
+        && (!promotion.endsAt || new Date(promotion.endsAt).getTime() > now))
+}
+
+async function loadPromotions(): Promise<PublicPromotion[]> {
+    const now = new Date()
+    const coupons = await prisma.coupon.findMany({
+        where: {
+            isActive: true,
+            promote: true,
+            distribution: { in: [CouponDistribution.優惠碼, CouponDistribution.自動套用] },
+            OR: [{ endsAt: null }, { endsAt: { gt: now } }],
+        },
+        orderBy: { id: 'desc' },
+    })
+    return coupons
+        .filter(coupon => coupon.totalLimit === null || coupon.usedCount < coupon.totalLimit)
+        .map(coupon => ({ ...toCouponSummary(toSummarySource(coupon)), code: coupon.distribution === CouponDistribution.優惠碼 ? coupon.code : null }))
+}
+
+// 站長後台的優惠券欄位轉換
+export function toAdminCoupon(coupon: Coupon & { _count?: { grants: number } }): AdminCoupon {
+    return {
+        id: coupon.id,
+        name: coupon.name,
+        title: coupon.title,
+        description: coupon.description,
+        distribution: coupon.distribution as CouponDistribution,
+        code: coupon.code,
+        ...toCouponRule(coupon),
+        startsAt: coupon.startsAt?.toISOString() ?? null,
+        endsAt: coupon.endsAt?.toISOString() ?? null,
+        totalLimit: coupon.totalLimit,
+        perUserLimit: coupon.perUserLimit,
+        promote: coupon.promote,
+        isActive: coupon.isActive,
+        usedCount: coupon.usedCount,
+        grantCount: coupon._count?.grants ?? 0,
+        createdAt: coupon.createdAt.toISOString(),
+    }
+}
+
+// 站長新增/編輯時的資料庫欄位
+export function toCouponData(input: CouponInput) {
+    return {
+        name: input.name,
+        title: input.title,
+        description: input.description,
+        distribution: input.distribution,
+        code: input.code,
+        discountType: input.discountType,
+        discountValue: input.discountValue,
+        maxDiscount: input.maxDiscount,
+        minSpend: input.minSpend,
+        startsAt: input.startsAt ? new Date(input.startsAt) : null,
+        endsAt: input.endsAt ? new Date(input.endsAt) : null,
+        totalLimit: input.totalLimit,
+        perUserLimit: input.perUserLimit,
+        scopeListingIds: input.scope.listingIds,
+        scopeBrands: input.scope.brands,
+        scopeTypes: input.scope.types,
+        scopeScales: input.scope.scales,
+        scopeThemes: input.scope.themes,
+        scopeStatuses: input.scope.statuses,
+        promote: input.promote,
+        isActive: input.isActive,
+    }
+}
+
+// 適用範圍的品牌、比例、題材要在選項清單裡（或是系統保留選項），指定商品要存在
+export async function requireValidCouponScope(input: CouponInput) {
+    const fields: Record<ModelOptionKind, string[]> = { brand: input.scope.brands, scale: input.scope.scales, theme: input.scope.themes }
+    const pending = MODEL_OPTION_KINDS.flatMap(kind => fields[kind].filter(name => !isReservedModelOption(kind, name)).map(name => ({ kind, name })))
+    const [options, listingCount] = await prisma.$transaction([
+        prisma.modelOption.findMany({ where: { OR: pending.length ? pending : [{ id: -1 }] }, select: { kind: true, name: true } }),
+        prisma.listing.count({ where: { id: { in: input.scope.listingIds } } }),
+    ])
+    const missing = pending.find(item => !options.some(option => option.kind === item.kind && option.name === item.name))
+    if (missing) throw createError({ statusCode: 400, message: `${MODEL_OPTION_LABELS[missing.kind]}「${missing.name}」已不在選項清單中，請重新選擇` })
+    if (listingCount !== input.scope.listingIds.length) throw createError({ statusCode: 400, message: '有指定商品已被刪除，請重新選擇' })
+}
+
+// 同一個優惠碼已被使用（unique 衝突）時回 409，其他錯誤照常拋出
+export function rethrowDuplicateCode(error: unknown, code: string | null): never {
+    if ((error as { code?: string })?.code === 'P2002') throw createError({ statusCode: 409, message: `優惠碼「${code}」已經有其他優惠券在用` })
+    throw error
+}

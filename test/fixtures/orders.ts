@@ -36,6 +36,8 @@ export function buildOrder(overrides: Partial<Order> = {}): Order {
     cancelledAt: null,
     cancelReason: null,
     note: null,
+    couponTitle: null,
+    discount: 0,
     createdAt: '2026-12-26T00:00:00.000Z',
     items: [{ id: 1, listingId: 1, modelId: 1, title: '虎式戰車', unitPrice: 1000, quantity: 1, image: null, imageType: null, meetupOnly: false }],
     ...overrides,

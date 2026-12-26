@@ -1,5 +1,5 @@
 import type { H3Event } from 'h3'
-import { createRateLimiter } from '~/utils/rateLimit'
+import { createDistinctRateLimiter, createRateLimiter } from '~/utils/rateLimit'
 
 // 一般會員可寫入的 API 的頻率限制（依登入帳號計算）；新增一般會員寫入 API 時在這裡加一組，要調整只改這裡
 // 計數存在伺服器記憶體，serverless 多實例時各自計算，屬於基本防護；真正的上限（例如待付款訂單數）另在資料庫檢查
@@ -10,19 +10,37 @@ export const FAVORITE_RATE_LIMIT = { limit: 30, windowMs: 60_000 }
 export const ORDER_CREATE_RATE_LIMIT = { limit: 5, windowMs: 10 * 60_000 }
 // 訂單動作（回報匯款、取消、確認收貨等）
 export const ORDER_ACTION_RATE_LIMIT = { limit: 20, windowMs: 60_000 }
+// 結帳的優惠試算（換取貨方式、進結帳頁都會重算）
+export const COUPON_QUOTE_RATE_LIMIT = { limit: 60, windowMs: 60_000 }
+// 輸入優惠碼：限制一段時間內能試幾個不同的代碼，避免暴力猜碼；同一個代碼重算（例如換取貨方式）不計次
+export const COUPON_CODE_RATE_LIMIT = { limit: 10, windowMs: 10 * 60_000 }
+
+function throwTooManyRequests(event: H3Event, retryAfterMs: number): never {
+    const retryAfterSeconds = Math.ceil(retryAfterMs / 1000)
+    setResponseHeader(event, 'Retry-After', retryAfterSeconds)
+    throw createError({ statusCode: 429, message: `操作太頻繁，請 ${retryAfterSeconds} 秒後再試` })
+}
 
 // 產生一個頻率限制檢查：超過時回 429 並帶 Retry-After
 export function createRateLimitGuard(options: { limit: number, windowMs: number }) {
     const limiter = createRateLimiter(options)
     return (event: H3Event, key: string) => {
         const { allowed, retryAfterMs } = limiter.hit(key)
-        if (allowed) return
-        const retryAfterSeconds = Math.ceil(retryAfterMs / 1000)
-        setResponseHeader(event, 'Retry-After', retryAfterSeconds)
-        throw createError({ statusCode: 429, message: `操作太頻繁，請 ${retryAfterSeconds} 秒後再試` })
+        if (!allowed) throwTooManyRequests(event, retryAfterMs)
+    }
+}
+
+// 只計不同值的頻率限制檢查（猜碼防護）
+export function createDistinctRateLimitGuard(options: { limit: number, windowMs: number }) {
+    const limiter = createDistinctRateLimiter(options)
+    return (event: H3Event, key: string, value: string) => {
+        const { allowed, retryAfterMs } = limiter.hit(key, value)
+        if (!allowed) throwTooManyRequests(event, retryAfterMs)
     }
 }
 
 export const enforceFavoriteRateLimit = createRateLimitGuard(FAVORITE_RATE_LIMIT)
 export const enforceOrderCreateRateLimit = createRateLimitGuard(ORDER_CREATE_RATE_LIMIT)
 export const enforceOrderActionRateLimit = createRateLimitGuard(ORDER_ACTION_RATE_LIMIT)
+export const enforceCouponQuoteRateLimit = createRateLimitGuard(COUPON_QUOTE_RATE_LIMIT)
+export const enforceCouponCodeRateLimit = createDistinctRateLimitGuard(COUPON_CODE_RATE_LIMIT)

@@ -5,7 +5,7 @@
             <template v-for="row in rows" :key="row.label">
                 <dt class="text-steel-300">{{ row.label }}</dt>
                 <dd class="break-all font-bold text-steel-50">{{ row.value }}</dd>
-                <UButton v-if="row.copy" size="xs" color="gray" variant="ghost" class="text-steel-200 hover:bg-steel-700/50 hover:text-steel-50 dark:text-steel-200 dark:hover:bg-steel-700/50" icon="i-heroicons-clipboard-document" :aria-label="`複製${row.label}`" @click="copy(row.copy)" />
+                <UButton v-if="row.copy" size="xs" color="gray" variant="ghost" class="text-steel-200 hover:bg-steel-700/50 hover:text-steel-50 dark:text-steel-200 dark:hover:bg-steel-700/50" icon="i-heroicons-clipboard-document" :aria-label="`複製${row.label}`" @click="copyText(row.copy)" />
                 <span v-else />
             </template>
         </dl>
@@ -23,20 +23,11 @@ const props = defineProps<{
     amount?: number //不傳時不顯示應匯金額（例如站長設定時的預覽）
     deadline?: string | null
 }>()
-const { sendToast } = useMyToast()
+const { copyText } = useCopyText()
 const rows = computed(() => [
     { label: '銀行', value: `${props.info.bankCode} ${props.info.bankName}`, copy: props.info.bankCode },
     { label: '帳號', value: props.info.accountNo, copy: props.info.accountNo },
     { label: '戶名', value: props.info.accountName, copy: '' },
     ...(props.amount === undefined ? [] : [{ label: '應匯金額', value: `NT$ ${props.amount.toLocaleString('en-US')}`, copy: String(props.amount) }]),
 ])
-async function copy(text: string) {
-    try {
-        await navigator.clipboard.writeText(text)
-        sendToast({ id: 'payment-copied', title: '已複製', color: 'green', icon: 'i-heroicons-clipboard-document-check' })
-    }
-    catch {
-        sendToast({ title: '無法複製，請手動選取', color: 'amber', icon: 'i-heroicons-exclamation-triangle' })
-    }
-}
 </script>

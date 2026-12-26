@@ -4,6 +4,7 @@
             <UIcon name="i-heroicons-arrow-left" /> 繼續逛商品
         </NuxtLink>
         <SectionTitle title="購物車" icon="i-heroicons-shopping-cart" />
+        <CouponPromotionList v-if="lines.length" class="mt-4" title="結帳可用的優惠" />
         <!-- 購物車存在瀏覽器，讀回並核對最新商品資料前顯示載入中 -->
         <div v-if="!ready" class="py-16 text-center text-steel-300">載入中…</div>
         <div v-else-if="!lines.length" class="py-16 text-center text-steel-300">

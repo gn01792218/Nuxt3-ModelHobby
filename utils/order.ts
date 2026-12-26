@@ -1,7 +1,9 @@
 import { SHOP_RULES, ShippingMethod } from "~/data/shop"
 import { OrderAction, OrderStatus, type CartItem, type CheckoutRequest, type Order, type OrderActor } from "~/types/order"
+import type { CheckoutCoupon } from "~/types/coupon"
 import type { InputResult } from "./modelInput"
 import { getShippingFee } from "./shippingFee"
+import { COUPON_MIN_PAYABLE } from "./coupon"
 
 // 訂單（購物車結帳）共用邏輯：前端與 server 共用，計算與檢查都以 server 為準
 
@@ -120,11 +122,14 @@ export function releasesReservation(action: OrderAction): boolean {
   return action === OrderAction.買家取消 || action === OrderAction.站長取消
 }
 
-// 訂單金額：商品總額＋運費（面交免運、超商依商品總額級距整筆收一次）
-export function calculateOrderAmounts(lines: { unitPrice: number, quantity: number }[], shippingMethod: ShippingMethod) {
+// 訂單金額：商品總額＋運費（面交免運、超商依商品總額級距整筆收一次）−優惠折抵（由 utils/coupon.ts 的 calculateCouponDiscount 算出）
+// 運費級距依折抵前的商品總額計算（超商依申報價值收費）
+export function calculateOrderAmounts(lines: { unitPrice: number, quantity: number }[], shippingMethod: ShippingMethod, discount = 0) {
   const itemsTotal = lines.reduce((sum, line) => sum + line.unitPrice * line.quantity, 0)
   const shippingFee = getShippingFee(shippingMethod, itemsTotal)
-  return { itemsTotal, shippingFee, total: itemsTotal + shippingFee }
+  //折抵後至少留 COUPON_MIN_PAYABLE 元（0 元訂單無法走匯款流程）
+  const applied = Math.max(Math.min(discount, itemsTotal + shippingFee - COUPON_MIN_PAYABLE), 0)
+  return { itemsTotal, shippingFee, discount: applied, total: itemsTotal + shippingFee - applied }
 }
 
 // 購物車裡有僅限面交的商品時，整筆訂單只能選面交
@@ -222,6 +227,7 @@ export type CheckoutInput = {
   cvsStoreName: string | null
   meetupNote: string | null
   note: string | null
+  coupon: CheckoutCoupon | null
   expectedTotal: number
 }
 
@@ -259,6 +265,8 @@ export function parseCheckoutInput(body: CheckoutRequest | unknown): InputResult
   if (source.agreeTerms !== true) return { error: '請先閱讀並同意服務條款與下單須知' }
   const expectedTotal = Number(source.expectedTotal)
   if (!Number.isInteger(expectedTotal) || expectedTotal < 0) return { error: '訂單金額不正確，請重新整理後再試' }
+  const coupon = parseCheckoutCoupon(source.coupon)
+  if (coupon.error !== undefined) return { error: coupon.error }
 
   return {
     data: {
@@ -270,9 +278,20 @@ export function parseCheckoutInput(body: CheckoutRequest | unknown): InputResult
       cvsStoreName,
       meetupNote,
       note: note.data,
+      coupon: coupon.data,
       expectedTotal,
     },
   }
+}
+
+// 結帳選用的優惠券：沒選為 null；code 只保留格式（大小寫、長度）檢查，是否相符由 server 比對
+function parseCheckoutCoupon(value: unknown): InputResult<CheckoutCoupon | null> {
+  if (value === undefined || value === null) return { data: null }
+  const source = value as Record<string, unknown>
+  const id = Number(source.id)
+  if (!Number.isInteger(id) || id <= 0) return { error: '優惠券不正確，請重新選擇' }
+  const code = typeof source.code === 'string' && source.code.trim() ? source.code.trim().toUpperCase().slice(0, 20) : null
+  return { data: { id, code } }
 }
 
 // 匯款回報：帳號末五碼＋匯款時間（不能是未來時間）

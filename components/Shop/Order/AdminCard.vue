@@ -15,7 +15,7 @@
             </template>
         </ShopOrderItemList>
         <ShopOrderAmountSummary :items-total="order.itemsTotal" :shipping-fee="order.shippingFee" :shipping-method="order.shippingMethod"
-            :extra-shipping-fee="order.extraShippingFee" :extra-fee-note="order.extraFeeNote" :total="order.total" />
+            :discount="order.discount" :coupon-title="order.couponTitle" :extra-shipping-fee="order.extraShippingFee" :extra-fee-note="order.extraFeeNote" :total="order.total" />
 
         <div class="space-y-2 rounded-xl bg-steel-950/40 p-3">
             <div class="flex items-center justify-between">

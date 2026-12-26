@@ -65,10 +65,20 @@ describe('resolveOrderAction', () => {
 })
 
 describe('訂單金額與取貨方式', () => {
+  const lines = [{ unitPrice: 600, quantity: 2 }, { unitPrice: 300, quantity: 1 }]
   it('面交免運，超商依商品總額級距整筆收一次', () => {
-    const lines = [{ unitPrice: 600, quantity: 2 }, { unitPrice: 300, quantity: 1 }]
-    expect(calculateOrderAmounts(lines, ShippingMethod.面交)).toEqual({ itemsTotal: 1500, shippingFee: 0, total: 1500 })
-    expect(calculateOrderAmounts(lines, ShippingMethod.SEVEN_ELEVEN)).toEqual({ itemsTotal: 1500, shippingFee: 70, total: 1570 })
+    expect(calculateOrderAmounts(lines, ShippingMethod.面交)).toEqual({ itemsTotal: 1500, shippingFee: 0, discount: 0, total: 1500 })
+    expect(calculateOrderAmounts(lines, ShippingMethod.SEVEN_ELEVEN)).toEqual({ itemsTotal: 1500, shippingFee: 70, discount: 0, total: 1570 })
+  })
+  it('優惠折抵從總額扣掉，運費級距仍依折抵前的商品總額，折抵不會超過總額', () => {
+    expect(calculateOrderAmounts(lines, ShippingMethod.SEVEN_ELEVEN, 600)).toEqual({ itemsTotal: 1500, shippingFee: 70, discount: 600, total: 970 })
+    expect(calculateOrderAmounts(lines, ShippingMethod.面交, 9999)).toEqual({ itemsTotal: 1500, shippingFee: 0, discount: 1499, total: 1 })
+  })
+  it('結帳的優惠券：沒選為 null，id 要是正整數，代碼轉大寫', () => {
+    expect(parseCheckoutInput(validCheckout).data?.coupon).toBeNull()
+    expect(parseCheckoutInput({ ...validCheckout, coupon: { id: 3, code: ' spring-2027 ' } }).data?.coupon).toEqual({ id: 3, code: 'SPRING-2027' })
+    expect(parseCheckoutInput({ ...validCheckout, coupon: { id: 3 } }).data?.coupon).toEqual({ id: 3, code: null })
+    expect(parseCheckoutInput({ ...validCheckout, coupon: { id: 'x' } }).error).toBeDefined()
   })
   it('有僅限面交的商品時只能選面交', () => {
     expect(getAllowedShippingMethods([{ meetupOnly: false }, { meetupOnly: true }])).toEqual([ShippingMethod.面交])

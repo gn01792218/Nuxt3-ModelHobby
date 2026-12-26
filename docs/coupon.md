@@ -1,0 +1,39 @@
+# 優惠券
+
+## 資料
+- `Coupon`：站長名稱 `name`（只給站長）、買家看到的名稱 `title` 與說明、發放方式 `distribution`、優惠碼 `code`（只有優惠碼類型，唯一、大寫）、折扣規則、期間、次數上限、適用範圍、`promote`（前台宣傳）、`isActive`、`usedCount`（已使用次數）。
+- `CouponGrant`：會員專屬券發給誰（userId＋發放當下的 Email），同一張券同一位會員只有一筆。
+- `CouponRedemption`：一張訂單最多一筆使用紀錄（`orderId` 唯一），記使用者與折抵金額。
+- 訂單快照：`Order.couponId`／`couponTitle`／`discount`，`OrderItem.discountShare`（這列分到的折抵）；之後改券或刪券不影響已成立的訂單。
+- 型別在 [types/coupon.ts](../types/coupon.ts)，規則與計算在 [utils/coupon.ts](../utils/coupon.ts)（前端與 server 共用，有測試），server 流程在 [server/utils/coupon.ts](../server/utils/coupon.ts)、站長管理在 [server/utils/couponAdmin.ts](../server/utils/couponAdmin.ts)。建表 SQL：[prisma/sql/coupons.sql](../prisma/sql/coupons.sql)（部署前執行）。
+
+## 規則
+- 發放方式：
+  - 公開優惠碼：買家在結帳頁輸入，代碼 6～20 碼英文、數字或連字號，不分大小寫（`normalizeCouponCode`）。
+  - 指定會員專屬：站長從下過單的會員勾選或輸入 Email 發放，只有被發放的帳號能用；不會在前台宣傳。
+  - 自動套用活動：符合條件就在結帳頁列為可用，不用輸入。
+- 折扣方式：折抵固定金額；百分比（`discountValue` 是折掉的百分比，可設最多折抵金額，無條件捨去）；免運費（折抵下單時的基本運費，運費是 0 時不能用，站長事後追加的運費不折抵）。
+- 條件：期間（開始日 00:00 到結束日當天結束，存成隔天 00:00，`toCouponPeriod`）、最低消費（以適用商品的小計計算）、總使用次數、每人可用次數；判斷用 `getCouponLimitError`，金額用 `calculateCouponDiscount`。
+- 適用範圍（`CouponScope`）：全部空陣列為全店；可限指定商品、品牌、類型、比例、題材、商品狀態（可上架的購買紀錄狀態）；不同欄位要全部符合、同一欄位符合任一個即可（`isLineInCouponScope`）。
+- 每筆訂單限用一張：結帳頁列出所有可用的券（折抵多到少），預設選最多的，買家可改選或不使用（[components/Shop/Order/CouponPicker.vue](../components/Shop/Order/CouponPicker.vue)）；換取貨方式等重新試算期間不能送出訂單，試算失敗時不再帶著輸入的代碼重算。
+- 下單即算使用，取消、逾期未匯款、退款都不退還：結帳頁選了券就顯示 `COUPON_NO_REFUND_NOTICE`，送出前再跳確認視窗；我的優惠券頁與發券通知信也寫同一段文字。
+- 金額：運費級距以折扣前的商品總額計算；折抵後整筆至少留 `COUPON_MIN_PAYABLE`（1 元）要付，0 元訂單沒辦法走匯款流程（`calculateCouponDiscount`、`calculateOrderAmounts` 都會套用）；商品折扣依各列金額比例分攤到 `discountShare`（最大餘數法，`allocateDiscount`），免運費不分攤；確認入帳時賣出價記成折扣後單價（`getDiscountedUnitPrice`），毛利跟著反映。
+- 已有訂單用過的券不能刪除，只能停用；已發放或已有人使用的券不能改發放方式。
+- 會讀券的狀態再寫入的流程（下單、刪除、編輯、發放）一律先在交易內用 `lockCoupon` 鎖住券的資料列再檢查，避免檢查後才被同時進行的另一個流程改掉（例如刪券時剛好有人下單）。
+
+## 流程
+- 結帳試算 `POST /api/shop/coupon-quote`（登入者）：依購物車與取貨方式回傳可用的券、不能用的原因與優惠碼錯誤；價格以資料庫為準。查不到、停用或不在期間的優惠碼一律回同一句「無效或已過期」。
+- 建立訂單時（[server/utils/order.ts](../server/utils/order.ts) 的 `createOrder`）在同一個交易內 `applyCouponInOrder`：`lockCoupon` 鎖住券的資料列再檢查期間、次數、優惠碼或發放對象並重算折抵，同時下單也不會超過上限；不能用回 409 讓買家回結帳頁重選；成功後 `recordCouponRedemption` 寫使用紀錄並加 `usedCount`。
+- 發會員專屬券（`grantCoupon`）：從 Supabase `auth.users` 依 id 或 Email 找帳號（只在 server 端查），已發過的略過，新發的寄 `buildCouponGrantedMail`（[utils/couponMail.ts](../utils/couponMail.ts)，經 `sendUserMails` 分批寄送，最多等幾秒就回應、其餘在背景寄完，寄信失敗不影響發放）；找不到的 Email 只回給站長。
+
+## 頁面與元件
+- 站長：`/User/MyModel/Coupons` 優惠券管理（後台「商店」分組），新增/編輯 [components/Coupon/EditModal.vue](../components/Coupon/EditModal.vue)、發放與使用紀錄 [DetailModal.vue](../components/Coupon/DetailModal.vue)、發放 [GrantModal.vue](../components/Coupon/GrantModal.vue)。
+- 會員：`/User/Coupons` 我的優惠券（頭像選單，限登入），只列會員專屬券與狀態。
+- 前台宣傳：商店列表與購物車放 [components/Coupon/PromotionList.vue](../components/Coupon/PromotionList.vue)（`promote` 且已開始的公開優惠碼可複製、自動套用活動），只在瀏覽器端抓；給買家看的券卡片一律用 [components/Coupon/SummaryCard.vue](../components/Coupon/SummaryCard.vue)。
+- 訂單金額明細 `AmountSummary` 帶 `discount`／`couponTitle` 顯示「優惠折抵」，買家與站長訂單頁、通知信（`buildOrderMail`）都會列出。
+
+## API 與權限
+- 公開：`GET /api/shop/promotions`（只回 `CouponSummary` 欄位＋公開優惠碼，不含站長名稱、次數、會員專屬券；走公開快取，回應前再依時間過濾）。
+- 登入者：`POST /api/shop/coupon-quote`、`GET /api/shop/my-coupons`，userId 取自 token，回應 `no-store`；試算有頻率限制（`COUPON_QUOTE_RATE_LIMIT`）；輸入優惠碼另外限制一段時間內能試幾個不同代碼（`COUPON_CODE_RATE_LIMIT`，同一個代碼重算不計次）。
+- 站長（第一行 `requireOwner`、回應 `no-store`）：`/api/shop/coupons`（`GET` 清單、`POST` 新增）、`PUT`/`DELETE /[id]`、`GET /[id]/detail`（發放名單與使用紀錄，含 Email）、`POST /[id]/grants`、`DELETE /[id]/grants/[grantId]`、`GET /buyers`（下過單的會員）。
+- 欄位白名單 `parseCouponInput`（前後端共用）；品牌／比例／題材要存在於模型選項、指定商品要存在，由 `requireValidCouponScope` 檢查。

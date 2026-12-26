@@ -25,6 +25,8 @@ describe('restrictedRoutes', () => {
     expect(isMemberOnlyPath('/shop/checkout')).toBe(true)
     expect(isMemberOnlyPath('/shop/order/261226-ABCDEFGH')).toBe(true)
     expect(isMemberOnlyPath('/User/Orders')).toBe(true)
+    expect(isMemberOnlyPath('/User/Coupons')).toBe(true)
+    expect(isMemberOnlyPath('/user/coupons')).toBe(true)
     expect(isMemberOnlyPath('/shop/cart')).toBe(false)
     expect(isMemberOnlyPath('/shop/checkoutx')).toBe(false)
   })

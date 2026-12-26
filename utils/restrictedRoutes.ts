@@ -5,8 +5,8 @@ export function isOwnerOnlyPath(path: string): boolean {
   return path.toLowerCase().includes('mymodel')
 }
 
-// 會員限定：需要登入才能看的頁面（我的收藏、我的訂單、結帳、訂單明細）
-const MEMBER_ONLY_PREFIXES = ['/shop/checkout', '/shop/order/', '/user/orders']
+// 會員限定：需要登入才能看的頁面（我的收藏、我的訂單、我的優惠券、結帳、訂單明細）
+const MEMBER_ONLY_PREFIXES = ['/shop/checkout', '/shop/order/', '/user/orders', '/user/coupons']
 export function isMemberOnlyPath(path: string): boolean {
   const lower = path.toLowerCase()
   return lower.includes('wishlist') || MEMBER_ONLY_PREFIXES.some(prefix => lower === prefix || lower.startsWith(prefix.endsWith('/') ? prefix : `${prefix}/`))

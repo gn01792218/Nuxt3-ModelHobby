@@ -1,4 +1,5 @@
 import type { ShippingMethod } from "~/data/shop"
+import type { CheckoutCoupon } from "./coupon"
 
 // 訂單狀態（資料庫存數字）：流程與可執行的動作見 utils/order.ts 的 ORDER_ACTION_RULES
 export enum OrderStatus {
@@ -88,6 +89,8 @@ export declare interface Order {
     cancelledAt: string | null
     cancelReason: string | null
     note: string | null
+    couponTitle: string | null //使用的優惠券名稱（下單當下的快照）
+    discount: number //優惠折抵金額
     createdAt: string
     items: OrderItem[]
 }
@@ -97,6 +100,7 @@ export declare interface AdminOrderItem extends OrderItem {
     sourcePurchaseInfoId: number
     soldPurchaseInfoId: number | null
     alsoOnShopee: boolean //商品同時掛蝦皮時提醒站長調整蝦皮庫存
+    discountShare: number //這一列分攤的優惠折抵（整列合計），確認入帳時賣出價扣掉這部分
 }
 export declare interface AdminOrder extends Omit<Order, 'items'> {
     userId: string
@@ -146,6 +150,7 @@ export declare interface CheckoutRequest {
     cvsStoreName?: string | null
     meetupNote?: string | null
     note?: string | null
+    coupon?: CheckoutCoupon | null //選用的優惠券（一筆最多一張）
     agreeTerms: boolean
     expectedTotal: number //結帳頁看到的應付總額，與 server 重新計算的不同時回 409，避免價格變動後照舊下單
 }

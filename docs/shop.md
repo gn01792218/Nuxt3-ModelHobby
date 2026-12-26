@@ -110,7 +110,7 @@
 - 頁首有購物車圖示（[components/MyHeader/CartButton.vue](../components/MyHeader/CartButton.vue)，件數用 `ClientOnly` 顯示），商品頁主按鈕 [components/Shop/AddToCartButton.vue](../components/Shop/AddToCartButton.vue)。
 - 頁面：`/shop/cart` 購物車（任何人）、`/shop/checkout` 結帳、`/shop/order/[orderNo]` 訂單明細、`/User/Orders` 我的訂單（限登入，見 [utils/restrictedRoutes.ts](../utils/restrictedRoutes.ts)）、`/User/MyModel/Orders` 站長訂單管理；這些頁面不給搜尋引擎收錄。訂單含個資，一律在瀏覽器端抓（[composables/api/useOrderAPI.ts](../composables/api/useOrderAPI.ts)），不走 SSR。
 - 共用計算與檢查在 [utils/order.ts](../utils/order.ts)（前端與 server 共用，有測試）：
-  - 金額用 `calculateOrderAmounts`（運費沿用 `getShippingFee`），購物車有僅限面交的商品時 `getAllowedShippingMethods` 只回面交。
+  - 金額用 `calculateOrderAmounts`（運費沿用 `getShippingFee`，以折扣前的商品總額計算；優惠折抵另外扣，規則見 [coupon.md](coupon.md)），購物車有僅限面交的商品時 `getAllowedShippingMethods` 只回面交。
   - 結帳欄位白名單用 `parseCheckoutInput`：超商必填門市店號與名稱，面交必填希望的區域／時段，手機只收台灣手機（`normalizeMobilePhone`），一律要勾同意條款；一筆最多 `MAX_ORDER_ITEMS` 種、單一商品最多 `MAX_ITEM_QUANTITY` 件。
   - 狀態流程與誰能做什麼集中在 `ORDER_ACTION_RULES`，判斷一律用 `resolveOrderAction`／`getAvailableOrderActions`，畫面依它決定顯示哪些按鈕，不要各自寫狀態判斷。
     - 超商：待付款 →（買家回報匯款）待確認入帳 →（站長確認入帳）待出貨 →（填寄件單號）已出貨 →（買家確認收貨或站長標記）已完成。
@@ -120,8 +120,8 @@
   - 匯款期限 `SHOP_RULES.paymentDeadlineHours`（`getPaymentDeadline`）；待匯款（含待補運費）時才顯示收款帳號（`needsTransfer`）。
 - 庫存：server 流程在 [server/utils/order.ts](../server/utils/order.ts)，全部在 transaction 內用條件式更新，被搶先修改回 409。
   - 會讀保留數量再寫入的流程（下單、修改商品、修改或拆分已上架的購買紀錄）先用 [server/utils/shopListing.ts](../server/utils/shopListing.ts) 的 `lockListings`（或 `assertReservationKept`）鎖住商品列，避免檢查後才被其他交易加上保留；同一位買家的下單另外用 advisory lock 排隊，平行送出也不會超過待付款筆數上限。批次編輯商品用條件式更新（保留數量與購買紀錄沒變才寫入），被改過的那筆回報失敗。
-  - 建立訂單時金額由 server 依資料庫重新計算，與結帳頁送來的 `expectedTotal` 不同就回 409；每件商品用條件式加上 `reserved`（保留數量），任一件不足整筆失敗。
-  - 取消（買家、站長、逾期）釋放 `reserved`；確認入帳時用 `applyListingSale` 把每件記成本站賣出（賣價為下單單價、賣出日期為確認時間），同時扣掉 `reserved`，並在 `OrderItem` 記下拆出的已賣出紀錄、原狀態與商品數量扣掉的件數。
+  - 建立訂單時金額（含優惠折抵）由 server 依資料庫重新計算，與結帳頁送來的 `expectedTotal` 不同就回 409；每件商品用條件式加上 `reserved`（保留數量），任一件不足整筆失敗。
+  - 取消（買家、站長、逾期）釋放 `reserved`；確認入帳時用 `applyListingSale` 把每件記成本站賣出（賣價為下單單價扣掉該列分到的優惠折抵 `discountShare`、賣出日期為確認時間），同時扣掉 `reserved`，並在 `OrderItem` 記下拆出的已賣出紀錄、原狀態與商品數量扣掉的件數。
   - 退款還原：整筆賣出的原紀錄改回原狀態；拆出的紀錄在原紀錄狀態沒變時併回原紀錄，否則改回原狀態留在可上架清單；併回時商品數量加回、已售完改回上架中。
   - 逾期未匯款的訂單不靠排程，由 `releaseExpiredOrders` 在讀取訂單、建立訂單時處理；公開商品 API 與上架管理也會呼叫（`throttle`：同一伺服器實例 1 分鐘最多查一次，失敗只記錄錯誤），有釋放就清公開快取。
   - 已上架的購買紀錄被修改或拆分時，用 `assertReservationKept` 擋掉會動到保留件數的修改（低於保留數量或改成不可上架），寫入後 `syncListingQuantity` 把商品數量調降到不超過件數；判斷用 [utils/shopListing.ts](../utils/shopListing.ts) 的 `getReservationConflict`、`getSyncedListingQuantity`。

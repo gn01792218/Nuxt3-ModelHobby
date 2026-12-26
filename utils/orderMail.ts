@@ -23,7 +23,7 @@ export enum OrderMailEvent {
 
 type MailOrder = Pick<Order, 'orderNo' | 'status' | 'itemsTotal' | 'shippingFee' | 'extraShippingFee' | 'extraFeeNote' | 'total' | 'receiverName'
   | 'shippingMethod' | 'cvsStoreId' | 'cvsStoreName' | 'meetupNote' | 'meetupDate' | 'trackingNo' | 'transferLast5' | 'transferAt'
-  | 'expiresAt' | 'cancelReason' | 'note'> & { items: Pick<Order['items'][number], 'title' | 'unitPrice' | 'quantity'>[] }
+  | 'expiresAt' | 'cancelReason' | 'note'> & Partial<Pick<Order, 'discount' | 'couponTitle'>> & { items: Pick<Order['items'][number], 'title' | 'unitPrice' | 'quantity'>[] }
 
 export type OrderMailContext = {
   orderUrl: string //買家訂單頁或站長訂單管理頁網址
@@ -45,6 +45,7 @@ function itemsBlock(order: MailOrder): string[] {
     ...order.items.map(item => `・${oneLine(item.title)} × ${item.quantity}（${money(item.unitPrice)} / 件）`),
     `商品總額：${money(order.itemsTotal)}`,
     `運費：${money(order.shippingFee)}`,
+    ...(order.discount ? [`優惠折抵${order.couponTitle ? `（${oneLine(order.couponTitle)}）` : ''}：-${money(order.discount)}`] : []),
     ...(order.extraShippingFee ? [`追加運費：${money(order.extraShippingFee)}${order.extraFeeNote ? `（${oneLine(order.extraFeeNote)}）` : ''}`] : []),
     `應付總額：${money(order.total)}`,
   ]

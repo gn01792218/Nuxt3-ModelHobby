@@ -101,6 +101,7 @@ Nuxt 3 模型收藏/購入管理系統。資料庫用 Prisma，認證/儲存用 
 - 頁面元件的模板最外層要是單一 HTML 元素（例如 `<main>`）：版面的內距由 `NuxtPage` 以 class 傳入，最外層是 `OwnerDataGate` 這類沒有單一根元素的元件時，內距會遺失。
 - 後台頁面的資訊卡外框用 [components/PanelCard.vue](components/PanelCard.vue)，名稱／內容的組合用 [components/InfoItem.vue](components/InfoItem.vue)，購買紀錄狀態標籤用 [components/ModelStatusBadge.vue](components/ModelStatusBadge.vue)；範例：[components/ModelDetial/PurchaseInfo/Card.vue](components/ModelDetial/PurchaseInfo/Card.vue)。
 - 表單要上傳製作圖片、完成圖片或商品實拍照時，用共用元件 [components/Watermark/ImageList.vue](components/Watermark/ImageList.vue)＋[composables/useWatermarkImageList.ts](composables/useWatermarkImageList.ts)（可逐張加浮水印），不要自己寫 `<input type="file">` 和預覽清單；送出、清檔流程見 [docs/watermark.md](docs/watermark.md)。
+- 複製文字到剪貼簿（附「已複製」提示）用 [composables/useCopyText.ts](composables/useCopyText.ts) 的 `copyText`，不要各自呼叫 `navigator.clipboard` 與寫提示。
 - 需要使用者確認的操作（例如刪除）用共用元件 [components/ConfirmModal.vue](components/ConfirmModal.vue)，不要用瀏覽器原生的 `confirm()`/`alert()`；用法見 [components/Shop/TemplateListModal.vue](components/Shop/TemplateListModal.vue)，要附預覽或補充說明時放在 default slot（範例：[components/Shop/PaymentAccount/ListModal.vue](components/Shop/PaymentAccount/ListModal.vue)）。
 - 手機瀏覽器 focus 時會放大頁面的規則已在 [assets/css/style.css](assets/css/style.css) 用全域 CSS（`input`、`textarea`、`select`、`[contenteditable="true"]` 選擇器）解決，任何新增的表單元素或 contenteditable 編輯區都會自動套用，不需為個別元件另外處理。
 - iOS 上彈窗（`UModal`）碰到面板外留白後整個彈窗滑不動的問題，已在 [app.config.ts](app.config.ts) 的 `modal.inner`／`modal.container` 用 `!touch-auto` 全站解決；新增彈窗不需另外處理，覆寫這兩個 `ui` 設定時不要用 `strategy: 'override'` 蓋掉它。

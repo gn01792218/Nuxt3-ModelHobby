@@ -80,13 +80,39 @@ async function deliver(mailer: Transporter, events: OrderMailEvent[], order: Mai
     }
 }
 
-// 寄給站長的系統通知（例如收款帳號變更），收件者固定是 runtimeConfig 的 ownerEmail；失敗只記錄錯誤
-export async function sendOwnerMail(mail: { subject: string, text: string }) {
+// 寄一封純文字信；沒設定寄件帳號時不寄，失敗只記錄錯誤
+async function sendPlainMail(to: string, mail: { subject: string, text: string }, label: string) {
     const mailer = getTransporter()
-    const { gmailUser, ownerEmail } = useRuntimeConfig()
-    if (!mailer || !ownerEmail) return
-    const task = mailer.sendMail({ from: `模時間 <${gmailUser}>`, to: ownerEmail as string, subject: mail.subject, text: mail.text })
+    const { gmailUser } = useRuntimeConfig()
+    if (!mailer || !to) return
+    const task = mailer.sendMail({ from: `模時間 <${gmailUser}>`, to, subject: mail.subject, text: mail.text })
         .then(() => undefined)
-        .catch((error) => { console.error('[orderMail] 寄送站長通知信失敗', error) })
+        .catch((error) => { console.error(`[orderMail] 寄送${label}失敗`, error) })
+    await waitForMail(task, mail.subject)
+}
+
+// 寄給站長的系統通知（例如收款帳號變更），收件者固定是 runtimeConfig 的 ownerEmail
+export async function sendOwnerMail(mail: { subject: string, text: string }) {
+    const { ownerEmail } = useRuntimeConfig()
+    await sendPlainMail(ownerEmail as string, mail, '站長通知信')
+}
+
+// 同一封信寄給多位會員（例如收到專屬優惠券）：收件者一律是會員登入帳號的 Email，由 server 查出，不採用使用者輸入的地址
+// 每批 MAIL_BATCH_SIZE 封避免一次開太多 SMTP 連線；整批最多等 MAIL_WAIT_MS 就先回應，其餘在背景繼續寄，失敗只記錄錯誤
+const MAIL_BATCH_SIZE = 5
+export async function sendUserMails(recipients: string[], mail: { subject: string, text: string }) {
+    const mailer = getTransporter()
+    const { gmailUser } = useRuntimeConfig()
+    const targets = recipients.filter(Boolean)
+    if (!mailer || !targets.length) return
+    const task = (async () => {
+        for (let index = 0; index < targets.length; index += MAIL_BATCH_SIZE) {
+            const results = await Promise.allSettled(targets.slice(index, index + MAIL_BATCH_SIZE)
+                .map(to => mailer.sendMail({ from: `模時間 <${gmailUser}>`, to, subject: mail.subject, text: mail.text })))
+            for (const result of results) {
+                if (result.status === 'rejected') console.error('[orderMail] 寄送會員通知信失敗', result.reason)
+            }
+        }
+    })()
     await waitForMail(task, mail.subject)
 }

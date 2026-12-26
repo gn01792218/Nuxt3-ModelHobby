@@ -15,6 +15,13 @@ describe('buildOrderMail', () => {
     expect(text).toContain('應付總額：NT$ 1,060')
     expect(text).toContain('測試門市')
   })
+  it('有使用優惠券時列出折抵金額與券名，沒用時不列', () => {
+    const order = buildOrder({ couponTitle: '新年折百', discount: 100, total: 960 })
+    const { text } = buildOrderMail(OrderMailEvent.下單, order, { orderUrl: '', paymentInfo })
+    expect(text).toContain('優惠折抵（新年折百）：-NT$ 100')
+    expect(text).toContain('應付總額：NT$ 960')
+    expect(buildOrderMail(OrderMailEvent.下單, buildOrder(), { orderUrl: '', paymentInfo }).text).not.toContain('優惠折抵')
+  })
   it('沒設定收款帳號時提示到訂單頁查看', () => {
     const { text } = buildOrderMail(OrderMailEvent.下單, buildOrder(), { orderUrl: 'https://example.com', paymentInfo: null })
     expect(text).toContain('尚未設定收款帳號')

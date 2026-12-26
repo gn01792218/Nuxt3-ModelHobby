@@ -63,6 +63,8 @@
                     <p class="text-xs text-steel-300">通知信會寄到您登入帳號的 Email。</p>
                 </PanelCard>
 
+                <ShopOrderCouponPicker v-model="coupon" v-model:pending="couponPending" :items="cartItems" :shipping-method="form.shippingMethod" />
+
                 <PanelCard class="space-y-3">
                     <h2 class="font-bold text-steel-50">付款方式</h2>
                     <p class="text-sm text-steel-200">銀行轉帳：下單後在訂單頁顯示匯款帳號，請於 {{ SHOP_RULES.paymentDeadlineHours }} 小時內匯款並回報帳號末五碼，賣家確認入帳後才出貨或面交。</p>
@@ -87,7 +89,8 @@
                         <span class="shrink-0 text-steel-50">NT$ {{ (line.listing.price * line.quantity).toLocaleString('en-US') }}</span>
                     </li>
                 </ul>
-                <ShopOrderAmountSummary :items-total="amounts.itemsTotal" :shipping-fee="amounts.shippingFee" :shipping-method="form.shippingMethod" :total="amounts.total" />
+                <ShopOrderAmountSummary :items-total="amounts.itemsTotal" :shipping-fee="amounts.shippingFee" :shipping-method="form.shippingMethod" :discount="amounts.discount" :coupon-title="coupon?.title" :total="amounts.total" />
+                <p v-if="coupon" class="text-xs text-earth-200">使用優惠券下單後，取消訂單或逾期未匯款都不會退還優惠券。</p>
                 <UCheckbox v-model="form.agreeTerms">
                     <template #label>
                         <span class="text-sm text-steel-200">我已閱讀並同意 <NuxtLink to="/terms" target="_blank" class="underline">服務條款</NuxtLink> 與下單須知（不接受退換貨）</span>
@@ -97,6 +100,10 @@
                 <UButton type="submit" block size="lg" color="primary" label="確認下單" :loading="submitting" :disabled="!canSubmit" />
             </PanelCard>
         </form>
+        <ConfirmModal v-model="confirmCoupon" title="確認使用優惠券下單" confirm-label="確認下單" :loading="submitting" @confirm="placeOrder">
+            <p class="text-sm text-steel-600 dark:text-steel-300">這筆訂單會使用「{{ coupon?.title }}」折抵 NT$ {{ amounts.discount.toLocaleString('en-US') }}。</p>
+            <p class="mt-2 text-sm font-bold text-acent-600 dark:text-acent-300">{{ COUPON_NO_REFUND_NOTICE }}</p>
+        </ConfirmModal>
     </main>
 </template>
 
@@ -104,9 +111,11 @@
 import useOrderAPI from "~/composables/api/useOrderAPI"
 import useApiBase from "~/composables/api/useApiBase"
 import { CVS_STORE_SEARCH_LINKS, SHOP_RULES, ShippingMethod } from "~/data/shop"
+import type { CouponOption } from "~/types/coupon"
 import type { CheckoutRequest } from "~/types/order"
 import type { PublicListing } from "~/types/shop"
 import { reconcileCart } from "~/utils/cart"
+import { COUPON_NO_REFUND_NOTICE } from "~/utils/coupon"
 import {
     CVS_STORE_NAME_MAX_LENGTH, MEETUP_NOTE_MAX_LENGTH, ORDER_NOTE_MAX_LENGTH, RECEIVER_NAME_MAX_LENGTH,
     calculateOrderAmounts, getAllowedShippingMethods, isCvsShipping, parseCheckoutInput,
@@ -163,26 +172,43 @@ watch(allowedMethods, (methods) => {
     if (!methods.includes(form.value.shippingMethod)) form.value.shippingMethod = methods[0]
 })
 const isCvs = computed(() => isCvsShipping(form.value.shippingMethod))
-const amounts = computed(() => calculateOrderAmounts(lines.value.map(line => ({ unitPrice: line.listing.price, quantity: line.quantity })), form.value.shippingMethod))
+const cartItems = computed(() => lines.value.map(line => ({ listingId: line.listing.id, quantity: line.quantity })))
+const coupon = ref<CouponOption | null>(null)
+const couponPending = ref(false)
+const amounts = computed(() => calculateOrderAmounts(lines.value.map(line => ({ unitPrice: line.listing.price, quantity: line.quantity })), form.value.shippingMethod, coupon.value?.discount ?? 0))
 
 const showNotice = ref(false)
 const formError = ref('')
 const submitting = ref(false)
 const pendingFull = computed(() => !!checkoutStatus.value && checkoutStatus.value.pendingOrders >= checkoutStatus.value.maxPendingOrders)
-const canSubmit = computed(() => !!checkoutStatus.value?.paymentReady && !pendingFull.value && !submitting.value)
+const canSubmit = computed(() => !!checkoutStatus.value?.paymentReady && !pendingFull.value && !submitting.value && !couponPending.value)
 
-async function submit() {
-    const payload: CheckoutRequest = {
+const confirmCoupon = ref(false)
+function buildPayload(): CheckoutRequest {
+    return {
         ...form.value,
-        items: lines.value.map(line => ({ listingId: line.listing.id, quantity: line.quantity })),
+        items: cartItems.value,
         expectedTotal: amounts.value.total,
+        coupon: coupon.value ? { id: coupon.value.id, code: coupon.value.code } : null,
     }
-    const parsed = parseCheckoutInput(payload)
+}
+
+// 用優惠券下單前再跳一次確認：下單即算使用、不退還，讓買家審慎下單
+function submit() {
+    if (!canSubmit.value) return
+    const parsed = parseCheckoutInput(buildPayload())
     formError.value = parsed.error ?? ''
     if (parsed.error !== undefined) return
+    if (coupon.value) confirmCoupon.value = true
+    else placeOrder()
+}
+
+async function placeOrder() {
+    const payload = buildPayload()
     submitting.value = true
     const result = await createOrder(payload)
     submitting.value = false
+    confirmCoupon.value = false
     if (!result) {
         //價格、庫存變動等錯誤已由 API 層提示，重抓最新資料讓畫面跟著更新
         await loadData()

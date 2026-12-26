@@ -5,6 +5,10 @@
             <dt class="text-steel-300">運費（{{ shippingMethod }}）</dt>
             <dd class="text-steel-50">{{ shippingFee ? `NT$ ${shippingFee.toLocaleString('en-US')}` : '免運' }}</dd>
         </div>
+        <div v-if="discount" class="flex justify-between gap-3">
+            <dt class="text-steel-300">優惠折抵<span v-if="couponTitle">（{{ couponTitle }}）</span></dt>
+            <dd class="shrink-0 text-olive-200">−NT$ {{ discount.toLocaleString('en-US') }}</dd>
+        </div>
         <div v-if="extraShippingFee" class="flex justify-between gap-3">
             <dt class="text-steel-300">追加運費<span v-if="extraFeeNote">（{{ extraFeeNote }}）</span></dt>
             <dd class="shrink-0 text-steel-50">NT$ {{ extraShippingFee.toLocaleString('en-US') }}</dd>
@@ -22,8 +26,10 @@ withDefaults(defineProps<{
     itemsTotal: number
     shippingFee: number
     shippingMethod: string
+    discount?: number //優惠折抵金額
+    couponTitle?: string | null
     extraShippingFee?: number
     extraFeeNote?: string | null
     total: number
-}>(), { extraShippingFee: 0, extraFeeNote: null })
+}>(), { discount: 0, couponTitle: null, extraShippingFee: 0, extraFeeNote: null })
 </script>

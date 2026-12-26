@@ -153,7 +153,12 @@ model Order {
   cancelReason       String?
   note               String? // 買家備註
   adminNote          String? // 站長備註，不給買家看
+  couponId           Int? // 使用的優惠券（一筆最多一張），券被刪除時清空，名稱與折抵金額另存快照
+  coupon             Coupon?     @relation(fields: [couponId], references: [id], onDelete: SetNull)
+  couponTitle        String? // 下單當下的優惠券名稱（買家看到的名稱）
+  discount           Int         @default(0) // 優惠折抵金額；total = itemsTotal + shippingFee - discount + extraShippingFee
   items              OrderItem[]
+  couponRedemption   CouponRedemption?
   createdAt          DateTime    @default(now())
   updatedAt          DateTime    @updatedAt
 
@@ -179,6 +184,7 @@ model OrderItem {
   image                String? // 圖片 DB 路徑
   imageType            String? // finish（完成照/實拍照 bucket）或 main（模型主圖）
   meetupOnly           Boolean  @default(false)
+  discountShare        Int      @default(0) // 優惠折抵依金額比例分攤到這一列的金額（整列合計，免運不分攤）；確認入帳時賣出價扣掉這部分
 
   @@index([orderId])
   @@index([listingId])
@@ -288,3 +294,62 @@ model Profile {
   userId String @unique@default(uuid()) @db.Uuid
 }
 
+// 優惠券：distribution 為 code（公開優惠碼，結帳輸入）、member（指定會員專屬，CouponGrant）、auto（自動套用活動）；規則與計算見 utils/coupon.ts
+// 一筆訂單最多一張，下單就算使用（CouponRedemption），取消或退款都不退還；usedCount 與 CouponRedemption 筆數一致，寫入時鎖住該列避免超發
+// 適用範圍 scope* 都是空陣列代表全店；不同欄位之間要全部符合、同一欄位內符合任一個即可
+// 讀寫只經 server API：管理限 owner，公開 API 只回宣傳用欄位；資料表需開啟 RLS 且不建 policy（建表 SQL：prisma/sql/coupons.sql）
+model Coupon {
+  id              Int                @id @default(autoincrement())
+  name            String // 站長辨識用的名稱，不給買家看
+  title           String // 買家看到的名稱
+  description     String             @default("") // 給買家看的補充說明
+  distribution    String // types/coupon.ts 的 CouponDistribution
+  code            String?            @unique // 公開優惠碼（大寫），只有 code 類型有值
+  discountType    String // types/coupon.ts 的 CouponDiscountType
+  discountValue   Int                @default(0) // 折抵金額，或百分比折扣「折掉的百分比」（10 代表打 9 折）；免運為 0
+  maxDiscount     Int? // 百分比折扣最多折抵多少元
+  minSpend        Int                @default(0) // 適用商品小計至少多少元
+  startsAt        DateTime?
+  endsAt          DateTime?
+  totalLimit      Int? // 總使用次數上限
+  perUserLimit    Int? // 每位會員可用次數
+  usedCount       Int                @default(0)
+  scopeListingIds Int[]              @default([])
+  scopeBrands     String[]           @default([])
+  scopeTypes      String[]           @default([])
+  scopeScales     String[]           @default([])
+  scopeThemes     String[]           @default([])
+  scopeStatuses   Int[]              @default([])
+  promote         Boolean            @default(true) // 是否在商店頁、購物車宣傳（會員專屬券一律不宣傳）
+  isActive        Boolean            @default(true)
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+  grants          CouponGrant[]
+  redemptions     CouponRedemption[]
+  orders          Order[]
+}
+// 會員專屬券發給了誰：email 是發放當下的登入帳號 Email（寄通知信用），只給站長看
+model CouponGrant {
+  id        Int      @id @default(autoincrement())
+  couponId  Int
+  coupon    Coupon   @relation(fields: [couponId], references: [id], onDelete: Cascade)
+  userId    String   @db.Uuid
+  email     String
+  createdAt DateTime @default(now())
+
+  @@unique([couponId, userId])
+  @@index([userId])
+}
+// 優惠券使用紀錄：每筆訂單最多一筆，下單時建立，之後訂單取消或退款也不刪除（不退還使用次數）
+model CouponRedemption {
+  id        Int      @id @default(autoincrement())
+  couponId  Int
+  coupon    Coupon   @relation(fields: [couponId], references: [id], onDelete: Cascade)
+  userId    String   @db.Uuid
+  orderId   Int      @unique
+  order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  discount  Int
+  createdAt DateTime @default(now())
+
+  @@index([couponId, userId])
+}

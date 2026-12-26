@@ -35,7 +35,7 @@
                     <section v-if="message" class="space-y-2">
                         <div class="flex items-center justify-between gap-2">
                             <h3 class="text-sm font-bold">聯絡訊息</h3>
-                            <UButton size="xs" color="primary" icon="i-heroicons-clipboard-document" label="複製訊息" @click="copy(message, '聯絡訊息')" />
+                            <UButton size="xs" color="primary" icon="i-heroicons-clipboard-document" label="複製訊息" @click="copyText(message, '聯絡訊息')" />
                         </div>
                         <p class="whitespace-pre-wrap break-words rounded-md bg-steel-500/10 p-3 text-sm ring-1 ring-steel-500/30">{{ message }}</p>
                         <p v-if="message.includes('\n數量：\n')" class="text-xs text-steel-500">複製後貼給賣家，記得補上想買的數量。</p>
@@ -47,7 +47,7 @@
                             <dd class="flex min-w-0 items-center gap-2 font-medium">
                                 <a v-if="row.href" :href="row.href" class="break-all text-main-500 underline">{{ row.value }}</a>
                                 <span v-else class="break-all">{{ row.value }}</span>
-                                <UButton size="2xs" color="primary" variant="soft" icon="i-heroicons-clipboard-document" label="複製" @click="copy(row.value, row.value)" />
+                                <UButton size="2xs" color="primary" variant="soft" icon="i-heroicons-clipboard-document" label="複製" @click="copyText(row.value, row.value)" />
                             </dd>
                         </template>
                     </dl>
@@ -82,7 +82,7 @@ const { user } = useUser()
 const route = useRoute()
 const showAntiFraud = ref(false)
 const { getContactInfo } = useShopAPI()
-const { sendToast } = useMyToast()
+const { copyText } = useCopyText()
 
 const loading = ref(false)
 const info = ref<ShopContactInfo | null>(null)
@@ -114,13 +114,4 @@ const contactRows = computed(() => {
     ].filter(row => row.value)
 })
 
-//label：成功提示顯示的說明（長訊息不整段塞進提示）
-async function copy(text: string, label: string) {
-    try {
-        await navigator.clipboard.writeText(text)
-        sendToast({ title: '已複製', description: label, color: 'green', icon: 'i-heroicons-clipboard-document-check' })
-    } catch {
-        sendToast({ title: '複製失敗，請手動選取', color: 'red', icon: 'i-heroicons-exclamation-circle' })
-    }
-}
 </script>

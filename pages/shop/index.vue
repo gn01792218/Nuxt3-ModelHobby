@@ -1,6 +1,7 @@
 <template>
     <main>
         <SectionTitle title="模型出清" icon="i-heroicons-shopping-bag" />
+        <CouponPromotionList class="mb-4" />
         <ShowcasePanel>
             <div v-if="pending" class="py-10 text-center text-earth-100">載入中...</div>
             <div v-else-if="!listings.length" class="py-10 text-center text-earth-100">目前沒有商品</div>

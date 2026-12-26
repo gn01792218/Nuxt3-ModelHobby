@@ -28,3 +28,35 @@ export function createRateLimiter(options: { limit: number, windowMs: number }) 
 
   return { hit }
 }
+
+// 只計「不同的值」的頻率限制：同一個 key 在 windowMs 內最多試 limit 個不同的值，重複送出已試過的值不再計次
+// 用於猜碼防護（例如優惠碼）：同一個代碼重算不算新的嘗試，換新代碼才算
+export function createDistinctRateLimiter(options: { limit: number, windowMs: number }) {
+  const tried = new Map<string, Map<string, number>>()
+
+  function hit(key: string, value: string, now = Date.now()): RateLimitResult {
+    const windowStart = now - options.windowMs
+    const values = tried.get(key) ?? new Map<string, number>()
+    for (const [otherValue, time] of values) {
+      if (time <= windowStart) values.delete(otherValue)
+    }
+    if (values.has(value)) {
+      tried.set(key, values)
+      return { allowed: true, retryAfterMs: 0 }
+    }
+    if (values.size >= options.limit) {
+      tried.set(key, values)
+      return { allowed: false, retryAfterMs: Math.min(...values.values()) + options.windowMs - now }
+    }
+    values.set(value, now)
+    tried.set(key, values)
+    if (tried.size > 1000) {
+      for (const [otherKey, otherValues] of tried) {
+        if (![...otherValues.values()].some(time => time > windowStart)) tried.delete(otherKey)
+      }
+    }
+    return { allowed: true, retryAfterMs: 0 }
+  }
+
+  return { hit }
+}
