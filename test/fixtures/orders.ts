@@ -28,6 +28,7 @@ export function buildOrder(overrides: Partial<Order> = {}): Order {
     meetupDate: null,
     meetupPlace: null,
     trackingNo: null,
+    myshipUrl: null,
     transferLast5: null,
     transferAt: null,
     paidAt: null,

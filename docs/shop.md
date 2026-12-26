@@ -106,7 +106,7 @@
 - 交易安全與防詐聲明 [components/Shop/AntiFraudNotice.vue](../components/Shop/AntiFraudNotice.vue) 是聯絡賣家彈窗、商品明細頁、條款頁共用的唯一來源，調整文案只改這裡。
 
 ## 購物車與訂單
-- 付款只有銀行轉帳（面交也要先匯款，不收現金），站長確認入帳後才出貨或面交；付款方式存在 `Order.paymentMethod`（目前只有 `PaymentMethod.匯款`）。
+- 付款方式由取貨方式決定（`getPaymentMethod`，存在 `Order.paymentMethod`）：面交、7-11 交貨便、全家店到店一律銀行轉帳（面交也要先匯款，不收現金）；取貨方式選 7-11 賣貨便時在賣貨便線上付款，規則見下方「7-11 賣貨便」。站長確認收款後才出貨或面交。
 - 購物車存瀏覽器 localStorage（[composables/useCart.ts](../composables/useCart.ts)，[plugins/cart.client.ts](../plugins/cart.client.ts) 在畫面掛載後讀回，SSR 時為空），未登入也能加入；存商品 id、數量與加入時的商品名稱（只在瀏覽器用來提示已下架、刪除的商品是哪一件，不送到 server），計算與檢查用 [utils/cart.ts](../utils/cart.ts)：讀回時用 `normalizeCart` 清洗、加入用 `addCartItem`（最多到剩餘可買數量）、顯示前用 `reconcileCart` 對最新的公開商品列表核對（買不到的移除、數量超過的調降）。
   - 購物車頁與結帳頁（含送出失敗重抓資料後）的核對共用 [composables/useCartReconcile.ts](../composables/useCartReconcile.ts)：公開列表只有買得到的商品，查不到的再問購物車狀態 API `GET /api/shop/cart-status`（不快取，判斷規則 `getCartListingStatus`），分成「被搶先下單」（上架中、剩下的件數都被待付款訂單保留）與「已售完或下架」；每次核對後購物車內容或名稱有變就寫回，舊購物車也會補上名稱。
   - 頁面上方用 [components/Shop/CartAdjustedNotice.vue](../components/Shop/CartAdjustedNotice.vue) 逐行列出商品名稱（文字由 `getCartAdjustedNotices` 產生，每次核對重設）；被搶先下單的商品另外說明對方逾期未付款會重新開放；查不到名稱的只列件數；全部商品都買不到時購物車清空，提示照樣列出每一件，空狀態改說「目前都無法購買」。
@@ -118,10 +118,12 @@
   - 狀態流程與誰能做什麼集中在 `ORDER_ACTION_RULES`，判斷一律用 `resolveOrderAction`／`getAvailableOrderActions`，畫面依它決定顯示哪些按鈕，不要各自寫狀態判斷。
     - 超商：待付款 →（買家回報匯款）待確認入帳 →（站長確認入帳）待出貨 →（填寄件單號）已出貨 →（買家確認收貨或站長標記）已完成。
     - 面交：待付款 → 待確認入帳 → 待面交（可約定面交時間與地點）→（站長按面交完成）已完成。
+    - 賣貨便：待付款 →（站長提供賣場連結）仍是待付款 →（站長在賣貨便確認付款後按確認入帳）待出貨 →（寄件編號選填）已出貨 → 已完成。
     - 約定面交時時間與地點（`Order.meetupPlace`，自由文字限 `MEETUP_PLACE_MAX_LENGTH` 字）都必填，訂單頁與通知信附用地點文字搜尋的 Google 地圖連結（`getMapSearchUrl`）；已約定過再修改時改寄「面交時間地點已更新」（`OrderMailEvent.面交已更新`）。地點只出現在買家本人訂單頁、站長訂單管理與寄給買家的信。
     - 取消：買家只能取消待付款；站長可取消待付款、待確認入帳（買家已匯款時要另外退匯）。退款：待出貨、待面交、已出貨可退款，已完成不能退。
-    - 追加運費（只限超商、一筆一次）：待付款時併入應付總額並重算匯款期限；已匯款後標記 `extraFeePaid = false`，買家回報補匯、站長確認補匯前不能出貨。
-  - 匯款期限 `SHOP_RULES.paymentDeadlineHours`（`getPaymentDeadline`）；待匯款（含待補運費）時才顯示收款帳號（`needsTransfer`）。
+    - 追加運費（只限交貨便／店到店、一筆一次，賣貨便不能追加）：待付款時併入應付總額並重算匯款期限；已匯款後標記 `extraFeePaid = false`，買家回報補匯、站長確認補匯前不能出貨。
+  - 付款期限 `SHOP_RULES.paymentDeadlineHours`（`getPaymentDeadline`）：匯款從下單起算，賣貨便從站長提供賣場連結起算（之前 `expiresAt` 為 null，不會逾期取消）；待匯款（含待補運費）時才顯示收款帳號（`needsTransfer`，賣貨便訂單一律不顯示，通知信也不附）。
+  - 站長訂單管理的「待處理」用 `isOwnerTodoOrder`（含待付款的賣貨便訂單）。
 - 庫存：server 流程在 [server/utils/order.ts](../server/utils/order.ts)，全部在 transaction 內用條件式更新，被搶先修改回 409。
   - 會讀保留數量再寫入的流程（下單、修改商品、修改或拆分已上架的購買紀錄）先用 [server/utils/shopListing.ts](../server/utils/shopListing.ts) 的 `lockListings`（或 `assertReservationKept`）鎖住商品列，避免檢查後才被其他交易加上保留；同一位買家的下單另外用 advisory lock 排隊，平行送出也不會超過待付款筆數上限。批次編輯商品用條件式更新（保留數量與購買紀錄沒變才寫入），被改過的那筆回報失敗。
   - 建立訂單時金額（含優惠折抵）由 server 依資料庫重新計算，與結帳頁送來的 `expectedTotal` 不同就回 409；每件商品用條件式加上 `reserved`（保留數量），任一件不足整筆失敗。
@@ -132,7 +134,7 @@
 - 訂單明細 `OrderItem` 是下單當下的快照（標題、單價、圖片路徑與種類），商品之後改價或刪除不影響訂單；顯示用共用元件 [components/Shop/Order/ItemList.vue](../components/Shop/Order/ItemList.vue)、金額 [AmountSummary.vue](../components/Shop/Order/AmountSummary.vue)、收件與取貨 [DeliveryInfo.vue](../components/Shop/Order/DeliveryInfo.vue)（`masked` 遮罩姓名與手機）、狀態標籤 [StatusBadge.vue](../components/Shop/Order/StatusBadge.vue)，買家與站長頁面共用；時間顯示一律用 `formatOrderTime`（台灣時間）。
 - 買家訂單頁顯示收款帳號 [PaymentInfoCard.vue](../components/Shop/Order/PaymentInfoCard.vue)，回報匯款／補匯用 [TransferReportModal.vue](../components/Shop/Order/TransferReportModal.vue)（檢查用 `parseTransferReport`）；狀態說明用 `getBuyerOrderHint`。
 - 站長訂單管理依「待處理／待付款／已出貨／已完成／取消／退款／全部」分頁（分頁與搜尋關鍵字同步到網址 `tab`、`q`），卡片 [AdminCard.vue](../components/Shop/Order/AdminCard.vue) 個資預設遮罩；所有站長動作共用 [AdminActionModal.vue](../components/Shop/Order/AdminActionModal.vue)（依動作顯示說明與欄位），商品同時掛蝦皮時在確認入帳與退款提醒調整蝦皮庫存。
-- 收款帳號存 `ShopPaymentAccount`，可存多組（上限 `PAYMENT_ACCOUNT_LIMIT`），同時最多一組使用中（`isActive`）；在上架管理「上架基礎設置 → 收款帳號」管理（清單 [components/Shop/PaymentAccount/ListModal.vue](../components/Shop/PaymentAccount/ListModal.vue)、新增/編輯 [EditModal.vue](../components/Shop/PaymentAccount/EditModal.vue)），整理與檢查用 [utils/shopPaymentInfo.ts](../utils/shopPaymentInfo.ts)；有使用中的帳號（`isPaymentInfoConfigured`）才能下單。
+- 收款帳號存 `ShopPaymentAccount`，可存多組（上限 `PAYMENT_ACCOUNT_LIMIT`），同時最多一組使用中（`isActive`）；在上架管理「上架基礎設置 → 收款帳號」管理（清單 [components/Shop/PaymentAccount/ListModal.vue](../components/Shop/PaymentAccount/ListModal.vue)、新增/編輯 [EditModal.vue](../components/Shop/PaymentAccount/EditModal.vue)），整理與檢查用 [utils/shopPaymentInfo.ts](../utils/shopPaymentInfo.ts)；有使用中的帳號（`isPaymentInfoConfigured`）才能用匯款下單，沒有時結帳頁只能選賣貨便。
   - 買家端（結帳狀態、訂單明細、通知信、建立訂單）一律用 [server/utils/paymentAccount.ts](../server/utils/paymentAccount.ts) 的 `findActivePaymentInfo`／`getActivePaymentInfo` 讀使用中那組，只取匯款欄位；待匯款訂單永遠顯示目前使用中的帳號，不鎖定下單當時的帳號。
   - 每組可填站長自己辨識用的名稱（`label`，選填，不給買家看）；清單沒填名稱時顯示「銀行名稱＋末四碼」（`getPaymentAccountTitle`）。
   - 第一組（或目前沒有使用中帳號時新增的那組）自動設為使用中，其餘新增的先備用，要在清單按「設為使用中」切換；使用中的帳號不能刪，要先切換或「停用收款」（全部改為未使用、帳號保留，結帳暫停）。
@@ -152,9 +154,17 @@
 - 通知信：Gmail SMTP（環境變數 `GMAIL_USER`、`GMAIL_APP_PASSWORD`，放 server 端 runtimeConfig；沒設定就不寄，訂單照常運作），寄送在 [server/utils/orderMail.ts](../server/utils/orderMail.ts)，內容在 [utils/orderMail.ts](../utils/orderMail.ts) 的 `buildOrderMail`（純文字、主旨去掉換行）。哪個動作寄給誰見 `ACTION_MAILS`；買家的信只寄到下單帳號的 Email，站長的信寄到 `OWNER_EMAIL`；寄信失敗只記錄錯誤，不影響訂單操作；SMTP 連線設短逾時，整批寄信最多等幾秒就先回應 API，避免 serverless 函式逾時讓買家以為下單失敗而重送。
 - 建表 SQL 在 [prisma/sql/shop-orders.sql](../prisma/sql/shop-orders.sql)（含開啟 RLS），部署前先在 Supabase 執行。
 
+## 7-11 賣貨便
+- 賣貨便沒有公開 API，採人工流程：買家結帳選「7-11 賣貨便」（不填門市，門市在賣貨便選）→ 站長收到「新訂單（賣貨便）」通知，在賣貨便開賣場（金額＝訂單應付總額，付款方式只開線上付款）→ 訂單管理按「提供賣場連結」貼上連結（寄信給買家、付款期限從此起算）→ 在賣貨便看到付款後按「確認入帳」→ 出貨（寄件編號選填）。
+- 買家不用回報匯款（`回報匯款` 對賣貨便訂單不開放）；待付款時訂單頁用 [components/Shop/Order/MyshipPayCard.vue](../components/Shop/Order/MyshipPayCard.vue) 顯示賣場連結、金額、期限與只接受線上付款的提醒。
+- 賣場連結存 `Order.myshipUrl`（欄位 SQL [prisma/sql/order-myship.sql](../prisma/sql/order-myship.sql)），一律經 [utils/order.ts](../utils/order.ts) 的 `parseMyshipUrl` 檢查：只接受 `https://` 且主機完全等於 `MYSHIP_HOST`（不可帶帳密、埠號），避免貼錯或站長帳號被盜時把釣魚連結寄給買家；顯示連結一律 `target="_blank" rel="noopener noreferrer"`，買家頁面與信件提醒連結一定是這個網域開頭。
+- 可重新提供連結（例如貼錯），每次提供都寄信並重新計算付款期限。
+- 可用優惠券（開賣場時照折抵後的應付總額），不能追加運費；超商理賠、取貨期限等下單須知照常適用（`isStorePickupShipping`）。
+- 賣貨便的付款方式（只開線上付款、不開取貨付款）要站長在賣貨便開賣場時設定，本站只能提醒，無法強制。
+
 ## 運費
-- 超商運費級距表由站長在後台「運費設定」（[pages/User/MyModel/ShippingFees.vue](../pages/User/MyModel/ShippingFees.vue)）維護，存在 `ShippingFeeSetting`（全站一筆，建表 SQL [prisma/sql/shipping-fees.sql](../prisma/sql/shipping-fees.sql)）；還沒存過時用 [data/shop.ts](../data/shop.ts) 的 `DEFAULT_SHIPPING_FEE_TABLE`。
-- 每家超商 1～`SHIPPING_FEE_LIMITS.maxTiers` 個級距、最後一級以上不限，兩家級距可以不同；檢查一律用 [utils/shippingFee.ts](../utils/shippingFee.ts) 的 `parseShippingFeeTable`（前端表單、owner API、讀資料庫共用）。
-- 計算用 `getShippingFee`（面交免運、超商依商品總額級距整筆收一次），級距表一律當參數傳入，不要在共用函式裡讀預設表；表格顯示用 `getShippingFeeRows`（兩家級距上限合併切區間），購物車的「起」用 `getMinCvsShippingFee`。
+- 運費表（交貨便／店到店級距、賣貨便每筆固定運費）由站長在後台「運費設定」（[pages/User/MyModel/ShippingFees.vue](../pages/User/MyModel/ShippingFees.vue)）維護，存在 `ShippingFeeSetting`（全站一筆，建表 SQL [prisma/sql/shipping-fees.sql](../prisma/sql/shipping-fees.sql)）；還沒存過時用 [data/shop.ts](../data/shop.ts) 的 `DEFAULT_SHIPPING_FEE_TABLE`。
+- 交貨便／店到店每家 1～`SHIPPING_FEE_LIMITS.maxTiers` 個級距、最後一級以上不限，兩家級距可以不同，賣貨便為單一整數運費；檢查一律用 [utils/shippingFee.ts](../utils/shippingFee.ts) 的 `parseShippingFeeTable`（前端表單、owner API、讀資料庫共用）。
+- 計算用 `getShippingFee`（面交免運、賣貨便固定、超商依商品總額級距整筆收一次），級距表一律當參數傳入，不要在共用函式裡讀預設表；表格顯示用 `getShippingFeeRows`（兩家級距上限合併切區間），購物車的「起」用 `getMinCvsShippingFee`。
 - API：`GET /api/shop/shipping-fees` 公開、走公開快取；`PUT` 限 owner，成功後公開快取自動清除。讀取在 [server/utils/shippingFee.ts](../server/utils/shippingFee.ts)：下單與優惠試算用 `loadShippingFeeTable`／`findShippingFeeSetting` 直接讀資料庫，前台顯示用 `getPublicShippingFeeTable`。
 - 前台：運費表元件與購物車用 `useShopAPI` 的 `useShippingFeeTable`（SSR、同 key 共用，失敗不跳通知、顯示載入失敗）；結帳頁每次載入用 `getShippingFeeTable` 重抓，載入失敗不顯示表單。改價後已成立的訂單不變，結帳中的買家送出時金額不同會被 409 擋下重新確認。

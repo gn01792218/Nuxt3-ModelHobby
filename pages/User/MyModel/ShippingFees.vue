@@ -2,8 +2,8 @@
     <main>
         <SectionTitle title="運費設定" icon="i-heroicons-truck" />
         <ul class="mb-4 list-disc space-y-1 pl-5 text-sm text-steel-300">
-            <li>超商運費依商品總額（優惠折抵前）分級距，整筆訂單收一次；面交固定免運。</li>
-            <li>超商調整交貨便／店到店運費時在這裡修改，儲存後商品頁、條款、購物車與結帳立即套用，不需重新部署。</li>
+            <li>交貨便／店到店依商品總額（優惠折抵前）分級距，7-11 賣貨便每筆固定運費，都是整筆訂單收一次；面交固定免運。</li>
+            <li>超商或賣貨便調整運費時在這裡修改，儲存後商品頁、條款、購物車與結帳立即套用，不需重新部署。</li>
             <li>已成立的訂單運費不變；修改前已進入結帳頁的買家送出時會被要求重新確認金額。</li>
         </ul>
         <div v-if="table === null" class="py-16 text-center text-steel-300">

@@ -12,12 +12,13 @@ export enum ShippingMethod {
     面交 = "面交",
     SEVEN_ELEVEN = "7-11",
     全家 = "全家",
+    賣貨便 = "賣貨便", //7-11 賣貨便：站長另開賣貨便賣場，買家在賣貨便選門市並線上付款
 }
 
 export type CvsShippingMethod = ShippingMethod.SEVEN_ELEVEN | ShippingMethod.全家
 export const CVS_SHIPPING_METHODS: CvsShippingMethod[] = [ShippingMethod.SEVEN_ELEVEN, ShippingMethod.全家]
-// 超商運費級距表：依商品總額（申報價值）級距計算，整筆訂單收一次
-export type ShippingFeeTable = Record<CvsShippingMethod, ShippingFeeTier[]>
+// 運費表：超商（交貨便／店到店）依商品總額（申報價值）級距計算，賣貨便每筆固定運費；都是整筆訂單收一次
+export type ShippingFeeTable = Record<CvsShippingMethod, ShippingFeeTier[]> & { [ShippingMethod.賣貨便]: number }
 
 // 站長還沒在後台「運費設定」存過費率時用的預設表；實際費率存在資料庫（server/utils/shippingFee.ts）
 export const DEFAULT_SHIPPING_FEE_TABLE: ShippingFeeTable = {
@@ -35,9 +36,13 @@ export const DEFAULT_SHIPPING_FEE_TABLE: ShippingFeeTable = {
         { maxAmount: 4000, fee: 80 },
         { maxAmount: null, fee: 80 },
     ],
+    [ShippingMethod.賣貨便]: 38,
 }
 
 export const CVS_STORE_SEARCH_LINKS = [
     { label: "7-11 門市查詢", url: "https://emap.pcsc.com.tw/" },
     { label: "全家門市查詢", url: "https://www.family.com.tw/Marketing/zh/Map" },
 ]
+
+// 賣貨便賣場連結只接受這個網域（https），避免貼錯或帳號被盜時把釣魚連結寄給買家
+export const MYSHIP_HOST = "myship.7-11.com.tw"

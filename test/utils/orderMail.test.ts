@@ -97,3 +97,25 @@ describe('getMapSearchUrl', () => {
     expect(getMapSearchUrl(' 台中車站&x=1 ')).toBe(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent('台中車站&x=1')}`)
   })
 })
+
+describe('賣貨便通知', () => {
+  const myship = (overrides = {}) => buildOrder({ shippingMethod: ShippingMethod.賣貨便, cvsStoreId: null, cvsStoreName: null, expiresAt: null, ...overrides })
+  const context = { orderUrl: 'https://example.com/shop/order/261226-ABCDEFGH', paymentInfo }
+
+  it('下單通知不附收款帳號，說明會寄賣場連結', () => {
+    const { subject, text } = buildOrderMail(OrderMailEvent.下單, myship(), context)
+    expect(subject).toContain('賣貨便')
+    expect(text).not.toContain('123456789012')
+    expect(text).toContain('不接受取貨付款')
+  })
+  it('賣場連結通知附上連結、期限與網域提醒', () => {
+    const url = 'https://myship.7-11.com.tw/general/detail/GM1'
+    const { text } = buildOrderMail(OrderMailEvent.賣貨便連結, myship({ myshipUrl: url, expiresAt: '2026-12-27T00:00:00.000Z' }), context)
+    expect(text).toContain(url)
+    expect(text).toContain(formatOrderTime('2026-12-27T00:00:00.000Z'))
+    expect(text).toContain('https://myship.7-11.com.tw/ 開頭')
+  })
+  it('沒有寄件編號時出貨通知改說明在賣貨便查詢', () => {
+    expect(buildOrderMail(OrderMailEvent.已出貨, myship(), context).text).toContain('賣貨便查詢')
+  })
+})

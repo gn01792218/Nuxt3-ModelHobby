@@ -17,7 +17,7 @@ import { OrderAction, OrderStatus, PaymentMethod, type AdminOrder, type Order, t
 import { OrderMailEvent } from '~/utils/orderMail'
 import {
     MAX_PENDING_ORDERS, MEETUP_PLACE_MAX_LENGTH, ORDER_ACTION_RULES, ORDER_TEXT_MAX_LENGTH, calculateOrderAmounts, cleanOrderText, formatOrderNo, getAllowedShippingMethods,
-    getPaymentDeadline, isOrderAction, isOrderOpen, isValidOrderNo, needsTransfer, parseExtraShippingFee, parseTrackingNo, parseTransferReport, releasesReservation, resolveOrderAction,
+    getPaymentDeadline, getPaymentMethod, isMyshipShipping, parseMyshipUrl, isOrderAction, isOrderOpen, isValidOrderNo, needsTransfer, parseExtraShippingFee, parseTrackingNo, parseTransferReport, releasesReservation, resolveOrderAction,
     type CheckoutInput,
 } from '~/utils/order'
 import { canListPurchaseInfo, getListingAvailable, getListingImages, getListingTitle, isListingPurchasable } from '~/utils/shopListing'
@@ -34,7 +34,7 @@ const orderItemSelect = {
 export const orderSelect = {
     id: true, orderNo: true, status: true, itemsTotal: true, shippingFee: true, extraShippingFee: true, extraFeeNote: true, extraFeePaid: true,
     extraTransferLast5: true, extraTransferAt: true, total: true, receiverName: true, receiverPhone: true, receiverEmail: true, shippingMethod: true,
-    paymentMethod: true, cvsStoreId: true, cvsStoreName: true, meetupNote: true, meetupDate: true, meetupPlace: true, trackingNo: true, transferLast5: true, transferAt: true,
+    paymentMethod: true, cvsStoreId: true, cvsStoreName: true, meetupNote: true, meetupDate: true, meetupPlace: true, trackingNo: true, myshipUrl: true, transferLast5: true, transferAt: true,
     paidAt: true, expiresAt: true, shippedAt: true, completedAt: true, cancelledAt: true, cancelReason: true, note: true, couponTitle: true, discount: true,
     createdAt: true,
     items: { select: orderItemSelect, orderBy: { id: 'asc' } },
@@ -71,6 +71,7 @@ export async function requireUser(event: H3Event) {
 
 // 進行中且待匯款（含待補運費）的訂單，條件與 isOrderOpen && needsTransfer 相同；收款帳號變更時用來通知這些訂單的買家
 export const pendingTransferOrderWhere: Prisma.OrderWhereInput = {
+    paymentMethod: PaymentMethod.匯款,
     OR: [
         { status: OrderStatus.待付款 },
         { extraFeePaid: false, status: { notIn: [OrderStatus.已完成, OrderStatus.已取消, OrderStatus.已退款] } },
@@ -125,7 +126,7 @@ async function cancelExpiredOrders(now: Date) {
     })
     const cancelled: typeof expired = []
     for (const order of expired) {
-        const cancelReason = '超過匯款期限未回報匯款，系統自動取消'
+        const cancelReason = isMyshipShipping(order.shippingMethod) ? '超過付款期限未在賣貨便完成付款，系統自動取消' : '超過匯款期限未回報匯款，系統自動取消'
         const done = await prisma.$transaction(async (tx) => {
             const { count } = await tx.order.updateMany({
                 where: { id: order.id, status: OrderStatus.待付款 },
@@ -160,8 +161,12 @@ export async function createOrder(user: { id: string, email?: string | null }, i
     await releaseExpiredOrders()
     const created = await prisma.$transaction(async (tx) => {
         await lockPaymentAccountsShared(tx)
+        //匯款才需要收款帳號；賣貨便在賣貨便付款
+        const paymentMethod = getPaymentMethod(input.shippingMethod)
         const paymentInfo = await findActivePaymentInfo(tx)
-        if (!isPaymentInfoConfigured(paymentInfo)) throw createError({ statusCode: 409, message: '賣家尚未設定收款帳號，暫時無法下單' })
+        if (paymentMethod === PaymentMethod.匯款 && !isPaymentInfoConfigured(paymentInfo)) {
+            throw createError({ statusCode: 409, message: '賣家尚未設定收款帳號，暫時無法匯款下單，可改選 7-11 賣貨便' })
+        }
         //同一位買家的下單排隊處理，平行送出也不會超過待付款筆數上限；商品列先上鎖，讀到的庫存與保留數在寫入前不會被改掉
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`shop-order:${user.id}`}))`
         await lockListings(tx, input.items.map(item => item.listingId))
@@ -221,14 +226,15 @@ export async function createOrder(user: { id: string, email?: string | null }, i
                 receiverPhone: input.receiverPhone,
                 receiverEmail: user.email!,
                 shippingMethod: input.shippingMethod,
-                paymentMethod: PaymentMethod.匯款,
+                paymentMethod,
                 cvsStoreId: input.cvsStoreId,
                 cvsStoreName: input.cvsStoreName,
                 meetupNote: input.meetupNote,
                 note: input.note,
                 couponId: applied?.coupon.id ?? null,
                 couponTitle: applied?.coupon.title ?? null,
-                expiresAt: getPaymentDeadline(now),
+                //賣貨便：站長貼上賣場連結後才開始計算付款期限
+                expiresAt: paymentMethod === PaymentMethod.匯款 ? getPaymentDeadline(now) : null,
                 items: {
                     create: lines.map(({ listing, quantity, unitPrice, meetupOnly }, index) => ({
                         listingId: listing.id,
@@ -326,6 +332,7 @@ const ACTION_MAILS: Partial<Record<OrderAction, OrderMailEvent[]>> = {
     [OrderAction.退款]: [OrderMailEvent.已退款],
     [OrderAction.追加運費]: [OrderMailEvent.追加運費],
     [OrderAction.約定面交]: [OrderMailEvent.約定面交],
+    [OrderAction.提供賣場連結]: [OrderMailEvent.賣貨便連結],
 }
 
 function requireValid<T>(result: { data?: T, error?: string }): T {
@@ -376,8 +383,14 @@ export async function runOrderAction(orderNo: string, userId: string, actor: Ord
             case OrderAction.確認入帳:
                 data.paidAt = now
                 break
-            case OrderAction.出貨:
-                Object.assign(data, { trackingNo: requireValid(parseTrackingNo(body?.trackingNo)), shippedAt: now })
+            case OrderAction.出貨: {
+                const trackingNo = requireValid(parseTrackingNo(body?.trackingNo, { optional: isMyshipShipping(order.shippingMethod) }))
+                Object.assign(data, { trackingNo, shippedAt: now })
+                break
+            }
+            case OrderAction.提供賣場連結:
+                //每次提供（含重新提供）都從現在重新計算付款期限
+                Object.assign(data, { myshipUrl: requireValid(parseMyshipUrl(body?.myshipUrl)), expiresAt: getPaymentDeadline(now) })
                 break
             case OrderAction.追加運費: {
                 const fee = requireValid(parseExtraShippingFee(body?.extraShippingFee))

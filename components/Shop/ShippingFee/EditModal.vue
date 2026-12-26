@@ -1,8 +1,8 @@
 <template>
     <FormModal
         v-model="isOpen"
-        title="修改超商運費"
-        description="依商品總額（折抵前）分級距，整筆訂單收一次；最後一級為「以上不限」。儲存後立即生效，已成立的訂單運費不變，正在結帳的買家送出時會被要求重新確認金額。"
+        title="修改運費"
+        description="交貨便／店到店依商品總額（折抵前）分級距、最後一級為「以上不限」，賣貨便每筆固定；都是整筆訂單收一次。儲存後立即生效，已成立的訂單運費不變，正在結帳的買家送出時會被要求重新確認金額。"
         size="lg"
         submit-label="儲存運費"
         :error="error"
@@ -34,17 +34,22 @@
                     :disabled="form[method].length >= SHIPPING_FEE_LIMITS.maxTiers" @click="addTier(method)"
                 />
             </FormSection>
+            <FormSection title="7-11 賣貨便" hint="每筆固定，買家在賣貨便線上付款" :columns="1">
+                <UFormGroup label="運費（元）" class="w-28">
+                    <MyInput v-model="myshipFee" type="number" aria-label="7-11 賣貨便的運費" />
+                </UFormGroup>
+            </FormSection>
         </div>
     </FormModal>
 </template>
 
 <script setup lang="ts">
 import useShopAPI from '~/composables/api/useShopAPI'
-import { CVS_SHIPPING_METHODS, type CvsShippingMethod, type ShippingFeeTable } from '~/data/shop'
+import { CVS_SHIPPING_METHODS, ShippingMethod, type CvsShippingMethod, type ShippingFeeTable } from '~/data/shop'
 import type { ShippingFeeTier } from '~/types/shop'
 import { SHIPPING_FEE_LIMITS } from '~/utils/shippingFee'
 
-// 修改超商運費級距表：編輯的是複本，儲存成功才通知父層；檢查規則與 server 共用 parseShippingFeeTable
+// 修改運費表（交貨便／店到店級距、賣貨便固定運費）：編輯的是複本，儲存成功才通知父層；檢查規則與 server 共用 parseShippingFeeTable
 const props = defineProps<{ source: ShippingFeeTable }>()
 const emit = defineEmits<{ saved: [table: ShippingFeeTable] }>()
 const isOpen = defineModel<boolean>({ default: false })
@@ -55,11 +60,13 @@ const { sendToast } = useMyToast()
 //欄位清空時 MyInput 會給 null
 type TierForm = { maxAmount: number | null, fee: number | null }
 const form = ref<Record<CvsShippingMethod, TierForm[]>>(cloneTable(props.source))
+const myshipFee = ref<number | null>(props.source[ShippingMethod.賣貨便])
 const error = ref('')
-const { isDirty, markClean } = useFormDirty(() => form.value)
+const { isDirty, markClean } = useFormDirty(() => ({ tiers: form.value, myshipFee: myshipFee.value }))
 watch(isOpen, (open) => {
     if (!open) return
     form.value = cloneTable(props.source)
+    myshipFee.value = props.source[ShippingMethod.賣貨便]
     error.value = ''
     markClean()
 })
@@ -85,7 +92,7 @@ function removeTier(method: CvsShippingMethod, index: number) {
 
 const { submitting, submit } = useSubmitting(save)
 async function save() {
-    const parsed = parseShippingFeeTable(form.value as Record<CvsShippingMethod, ShippingFeeTier[]>)
+    const parsed = parseShippingFeeTable({ ...(form.value as Record<CvsShippingMethod, ShippingFeeTier[]>), [ShippingMethod.賣貨便]: myshipFee.value })
     error.value = parsed.error ?? ''
     if (parsed.error !== undefined) return
     const saved = await updateShippingFeeTable(parsed.data)

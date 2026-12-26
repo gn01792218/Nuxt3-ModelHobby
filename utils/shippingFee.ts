@@ -9,15 +9,16 @@ export const SHIPPING_FEE_LIMITS = {
   maxAmount: 9_999_999,
 }
 
-// 依物流方式與商品總額算運費：面交免運，超商依級距表整筆收一次；級距表一律傳入（前台取自公開 API、server 取自資料庫）
+// 依物流方式與商品總額算運費：面交免運，賣貨便每筆固定，超商依級距表整筆收一次；運費表一律傳入（前台取自公開 API、server 取自資料庫）
 export function getShippingFee(method: ShippingMethod, itemsTotal: number, table: ShippingFeeTable): number {
   if (method === ShippingMethod.面交) return 0
+  if (method === ShippingMethod.賣貨便) return table[ShippingMethod.賣貨便]
   const tiers: ShippingFeeTier[] = table[method]
   const tier = tiers.find(t => t.maxAmount === null || itemsTotal <= t.maxAmount)
   return tier?.fee ?? tiers[tiers.length - 1].fee
 }
 
-// 超商運費最低多少（購物車的「NT$ xx 起」）
+// 超商（交貨便／店到店）運費最低多少（購物車的「NT$ xx 起」），不含賣貨便的固定運費
 export function getMinCvsShippingFee(table: ShippingFeeTable): number {
   return Math.min(...CVS_SHIPPING_METHODS.flatMap(method => table[method].map(tier => tier.fee)))
 }
@@ -45,16 +46,24 @@ function formatTierLabel(prevMax: number | null, maxAmount: number | null): stri
   return `${(prevMax! + 1).toLocaleString('en-US')} ~ ${maxAmount.toLocaleString('en-US')} 元`
 }
 
-// 檢查並整理站長送出（或資料庫存的）級距表：每家 1～maxTiers 個級距，最後一級不設上限（以上不限），其餘上限為正整數且由小到大，運費為 0～maxFee 的整數
+// 檢查並整理站長送出（或資料庫存的）運費表：超商每家 1～maxTiers 個級距，最後一級不設上限（以上不限），其餘上限為正整數且由小到大；運費（含賣貨便）為 0～maxFee 的整數
 export function parseShippingFeeTable(raw: unknown): InputResult<ShippingFeeTable> {
-  if (!raw || typeof raw !== 'object') return { error: '運費級距表格式不正確' }
+  if (!raw || typeof raw !== 'object') return { error: '運費表格式不正確' }
+  const source = raw as Record<string, unknown>
   const table = {} as ShippingFeeTable
   for (const method of CVS_SHIPPING_METHODS) {
-    const result = parseTiers((raw as Record<string, unknown>)[method], method)
+    const result = parseTiers(source[method], method)
     if (result.error !== undefined) return result
     table[method] = result.data
   }
+  const myshipFee = source[ShippingMethod.賣貨便]
+  if (!isValidFee(myshipFee)) return { error: `7-11 賣貨便的運費要是 0～${SHIPPING_FEE_LIMITS.maxFee} 的整數` }
+  table[ShippingMethod.賣貨便] = myshipFee
   return { data: table }
+}
+
+function isValidFee(fee: unknown): fee is number {
+  return Number.isInteger(fee) && (fee as number) >= 0 && (fee as number) <= SHIPPING_FEE_LIMITS.maxFee
 }
 
 function parseTiers(raw: unknown, method: ShippingMethod): InputResult<ShippingFeeTier[]> {
@@ -67,7 +76,7 @@ function parseTiers(raw: unknown, method: ShippingMethod): InputResult<ShippingF
     const isLast = index === raw.length - 1
     const fee = (item as Partial<ShippingFeeTier> | null)?.fee
     const maxAmount = (item as Partial<ShippingFeeTier> | null)?.maxAmount ?? null
-    if (!Number.isInteger(fee) || (fee as number) < 0 || (fee as number) > maxFee) return { error: `${row}的運費要是 0～${maxFee} 的整數` }
+    if (!isValidFee(fee)) return { error: `${row}的運費要是 0～${maxFee} 的整數` }
     if (isLast) {
       tiers.push({ maxAmount: null, fee: fee as number })
       continue

@@ -30,9 +30,8 @@ onMounted(async () => {
     orders.value = (await getAdminOrders()) ?? []
 })
 
-// 待處理：等站長確認入帳、出貨、面交，或買家已回報補匯
-const isTodo = (order: AdminOrder) =>
-    [OrderStatus.待確認入帳, OrderStatus.待出貨, OrderStatus.待面交].includes(order.status) || (!order.extraFeePaid && !!order.extraTransferLast5)
+// 待處理：等站長確認入帳、出貨、面交、確認補匯，或賣貨便訂單待付款（開賣場、到賣貨便核對付款）
+const isTodo = (order: AdminOrder) => isOwnerTodoOrder(order)
 const TABS: { label: string, match: (order: AdminOrder) => boolean }[] = [
     { label: '待處理', match: isTodo },
     { label: '待付款', match: order => order.status === OrderStatus.待付款 },

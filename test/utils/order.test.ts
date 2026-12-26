@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_SHIPPING_FEE_TABLE, ShippingMethod } from '~/data/shop'
-import { OrderAction, OrderStatus } from '~/types/order'
+import { OrderAction, OrderStatus, PaymentMethod } from '~/types/order'
 import {
   MAX_ITEM_QUANTITY, MAX_ORDER_ITEMS, calculateOrderAmounts, formatOrderNo, formatOrderTime, getAllowedShippingMethods, getAvailableOrderActions, getBuyerOrderHint,
   getOrderActionLabel, getPaymentDeadline, isOrderExpired, isValidOrderNo, maskName, maskPhone, needsTransfer, normalizeMobilePhone, parseCartItems,
   parseCheckoutInput, parseExtraShippingFee, parseTrackingNo, parseTransferReport, resolveOrderAction,
+  getPaymentMethod, isOwnerTodoOrder, parseMyshipUrl,
 } from '~/utils/order'
 import { buildOrder } from '../fixtures/orders'
 
@@ -82,7 +83,7 @@ describe('訂單金額與取貨方式', () => {
   })
   it('有僅限面交的商品時只能選面交', () => {
     expect(getAllowedShippingMethods([{ meetupOnly: false }, { meetupOnly: true }])).toEqual([ShippingMethod.面交])
-    expect(getAllowedShippingMethods([{ meetupOnly: false }])).toHaveLength(3)
+    expect(getAllowedShippingMethods([{ meetupOnly: false }])).toHaveLength(4)
   })
 })
 
@@ -189,5 +190,75 @@ describe('formatOrderTime', () => {
     expect(formatOrderTime('2026-12-26T04:00:00Z')).toBe('2026/12/26 12:00')
     vi.spyOn(Date.prototype, 'toLocaleString').mockReturnValue('2026/12/26\u00A012:00')
     expect(formatOrderTime('2026-12-26T04:00:00Z')).toBe('2026/12/26 12:00')
+  })
+})
+
+describe('7-11 賣貨便訂單', () => {
+  const myship = (overrides = {}) => buildOrder({
+    shippingMethod: ShippingMethod.賣貨便, paymentMethod: PaymentMethod.賣貨便, cvsStoreId: null, cvsStoreName: null, expiresAt: null, ...overrides,
+  })
+  const url = 'https://myship.7-11.com.tw/general/detail/GM2612261234567'
+
+  it('付款方式由取貨方式決定', () => {
+    expect(getPaymentMethod(ShippingMethod.賣貨便)).toBe(PaymentMethod.賣貨便)
+    expect(getPaymentMethod(ShippingMethod.全家)).toBe(PaymentMethod.匯款)
+    expect(getPaymentMethod(ShippingMethod.面交)).toBe(PaymentMethod.匯款)
+  })
+
+  it('結帳不用填門市與面交說明', () => {
+    const result = parseCheckoutInput({ ...validCheckout, shippingMethod: ShippingMethod.賣貨便, cvsStoreId: '', cvsStoreName: '', meetupNote: '' })
+    expect(result.error).toBeUndefined()
+    expect(result.data).toMatchObject({ cvsStoreId: null, cvsStoreName: null, meetupNote: null })
+  })
+
+  it('買家不能回報匯款，站長要先提供賣場連結才能確認付款', () => {
+    expect(resolveOrderAction(myship(), OrderAction.回報匯款, 'buyer').error).toBeDefined()
+    expect(resolveOrderAction(myship(), OrderAction.確認入帳, 'owner').error).toContain('賣場連結')
+    expect(resolveOrderAction(myship(), OrderAction.提供賣場連結, 'owner').data).toBe(OrderStatus.待付款)
+    expect(resolveOrderAction(myship({ myshipUrl: url }), OrderAction.確認入帳, 'owner').data).toBe(OrderStatus.待出貨)
+    expect(getAvailableOrderActions(myship({ myshipUrl: url }), 'buyer')).toEqual([OrderAction.買家取消])
+  })
+
+  it('匯款訂單仍要買家回報後才能確認入帳，也不能提供賣場連結', () => {
+    expect(resolveOrderAction(buildOrder(), OrderAction.確認入帳, 'owner').error).toBe('買家尚未回報匯款')
+    expect(resolveOrderAction(buildOrder({ status: OrderStatus.待確認入帳 }), OrderAction.確認入帳, 'owner').data).toBe(OrderStatus.待出貨)
+    expect(resolveOrderAction(buildOrder(), OrderAction.提供賣場連結, 'owner').error).toBeDefined()
+  })
+
+  it('不能追加運費、不顯示收款帳號', () => {
+    expect(resolveOrderAction(myship(), OrderAction.追加運費, 'owner').error).toContain('賣貨便')
+    expect(needsTransfer(myship())).toBe(false)
+  })
+
+  it('待付款的賣貨便訂單算站長待處理', () => {
+    expect(isOwnerTodoOrder(myship())).toBe(true)
+    expect(isOwnerTodoOrder(buildOrder())).toBe(false)
+    expect(isOwnerTodoOrder(buildOrder({ status: OrderStatus.待確認入帳 }))).toBe(true)
+  })
+
+  it('出貨時寄件編號可留空', () => {
+    expect(parseTrackingNo('', { optional: true })).toEqual({ data: null })
+    expect(parseTrackingNo('<x>', { optional: true }).error).toBeDefined()
+  })
+
+  it('買家說明依有沒有賣場連結而不同', () => {
+    expect(getBuyerOrderHint(myship())).toContain('開立賣貨便賣場')
+    expect(getBuyerOrderHint(myship({ myshipUrl: url }))).toContain('線上付款')
+  })
+
+  it('賣場連結只接受 https 的賣貨便網域', () => {
+    expect(parseMyshipUrl(` ${url} `).data).toBe(url)
+    expect(parseMyshipUrl('').error).toBeDefined()
+    expect(parseMyshipUrl('http://myship.7-11.com.tw/x').error).toBeDefined()
+    expect(parseMyshipUrl('https://myship.7-11.com.tw.evil.com/x').error).toBeDefined()
+    expect(parseMyshipUrl('https://evil.com/?u=https://myship.7-11.com.tw').error).toBeDefined()
+    expect(parseMyshipUrl('https://user:pw@myship.7-11.com.tw/x').error).toBeDefined()
+    expect(parseMyshipUrl('https://myship.7-11.com.tw:8443/x').error).toBeDefined()
+    expect(parseMyshipUrl('javascript:alert(1)').error).toBeDefined()
+    expect(parseMyshipUrl(`https://myship.7-11.com.tw/${'a'.repeat(300)}`).error).toBeDefined()
+  })
+
+  it('運費用賣貨便的固定運費', () => {
+    expect(calculateOrderAmounts([{ unitPrice: 5000, quantity: 1 }], ShippingMethod.賣貨便, DEFAULT_SHIPPING_FEE_TABLE).shippingFee).toBe(DEFAULT_SHIPPING_FEE_TABLE[ShippingMethod.賣貨便])
   })
 })

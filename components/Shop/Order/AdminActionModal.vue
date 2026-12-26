@@ -16,7 +16,10 @@
             <li v-for="warning in warnings" :key="warning">{{ warning }}</li>
         </ul>
         <FormSection v-if="config.fields.length" :columns="1">
-            <MyFormGroup v-if="config.fields.includes('trackingNo')" label="寄件單號（分箱時多個以逗號分隔）">
+            <MyFormGroup v-if="config.fields.includes('myshipUrl')" :label="`賣貨便賣場連結（只接受 https://${MYSHIP_HOST}/ 開頭）`">
+                <MyInput v-model="form.myshipUrl" type="url" :maxlength="MYSHIP_URL_MAX_LENGTH" :placeholder="`https://${MYSHIP_HOST}/...`" />
+            </MyFormGroup>
+            <MyFormGroup v-if="config.fields.includes('trackingNo')" :label="isMyship ? '寄件編號（選填，賣貨便會自己通知買家貨態）' : '寄件單號（分箱時多個以逗號分隔）'">
                 <MyInput v-model="form.trackingNo" />
             </MyFormGroup>
             <MyFormGroup v-if="config.fields.includes('extraShippingFee')" :label="`追加運費（1～${EXTRA_SHIPPING_FEE_MAX}）`">
@@ -44,10 +47,11 @@
 <script setup lang="ts">
 import useOrderAPI from "~/composables/api/useOrderAPI"
 import { OrderAction, OrderStatus, type AdminOrder, type OrderActionRequest } from "~/types/order"
-import { EXTRA_SHIPPING_FEE_MAX, MEETUP_PLACE_MAX_LENGTH, ORDER_TEXT_MAX_LENGTH } from "~/utils/order"
+import { MYSHIP_HOST, SHOP_RULES } from "~/data/shop"
+import { EXTRA_SHIPPING_FEE_MAX, MEETUP_PLACE_MAX_LENGTH, MYSHIP_URL_MAX_LENGTH, ORDER_TEXT_MAX_LENGTH, isMyshipShipping } from "~/utils/order"
 
 // 站長訂單動作的彈窗：依動作顯示說明與要填的欄位，送出後回傳更新後的訂單；檢查以 server 為準
-type Field = 'trackingNo' | 'extraShippingFee' | 'extraFeeNote' | 'meetupDate' | 'meetupPlace' | 'cancelReason' | 'adminNote'
+type Field = 'myshipUrl' | 'trackingNo' | 'extraShippingFee' | 'extraFeeNote' | 'meetupDate' | 'meetupPlace' | 'cancelReason' | 'adminNote'
 const props = defineProps<{
     order: AdminOrder
     action: OrderAction | null
@@ -59,15 +63,21 @@ const { runAdminOrderAction } = useOrderAPI()
 const { sendToast } = useMyToast()
 
 const money = (value: number) => `NT$ ${value.toLocaleString('en-US')}`
+const isMyship = computed(() => isMyshipShipping(props.order.shippingMethod))
+const soldNote = (order: AdminOrder) => `確認後商品對應的購買紀錄會改成已賣出（通路：本站，賣價為下單單價${order.items.some(item => item.discountShare > 0) ? '扣掉分攤的優惠折抵' : ''}），並通知買家。`
 const ACTION_CONFIG: Partial<Record<OrderAction, { icon: string, fields: Field[], description: (order: AdminOrder) => string }>> = {
     [OrderAction.確認入帳]: {
         icon: 'i-heroicons-banknotes', fields: [],
-        description: order => `確認已收到 ${money(order.total - (order.extraFeePaid ? 0 : order.extraShippingFee))}（買家回報末五碼 ${order.transferLast5 ?? '未填'}、${formatOrderTime(order.transferAt)}）？確認後商品對應的購買紀錄會改成已賣出（通路：本站，賣價為下單單價${order.items.some(item => item.discountShare > 0) ? '扣掉分攤的優惠折抵' : ''}），並通知買家。`,
+        description: order => isMyshipShipping(order.shippingMethod)
+            ? `請先到賣貨便確認買家已用線上付款付清 ${money(order.total)}（取貨付款的訂單不要按確認，請聯絡買家改用線上付款）。${soldNote(order)}`
+            : `確認已收到 ${money(order.total - (order.extraFeePaid ? 0 : order.extraShippingFee))}（買家回報末五碼 ${order.transferLast5 ?? '未填'}、${formatOrderTime(order.transferAt)}）？${soldNote(order)}`,
     },
     [OrderAction.出貨]: {
         icon: 'i-heroicons-truck', fields: ['trackingNo'],
         //門市由買家手動填寫，寄件前提醒核對店號與店名是否相符，避免寄錯門市
-        description: order => `寄件前請先在 ibon／FamiPort 輸入店號 ${order.cvsStoreId ?? '未填'}，確認顯示的門市是「${order.cvsStoreName ?? '未填'}」；對不上請先聯絡買家確認再寄出。填寫寄件單號後會寄信通知買家。`,
+        description: order => isMyshipShipping(order.shippingMethod)
+            ? '請依賣貨便的出貨流程寄出（門市以買家在賣貨便選的為準），寄出後按確認會寄信通知買家。'
+            : `寄件前請先在 ibon／FamiPort 輸入店號 ${order.cvsStoreId ?? '未填'}，確認顯示的門市是「${order.cvsStoreName ?? '未填'}」；對不上請先聯絡買家確認再寄出。填寫寄件單號後會寄信通知買家。`,
     },
     [OrderAction.面交完成]: { icon: 'i-heroicons-hand-raised', fields: [], description: () => '確認已完成面交交貨，訂單會標記為完成。' },
     [OrderAction.標記完成]: { icon: 'i-heroicons-check-circle', fields: [], description: () => '買家已取貨但沒有按「確認收貨」時，可手動把訂單標記為完成。' },
@@ -90,6 +100,10 @@ const ACTION_CONFIG: Partial<Record<OrderAction, { icon: string, fields: Field[]
         icon: 'i-heroicons-calendar-days', fields: ['meetupDate', 'meetupPlace'],
         description: order => order.meetupDate ? '修改後會寄「面交時間地點已更新」的信通知買家。' : '與買家約好時間和地點後填寫，會寄信通知買家。',
     },
+    [OrderAction.提供賣場連結]: {
+        icon: 'i-heroicons-link', fields: ['myshipUrl'],
+        description: order => `請先在賣貨便開立賣場：應付金額 ${money(order.total)}（含運費${order.discount ? '、已扣優惠折抵' : ''}），付款方式只開線上付款、不要開取貨付款。貼上連結後會寄信給買家，並從現在起算 ${SHOP_RULES.paymentDeadlineHours} 小時付款期限${order.myshipUrl ? '（重新提供會以新連結為準、期限重新計算）' : ''}。`,
+    },
     [OrderAction.站長備註]: { icon: 'i-heroicons-pencil-square', fields: ['adminNote'], description: () => '只有站長看得到。' },
 }
 const config = computed(() => (props.action && ACTION_CONFIG[props.action]) || { icon: 'i-heroicons-pencil-square', fields: [] as Field[], description: () => '' })
@@ -106,7 +120,7 @@ const warnings = computed(() => {
     return list
 })
 
-const emptyForm = () => ({ trackingNo: '', extraShippingFee: null as number | null, extraFeeNote: '', meetupDate: '', meetupPlace: '', cancelReason: '', adminNote: '' })
+const emptyForm = () => ({ myshipUrl: '', trackingNo: '', extraShippingFee: null as number | null, extraFeeNote: '', meetupDate: '', meetupPlace: '', cancelReason: '', adminNote: '' })
 const form = ref(emptyForm())
 const formError = ref('')
 const { isDirty, markClean } = useFormDirty(() => form.value)
@@ -115,6 +129,7 @@ watch(isOpen, (open) => {
     if (!open) return
     form.value = {
         ...emptyForm(),
+        myshipUrl: props.order.myshipUrl ?? '',
         trackingNo: props.order.trackingNo ?? '',
         meetupDate: props.order.meetupDate ? toDateTimeLocalValue(new Date(props.order.meetupDate)) : '',
         meetupPlace: props.order.meetupPlace ?? '',
@@ -128,6 +143,7 @@ const { submitting, submit } = useSubmitting(async () => {
     if (!props.action) return
     const payload: OrderActionRequest = { action: props.action }
     const fields = config.value.fields
+    if (fields.includes('myshipUrl')) payload.myshipUrl = form.value.myshipUrl
     if (fields.includes('trackingNo')) payload.trackingNo = form.value.trackingNo
     if (fields.includes('extraShippingFee')) payload.extraShippingFee = Number(form.value.extraShippingFee)
     if (fields.includes('extraFeeNote')) payload.extraFeeNote = form.value.extraFeeNote

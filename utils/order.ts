@@ -1,5 +1,5 @@
-import { SHOP_RULES, ShippingMethod, type ShippingFeeTable } from "~/data/shop"
-import { OrderAction, OrderStatus, type CartItem, type CheckoutRequest, type Order, type OrderActor } from "~/types/order"
+import { MYSHIP_HOST, SHOP_RULES, ShippingMethod, type ShippingFeeTable } from "~/data/shop"
+import { OrderAction, OrderStatus, PaymentMethod, type CartItem, type CheckoutRequest, type Order, type OrderActor } from "~/types/order"
 import type { CheckoutCoupon } from "~/types/coupon"
 import type { InputResult } from "./modelInput"
 import { getShippingFee } from "./shippingFee"
@@ -48,7 +48,7 @@ export function isOrderOpen(status: OrderStatus): boolean {
 }
 
 // 各動作的執行者與允許的目前狀態；to 回傳執行後的狀態（不寫代表不變）
-type ActionOrder = Pick<Order, 'status' | 'shippingMethod' | 'extraFeePaid' | 'extraShippingFee'>
+type ActionOrder = Pick<Order, 'status' | 'shippingMethod' | 'extraFeePaid' | 'extraShippingFee'> & Partial<Pick<Order, 'myshipUrl'>>
 type ActionRule = {
   actor: OrderActor
   from: OrderStatus[]
@@ -56,7 +56,12 @@ type ActionRule = {
   check?: (order: ActionOrder) => string | null
 }
 export const ORDER_ACTION_RULES: Record<OrderAction, ActionRule> = {
-  [OrderAction.回報匯款]: { actor: 'buyer', from: [OrderStatus.待付款], to: () => OrderStatus.待確認入帳 },
+  [OrderAction.回報匯款]: {
+    actor: 'buyer',
+    from: [OrderStatus.待付款],
+    to: () => OrderStatus.待確認入帳,
+    check: order => isMyshipShipping(order.shippingMethod) ? '賣貨便訂單不用回報匯款，賣家確認付款後會通知您' : null,
+  },
   [OrderAction.買家取消]: { actor: 'buyer', from: [OrderStatus.待付款], to: () => OrderStatus.已取消 },
   [OrderAction.確認收貨]: { actor: 'buyer', from: [OrderStatus.已出貨], to: () => OrderStatus.已完成 },
   [OrderAction.回報補匯]: {
@@ -64,10 +69,16 @@ export const ORDER_ACTION_RULES: Record<OrderAction, ActionRule> = {
     from: [OrderStatus.待確認入帳, OrderStatus.待出貨],
     check: order => order.extraFeePaid ? '這筆訂單沒有待補的運費' : null,
   },
+  //匯款：買家回報後確認；賣貨便：買家不回報，站長貼上賣場連結後在賣貨便看到付款就直接確認
   [OrderAction.確認入帳]: {
     actor: 'owner',
-    from: [OrderStatus.待確認入帳],
+    from: [OrderStatus.待付款, OrderStatus.待確認入帳],
     to: order => order.shippingMethod === ShippingMethod.面交 ? OrderStatus.待面交 : OrderStatus.待出貨,
+    check: (order) => {
+      if (order.status !== OrderStatus.待付款) return null
+      if (!isMyshipShipping(order.shippingMethod)) return '買家尚未回報匯款'
+      return order.myshipUrl ? null : '請先提供賣貨便賣場連結'
+    },
   },
   [OrderAction.出貨]: {
     actor: 'owner',
@@ -84,6 +95,7 @@ export const ORDER_ACTION_RULES: Record<OrderAction, ActionRule> = {
     from: [OrderStatus.待付款, OrderStatus.待確認入帳, OrderStatus.待出貨],
     check: (order) => {
       if (order.shippingMethod === ShippingMethod.面交) return '面交訂單不需要追加運費'
+      if (isMyshipShipping(order.shippingMethod)) return '賣貨便訂單不能追加運費'
       if (order.extraShippingFee > 0) return '這筆訂單已經追加過運費'
       return null
     },
@@ -97,6 +109,12 @@ export const ORDER_ACTION_RULES: Record<OrderAction, ActionRule> = {
     actor: 'owner',
     from: [OrderStatus.待確認入帳, OrderStatus.待面交],
     check: order => order.shippingMethod === ShippingMethod.面交 ? null : '只有面交訂單能約定面交時間',
+  },
+  //賣場連結可重新提供（例如貼錯），每次提供都重新計算付款期限
+  [OrderAction.提供賣場連結]: {
+    actor: 'owner',
+    from: [OrderStatus.待付款],
+    check: order => isMyshipShipping(order.shippingMethod) ? null : '只有賣貨便訂單需要提供賣場連結',
   },
   [OrderAction.站長備註]: { actor: 'owner', from: Object.values(OrderStatus).filter((value): value is OrderStatus => typeof value === 'number') },
 }
@@ -144,11 +162,43 @@ export function getAllowedShippingMethods(lines: { meetupOnly: boolean }[]): Shi
   return Object.values(ShippingMethod)
 }
 
+// 交貨便／店到店：買家在結帳填門市店號與名稱
 export function isCvsShipping(method: ShippingMethod | string): boolean {
   return method === ShippingMethod.SEVEN_ELEVEN || method === ShippingMethod.全家
 }
+// 7-11 賣貨便：門市在賣貨便下單時選，付款也在賣貨便（只接受線上付款）
+export function isMyshipShipping(method: ShippingMethod | string): boolean {
+  return method === ShippingMethod.賣貨便
+}
+// 寄到超商取貨（交貨便、店到店、賣貨便）：超商理賠上限、取貨期限等提醒都適用
+export function isStorePickupShipping(method: ShippingMethod | string): boolean {
+  return method !== ShippingMethod.面交
+}
+// 付款方式由取貨方式決定：賣貨便在賣貨便付款，其餘匯款
+export function getPaymentMethod(method: ShippingMethod): PaymentMethod {
+  return isMyshipShipping(method) ? PaymentMethod.賣貨便 : PaymentMethod.匯款
+}
 
-// 匯款期限：下單後 SHOP_RULES.paymentDeadlineHours 小時
+// 站長貼的賣貨便賣場連結：只接受 https://myship.7-11.com.tw/ 底下的網址（不可帶帳密、不可換埠），避免把其他網站的連結寄給買家
+export const MYSHIP_URL_MAX_LENGTH = 300
+export function parseMyshipUrl(value: unknown): InputResult<string> {
+  const text = typeof value === 'string' ? value.trim() : ''
+  if (!text) return { error: '請貼上賣貨便賣場連結' }
+  if (text.length > MYSHIP_URL_MAX_LENGTH) return { error: `賣場連結最多 ${MYSHIP_URL_MAX_LENGTH} 字` }
+  let url: URL
+  try {
+    url = new URL(text)
+  }
+  catch {
+    return { error: '賣場連結格式不正確' }
+  }
+  if (url.protocol !== 'https:' || url.hostname !== MYSHIP_HOST || url.port || url.username || url.password) {
+    return { error: `只接受 https://${MYSHIP_HOST}/ 開頭的賣貨便賣場連結` }
+  }
+  return { data: url.toString() }
+}
+
+// 付款期限：匯款訂單從下單起算、賣貨便訂單從站長提供賣場連結起算，SHOP_RULES.paymentDeadlineHours 小時
 export function getPaymentDeadline(from: Date): Date {
   return new Date(from.getTime() + SHOP_RULES.paymentDeadlineHours * 60 * 60 * 1000)
 }
@@ -158,9 +208,17 @@ export function isOrderExpired(order: { status: OrderStatus, expiresAt: string |
   return order.status === OrderStatus.待付款 && !!order.expiresAt && new Date(order.expiresAt).getTime() <= now.getTime()
 }
 
-// 待匯款（含追加運費待補匯）時，訂單頁與通知信才顯示收款帳號
-export function needsTransfer(order: Pick<Order, 'status' | 'extraFeePaid'>): boolean {
+// 待匯款（含追加運費待補匯）時，訂單頁與通知信才顯示收款帳號；賣貨便訂單在賣貨便付款，不顯示
+export function needsTransfer(order: Pick<Order, 'status' | 'extraFeePaid' | 'paymentMethod'>): boolean {
+  if (order.paymentMethod === PaymentMethod.賣貨便) return false
   return order.status === OrderStatus.待付款 || !order.extraFeePaid
+}
+
+// 站長訂單管理的「待處理」：等站長確認入帳、出貨、面交、確認補匯，或賣貨便訂單（要開賣場、到賣貨便核對付款）
+export function isOwnerTodoOrder(order: Pick<Order, 'status' | 'shippingMethod' | 'extraFeePaid' | 'extraTransferLast5'>): boolean {
+  if ([OrderStatus.待確認入帳, OrderStatus.待出貨, OrderStatus.待面交].includes(order.status)) return true
+  if (order.status === OrderStatus.待付款 && isMyshipShipping(order.shippingMethod)) return true
+  return !order.extraFeePaid && !!order.extraTransferLast5
 }
 
 // 訂單編號：日期＋隨機碼（不可猜），random 由呼叫端傳入（server 用 crypto 產生）
@@ -237,7 +295,7 @@ export type CheckoutInput = {
   expectedTotal: number
 }
 
-// 結帳表單檢查與轉型（前端與 server 共用，欄位白名單）；面交不帶門市，超商不帶面交說明
+// 結帳表單檢查與轉型（前端與 server 共用，欄位白名單）；面交不帶門市，超商不帶面交說明，賣貨便兩者都不帶（門市在賣貨便選）
 export function parseCheckoutInput(body: CheckoutRequest | unknown): InputResult<CheckoutInput> {
   const source = (body ?? {}) as Record<string, unknown>
   const items = parseCartItems(source.items)
@@ -261,7 +319,7 @@ export function parseCheckoutInput(body: CheckoutRequest | unknown): InputResult
     cvsStoreId = storeId
     cvsStoreName = storeName.data
   }
-  else {
+  else if (shippingMethod === ShippingMethod.面交) {
     const meetup = cleanText(source.meetupNote, '希望的面交區域／時段', MEETUP_NOTE_MAX_LENGTH, { required: true, multiline: true })
     if (meetup.error !== undefined) return { error: meetup.error }
     meetupNote = meetup.data
@@ -311,10 +369,10 @@ export function parseTransferReport(body: unknown, now = new Date()): InputResul
   return { data: { last5, at } }
 }
 
-// 寄件單號：分箱時可填多個，以逗號分隔
-export function parseTrackingNo(value: unknown): InputResult<string> {
+// 寄件單號：分箱時可填多個，以逗號分隔；optional（賣貨便訂單，貨態由賣貨便通知）時可留空
+export function parseTrackingNo(value: unknown, { optional = false }: { optional?: boolean } = {}): InputResult<string | null> {
   const text = typeof value === 'string' ? value.trim() : ''
-  if (!text) return { error: '請填寫寄件單號' }
+  if (!text) return optional ? { data: null } : { error: '請填寫寄件單號' }
   const parts = text.split(/[,，\s]+/).filter(Boolean)
   if (parts.length > 10 || parts.some(part => !/^[A-Za-z0-9-]{4,30}$/.test(part))) return { error: '寄件單號只能包含英數字與連字號，多個單號以逗號分隔' }
   return { data: parts.join(', ') }
@@ -342,14 +400,19 @@ export function toDateTimeLocalValue(date: Date): string {
 }
 
 // 買家訂單頁的狀態說明：告訴買家現在要做什麼、在等什麼
-export function getBuyerOrderHint(order: Pick<Order, 'status' | 'shippingMethod' | 'extraFeePaid' | 'extraTransferLast5'>): string {
+export function getBuyerOrderHint(order: Pick<Order, 'status' | 'shippingMethod' | 'extraFeePaid' | 'extraTransferLast5' | 'myshipUrl'>): string {
   if (!order.extraFeePaid && order.status !== OrderStatus.待付款) {
     return order.extraTransferLast5 ? '已回報補匯運費，等待賣家確認。' : '賣家追加了運費，請補匯後回報，補足前無法出貨。'
   }
+  const myship = isMyshipShipping(order.shippingMethod)
   switch (order.status) {
-    case OrderStatus.待付款: return '請依下方匯款資訊轉帳，完成後按「回報匯款」。'
+    case OrderStatus.待付款:
+      if (!myship) return '請依下方匯款資訊轉帳，完成後按「回報匯款」。'
+      return order.myshipUrl
+        ? '請點下方連結到賣貨便下單，付款方式請選線上付款（不接受取貨付款）；賣家確認付款後會為您出貨。'
+        : '賣家正在為您開立賣貨便賣場，連結會寄到您的 Email 並顯示在這裡。'
     case OrderStatus.待確認入帳: return '已收到您的匯款回報，賣家確認入帳後會通知您。'
-    case OrderStatus.待出貨: return '已確認入帳，賣家正在準備出貨。'
+    case OrderStatus.待出貨: return myship ? '已確認付款，賣家正在準備出貨。' : '已確認入帳，賣家正在準備出貨。'
     case OrderStatus.已出貨: return '商品已寄出，取貨後請按「確認收貨」。'
     case OrderStatus.待面交: return '已確認入帳，賣家會與您聯繫約定面交時間地點。'
     case OrderStatus.已完成: return '訂單已完成，感謝您的購買。'

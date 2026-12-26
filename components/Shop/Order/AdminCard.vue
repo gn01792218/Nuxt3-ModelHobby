@@ -23,8 +23,8 @@
                 <UButton size="2xs" color="gray" variant="link" :padded="false" class="text-steel-300 hover:text-steel-100 dark:text-steel-300 dark:hover:text-steel-100" :label="showFull ? '隱藏個資' : '顯示完整'" @click="showFull = !showFull" />
             </div>
             <ShopOrderDeliveryInfo :order="order" :masked="!showFull" />
-            <dl v-if="order.transferLast5 || order.expiresAt" class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <InfoItem v-if="order.status === OrderStatus.待付款" label="匯款期限" :value="formatOrderTime(order.expiresAt)" />
+            <dl v-if="hasExtraInfo" class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <InfoItem v-if="order.status === OrderStatus.待付款" label="付款期限" :value="order.expiresAt ? formatOrderTime(order.expiresAt) : '提供賣場連結後起算'" />
                 <InfoItem v-if="order.transferLast5" label="匯款回報" :value="`末五碼 ${order.transferLast5}・${formatOrderTime(order.transferAt)}`" />
                 <InfoItem v-if="order.extraTransferLast5" label="補匯回報" :value="`末五碼 ${order.extraTransferLast5}・${formatOrderTime(order.extraTransferAt)}`" />
                 <InfoItem v-if="order.cancelReason" label="取消原因" :value="order.cancelReason" />
@@ -48,6 +48,7 @@ const props = defineProps<{ order: AdminOrder }>()
 const emit = defineEmits<{ action: [action: OrderAction] }>()
 
 const showFull = ref(false)
+const hasExtraInfo = computed(() => props.order.status === OrderStatus.待付款 || !!(props.order.transferLast5 || props.order.extraTransferLast5 || props.order.cancelReason || props.order.adminNote))
 const mainActions = computed(() => getAvailableOrderActions(props.order, 'owner').filter(action => action !== OrderAction.站長備註))
 function isDanger(action: OrderAction) {
     return action === OrderAction.站長取消 || action === OrderAction.退款

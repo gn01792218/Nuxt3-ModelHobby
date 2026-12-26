@@ -13,9 +13,10 @@ export enum OrderStatus {
     已退款,
 }
 
-// 付款方式：目前只有銀行轉帳（面交也要先匯款）
+// 付款方式：銀行轉帳（面交、交貨便、店到店都先匯款），或取貨方式選 7-11 賣貨便時在賣貨便線上付款（由取貨方式決定，見 getPaymentMethod）
 export enum PaymentMethod {
     匯款 = 'transfer',
+    賣貨便 = 'myship',
 }
 
 // 訂單動作：買家與站長各自能做的動作，權限與狀態限制見 utils/order.ts 的 ORDER_ACTION_RULES
@@ -34,6 +35,7 @@ export enum OrderAction {
     確認補匯 = 'confirm-extra-fee',
     約定面交 = 'set-meetup',
     站長備註 = 'admin-note',
+    提供賣場連結 = 'set-myship-url',
 }
 
 export type OrderActor = 'buyer' | 'owner'
@@ -81,6 +83,7 @@ export declare interface Order {
     meetupDate: string | null
     meetupPlace: string | null
     trackingNo: string | null
+    myshipUrl: string | null //站長開的賣貨便賣場連結（只有賣貨便訂單）
     transferLast5: string | null
     transferAt: string | null
     paidAt: string | null
@@ -162,6 +165,7 @@ export declare interface OrderActionRequest {
     transferLast5?: string
     transferAt?: string
     trackingNo?: string
+    myshipUrl?: string
     meetupDate?: string
     meetupPlace?: string
     extraShippingFee?: number

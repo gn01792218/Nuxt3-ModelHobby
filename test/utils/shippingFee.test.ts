@@ -44,6 +44,7 @@ describe('shippingFee', () => {
       const custom: ShippingFeeTable = {
         [ShippingMethod.SEVEN_ELEVEN]: [{ maxAmount: 1000, fee: 60 }, { maxAmount: null, fee: 80 }],
         [ShippingMethod.全家]: [{ maxAmount: 2000, fee: 65 }, { maxAmount: null, fee: 75 }],
+        [ShippingMethod.賣貨便]: 38,
       }
       expect(getShippingFeeRows(custom)).toEqual([
         { label: '1,000 元以下', sevenEleven: 60, family: 65 },
@@ -56,6 +57,7 @@ describe('shippingFee', () => {
       const flat: ShippingFeeTable = {
         [ShippingMethod.SEVEN_ELEVEN]: [{ maxAmount: null, fee: 60 }],
         [ShippingMethod.全家]: [{ maxAmount: null, fee: 55 }],
+        [ShippingMethod.賣貨便]: 38,
       }
       expect(getShippingFeeRows(flat)).toEqual([{ label: '不限金額', sevenEleven: 60, family: 55 }])
     })
@@ -94,5 +96,18 @@ describe('shippingFee', () => {
       expect(parseShippingFeeTable(withSeven([[2000, 60], [2000, 70], [null, 80]])).error).toContain('第 2 級的商品總額上限要大於上一級')
       expect(parseShippingFeeTable(withSeven([[SHIPPING_FEE_LIMITS.maxAmount + 1, 60], [null, 70]])).error).toContain('商品總額上限')
     })
+  })
+})
+
+describe('賣貨便運費', () => {
+  it('每筆固定，不看商品總額', () => {
+    expect(getShippingFee(ShippingMethod.賣貨便, 0, table)).toBe(table[ShippingMethod.賣貨便])
+    expect(getShippingFee(ShippingMethod.賣貨便, 99999, table)).toBe(table[ShippingMethod.賣貨便])
+  })
+  it('運費表要有賣貨便的整數運費', () => {
+    const { [ShippingMethod.賣貨便]: _fee, ...withoutMyship } = table
+    expect(parseShippingFeeTable(withoutMyship).error).toContain('賣貨便')
+    expect(parseShippingFeeTable({ ...table, [ShippingMethod.賣貨便]: 38.5 }).error).toContain('賣貨便')
+    expect(parseShippingFeeTable({ ...table, [ShippingMethod.賣貨便]: 45 }).data?.[ShippingMethod.賣貨便]).toBe(45)
   })
 })

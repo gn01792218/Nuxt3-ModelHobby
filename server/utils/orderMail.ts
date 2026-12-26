@@ -1,6 +1,7 @@
 import nodemailer from 'nodemailer'
 import type { Transporter } from 'nodemailer'
 import { buildOrderMail, OrderMailEvent } from '~/utils/orderMail'
+import { isMyshipShipping } from '~/utils/order'
 import { getActivePaymentInfo } from '@/server/utils/paymentAccount'
 import type { Order } from '~/types/order'
 
@@ -58,7 +59,8 @@ export async function sendOrderMails(events: OrderMailEvent[], order: MailOrder)
 async function deliver(mailer: Transporter, events: OrderMailEvent[], order: MailOrder) {
     const { gmailUser, ownerEmail, public: { siteUrl } } = useRuntimeConfig()
     try {
-        const paymentInfo = events.some(event => PAYMENT_EVENTS.has(event))
+        //賣貨便訂單在賣貨便付款，信裡不放收款帳號
+        const paymentInfo = events.some(event => PAYMENT_EVENTS.has(event)) && !isMyshipShipping(order.shippingMethod)
             ? await getActivePaymentInfo()
             : null
         const results = await Promise.allSettled(events.map(async (event) => {

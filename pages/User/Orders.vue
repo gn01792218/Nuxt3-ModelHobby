@@ -28,7 +28,7 @@
 
 <script setup lang="ts">
 import useOrderAPI from "~/composables/api/useOrderAPI"
-import { OrderAction, type Order } from "~/types/order"
+import { OrderAction, OrderStatus, type Order } from "~/types/order"
 
 // 我的訂單（限登入）：本人的訂單列表，點進去看明細與匯款資訊
 const { getMyOrders } = useOrderAPI()
@@ -39,8 +39,9 @@ onMounted(async () => {
     orders.value = (await getMyOrders()) ?? []
 })
 
-// 需要買家動作的訂單（匯款、補匯、確認收貨）醒目提示
+// 需要買家動作的訂單（匯款、補匯、確認收貨、到賣貨便付款）醒目提示
 function needsBuyerAction(order: Order) {
+    if (order.status === OrderStatus.待付款 && isMyshipShipping(order.shippingMethod)) return !!order.myshipUrl
     return getAvailableOrderActions(order, 'buyer').some(action => action !== OrderAction.買家取消)
 }
 

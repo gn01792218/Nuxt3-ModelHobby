@@ -31,6 +31,7 @@
 - R2 相關 API 收到的 bucket 名稱一律經 [utils/r2Cleanup.ts](../utils/r2Cleanup.ts) 的 `resolveR2BucketName` 白名單轉換，只接受 `StorageBucket` 的兩個 bucket；不可逆的 R2 刪除只刪 server 自己判斷符合條件的檔案（見 [r2-cleanup.md](r2-cleanup.md)）。
 - 從 R2 取回檔案內容給瀏覽器的 API（`GET /api/S3/object`，浮水印補加用）限站長，只接受白名單 bucket、單層檔名（不含斜線與控制字元），只回傳圖片並禁止快取（見 [watermark.md](watermark.md)）；不要做成開放給訪客的代理。
 - 浮水印在上傳前就合成進圖片，R2 上不保留沒有浮水印的原圖；補加浮水印時舊圖在儲存成功後立刻刪除，但已經被瀏覽器或圖片 CDN 快取的舊網址可能還會存在一段時間。
+- 站長貼給買家的外部付款連結（賣貨便賣場）一律經 `parseMyshipUrl` 白名單檢查：只接受 https 且主機完全等於 `MYSHIP_HOST`，不可帶帳密或埠號；買家頁面與信件提醒連結的正確網域，避免站長帳號被盜時被拿來寄釣魚連結（見 [shop.md](shop.md)「7-11 賣貨便」）。新增其他要寄給買家的外部連結時比照處理。
 - 路由/query 的 id 用 `parsePositiveInt` 解析（見 CLAUDE.md「API 呼叫方式」）。
 - 登入後跳回的 `redirect` 參數一律經 [utils/safeRedirect.ts](../utils/safeRedirect.ts) 的 `getSafeRedirectPath` 過濾，只接受站內相對路徑，避免開放式重新導向；任何地方要導向登入頁（`navigateTo` 或連結/按鈕的 `to`）一律用同檔的 `getLoginRoute` 帶上目前頁面，不要直接寫 `/login`。
 

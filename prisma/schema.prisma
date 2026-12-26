@@ -137,17 +137,18 @@ model Order {
   receiverPhone      String
   receiverEmail      String // 下單者登入帳號的 Email，通知信只寄到這裡
   shippingMethod     String // data/shop.ts 的 ShippingMethod
-  paymentMethod      String      @default("transfer") // 目前只有銀行轉帳
+  paymentMethod      String      @default("transfer") // types/order.ts 的 PaymentMethod：銀行轉帳，或取貨方式為賣貨便時在賣貨便付款
   cvsStoreId         String?
   cvsStoreName       String?
   meetupNote         String? // 買家希望的面交區域/時段
   meetupDate         DateTime? // 站長與買家約定的面交時間
   meetupPlace        String? // 站長與買家約定的面交地點
   trackingNo         String?
+  myshipUrl          String? // 站長開的賣貨便賣場連結（只接受 myship.7-11.com.tw），貼上後才開始計算付款期限
   transferLast5      String? // 買家回報的匯款帳號末五碼
   transferAt         DateTime? // 買家回報的匯款時間
   paidAt             DateTime? // 站長確認入帳時間
-  expiresAt          DateTime? // 匯款期限，超過且尚未回報匯款就自動取消
+  expiresAt          DateTime? // 付款期限，超過且尚未回報匯款（賣貨便：站長尚未確認付款）就自動取消；賣貨便訂單在站長貼上賣場連結前為 null
   shippedAt          DateTime?
   completedAt        DateTime?
   cancelledAt        DateTime?

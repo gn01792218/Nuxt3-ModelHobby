@@ -37,7 +37,7 @@
             </PanelCard>
             <PanelCard class="space-y-3">
                 <div class="flex justify-between text-sm"><span class="text-steel-300">商品總額</span><span class="font-bold text-steel-50">NT$ {{ itemsTotal.toLocaleString('en-US') }}</span></div>
-                <p class="text-xs text-steel-300">運費於結帳時依取貨方式計算：面交免運；超商依商品總額{{ minCvsFeeText }}，整筆訂單收一次。</p>
+                <p class="text-xs text-steel-300">運費於結帳時依取貨方式計算：面交免運；交貨便／店到店依商品總額{{ minCvsFeeText }}、7-11 賣貨便每筆固定{{ myshipFeeText }}，整筆訂單收一次。</p>
                 <p v-if="hasMeetupOnly" class="text-xs text-earth-200">購物車有僅限面交的商品，整筆訂單只能選面交（{{ SHOP_RULES.meetupCity }}）。</p>
                 <UButton block size="lg" color="primary" icon="i-heroicons-credit-card" :label="user ? '前往結帳' : '登入後結帳'" :to="user ? '/shop/checkout' : getLoginRoute('/shop/checkout')" />
                 <p class="text-xs text-steel-300">一律以銀行轉帳付款，賣家確認入帳後才出貨或面交。</p>
@@ -48,7 +48,7 @@
 
 <script setup lang="ts">
 import useShopAPI from "~/composables/api/useShopAPI"
-import { SHOP_RULES } from "~/data/shop"
+import { SHOP_RULES, ShippingMethod } from "~/data/shop"
 import { MAX_ITEM_QUANTITY } from "~/utils/order"
 
 const { user } = useUser()
@@ -69,6 +69,7 @@ const hasMeetupOnly = computed(() => lines.value.some(line => line.listing.meetu
 const { data: feeTable } = useShippingFeeTable()
 //運費表載入失敗時只說依級距計算，不顯示起始金額
 const minCvsFeeText = computed(() => feeTable.value ? ` NT$ ${getMinCvsShippingFee(feeTable.value)} 起` : "級距")
+const myshipFeeText = computed(() => feeTable.value ? ` NT$ ${feeTable.value[ShippingMethod.賣貨便]}` : "")
 
 function quantityOptions(available: number) {
     return Array.from({ length: Math.min(available, MAX_ITEM_QUANTITY) }, (_, index) => ({ label: `${index + 1} 件`, value: index + 1 }))

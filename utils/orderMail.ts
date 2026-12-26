@@ -1,6 +1,6 @@
-import { SHOP_RULES } from "~/data/shop"
+import { MYSHIP_HOST, SHOP_RULES, ShippingMethod } from "~/data/shop"
 import { OrderStatus, type Order, type ShopPaymentInfo } from "~/types/order"
-import { formatOrderTime, getMapSearchUrl, getOrderStatusLabel, isCvsShipping } from "./order"
+import { formatOrderTime, getMapSearchUrl, getOrderStatusLabel, isCvsShipping, isMyshipShipping } from "./order"
 import { isPaymentInfoConfigured, maskAccountNo } from "./shopPaymentInfo"
 
 // 訂單通知信的內容（純文字，不輸出 HTML，避免買家填的文字被當成 HTML）；寄送在 server/utils/orderMail.ts
@@ -20,11 +20,12 @@ export enum OrderMailEvent {
   站長收到補匯回報 = 'owner-extra-fee-reported',
   站長買家確認收貨 = 'owner-completed',
   收款帳號更新 = 'payment-info-updated',
+  賣貨便連結 = 'myship-link',
 }
 
 type MailOrder = Pick<Order, 'orderNo' | 'status' | 'itemsTotal' | 'shippingFee' | 'extraShippingFee' | 'extraFeeNote' | 'total' | 'receiverName'
   | 'shippingMethod' | 'cvsStoreId' | 'cvsStoreName' | 'meetupNote' | 'meetupDate' | 'meetupPlace' | 'trackingNo' | 'transferLast5' | 'transferAt'
-  | 'expiresAt' | 'cancelReason' | 'note'> & Partial<Pick<Order, 'discount' | 'couponTitle'>> & { items: Pick<Order['items'][number], 'title' | 'unitPrice' | 'quantity'>[] }
+  | 'expiresAt' | 'cancelReason' | 'note'> & Partial<Pick<Order, 'discount' | 'couponTitle' | 'myshipUrl'>> & { items: Pick<Order['items'][number], 'title' | 'unitPrice' | 'quantity'>[] }
 
 export type OrderMailContext = {
   orderUrl: string //買家訂單頁或站長訂單管理頁網址
@@ -53,6 +54,9 @@ function itemsBlock(order: MailOrder): string[] {
 }
 
 function shippingBlock(order: MailOrder): string[] {
+  if (isMyshipShipping(order.shippingMethod)) {
+    return ['【取貨方式】', '7-11 賣貨便（取件門市於賣貨便下單時選擇）']
+  }
   if (isCvsShipping(order.shippingMethod)) {
     return ['【取貨方式】', `${order.shippingMethod} 取貨：${oneLine(order.cvsStoreName ?? '')}（店號 ${order.cvsStoreId ?? ''}）`]
   }
@@ -77,6 +81,18 @@ function paymentBlock(info: ShopPaymentInfo | null | undefined, amount: number, 
   ]
 }
 
+// 賣貨便的付款說明：只接受線上付款、連結網域，避免買家選了取貨付款或點到假連結
+function myshipBlock(order: MailOrder): string[] {
+  return [
+    '【賣貨便付款】',
+    `賣場連結：${order.myshipUrl ?? ''}`,
+    `應付金額：${money(order.total)}`,
+    ...(order.expiresAt ? [`付款期限：${formatTime(order.expiresAt)}（逾期未付款，訂單會自動取消）`] : []),
+    '付款方式請選線上付款（信用卡等），不接受取貨付款；賣家確認付款後才會出貨。',
+    `賣場連結一定是 https://${MYSHIP_HOST}/ 開頭，其他網址請勿點擊並聯絡賣家。`,
+  ]
+}
+
 // 待匯款訂單要匯的金額與期限：待付款匯總額（有期限），已付款後追加運費只匯追加的金額
 function pendingPaymentBlock(info: ShopPaymentInfo | null | undefined, order: MailOrder): string[] {
   const unpaid = order.status === OrderStatus.待付款
@@ -97,6 +113,16 @@ export function buildOrderMail(event: OrderMailEvent, order: MailOrder, context:
 
   switch (event) {
     case OrderMailEvent.下單:
+      if (isMyshipShipping(order.shippingMethod)) {
+        return body('訂單已成立，賣家將寄送賣貨便連結', [
+          '感謝您的訂購，訂單已成立，商品已為您保留。',
+          `賣家會為您開立 7-11 賣貨便賣場，連結會再寄信通知並顯示在訂單頁；收到後請於 ${SHOP_RULES.paymentDeadlineHours} 小時內在賣貨便下單並以線上付款完成付款（不接受取貨付款）。`,
+          '',
+          ...itemsBlock(order),
+          '',
+          ...shippingBlock(order),
+        ])
+      }
       return body('訂單已成立，請於期限內匯款', [
         '感謝您的訂購，訂單已成立，商品已為您保留。',
         '',
@@ -107,8 +133,11 @@ export function buildOrderMail(event: OrderMailEvent, order: MailOrder, context:
         ...shippingBlock(order),
       ])
     case OrderMailEvent.站長新訂單:
-      return ownerBody('新訂單', [
+      return ownerBody(isMyshipShipping(order.shippingMethod) ? '新訂單（賣貨便，請開立賣場）' : '新訂單', [
         `買家：${oneLine(order.receiverName)}`,
+        ...(isMyshipShipping(order.shippingMethod)
+          ? [`請開立賣貨便賣場（應付金額 ${money(order.total)}，付款方式只開線上付款），再到訂單管理按「提供賣場連結」。`]
+          : []),
         ...itemsBlock(order),
         ...shippingBlock(order),
         ...(order.note ? [`買家備註：${oneLine(order.note)}`] : []),
@@ -119,16 +148,18 @@ export function buildOrderMail(event: OrderMailEvent, order: MailOrder, context:
         `匯款帳號末五碼：${order.transferLast5 ?? ''}`,
         `匯款時間：${formatTime(order.transferAt)}`,
       ])
-    case OrderMailEvent.確認入帳:
-      return body('已確認收到您的匯款', [
-        '已確認收到您的匯款，商品會盡快為您安排。',
-        isCvsShipping(order.shippingMethod) ? '出貨後會再寄信通知寄件單號。' : '賣家會與您聯繫約定面交時間地點。',
+    case OrderMailEvent.確認入帳: {
+      const paidBy = isMyshipShipping(order.shippingMethod) ? '付款' : '匯款'
+      return body(`已確認收到您的${paidBy}`, [
+        `已確認收到您的${paidBy}，商品會盡快為您安排。`,
+        order.shippingMethod === ShippingMethod.面交 ? '賣家會與您聯繫約定面交時間地點。' : '出貨後會再寄信通知。',
         '',
         ...itemsBlock(order),
       ])
+    }
     case OrderMailEvent.已出貨:
       return body('商品已出貨', [
-        `商品已寄出，寄件單號：${order.trackingNo ?? ''}`,
+        order.trackingNo ? `商品已寄出，寄件單號：${order.trackingNo}` : '商品已透過賣貨便寄出，配送進度可在賣貨便查詢。',
         `請於到店後 ${SHOP_RULES.cvsPickupDays} 天內取貨，取貨後請到訂單頁按「確認收貨」。`,
         '',
         ...shippingBlock(order),
@@ -149,12 +180,16 @@ export function buildOrderMail(event: OrderMailEvent, order: MailOrder, context:
       ])
     case OrderMailEvent.逾期取消:
       return body('訂單逾期未匯款，已自動取消', [
-        `訂單超過 ${SHOP_RULES.paymentDeadlineHours} 小時未回報匯款，已自動取消，保留的商品已釋出。`,
+        isMyshipShipping(order.shippingMethod)
+          ? `訂單超過 ${SHOP_RULES.paymentDeadlineHours} 小時未在賣貨便完成付款，已自動取消，保留的商品已釋出。`
+          : `訂單超過 ${SHOP_RULES.paymentDeadlineHours} 小時未回報匯款，已自動取消，保留的商品已釋出。`,
         '如仍需要，歡迎重新下單。',
       ])
     case OrderMailEvent.已退款:
       return body('訂單已退款', [
-        '您的訂單已取消並退款，退款會匯回您原本的匯款帳戶，如有問題請聯絡賣家。',
+        isMyshipShipping(order.shippingMethod)
+          ? '您的訂單已取消並退款，退款依賣貨便的退款流程處理，如有問題請聯絡賣家。'
+          : '您的訂單已取消並退款，退款會匯回您原本的匯款帳戶，如有問題請聯絡賣家。',
         ...(order.cancelReason ? [`原因：${oneLine(order.cancelReason)}`] : []),
       ])
     case OrderMailEvent.追加運費:
@@ -172,6 +207,14 @@ export function buildOrderMail(event: OrderMailEvent, order: MailOrder, context:
         '如果已經匯到先前的帳戶，請照常到訂單頁回報，並聯絡賣家確認。',
         '',
         ...pendingPaymentBlock(context.paymentInfo, order),
+      ])
+    case OrderMailEvent.賣貨便連結:
+      return body('賣貨便賣場已開立，請於期限內付款', [
+        '賣家已為您開立 7-11 賣貨便賣場，請點以下連結下單並付款；如果先前收過連結，請以這封信為準。',
+        '',
+        ...myshipBlock(order),
+        '',
+        ...itemsBlock(order),
       ])
     case OrderMailEvent.站長收到補匯回報:
       return ownerBody('買家已回報補匯運費', [`追加運費：${money(order.extraShippingFee)}`])

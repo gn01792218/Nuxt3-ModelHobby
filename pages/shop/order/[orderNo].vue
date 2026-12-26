@@ -29,6 +29,9 @@
                 :amount="order!.status === OrderStatus.待付款 ? order!.total : order!.extraShippingFee"
                 :deadline="order!.status === OrderStatus.待付款 ? order!.expiresAt : null" />
 
+            <ShopOrderMyshipPayCard v-if="order!.status === OrderStatus.待付款 && isMyshipShipping(order!.shippingMethod)"
+                :url="order!.myshipUrl" :amount="order!.total" :deadline="order!.expiresAt" />
+
             <PanelCard v-if="order!.transferLast5" class="space-y-2">
                 <h2 class="font-bold text-steel-50">匯款回報</h2>
                 <dl class="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -65,7 +68,7 @@
 import useOrderAPI from "~/composables/api/useOrderAPI"
 import { OrderAction, OrderStatus, type OrderActionRequest, type OrderDetailResponse } from "~/types/order"
 
-// 買家的訂單明細（限下單者本人）：待匯款時顯示收款帳號，可回報匯款、取消待付款訂單、確認收貨
+// 買家的訂單明細（限下單者本人）：待匯款時顯示收款帳號、賣貨便待付款時顯示賣場連結，可回報匯款、取消待付款訂單、確認收貨
 const orderNo = String(useRoute().params.orderNo)
 const { getOrder, runBuyerOrderAction } = useOrderAPI()
 

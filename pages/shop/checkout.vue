@@ -16,7 +16,7 @@
         </div>
         <form v-else class="mt-4 grid grid-cols-1 gap-6 md:grid-cols-[1fr_20rem]" novalidate @submit.prevent="submit">
             <div class="min-w-0 space-y-4">
-                <UAlert v-if="!checkoutStatus?.paymentReady" color="ochre" variant="subtle" icon="i-heroicons-exclamation-triangle" description="賣家尚未設定收款帳號，暫時無法下單，請稍後再試或聯絡賣家。" />
+                <UAlert v-if="!checkoutStatus?.paymentReady && !isMyship" color="ochre" variant="subtle" icon="i-heroicons-exclamation-triangle" :description="allowedMethods.includes(ShippingMethod.賣貨便) ? '賣家尚未設定收款帳號，暫時無法匯款下單，可改選 7-11 賣貨便。' : '賣家尚未設定收款帳號，暫時無法下單，請稍後再試或聯絡賣家。'" />
                 <UAlert v-else-if="pendingFull" color="ochre" variant="subtle" icon="i-heroicons-exclamation-triangle">
                     <template #description>
                         您已有 {{ checkoutStatus?.pendingOrders }} 筆待付款訂單（上限 {{ checkoutStatus?.maxPendingOrders }} 筆），請先到 <NuxtLink to="/User/Orders" class="underline">我的訂單</NuxtLink> 完成匯款或取消其他訂單。
@@ -27,7 +27,8 @@
                     <h2 class="font-bold text-steel-50">取貨方式</h2>
                     <URadioGroup v-model="form.shippingMethod" :options="shippingOptions" :ui="{ fieldset: 'space-y-2' }" />
                     <p v-if="hasMeetupOnly" class="text-xs text-earth-200">購物車有僅限面交的商品，整筆訂單只能選面交。</p>
-                    <p v-if="isCvs && amounts.itemsTotal > SHOP_RULES.cvsCompensationLimit" class="text-xs text-acent-300">
+                    <p v-if="isMyship" class="text-xs text-earth-200">下單後賣家會開立 7-11 賣貨便賣場，連結會寄到您的 Email 並顯示在訂單頁；請在賣貨便選擇取件門市並以線上付款完成付款（不接受取貨付款），賣家確認付款後才出貨。</p>
+                    <p v-if="isStorePickupShipping(form.shippingMethod) && amounts.itemsTotal > SHOP_RULES.cvsCompensationLimit" class="text-xs text-acent-300">
                         超商運送理賠上限約 NT$ {{ SHOP_RULES.cvsCompensationLimit.toLocaleString('en-US') }}，高單價商品建議選面交。
                     </p>
                 </PanelCard>
@@ -54,7 +55,7 @@
                                 門市填錯導致的退件由買家負擔。
                             </p>
                         </template>
-                        <UFormGroup v-else :label="`希望的面交區域／時段（限${SHOP_RULES.meetupCity}）`" class="sm:col-span-full">
+                        <UFormGroup v-else-if="!isMyship" :label="`希望的面交區域／時段（限${SHOP_RULES.meetupCity}）`" class="sm:col-span-full">
                             <UTextarea v-model="form.meetupNote" :rows="2" autoresize :maxlength="MEETUP_NOTE_MAX_LENGTH" placeholder="例如：平日晚上 7 點後，台中火車站附近" />
                         </UFormGroup>
                         <UFormGroup label="備註（選填）" class="sm:col-span-full">
@@ -68,7 +69,8 @@
 
                 <PanelCard class="space-y-3">
                     <h2 class="font-bold text-steel-50">付款方式</h2>
-                    <p class="text-sm text-steel-200">銀行轉帳：下單後在訂單頁顯示匯款帳號，請於 {{ SHOP_RULES.paymentDeadlineHours }} 小時內匯款並回報帳號末五碼，賣家確認入帳後才出貨或面交。</p>
+                    <p v-if="isMyship" class="text-sm text-steel-200">7-11 賣貨便線上付款：收到賣場連結後請於 {{ SHOP_RULES.paymentDeadlineHours }} 小時內在賣貨便下單付款，賣家確認付款後才出貨。</p>
+                    <p v-else class="text-sm text-steel-200">銀行轉帳：下單後在訂單頁顯示匯款帳號，請於 {{ SHOP_RULES.paymentDeadlineHours }} 小時內匯款並回報帳號末五碼，賣家確認入帳後才出貨或面交。</p>
                 </PanelCard>
 
                 <PanelCard>
@@ -77,7 +79,7 @@
                         <UIcon name="i-heroicons-chevron-down-20-solid" class="h-5 w-5 transition-transform motion-reduce:transition-none" :class="showNotice ? 'rotate-180' : ''" />
                     </button>
                     <CollapseSection :open="showNotice">
-                        <div class="pt-3 text-steel-200"><ShopOrderNotice :meetup-only="!isCvs" /></div>
+                        <div class="pt-3 text-steel-200"><ShopOrderNotice :meetup-only="form.shippingMethod === ShippingMethod.面交" /></div>
                     </CollapseSection>
                 </PanelCard>
             </div>
@@ -120,7 +122,7 @@ import type { PublicListing } from "~/types/shop"
 import { COUPON_NO_REFUND_NOTICE } from "~/utils/coupon"
 import {
     CVS_STORE_NAME_MAX_LENGTH, MEETUP_NOTE_MAX_LENGTH, ORDER_NOTE_MAX_LENGTH, RECEIVER_NAME_MAX_LENGTH,
-    calculateOrderAmounts, getAllowedShippingMethods, isCvsShipping, parseCheckoutInput,
+    calculateOrderAmounts, getAllowedShippingMethods, isCvsShipping, isMyshipShipping, isStorePickupShipping, parseCheckoutInput,
 } from "~/utils/order"
 
 // 結帳（限登入）：商品、價格與運費級距表每次進頁面都重抓最新資料，送出時 server 會再重新計算一次，金額不同就擋下
@@ -155,9 +157,15 @@ const lines = computed(() => reconciled.value.lines)
 
 const hasMeetupOnly = computed(() => lines.value.some(line => line.listing.meetupOnly))
 const allowedMethods = computed(() => getAllowedShippingMethods(lines.value.map(line => line.listing)))
+const SHIPPING_OPTION_LABELS: Record<ShippingMethod, string> = {
+    [ShippingMethod.面交]: `面交（${SHOP_RULES.meetupCity}，免運，匯款）`,
+    [ShippingMethod.SEVEN_ELEVEN]: '7-11 交貨便（超商取貨，匯款）',
+    [ShippingMethod.全家]: '全家店到店（超商取貨，匯款）',
+    [ShippingMethod.賣貨便]: '7-11 賣貨便（在賣貨便線上付款）',
+}
 const shippingOptions = computed(() => allowedMethods.value.map(method => ({
     value: method,
-    label: method === ShippingMethod.面交 ? `面交（${SHOP_RULES.meetupCity}，免運）` : `${method} 超商取貨`,
+    label: SHIPPING_OPTION_LABELS[method],
 })))
 
 const form = ref({
@@ -174,6 +182,7 @@ watch(allowedMethods, (methods) => {
     if (!methods.includes(form.value.shippingMethod)) form.value.shippingMethod = methods[0]
 })
 const isCvs = computed(() => isCvsShipping(form.value.shippingMethod))
+const isMyship = computed(() => isMyshipShipping(form.value.shippingMethod))
 const cartItems = computed(() => lines.value.map(line => ({ listingId: line.listing.id, quantity: line.quantity })))
 const coupon = ref<CouponOption | null>(null)
 const couponPending = ref(false)
@@ -186,7 +195,8 @@ const showNotice = ref(false)
 const formError = ref('')
 const submitting = ref(false)
 const pendingFull = computed(() => !!checkoutStatus.value && checkoutStatus.value.pendingOrders >= checkoutStatus.value.maxPendingOrders)
-const canSubmit = computed(() => !!checkoutStatus.value?.paymentReady && !pendingFull.value && !submitting.value && !couponPending.value)
+//賣貨便在賣貨便付款，不需要收款帳號
+const canSubmit = computed(() => (!!checkoutStatus.value?.paymentReady || isMyship.value) && !pendingFull.value && !submitting.value && !couponPending.value)
 
 const confirmCoupon = ref(false)
 const showTerms = ref(false)
