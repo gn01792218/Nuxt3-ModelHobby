@@ -54,9 +54,10 @@ export default () => {
   }
   async function loginWithGoogle() {
     //redirectTo 需在 Supabase「Redirect URLs」允許清單內，不在清單時 Supabase 會退回 Site URL
+    //登入後要跳回的頁面先經過登入頁換到登入狀態（getOAuthCallbackPath）
     const { error } = await supabase.auth.signInWithOAuth({
       provider: "google",
-      options: { redirectTo: `${window.location.origin}${getRedirectPath()}` },
+      options: { redirectTo: `${window.location.origin}${getOAuthCallbackPath(route.query.redirect)}` },
     });
     if (error) return alert(error);
     setUserLoginStatus(true);

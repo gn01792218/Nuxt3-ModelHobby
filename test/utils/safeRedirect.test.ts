@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { getSafeRedirectPath, getLoginRoute } from '@/utils/safeRedirect'
+import { getSafeRedirectPath, getLoginRoute, getOAuthCallbackPath } from '@/utils/safeRedirect'
 
 describe('getSafeRedirectPath', () => {
   it('should keep same-site relative paths with query and hash', () => {
@@ -41,5 +41,17 @@ describe('getLoginRoute', () => {
   it('should drop unsafe redirect paths', () => {
     expect(getLoginRoute('//evil.com')).toEqual({ path: '/login', query: {} })
     expect(getLoginRoute(undefined)).toEqual({ path: '/login', query: {} })
+  })
+})
+
+describe('getOAuthCallbackPath', () => {
+  it('要跳回其他頁面時先回登入頁並帶上原路徑', () => {
+    expect(getOAuthCallbackPath('/User/MyModel/Orders?tab=全部&q=261226-ABC')).toBe(`/login?redirect=${encodeURIComponent('/User/MyModel/Orders?tab=全部&q=261226-ABC')}`)
+  })
+  it('沒有或不安全的路徑直接回首頁', () => {
+    expect(getOAuthCallbackPath(undefined)).toBe('/')
+    expect(getOAuthCallbackPath('/')).toBe('/')
+    expect(getOAuthCallbackPath('//evil.com')).toBe('/')
+    expect(getOAuthCallbackPath('https://evil.com')).toBe('/')
   })
 })

@@ -43,5 +43,11 @@ definePageMeta({
 })
 const { login, loginWithGoogle, email, password } = useAuth()
 const route = useRoute()
+const { user } = useUser()
+
+//已登入（包含 Google 登入完成、帶著授權碼回到這裡換到登入狀態）就跳到 redirect 指定的站內頁面，只接受安全的站內路徑
+watch(user, (current) => {
+    if (current) navigateTo(getSafeRedirectPath(route.query.redirect), { replace: true })
+}, { immediate: true })
 
 </script>
