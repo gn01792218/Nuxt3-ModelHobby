@@ -1,8 +1,8 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ShippingMethod } from '~/data/shop'
 import { OrderAction, OrderStatus } from '~/types/order'
 import {
-  MAX_ITEM_QUANTITY, MAX_ORDER_ITEMS, calculateOrderAmounts, formatOrderNo, getAllowedShippingMethods, getAvailableOrderActions, getBuyerOrderHint,
+  MAX_ITEM_QUANTITY, MAX_ORDER_ITEMS, calculateOrderAmounts, formatOrderNo, formatOrderTime, getAllowedShippingMethods, getAvailableOrderActions, getBuyerOrderHint,
   getOrderActionLabel, getPaymentDeadline, isOrderExpired, isValidOrderNo, maskName, maskPhone, needsTransfer, normalizeMobilePhone, parseCartItems,
   parseCheckoutInput, parseExtraShippingFee, parseTrackingNo, parseTransferReport, resolveOrderAction,
 } from '~/utils/order'
@@ -164,5 +164,20 @@ describe('getBuyerOrderHint', () => {
     expect(getBuyerOrderHint(buildOrder())).toContain('回報匯款')
     expect(getBuyerOrderHint(buildOrder({ status: OrderStatus.待出貨, extraFeePaid: false }))).toContain('補匯')
     expect(getBuyerOrderHint(buildOrder({ status: OrderStatus.待面交, shippingMethod: ShippingMethod.面交 }))).toContain('面交')
+  })
+})
+
+describe('formatOrderTime', () => {
+  afterEach(() => { vi.restoreAllMocks() })
+
+  it('以台灣時間顯示到分鐘', () => {
+    expect(formatOrderTime('2026-12-26T04:00:00Z')).toBe('2026/12/26 12:00')
+    expect(formatOrderTime(null)).toBe('')
+  })
+  it('執行環境輸出不換行空白等特殊空白時，統一換成一般空白', () => {
+    vi.spyOn(Date.prototype, 'toLocaleString').mockReturnValue('2026/12/26\u202F12:00')
+    expect(formatOrderTime('2026-12-26T04:00:00Z')).toBe('2026/12/26 12:00')
+    vi.spyOn(Date.prototype, 'toLocaleString').mockReturnValue('2026/12/26\u00A012:00')
+    expect(formatOrderTime('2026-12-26T04:00:00Z')).toBe('2026/12/26 12:00')
   })
 })

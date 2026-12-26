@@ -53,5 +53,8 @@
     "pinia": "^2.1.7",
     "sanitize-html": "2.17.0",
     "sharp": "^0.34.4"
+  },
+  "engines": {
+    "node": "22.x"
   }
 }

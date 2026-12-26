@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { OrderStatus } from '~/types/order'
 import { buildOrderMail, buildPaymentInfoChangedMail, OrderMailEvent } from '~/utils/orderMail'
+import { formatOrderTime } from '~/utils/order'
 import { buildOrder } from '../fixtures/orders'
 
 const paymentInfo = { bankCode: '822', bankName: '中國信託', accountNo: '123456789012', accountName: '王大明' }
@@ -47,13 +48,15 @@ describe('收款帳號變更通知', () => {
     expect(text).toContain('應匯金額：NT$ 60')
   })
   it('站長通知信只寫帳號末四碼，不寫完整帳號', () => {
-    const { text } = buildPaymentInfoChangedMail(paymentInfo, newInfo, { changedAt: new Date('2026-12-26T04:00:00Z'), notifiedOrders: 2, settingUrl: 'https://example.com/User/MyModel/Shop' })
+    const changedAt = new Date('2026-12-26T04:00:00Z')
+    const { text } = buildPaymentInfoChangedMail(paymentInfo, newInfo, { changedAt, notifiedOrders: 2, settingUrl: 'https://example.com/User/MyModel/Shop' })
     expect(text).toContain('末四碼 9012')
     expect(text).toContain('末四碼 0123')
     expect(text).not.toContain('9876543210123')
     expect(text).not.toContain('123456789012')
     expect(text).toContain('2 筆待匯款訂單')
-    expect(text).toContain('2026/12/26 12:00')
+    //時間格式交給 formatOrderTime（不同 Node 版本的 ICU 在日期與時間之間的空白字元不同），不寫死字串
+    expect(text).toContain(formatOrderTime(changedAt))
   })
   it('清除設定時修改後顯示未設定', () => {
     const empty = { bankCode: '', bankName: '', accountNo: '', accountName: '' }

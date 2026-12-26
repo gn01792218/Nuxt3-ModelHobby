@@ -302,9 +302,12 @@ export function parseExtraShippingFee(value: unknown): InputResult<number> {
 }
 
 // 訂單時間顯示（畫面與通知信共用）：一律以台灣時間顯示，到分鐘
+// 各 Node／瀏覽器版本的 ICU 在日期與時間之間可能放不換行空白等特殊空白，統一換成一般空白，輸出才會一致
 export function formatOrderTime(value: string | Date | null | undefined): string {
   if (!value) return ''
-  return new Date(value).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', hour12: false, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
+  return new Date(value)
+    .toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', hour12: false, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
+    .replace(/\s/g, ' ')
 }
 
 // datetime-local 輸入框的值（瀏覽器本地時間，格式 YYYY-MM-DDTHH:mm）

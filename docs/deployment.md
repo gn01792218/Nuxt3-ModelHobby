@@ -2,6 +2,11 @@
 
 正式站部署在 Netlify（`netlify` preset），資料庫與登入用 Supabase，圖片存 Cloudflare R2。
 
+## Node 版本
+- 本機與 Netlify 一律用 [.nvmrc](../.nvmrc) 指定的版本（Netlify 會自動讀取）；`package.json` 的 `engines` 限制大版本，yarn 安裝時版本不符會直接報錯。不同版本的日期、數字格式化輸出可能不同，版本不一致會讓本機通過的測試在部署時失敗。
+- 本機用 nvm 切換：`nvm install <.nvmrc 的版本>` 後 `nvm use <同一版本>`（nvm-windows 不會自動讀 `.nvmrc`，要手動指定）。
+- 升級 Node 時改 `.nvmrc` 與 `engines`，本機切到新版跑過 `npm run test` 再 push；不要在 Netlify 後台另設 `NODE_VERSION`，避免兩邊各自為政。
+
 ## 環境變數
 - 變數清單與說明以 [.env.example](../.env.example) 為準；新增環境變數時同步加進 `.env.example`（只寫名稱與說明，不寫值）。
 - 本機放 `.env`（不 commit），正式站設在 Netlify 的 Site settings → Environment variables；改完要重新部署才會生效。
