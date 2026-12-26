@@ -3,9 +3,9 @@
         <MyHeader />
         <!-- 底部留白 pb-20 大於右下角置頂按鈕佔的高度，捲到最底時最後一列內容不會被按鈕擋住 -->
         <!-- 站長後台頁面：左側（手機在上方）加後台側邊欄，內距改由外層提供；只用一個 NuxtPage，進出後台不會重建頁面外層 -->
-        <div :class="showAdminNav ? `${PAGE_PADDING} md:flex md:items-start md:gap-8` : ''">
-            <AdminSideNav v-if="showAdminNav" class="mb-4 md:mb-0" />
-            <NuxtPage :class="showAdminNav ? 'min-w-0 md:flex-1' : PAGE_PADDING"/>
+        <div :class="showAdminNav ? `${PAGE_PADDING} lg:flex lg:items-start lg:gap-8` : ''">
+            <AdminSideNav v-if="showAdminNav" class="mb-4 lg:mb-0" />
+            <NuxtPage :class="showAdminNav ? 'min-w-0 lg:flex-1' : PAGE_PADDING"/>
         </div>
         <SearchModal/>
         <ScrollToTop/>

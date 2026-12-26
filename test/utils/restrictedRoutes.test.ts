@@ -9,6 +9,13 @@ describe('restrictedRoutes', () => {
     expect(isOwnerOnlyPath('/shop/3')).toBe(false)
   })
 
+  it('should match restricted pages regardless of letter case', () => {
+    expect(isOwnerOnlyPath('/user/mymodel/shop')).toBe(true)
+    expect(isOwnerOnlyPath('/USER/MYMODEL')).toBe(true)
+    expect(isMemberOnlyPath('/user/wishlist')).toBe(true)
+    expect(isMemberOnlyPath('/SHOP/CHECKOUT')).toBe(true)
+  })
+
   it('should treat the wish list as member only', () => {
     expect(isMemberOnlyPath('/User/WishList')).toBe(true)
     expect(isMemberOnlyPath('/Gallery/3')).toBe(false)

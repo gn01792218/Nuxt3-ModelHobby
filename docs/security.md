@@ -6,7 +6,7 @@
 - 所有寫入 API（含 R2 上傳/刪除）第一行呼叫 `requireOwner`；開放一般會員寫入的例外只有收藏（見 [favorites.md](favorites.md)）與下單／買家訂單動作（見 [shop.md](shop.md)「購物車與訂單」）：userId 一律取自登入 token、查詢都加上本人條件（別人的資料回 404）、加頻率限制。
 - 模型選項（品牌／比例／題材）的清單讀取公開（只有名稱），新增、改名、刪除、排序與含使用數量的後台清單限站長；名稱在 server 端檢查長度、控制字元與格式（見 [model-options.md](model-options.md)）。
 - 站長 email 只放在 server 端的 `runtimeConfig.ownerEmail`（環境變數 `OWNER_EMAIL`），不准放進 `runtimeConfig.public`；server 判斷用 [server/utils/requireOwner.ts](../server/utils/requireOwner.ts) 的 `isOwnerRequest`/`requireOwner`。
-- 哪些頁面限站長/限會員由 [utils/restrictedRoutes.ts](../utils/restrictedRoutes.ts) 判斷，全域路由守衛與登出共用；新增限定頁面時改這裡。登出時公開頁面留在原頁，限定頁面一律回首頁（[composables/useAuth.ts](../composables/useAuth.ts) 的 `logout`）。
+- 哪些頁面限站長/限會員由 [utils/restrictedRoutes.ts](../utils/restrictedRoutes.ts) 判斷，全域路由守衛與登出共用；新增限定頁面時改這裡；路徑比對一律不分大小寫（路由本身不分大小寫，分大小寫會被小寫網址繞過）。登出時公開頁面留在原頁，限定頁面一律回首頁（[composables/useAuth.ts](../composables/useAuth.ts) 的 `logout`）。
 - 前端判斷站長用 [composables/useOwner.ts](../composables/useOwner.ts) 的 `isOwner`，結果來自 `GET /api/auth/owner`（只回布林值），依登入者 id 快取；全域路由守衛 [middleware/auth.global.ts](../middleware/auth.global.ts) 每次換頁呼叫 `ensureOwnerStatus`，[app.vue](../app.vue) 在換帳號時重新確認。
 
 ## 資料外流

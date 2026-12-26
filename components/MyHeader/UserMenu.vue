@@ -1,6 +1,6 @@
 <template>
     <!-- 頭像選單：會員頁面＋登出；站長功能在旁邊的後台選單（AdminMenu.vue） -->
-    <MyHeaderDropdownMenu label="會員選單" panel-id="user-menu-panel" :active="isMemberActive" button-class="py-1 pl-1 pr-2.5">
+    <MyHeaderDropdownMenu label="會員選單" panel-id="user-menu-panel" :active="isMemberActive" button-class="p-1 sm:pr-2.5">
         <template #button>
             <span class="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-gradient-to-br from-acent-600 to-acent-800 text-sm font-bold text-main-50"
                 aria-hidden="true">{{ initial }}</span>

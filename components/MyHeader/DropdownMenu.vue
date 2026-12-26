@@ -6,14 +6,15 @@
             class="flex items-center gap-2 rounded-full text-sm text-main-50 transition-colors duration-200 hover:bg-main-50/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-acent-300 motion-reduce:transition-none"
             :class="[buttonClass, active ? 'bg-acent-300/20 ring-1 ring-inset ring-acent-300/50' : '']" @click="open = !open">
             <slot name="button" />
+            <!-- 手機頁首第一列空間有限，不顯示箭頭（開合狀態仍由 aria-expanded 提供） -->
             <UIcon name="i-heroicons-chevron-down-20-solid" aria-hidden="true"
-                class="h-4 w-4 transition-transform duration-200 motion-reduce:transition-none" :class="open ? 'rotate-180' : ''" />
+                class="hidden h-4 w-4 transition-transform sm:block duration-200 motion-reduce:transition-none" :class="open ? 'rotate-180' : ''" />
         </button>
         <Transition enter-active-class="transition duration-150 ease-out motion-reduce:transition-none"
             enter-from-class="-translate-y-1 opacity-0" leave-active-class="transition duration-100 ease-in motion-reduce:transition-none"
             leave-to-class="-translate-y-1 opacity-0">
-            <div v-show="open" :id="panelId"
-                class="absolute right-0 top-full z-20 mt-2 w-60 rounded-xl bg-main-950 p-1.5 text-main-50 shadow-xl shadow-main-950/40 ring-1 ring-main-50/10">
+            <div v-show="open" :id="panelId" :class="panelClass ?? 'absolute right-0 top-full mt-2 w-60'"
+                class="z-20 rounded-xl bg-main-950 p-1.5 text-main-50 shadow-xl shadow-main-950/40 ring-1 ring-main-50/10">
                 <slot :close="close" />
             </div>
         </Transition>
@@ -27,6 +28,7 @@ defineProps<{
     panelId: string //選單面板的 id（給 aria-controls）
     active?: boolean //目前頁面在這個選單裡時按鈕亮起
     buttonClass?: string //按鈕的形狀與內距
+    panelClass?: string //面板的定位與寬度，預設靠按鈕右側往下展開、寬 w-60
 }>()
 
 const route = useRoute()
