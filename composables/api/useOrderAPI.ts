@@ -7,7 +7,7 @@ export default () => {
 
   //買家：結帳頁狀態（賣家是否已設定收款帳號、待付款訂單數）
   async function getCheckoutStatus() {
-    return await fetchApiBase(`/api/shop/checkout-status`, "get") as { paymentReady: boolean, pendingOrders: number, maxPendingOrders: number } | null
+    return await fetchApiBase(`/api/shop/checkout-status`, "get") as { paymentReady: boolean, pendingOrders: number, maxPendingOrders: number, pendingMyshipOrders: number, maxPendingMyshipOrders: number } | null
   }
   async function createOrder(payload: CheckoutRequest) {
     return await fetchApiBase(`/api/shop/orders`, "post", payload) as { orderNo: string } | null

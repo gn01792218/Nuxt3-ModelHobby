@@ -10,8 +10,16 @@ import { COUPON_MIN_PAYABLE } from "./coupon"
 // 一筆訂單最多幾種商品、單一商品最多幾件；購物車同樣限制
 export const MAX_ORDER_ITEMS = 20
 export const MAX_ITEM_QUANTITY = 99
-// 每位買家同時最多幾筆「待付款」訂單，避免惡意下單鎖住庫存
+// 每位買家同時最多幾筆「待付款」訂單，避免惡意下單鎖住庫存；其中賣貨便訂單另外限制筆數（提供賣場連結後不會逾期自動取消）
 export const MAX_PENDING_ORDERS = 3
+export const MAX_PENDING_MYSHIP_ORDERS = 1
+// 待付款筆數到上限時的說明（結帳頁與下單 API 共用）；賣貨便訂單提供賣場連結後買家不能自己取消，要聯絡賣家
+export function getPendingLimitMessage(): string {
+  return `同時最多 ${MAX_PENDING_ORDERS} 筆待付款訂單，請先完成付款或取消其他訂單（已提供賣場連結的賣貨便訂單請聯絡賣家取消）`
+}
+export function getMyshipPendingLimitMessage(): string {
+  return `同時最多 ${MAX_PENDING_MYSHIP_ORDERS} 筆待付款的賣貨便訂單，請先完成該筆付款，或改選其他取貨方式`
+}
 export const RECEIVER_NAME_MAX_LENGTH = 30
 export const CVS_STORE_NAME_MAX_LENGTH = 30
 export const MEETUP_NOTE_MAX_LENGTH = 100
@@ -180,6 +188,17 @@ export function isMyshipShipping(method: ShippingMethod | string): boolean {
 export function isStorePickupShipping(method: ShippingMethod | string): boolean {
   return method !== ShippingMethod.面交
 }
+// 取貨方式的顯示名稱（結帳選項、訂單頁、通知信共用）
+export function getShippingMethodLabel(method: ShippingMethod | string): string {
+  switch (method) {
+    case ShippingMethod.面交: return `面交（${SHOP_RULES.meetupCity}）`
+    case ShippingMethod.SEVEN_ELEVEN: return '7-11 交貨便'
+    case ShippingMethod.全家: return '全家店到店'
+    case ShippingMethod.賣貨便: return '7-11 賣貨便'
+    default: return String(method)
+  }
+}
+
 // 付款方式由取貨方式決定：賣貨便在賣貨便付款，其餘匯款
 export function getPaymentMethod(method: ShippingMethod): PaymentMethod {
   return isMyshipShipping(method) ? PaymentMethod.賣貨便 : PaymentMethod.匯款
@@ -213,8 +232,15 @@ export function getPaymentDeadline(from: Date): Date {
 export function isPaymentOverdue(order: { status: OrderStatus, expiresAt: string | Date | null }, now = new Date()): boolean {
   return order.status === OrderStatus.待付款 && !!order.expiresAt && new Date(order.expiresAt).getTime() <= now.getTime()
 }
-export function isOrderExpired(order: { status: OrderStatus, expiresAt: string | Date | null, paymentMethod?: PaymentMethod | string }, now = new Date()): boolean {
-  return order.paymentMethod !== PaymentMethod.賣貨便 && isPaymentOverdue(order, now)
+// 要被系統自動取消的訂單：匯款訂單超過匯款期限；賣貨便訂單只在站長逾時沒提供賣場連結時（此時買家一定還沒付款）
+export function isOrderExpired(order: { status: OrderStatus, expiresAt: string | Date | null, paymentMethod?: PaymentMethod | string, myshipUrl?: string | null }, now = new Date()): boolean {
+  if (order.paymentMethod === PaymentMethod.賣貨便 && order.myshipUrl) return false
+  return isPaymentOverdue(order, now)
+}
+
+// 賣貨便訂單提供賣場連結的期限：下單後 SHOP_RULES.myshipLinkHours 小時
+export function getMyshipLinkDeadline(from: Date): Date {
+  return new Date(from.getTime() + SHOP_RULES.myshipLinkHours * 60 * 60 * 1000)
 }
 
 // 待匯款（含追加運費待補匯）時，訂單頁與通知信才顯示收款帳號；賣貨便訂單在賣貨便付款，不顯示
@@ -429,6 +455,25 @@ export function getBuyerOrderHint(order: Pick<Order, 'status' | 'shippingMethod'
     case OrderStatus.已退款: return '訂單已取消並退款。'
     default: return ''
   }
+}
+
+// 站長看到的動作名稱：賣貨便訂單的確認入帳叫「確認付款」（在賣貨便核對付款，不是核對匯款）
+export function getOwnerActionLabel(order: Pick<Order, 'shippingMethod'>, action: OrderAction): string {
+  if (action === OrderAction.確認入帳 && isMyshipShipping(order.shippingMethod)) return '確認付款'
+  return getOrderActionLabel(action)
+}
+
+// 站長開賣貨便賣場時要填的資料（一鍵複製）：商品、數量、應付金額與訂單編號，賣場金額照應付總額開
+export function buildMyshipListingText(order: Pick<Order, 'orderNo' | 'itemsTotal' | 'shippingFee' | 'discount' | 'total'> & { items: Pick<Order['items'][number], 'title' | 'quantity' | 'unitPrice'>[] }): string {
+  const money = (value: number) => `NT$ ${value.toLocaleString('en-US')}`
+  return [
+    `訂單編號：${order.orderNo}`,
+    ...order.items.map(item => `${item.title} × ${item.quantity}（${money(item.unitPrice)} / 件）`),
+    `商品總額：${money(order.itemsTotal)}`,
+    `運費：${money(order.shippingFee)}`,
+    ...(order.discount ? [`優惠折抵：-${money(order.discount)}`] : []),
+    `應付總額：${money(order.total)}`,
+  ].join('\n')
 }
 
 // 動作的顯示名稱（按鈕文字）：用 OrderAction 的中文鍵名

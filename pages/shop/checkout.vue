@@ -19,9 +19,10 @@
                 <UAlert v-if="!checkoutStatus?.paymentReady && !isMyship" color="ochre" variant="subtle" icon="i-heroicons-exclamation-triangle" :description="allowedMethods.includes(ShippingMethod.賣貨便) ? '賣家尚未設定收款帳號，暫時無法匯款下單，可改選 7-11 賣貨便。' : '賣家尚未設定收款帳號，暫時無法下單，請稍後再試或聯絡賣家。'" />
                 <UAlert v-else-if="pendingFull" color="ochre" variant="subtle" icon="i-heroicons-exclamation-triangle">
                     <template #description>
-                        您已有 {{ checkoutStatus?.pendingOrders }} 筆待付款訂單（上限 {{ checkoutStatus?.maxPendingOrders }} 筆），請先到 <NuxtLink to="/User/Orders" class="underline">我的訂單</NuxtLink> 完成匯款或取消其他訂單。
+                        您已有 {{ checkoutStatus?.pendingOrders }} 筆待付款訂單（上限 {{ checkoutStatus?.maxPendingOrders }} 筆），請先到 <NuxtLink to="/User/Orders" class="underline">我的訂單</NuxtLink> 完成付款或取消其他訂單（已提供賣場連結的賣貨便訂單請聯絡賣家取消）。
                     </template>
                 </UAlert>
+                <UAlert v-else-if="isMyship && myshipFull" color="ochre" variant="subtle" icon="i-heroicons-exclamation-triangle" :description="getMyshipPendingLimitMessage()" />
 
                 <PanelCard class="space-y-3">
                     <h2 class="font-bold text-steel-50">取貨方式</h2>
@@ -120,9 +121,10 @@ import type { CouponOption } from "~/types/coupon"
 import type { CheckoutRequest } from "~/types/order"
 import type { PublicListing } from "~/types/shop"
 import { COUPON_NO_REFUND_NOTICE } from "~/utils/coupon"
+import { getShippingFee } from "~/utils/shippingFee"
 import {
     CVS_STORE_NAME_MAX_LENGTH, MEETUP_NOTE_MAX_LENGTH, ORDER_NOTE_MAX_LENGTH, RECEIVER_NAME_MAX_LENGTH,
-    calculateOrderAmounts, getAllowedShippingMethods, isCvsShipping, isMyshipShipping, isStorePickupShipping, parseCheckoutInput,
+    calculateOrderAmounts, getAllowedShippingMethods, getMyshipPendingLimitMessage, getShippingMethodLabel, isCvsShipping, isMyshipShipping, isStorePickupShipping, parseCheckoutInput,
 } from "~/utils/order"
 
 // 結帳（限登入）：商品、價格與運費級距表每次進頁面都重抓最新資料，送出時 server 會再重新計算一次，金額不同就擋下
@@ -157,15 +159,16 @@ const lines = computed(() => reconciled.value.lines)
 
 const hasMeetupOnly = computed(() => lines.value.some(line => line.listing.meetupOnly))
 const allowedMethods = computed(() => getAllowedShippingMethods(lines.value.map(line => line.listing)))
-const SHIPPING_OPTION_LABELS: Record<ShippingMethod, string> = {
-    [ShippingMethod.面交]: `面交（${SHOP_RULES.meetupCity}，免運，匯款）`,
-    [ShippingMethod.SEVEN_ELEVEN]: '7-11 交貨便（超商取貨，匯款）',
-    [ShippingMethod.全家]: '全家店到店（超商取貨，匯款）',
-    [ShippingMethod.賣貨便]: '7-11 賣貨便（在賣貨便線上付款）',
+// 選項直接標出這筆訂單的運費（依目前商品金額算）與付款方式；運費表還沒載入時先不顯示金額
+function getShippingOptionFeeText(method: ShippingMethod): string {
+    if (method === ShippingMethod.面交) return '免運'
+    if (!feeTable.value) return ''
+    const fee = getShippingFee(method, lines.value.reduce((sum, line) => sum + line.listing.price * line.quantity, 0), feeTable.value)
+    return fee === 0 ? '免運' : `運費 NT$ ${fee.toLocaleString('en-US')}`
 }
 const shippingOptions = computed(() => allowedMethods.value.map(method => ({
     value: method,
-    label: SHIPPING_OPTION_LABELS[method],
+    label: `${getShippingMethodLabel(method)}（${[getShippingOptionFeeText(method), method === ShippingMethod.賣貨便 ? '在賣貨便線上付款' : '匯款'].filter(Boolean).join('，')}）`,
 })))
 
 const form = ref({
@@ -196,7 +199,8 @@ const formError = ref('')
 const submitting = ref(false)
 const pendingFull = computed(() => !!checkoutStatus.value && checkoutStatus.value.pendingOrders >= checkoutStatus.value.maxPendingOrders)
 //賣貨便在賣貨便付款，不需要收款帳號
-const canSubmit = computed(() => (!!checkoutStatus.value?.paymentReady || isMyship.value) && !pendingFull.value && !submitting.value && !couponPending.value)
+const myshipFull = computed(() => !!checkoutStatus.value && checkoutStatus.value.pendingMyshipOrders >= checkoutStatus.value.maxPendingMyshipOrders)
+const canSubmit = computed(() => (!!checkoutStatus.value?.paymentReady || isMyship.value) && !pendingFull.value && !(isMyship.value && myshipFull.value) && !submitting.value && !couponPending.value)
 
 const confirmCoupon = ref(false)
 const showTerms = ref(false)

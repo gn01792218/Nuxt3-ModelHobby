@@ -1,17 +1,20 @@
 <template>
     <FormModal
         v-model="isOpen"
-        :title="action ? getOrderActionLabel(action) : ''"
+        :title="action ? getOwnerActionLabel(order, action) : ''"
         :subtitle="`訂單 ${order.orderNo}`"
         :description="description"
         :icon="config.icon"
-        :submit-label="action ? getOrderActionLabel(action) : '確定'"
+        :submit-label="action ? getOwnerActionLabel(order, action) : '確定'"
         size="sm"
         :error="formError"
         :busy="submitting"
         :dirty="isDirty"
         @submit="submit"
     >
+        <template v-if="action === OrderAction.提供賣場連結" #footer-start>
+            <UButton color="gray" variant="ghost" icon="i-heroicons-clipboard-document" label="複製開賣場資料" @click="copyText(buildMyshipListingText(order))" />
+        </template>
         <ul v-if="warnings.length" class="list-disc space-y-1 pl-5 text-sm text-acent-600 dark:text-acent-300">
             <li v-for="warning in warnings" :key="warning">{{ warning }}</li>
         </ul>
@@ -61,6 +64,7 @@ const isOpen = defineModel<boolean>({ default: false })
 
 const { runAdminOrderAction } = useOrderAPI()
 const { sendToast } = useMyToast()
+const { copyText } = useCopyText()
 
 const money = (value: number) => `NT$ ${value.toLocaleString('en-US')}`
 const isMyship = computed(() => isMyshipShipping(props.order.shippingMethod))
@@ -117,6 +121,7 @@ const warnings = computed(() => {
         list.push(`${shopeeItems.map(item => `「${item.title}」`).join('、')}同時掛在蝦皮，記得到蝦皮調整庫存`)
     }
     if (props.action === OrderAction.站長取消 && props.order.transferLast5) list.push('買家已回報匯款，款項若已入帳請另外退匯給買家')
+    if (props.action === OrderAction.站長取消 && isMyship.value && props.order.myshipUrl) list.push('請先到賣貨便確認買家沒有付款，並關閉該賣場；已付款請在賣貨便辦理退款')
     return list
 })
 
@@ -162,6 +167,6 @@ const { submitting, submit } = useSubmitting(async () => {
     if (!updated) return
     emit('done', updated)
     isOpen.value = false
-    sendToast({ title: `已${getOrderActionLabel(props.action)}`, color: 'green', icon: 'i-heroicons-information-circle' })
+    sendToast({ title: `已${getOwnerActionLabel(props.order, props.action)}`, color: 'green', icon: 'i-heroicons-information-circle' })
 })
 </script>

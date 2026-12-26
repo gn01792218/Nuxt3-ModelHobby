@@ -155,11 +155,15 @@
 - 建表 SQL 在 [prisma/sql/shop-orders.sql](../prisma/sql/shop-orders.sql)（含開啟 RLS），部署前先在 Supabase 執行。
 
 ## 7-11 賣貨便
-- 賣貨便沒有公開 API，採人工流程：買家結帳選「7-11 賣貨便」（不填門市，門市在賣貨便選）→ 站長收到「新訂單（賣貨便）」通知，在賣貨便開賣場（金額＝訂單應付總額，付款方式只開線上付款）→ 訂單管理按「提供賣場連結」貼上連結（寄信給買家、付款期限從此起算）→ 在賣貨便看到付款後按「確認入帳」→ 出貨（寄件編號選填）。
-- 買家不用回報匯款（`回報匯款` 對賣貨便訂單不開放）；待付款時訂單頁用 [components/Shop/Order/MyshipPayCard.vue](../components/Shop/Order/MyshipPayCard.vue) 顯示賣場連結、金額、期限與只接受線上付款的提醒。
+- 賣貨便沒有公開 API，採人工流程：買家結帳選「7-11 賣貨便」（不填門市，門市在賣貨便選）→ 站長收到「新訂單（賣貨便）」通知，在賣貨便開賣場（金額＝訂單應付總額，付款方式只開線上付款）→ 訂單管理按「提供賣場連結」貼上連結（寄信給買家、付款期限從此起算）→ 在賣貨便看到付款後按「確認付款」→ 出貨（寄件編號選填）。
+- 下單後站長要在 `SHOP_RULES.myshipLinkHours` 小時內（`getMyshipLinkDeadline`，存在 `expiresAt`）提供賣場連結，逾時由 `cancelExpiredOrders` 自動取消並通知買家與站長（此時買家一定還沒付款），避免商品被無限期保留。
+- 每位買家同時最多 `MAX_PENDING_MYSHIP_ORDERS` 筆待付款的賣貨便訂單（另外仍算進 `MAX_PENDING_ORDERS` 總上限）；結帳頁從 `checkout-status` 取得目前筆數，滿了就提示並擋下送出，server 下單時再檢查一次。
+- 站長的「確認入帳」對賣貨便訂單顯示為「確認付款」，按鈕、彈窗標題與提示一律用 `getOwnerActionLabel`；提供賣場連結的彈窗有「複製開賣場資料」（`buildMyshipListingText`：訂單編號、商品、金額），開賣場時直接貼上。
+- 取貨方式的顯示名稱一律用 `getShippingMethodLabel`（結帳選項、訂單頁、通知信共用），不要各自寫對照表；結帳選項另外標出這筆訂單的運費與付款方式。
+- 買家不用回報匯款（`回報匯款` 對賣貨便訂單不開放）；待付款時訂單頁用 [components/Shop/Order/MyshipPayCard.vue](../components/Shop/Order/MyshipPayCard.vue) 顯示賣場連結（可一鍵複製）、金額、期限與只接受線上付款的提醒，還沒提供連結時顯示開賣場期限。
 - 賣場連結存 `Order.myshipUrl`（欄位 SQL [prisma/sql/order-myship.sql](../prisma/sql/order-myship.sql)），一律經 [utils/order.ts](../utils/order.ts) 的 `parseMyshipUrl` 檢查：只接受 `https://` 且主機完全等於 `MYSHIP_HOST`（不可帶帳密、埠號），避免貼錯或站長帳號被盜時把釣魚連結寄給買家；顯示連結一律 `target="_blank" rel="noopener noreferrer"`，買家頁面與信件提醒連結一定是這個網域開頭。
 - 可重新提供連結（例如貼錯），每次提供都寄信並重新計算付款期限。
-- 本站看不到買家有沒有在賣貨便付款，所以提供賣場連結後：買家不能自己取消（要聯絡賣家）、付款期限過了也不自動取消（買家可能剛付款），避免已付款的訂單被取消、商品被別人買走。
+- 本站看不到買家有沒有在賣貨便付款，所以提供賣場連結後：買家不能自己取消（要聯絡賣家）、付款期限過了也不自動取消（買家可能剛付款，後台標示已逾期由站長核對後手動取消，取消彈窗會提醒先確認買家沒有付款），避免已付款的訂單被取消、商品被別人買走。
 - 可用優惠券（開賣場時照折抵後的應付總額），不能追加運費；超商理賠、取貨期限等下單須知照常適用（`isStorePickupShipping`）。
 - 賣貨便的付款方式（只開線上付款、不開取貨付款）要站長在賣貨便開賣場時設定，本站只能提醒，無法強制。
 

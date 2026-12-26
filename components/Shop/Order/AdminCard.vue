@@ -6,7 +6,7 @@
                 <ShopOrderStatusBadge :status="order.status" />
                 <UBadge v-if="!order.extraFeePaid" color="ochre" variant="subtle" :label="order.extraTransferLast5 ? '補匯已回報' : '待補運費'" />
                 <!-- 賣貨便逾期不自動取消：提醒站長到賣貨便核對，沒付款再手動取消 -->
-                <UBadge v-if="isMyshipShipping(order.shippingMethod) && isPaymentOverdue(order)" color="red" variant="subtle" label="付款已逾期，請到賣貨便核對" />
+                <UBadge v-if="isMyshipShipping(order.shippingMethod) && order.myshipUrl && isPaymentOverdue(order)" color="ochre" variant="subtle" label="付款已逾期，請到賣貨便核對" />
             </div>
             <span class="text-xs text-steel-300">{{ formatOrderTime(order.createdAt) }}</span>
         </div>
@@ -26,7 +26,7 @@
             </div>
             <ShopOrderDeliveryInfo :order="order" :masked="!showFull" />
             <dl v-if="hasExtraInfo" class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <InfoItem v-if="order.status === OrderStatus.待付款" label="付款期限" :value="order.expiresAt ? formatOrderTime(order.expiresAt) : '提供賣場連結後起算'" />
+                <InfoItem v-if="order.status === OrderStatus.待付款" :label="isMyshipShipping(order.shippingMethod) && !order.myshipUrl ? '開賣場期限（逾時自動取消）' : '付款期限'" :value="formatOrderTime(order.expiresAt)" />
                 <InfoItem v-if="order.transferLast5" label="匯款回報" :value="`末五碼 ${order.transferLast5}・${formatOrderTime(order.transferAt)}`" />
                 <InfoItem v-if="order.extraTransferLast5" label="補匯回報" :value="`末五碼 ${order.extraTransferLast5}・${formatOrderTime(order.extraTransferAt)}`" />
                 <InfoItem v-if="order.cancelReason" label="取消原因" :value="order.cancelReason" />
@@ -36,7 +36,7 @@
 
         <div class="flex flex-wrap gap-2">
             <UButton v-for="action in mainActions" :key="action" size="sm" :color="isDanger(action) ? 'red' : 'primary'" :variant="isDanger(action) ? 'soft' : 'solid'"
-                :label="getOrderActionLabel(action)" @click="emit('action', action)" />
+                :label="getOwnerActionLabel(order, action)" @click="emit('action', action)" />
             <UButton size="sm" color="gray" variant="ghost" class="text-steel-200 hover:bg-steel-700/50 hover:text-steel-50 dark:text-steel-200 dark:hover:bg-steel-700/50" icon="i-heroicons-pencil-square" label="備註" @click="emit('action', OrderAction.站長備註)" />
         </div>
     </PanelCard>

@@ -1,6 +1,6 @@
 import { MYSHIP_HOST, SHOP_RULES, ShippingMethod } from "~/data/shop"
 import { OrderStatus, type Order, type ShopPaymentInfo } from "~/types/order"
-import { formatOrderTime, getMapSearchUrl, getOrderStatusLabel, isCvsShipping, isMyshipShipping } from "./order"
+import { formatOrderTime, getMapSearchUrl, getOrderStatusLabel, getShippingMethodLabel, isCvsShipping, isMyshipShipping } from "./order"
 import { isPaymentInfoConfigured, maskAccountNo } from "./shopPaymentInfo"
 
 // 訂單通知信的內容（純文字，不輸出 HTML，避免買家填的文字被當成 HTML）；寄送在 server/utils/orderMail.ts
@@ -55,14 +55,14 @@ function itemsBlock(order: MailOrder): string[] {
 
 function shippingBlock(order: MailOrder): string[] {
   if (isMyshipShipping(order.shippingMethod)) {
-    return ['【取貨方式】', '7-11 賣貨便（取件門市於賣貨便下單時選擇）']
+    return ['【取貨方式】', `${getShippingMethodLabel(order.shippingMethod)}（取件門市於賣貨便下單時選擇）`]
   }
   if (isCvsShipping(order.shippingMethod)) {
-    return ['【取貨方式】', `${order.shippingMethod} 取貨：${oneLine(order.cvsStoreName ?? '')}（店號 ${order.cvsStoreId ?? ''}）`]
+    return ['【取貨方式】', `${getShippingMethodLabel(order.shippingMethod)}：${oneLine(order.cvsStoreName ?? '')}（店號 ${order.cvsStoreId ?? ''}）`]
   }
   return [
     '【取貨方式】',
-    `面交（${SHOP_RULES.meetupCity}），希望的區域／時段：${oneLine(order.meetupNote ?? '')}`,
+    `${getShippingMethodLabel(order.shippingMethod)}，希望的區域／時段：${oneLine(order.meetupNote ?? '')}`,
     ...(order.meetupDate ? [`約定時間：${formatTime(order.meetupDate)}`] : []),
     ...(order.meetupPlace ? [`約定地點：${oneLine(order.meetupPlace)}`, `地圖：${getMapSearchUrl(order.meetupPlace)}`] : []),
   ]
@@ -117,6 +117,7 @@ export function buildOrderMail(event: OrderMailEvent, order: MailOrder, context:
         return body('訂單已成立，賣家將寄送賣貨便連結', [
           '感謝您的訂購，訂單已成立，商品已為您保留。',
           `賣家會為您開立 7-11 賣貨便賣場，連結會再寄信通知並顯示在訂單頁；收到後請於 ${SHOP_RULES.paymentDeadlineHours} 小時內在賣貨便下單並以線上付款完成付款（不接受取貨付款）。`,
+          ...(order.expiresAt ? [`賣家若未在 ${formatTime(order.expiresAt)} 前開立賣場，訂單會自動取消並釋出商品。`] : []),
           '',
           ...itemsBlock(order),
           '',
@@ -136,7 +137,10 @@ export function buildOrderMail(event: OrderMailEvent, order: MailOrder, context:
       return ownerBody(isMyshipShipping(order.shippingMethod) ? '新訂單（賣貨便，請開立賣場）' : '新訂單', [
         `買家：${oneLine(order.receiverName)}`,
         ...(isMyshipShipping(order.shippingMethod)
-          ? [`請開立賣貨便賣場（應付金額 ${money(order.total)}，付款方式只開線上付款），再到訂單管理按「提供賣場連結」。`]
+          ? [
+            `請開立賣貨便賣場（應付金額 ${money(order.total)}，付款方式只開線上付款），再到訂單管理按「提供賣場連結」。`,
+            ...(order.expiresAt ? [`請在 ${formatTime(order.expiresAt)} 前提供，逾時訂單會自動取消。`] : []),
+          ]
           : []),
         ...itemsBlock(order),
         ...shippingBlock(order),
@@ -179,6 +183,12 @@ export function buildOrderMail(event: OrderMailEvent, order: MailOrder, context:
         ...(order.cancelReason ? [`原因：${oneLine(order.cancelReason)}`] : []),
       ])
     case OrderMailEvent.逾期取消:
+      if (isMyshipShipping(order.shippingMethod)) {
+        return body('訂單已自動取消', [
+          '很抱歉，賣家未能在期限內為您開立賣貨便賣場，訂單已自動取消，保留的商品已釋出，您沒有任何款項需要支付。',
+          '如仍需要，歡迎重新下單或聯絡賣家。',
+        ])
+      }
       return body('訂單逾期未匯款，已自動取消', [
         `訂單超過 ${SHOP_RULES.paymentDeadlineHours} 小時未回報匯款，已自動取消，保留的商品已釋出。`,
         '如仍需要，歡迎重新下單。',

@@ -12,12 +12,13 @@ import { loadShippingFeeTable } from '@/server/utils/shippingFee'
 import { getDiscountedUnitPrice, toCouponLine } from '~/utils/coupon'
 import { ModelStatus, Currency } from '~/types/model'
 import { SellingChannel } from '~/types/purchaseInfo'
+import { ShippingMethod } from '~/data/shop'
 import { ListingStatus } from '~/types/shop'
 import { OrderAction, OrderStatus, PaymentMethod, type AdminOrder, type Order, type OrderActor, type OrderItemImageType } from '~/types/order'
 import { OrderMailEvent } from '~/utils/orderMail'
 import {
     MAX_PENDING_ORDERS, MEETUP_PLACE_MAX_LENGTH, ORDER_ACTION_RULES, ORDER_TEXT_MAX_LENGTH, calculateOrderAmounts, cleanOrderText, formatOrderNo, getAllowedShippingMethods,
-    getPaymentDeadline, getPaymentMethod, isMyshipShipping, parseMyshipUrl, isOrderAction, isOrderOpen, isValidOrderNo, needsTransfer, parseExtraShippingFee, parseTrackingNo, parseTransferReport, releasesReservation, resolveOrderAction,
+    getMyshipLinkDeadline, getMyshipPendingLimitMessage, getPendingLimitMessage, MAX_PENDING_MYSHIP_ORDERS, getPaymentDeadline, getPaymentMethod, isMyshipShipping, parseMyshipUrl, isOrderAction, isOrderOpen, isValidOrderNo, needsTransfer, parseExtraShippingFee, parseTrackingNo, parseTransferReport, releasesReservation, resolveOrderAction,
     type CheckoutInput,
 } from '~/utils/order'
 import { canListPurchaseInfo, getListingAvailable, getListingImages, getListingTitle, isListingPurchasable } from '~/utils/shopListing'
@@ -102,7 +103,7 @@ async function releaseReservations(tx: Prisma.TransactionClient, items: { listin
 
 const mailOrderSelect = { ...orderSelect, items: { select: { title: true, unitPrice: true, quantity: true, listingId: true } } } as const
 
-// 待付款超過匯款期限的匯款訂單自動取消並釋放保留數量（條件同 isOrderExpired；賣貨便訂單不自動取消，由站長核對賣貨便後手動取消）（不依賴排程，在讀取商品/訂單時順便處理）
+// 逾期的待付款訂單自動取消並釋放保留數量（條件同 isOrderExpired）：匯款訂單超過匯款期限、賣貨便訂單站長逾時沒提供賣場連結；已提供連結的賣貨便訂單不自動取消，由站長核對賣貨便後手動取消（不依賴排程，在讀取商品/訂單時順便處理）
 // throttle：公開商品 API 每次請求都會呼叫，同一個伺服器實例 1 分鐘內只查一次，失敗只記錄錯誤、不擋住商品頁
 let lastExpiryCheckAt = 0
 export async function releaseExpiredOrders(options: { throttle?: boolean } = {}) {
@@ -120,16 +121,22 @@ export async function releaseExpiredOrders(options: { throttle?: boolean } = {})
 
 async function cancelExpiredOrders(now: Date) {
     const expired = await prisma.order.findMany({
-        where: { status: OrderStatus.待付款, paymentMethod: PaymentMethod.匯款, expiresAt: { lte: now } },
+        where: {
+            status: OrderStatus.待付款,
+            expiresAt: { lte: now },
+            OR: [{ paymentMethod: PaymentMethod.匯款 }, { paymentMethod: PaymentMethod.賣貨便, myshipUrl: null }],
+        },
         select: mailOrderSelect,
         take: 20,
     })
     const cancelled: typeof expired = []
     for (const order of expired) {
-        const cancelReason = '超過匯款期限未回報匯款，系統自動取消'
+        const myship = isMyshipShipping(order.shippingMethod)
+        const cancelReason = myship ? '賣家未在期限內開立賣貨便賣場，系統自動取消' : '超過匯款期限未回報匯款，系統自動取消'
         const done = await prisma.$transaction(async (tx) => {
+            //條件式更新：站長剛好在這時貼上賣場連結的話不取消
             const { count } = await tx.order.updateMany({
-                where: { id: order.id, status: OrderStatus.待付款 },
+                where: { id: order.id, status: OrderStatus.待付款, ...(myship ? { myshipUrl: null } : {}) },
                 data: { status: OrderStatus.已取消, cancelledAt: now, cancelReason },
             })
             if (!count) return false
@@ -142,7 +149,11 @@ async function cancelExpiredOrders(now: Date) {
     //讀取 API 不會觸發寫入後的快取清除，要自己清，前台才會看到釋放出來的數量；通知信一起寄，不逐筆等待
     await Promise.all([
         clearPublicCache(),
-        ...cancelled.map(order => sendOrderMails([OrderMailEvent.逾期取消], order as never)),
+        //賣貨便是站長沒開賣場造成的，站長也要收到通知
+        ...cancelled.map(order => sendOrderMails(
+            isMyshipShipping(order.shippingMethod) ? [OrderMailEvent.逾期取消, OrderMailEvent.站長訂單取消] : [OrderMailEvent.逾期取消],
+            order as never,
+        )),
     ])
     return cancelled.length
 }
@@ -161,17 +172,19 @@ export async function createOrder(user: { id: string, email?: string | null }, i
     await releaseExpiredOrders()
     const created = await prisma.$transaction(async (tx) => {
         await lockPaymentAccountsShared(tx)
-        //匯款才需要收款帳號；賣貨便在賣貨便付款
         const paymentMethod = getPaymentMethod(input.shippingMethod)
         const paymentInfo = await findActivePaymentInfo(tx)
-        if (paymentMethod === PaymentMethod.匯款 && !isPaymentInfoConfigured(paymentInfo)) {
-            throw createError({ statusCode: 409, message: '賣家尚未設定收款帳號，暫時無法匯款下單，可改選 7-11 賣貨便' })
-        }
         //同一位買家的下單排隊處理，平行送出也不會超過待付款筆數上限；商品列先上鎖，讀到的庫存與保留數在寫入前不會被改掉
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`shop-order:${user.id}`}))`
         await lockListings(tx, input.items.map(item => item.listingId))
-        const pending = await tx.order.count({ where: { userId: user.id, status: OrderStatus.待付款 } })
-        if (pending >= MAX_PENDING_ORDERS) throw createError({ statusCode: 409, message: `同時最多 ${MAX_PENDING_ORDERS} 筆待付款訂單，請先完成匯款或取消其他訂單` })
+        const [pending, pendingMyship] = await Promise.all([
+            tx.order.count({ where: { userId: user.id, status: OrderStatus.待付款 } }),
+            tx.order.count({ where: { userId: user.id, status: OrderStatus.待付款, paymentMethod: PaymentMethod.賣貨便 } }),
+        ])
+        if (pending >= MAX_PENDING_ORDERS) throw createError({ statusCode: 409, message: getPendingLimitMessage() })
+        if (paymentMethod === PaymentMethod.賣貨便 && pendingMyship >= MAX_PENDING_MYSHIP_ORDERS) {
+            throw createError({ statusCode: 409, message: getMyshipPendingLimitMessage() })
+        }
 
         const listings = await tx.listing.findMany({
             where: { id: { in: input.items.map(item => item.listingId) } },
@@ -189,8 +202,14 @@ export async function createOrder(user: { id: string, email?: string | null }, i
             if (item.quantity > available) throw createError({ statusCode: 409, message: `「${getListingTitle(listing as never)}」只剩 ${available} 件，請回購物車調整數量` })
             return { listing, quantity: item.quantity, unitPrice: listing.price, meetupOnly: listing.meetupOnly }
         })
-        if (!getAllowedShippingMethods(lines).includes(input.shippingMethod)) {
+        const allowedMethods = getAllowedShippingMethods(lines)
+        if (!allowedMethods.includes(input.shippingMethod)) {
             throw createError({ statusCode: 400, message: '購物車裡有僅限面交的商品，只能選擇面交' })
+        }
+        //匯款才需要收款帳號；賣貨便在賣貨便付款（能選賣貨便時才提示改選）
+        if (paymentMethod === PaymentMethod.匯款 && !isPaymentInfoConfigured(paymentInfo)) {
+            const hint = allowedMethods.includes(ShippingMethod.賣貨便) ? '，可改選 7-11 賣貨便' : '，請稍後再試或聯絡賣家'
+            throw createError({ statusCode: 409, message: `賣家尚未設定收款帳號，暫時無法匯款下單${hint}` })
         }
         const feeTable = await loadShippingFeeTable(tx)
         const { shippingFee } = calculateOrderAmounts(lines, input.shippingMethod, feeTable)
@@ -233,8 +252,8 @@ export async function createOrder(user: { id: string, email?: string | null }, i
                 note: input.note,
                 couponId: applied?.coupon.id ?? null,
                 couponTitle: applied?.coupon.title ?? null,
-                //賣貨便：站長貼上賣場連結後才開始計算付款期限
-                expiresAt: paymentMethod === PaymentMethod.匯款 ? getPaymentDeadline(now) : null,
+                //賣貨便：先給站長提供賣場連結的期限（逾時自動取消），貼上連結後改成付款期限
+                expiresAt: paymentMethod === PaymentMethod.匯款 ? getPaymentDeadline(now) : getMyshipLinkDeadline(now),
                 items: {
                     create: lines.map(({ listing, quantity, unitPrice, meetupOnly }, index) => ({
                         listingId: listing.id,

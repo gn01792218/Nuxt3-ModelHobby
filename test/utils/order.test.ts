@@ -6,7 +6,9 @@ import {
   getOrderActionLabel, getPaymentDeadline, isOrderExpired, isValidOrderNo, maskName, maskPhone, needsTransfer, normalizeMobilePhone, parseCartItems,
   parseCheckoutInput, parseExtraShippingFee, parseTrackingNo, parseTransferReport, resolveOrderAction,
   getPaymentMethod, isOwnerTodoOrder, isPaymentOverdue, parseMyshipUrl,
+  buildMyshipListingText, getMyshipLinkDeadline, getOwnerActionLabel, getShippingMethodLabel,
 } from '~/utils/order'
+import { SHOP_RULES } from '~/data/shop'
 import { buildOrder } from '../fixtures/orders'
 
 const validCheckout = {
@@ -244,6 +246,35 @@ describe('7-11 賣貨便訂單', () => {
     expect(isOrderExpired(myship({ myshipUrl: url, expiresAt: past, paymentMethod: PaymentMethod.賣貨便 }))).toBe(false)
     expect(isPaymentOverdue(myship({ myshipUrl: url, expiresAt: past }))).toBe(true)
     expect(isOrderExpired(buildOrder({ expiresAt: past }))).toBe(true)
+  })
+
+  it('逾時沒提供賣場連結就自動取消（買家一定還沒付款）', () => {
+    const past = '2026-01-01T00:00:00.000Z'
+    expect(isOrderExpired(myship({ expiresAt: past }))).toBe(true)
+    expect(isOrderExpired(myship({ expiresAt: '2999-01-01T00:00:00.000Z' }))).toBe(false)
+    const from = new Date('2026-12-26T00:00:00.000Z')
+    expect(getMyshipLinkDeadline(from).getTime() - from.getTime()).toBe(SHOP_RULES.myshipLinkHours * 60 * 60 * 1000)
+  })
+
+  it('站長按鈕的確認入帳改叫確認付款', () => {
+    expect(getOwnerActionLabel(myship(), OrderAction.確認入帳)).toBe('確認付款')
+    expect(getOwnerActionLabel(buildOrder(), OrderAction.確認入帳)).toBe('確認入帳')
+    expect(getOwnerActionLabel(myship(), OrderAction.出貨)).toBe(getOrderActionLabel(OrderAction.出貨))
+  })
+
+  it('開賣場資料列出商品、金額與訂單編號', () => {
+    const order = myship({ discount: 50 })
+    const text = buildMyshipListingText(order)
+    expect(text).toContain(order.orderNo)
+    expect(text).toContain(order.items[0].title)
+    expect(text).toContain(`應付總額：NT$ ${order.total.toLocaleString('en-US')}`)
+    expect(text).toContain('優惠折抵')
+    expect(buildMyshipListingText(myship({ discount: 0 }))).not.toContain('優惠折抵')
+  })
+
+  it('取貨方式名稱共用', () => {
+    expect(getShippingMethodLabel(ShippingMethod.賣貨便)).toBe('7-11 賣貨便')
+    expect(getShippingMethodLabel(ShippingMethod.面交)).toContain(SHOP_RULES.meetupCity)
   })
 
   it('出貨時寄件編號可留空', () => {

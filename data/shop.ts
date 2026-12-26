@@ -3,6 +3,7 @@ import type { ShippingFeeTier } from "~/types/shop"
 // 下單須知用到的數字，文案一律從這裡帶入
 export const SHOP_RULES = {
     paymentDeadlineHours: 24,
+    myshipLinkHours: 48, //賣貨便訂單下單後站長要在幾小時內提供賣場連結，逾時自動取消（避免未付款的訂單無限期佔住商品）
     cvsCompensationLimit: 5000,
     cvsPickupDays: 7,
     meetupCity: "台中市",

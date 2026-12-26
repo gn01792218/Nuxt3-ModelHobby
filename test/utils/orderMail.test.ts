@@ -118,4 +118,9 @@ describe('賣貨便通知', () => {
   it('沒有寄件編號時出貨通知改說明在賣貨便查詢', () => {
     expect(buildOrderMail(OrderMailEvent.已出貨, myship(), context).text).toContain('賣貨便查詢')
   })
+  it('下單通知附上開賣場期限，逾時取消改說明是賣家未開賣場', () => {
+    const expiresAt = '2026-12-28T00:00:00.000Z'
+    expect(buildOrderMail(OrderMailEvent.下單, myship({ expiresAt }), context).text).toContain(formatOrderTime(expiresAt))
+    expect(buildOrderMail(OrderMailEvent.逾期取消, myship({ status: OrderStatus.已取消 }), context).text).toContain('賣家未能在期限內')
+  })
 })

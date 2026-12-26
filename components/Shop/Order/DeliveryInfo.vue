@@ -2,7 +2,7 @@
     <dl class="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <InfoItem label="收件人" :value="masked ? maskName(order.receiverName) : order.receiverName" />
         <InfoItem label="手機" :value="masked ? maskPhone(order.receiverPhone) : order.receiverPhone" />
-        <InfoItem label="取貨方式" :value="getShippingLabel(order.shippingMethod)" />
+        <InfoItem label="取貨方式" :value="getShippingMethodLabel(order.shippingMethod)" />
         <template v-if="isMyshipShipping(order.shippingMethod)">
             <InfoItem label="取件門市" value="買家於賣貨便下單時選擇" />
             <InfoItem v-if="order.myshipUrl" label="賣貨便賣場" class="sm:col-span-full">
@@ -26,8 +26,7 @@
 </template>
 
 <script setup lang="ts">
-import { SHOP_RULES, ShippingMethod } from "~/data/shop"
-import { getMapSearchUrl, isMyshipShipping } from "~/utils/order"
+import { getMapSearchUrl, getShippingMethodLabel, isMyshipShipping } from "~/utils/order"
 import type { Order } from "~/types/order"
 
 // 訂單的收件與取貨資訊（買家訂單頁、站長訂單管理共用）；masked 時姓名與手機只顯示部分（站長列表用）
@@ -36,10 +35,4 @@ defineProps<{
         & Partial<Pick<Order, 'myshipUrl'>>
     masked?: boolean
 }>()
-
-function getShippingLabel(method: ShippingMethod) {
-    if (method === ShippingMethod.面交) return `面交（${SHOP_RULES.meetupCity}）`
-    if (isMyshipShipping(method)) return '7-11 賣貨便'
-    return `${method} 超商取貨`
-}
 </script>
