@@ -79,6 +79,7 @@ export declare interface Order {
     cvsStoreName: string | null
     meetupNote: string | null
     meetupDate: string | null
+    meetupPlace: string | null
     trackingNo: string | null
     transferLast5: string | null
     transferAt: string | null
@@ -162,6 +163,7 @@ export declare interface OrderActionRequest {
     transferAt?: string
     trackingNo?: string
     meetupDate?: string
+    meetupPlace?: string
     extraShippingFee?: number
     extraFeeNote?: string
     cancelReason?: string

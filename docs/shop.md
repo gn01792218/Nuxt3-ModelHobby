@@ -117,7 +117,8 @@
   - 結帳欄位白名單用 `parseCheckoutInput`：超商必填門市店號與名稱，面交必填希望的區域／時段，手機只收台灣手機（`normalizeMobilePhone`），一律要勾同意條款；一筆最多 `MAX_ORDER_ITEMS` 種、單一商品最多 `MAX_ITEM_QUANTITY` 件。
   - 狀態流程與誰能做什麼集中在 `ORDER_ACTION_RULES`，判斷一律用 `resolveOrderAction`／`getAvailableOrderActions`，畫面依它決定顯示哪些按鈕，不要各自寫狀態判斷。
     - 超商：待付款 →（買家回報匯款）待確認入帳 →（站長確認入帳）待出貨 →（填寄件單號）已出貨 →（買家確認收貨或站長標記）已完成。
-    - 面交：待付款 → 待確認入帳 → 待面交（可約定面交時間）→（站長按面交完成）已完成。
+    - 面交：待付款 → 待確認入帳 → 待面交（可約定面交時間與地點）→（站長按面交完成）已完成。
+    - 約定面交時時間與地點（`Order.meetupPlace`，自由文字限 `MEETUP_PLACE_MAX_LENGTH` 字）都必填，訂單頁與通知信附用地點文字搜尋的 Google 地圖連結（`getMapSearchUrl`）；已約定過再修改時改寄「面交時間地點已更新」（`OrderMailEvent.面交已更新`）。地點只出現在買家本人訂單頁、站長訂單管理與寄給買家的信。
     - 取消：買家只能取消待付款；站長可取消待付款、待確認入帳（買家已匯款時要另外退匯）。退款：待出貨、待面交、已出貨可退款，已完成不能退。
     - 追加運費（只限超商、一筆一次）：待付款時併入應付總額並重算匯款期限；已匯款後標記 `extraFeePaid = false`，買家回報補匯、站長確認補匯前不能出貨。
   - 匯款期限 `SHOP_RULES.paymentDeadlineHours`（`getPaymentDeadline`）；待匯款（含待補運費）時才顯示收款帳號（`needsTransfer`）。

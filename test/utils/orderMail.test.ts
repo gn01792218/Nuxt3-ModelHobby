@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { OrderStatus } from '~/types/order'
 import { buildOrderMail, buildPaymentInfoChangedMail, OrderMailEvent } from '~/utils/orderMail'
-import { formatOrderTime } from '~/utils/order'
+import { formatOrderTime, getMapSearchUrl } from '~/utils/order'
+import { ShippingMethod } from '~/data/shop'
 import { buildOrder } from '../fixtures/orders'
 
 const paymentInfo = { bankCode: '822', bankName: '中國信託', accountNo: '123456789012', accountName: '王大明' }
@@ -70,5 +71,29 @@ describe('收款帳號變更通知', () => {
     const { text } = buildPaymentInfoChangedMail(paymentInfo, empty, { changedAt: new Date(), notifiedOrders: 0, settingUrl: '' })
     expect(text).toContain('修改後：（未設定）')
     expect(text).not.toContain('待匯款訂單')
+  })
+})
+
+describe('約定面交通知', () => {
+  const meetupOrder = () => buildOrder({ shippingMethod: ShippingMethod.面交, meetupNote: '都可以', meetupDate: '2026-12-26T12:00:00.000Z', meetupPlace: '台中車站前站 7-11' })
+  it('附上約定的時間、地點與地圖連結', () => {
+    const order = meetupOrder()
+    const { subject, text } = buildOrderMail(OrderMailEvent.約定面交, order, { orderUrl: '' })
+    expect(subject).toContain('面交時間地點已約定')
+    expect(text).toContain(`約定時間：${formatOrderTime(order.meetupDate)}`)
+    expect(text).toContain('約定地點：台中車站前站 7-11')
+    expect(text).toContain(`地圖：${getMapSearchUrl('台中車站前站 7-11')}`)
+  })
+  it('修改後主旨標示已更新並提醒以這封為準', () => {
+    const { subject, text } = buildOrderMail(OrderMailEvent.面交已更新, meetupOrder(), { orderUrl: '' })
+    expect(subject).toContain('面交時間地點已更新')
+    expect(text).toContain('請以這封信為準')
+    expect(text).toContain('約定地點：台中車站前站 7-11')
+  })
+})
+
+describe('getMapSearchUrl', () => {
+  it('地點文字經編碼放進固定的 Google 地圖搜尋網址', () => {
+    expect(getMapSearchUrl(' 台中車站&x=1 ')).toBe(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent('台中車站&x=1')}`)
   })
 })

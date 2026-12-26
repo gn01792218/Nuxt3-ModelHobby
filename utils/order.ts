@@ -15,6 +15,12 @@ export const MAX_PENDING_ORDERS = 3
 export const RECEIVER_NAME_MAX_LENGTH = 30
 export const CVS_STORE_NAME_MAX_LENGTH = 30
 export const MEETUP_NOTE_MAX_LENGTH = 100
+export const MEETUP_PLACE_MAX_LENGTH = 100 //站長填的約定面交地點
+
+// 用地點文字搜尋的 Google 地圖連結（面交地點附在信件與訂單頁，買家點了可導航）；網址固定開頭，文字經編碼，不會變成其他網址
+export function getMapSearchUrl(place: string): string {
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(place.trim())}`
+}
 export const ORDER_NOTE_MAX_LENGTH = 300
 export const ORDER_TEXT_MAX_LENGTH = 200 //站長填的追加運費原因、取消原因、備註
 export const EXTRA_SHIPPING_FEE_MAX = 1000

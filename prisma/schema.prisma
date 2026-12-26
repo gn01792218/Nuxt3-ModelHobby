@@ -142,6 +142,7 @@ model Order {
   cvsStoreName       String?
   meetupNote         String? // 買家希望的面交區域/時段
   meetupDate         DateTime? // 站長與買家約定的面交時間
+  meetupPlace        String? // 站長與買家約定的面交地點
   trackingNo         String?
   transferLast5      String? // 買家回報的匯款帳號末五碼
   transferAt         DateTime? // 買家回報的匯款時間

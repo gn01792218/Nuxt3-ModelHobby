@@ -7,6 +7,12 @@
         <template v-else>
             <InfoItem label="希望的面交區域／時段" :value="order.meetupNote" />
             <InfoItem v-if="order.meetupDate" label="約定的面交時間" :value="formatOrderTime(order.meetupDate)" />
+            <InfoItem v-if="order.meetupPlace" label="約定的面交地點">
+                {{ order.meetupPlace }}
+                <a :href="getMapSearchUrl(order.meetupPlace)" target="_blank" rel="noopener noreferrer" class="ml-1 inline-flex items-center gap-0.5 text-main-300 underline hover:text-main-200">
+                    <UIcon name="i-heroicons-map-pin" />開啟地圖
+                </a>
+            </InfoItem>
         </template>
         <InfoItem v-if="order.trackingNo" label="寄件單號" :value="order.trackingNo" />
         <InfoItem v-if="order.note" label="買家備註" :value="order.note" class="sm:col-span-full" />
@@ -15,11 +21,12 @@
 
 <script setup lang="ts">
 import { SHOP_RULES } from "~/data/shop"
+import { getMapSearchUrl } from "~/utils/order"
 import type { Order } from "~/types/order"
 
 // 訂單的收件與取貨資訊（買家訂單頁、站長訂單管理共用）；masked 時姓名與手機只顯示部分（站長列表用）
 defineProps<{
-    order: Pick<Order, 'receiverName' | 'receiverPhone' | 'shippingMethod' | 'cvsStoreId' | 'cvsStoreName' | 'meetupNote' | 'meetupDate' | 'trackingNo' | 'note'>
+    order: Pick<Order, 'receiverName' | 'receiverPhone' | 'shippingMethod' | 'cvsStoreId' | 'cvsStoreName' | 'meetupNote' | 'meetupDate' | 'meetupPlace' | 'trackingNo' | 'note'>
     masked?: boolean
 }>()
 </script>

@@ -15,7 +15,7 @@ import { ListingStatus } from '~/types/shop'
 import { OrderAction, OrderStatus, PaymentMethod, type AdminOrder, type Order, type OrderActor, type OrderItemImageType } from '~/types/order'
 import { OrderMailEvent } from '~/utils/orderMail'
 import {
-    MAX_PENDING_ORDERS, ORDER_ACTION_RULES, ORDER_TEXT_MAX_LENGTH, calculateOrderAmounts, cleanOrderText, formatOrderNo, getAllowedShippingMethods,
+    MAX_PENDING_ORDERS, MEETUP_PLACE_MAX_LENGTH, ORDER_ACTION_RULES, ORDER_TEXT_MAX_LENGTH, calculateOrderAmounts, cleanOrderText, formatOrderNo, getAllowedShippingMethods,
     getPaymentDeadline, isOrderAction, isOrderOpen, isValidOrderNo, needsTransfer, parseExtraShippingFee, parseTrackingNo, parseTransferReport, releasesReservation, resolveOrderAction,
     type CheckoutInput,
 } from '~/utils/order'
@@ -33,7 +33,7 @@ const orderItemSelect = {
 export const orderSelect = {
     id: true, orderNo: true, status: true, itemsTotal: true, shippingFee: true, extraShippingFee: true, extraFeeNote: true, extraFeePaid: true,
     extraTransferLast5: true, extraTransferAt: true, total: true, receiverName: true, receiverPhone: true, receiverEmail: true, shippingMethod: true,
-    paymentMethod: true, cvsStoreId: true, cvsStoreName: true, meetupNote: true, meetupDate: true, trackingNo: true, transferLast5: true, transferAt: true,
+    paymentMethod: true, cvsStoreId: true, cvsStoreName: true, meetupNote: true, meetupDate: true, meetupPlace: true, trackingNo: true, transferLast5: true, transferAt: true,
     paidAt: true, expiresAt: true, shippedAt: true, completedAt: true, cancelledAt: true, cancelReason: true, note: true, couponTitle: true, discount: true,
     createdAt: true,
     items: { select: orderItemSelect, orderBy: { id: 'asc' } },
@@ -338,6 +338,7 @@ export async function runOrderAction(orderNo: string, userId: string, actor: Ord
     await releaseExpiredOrders()
     const now = new Date()
 
+    let mailEvents: OrderMailEvent[] | undefined //依訂單現況改寄的通知（沒設定就用 ACTION_MAILS）
     const updated = await prisma.$transaction(async (tx) => {
         const order = await tx.order.findUnique({ where: { orderNo }, include: { items: true } })
         if (!order || (actor === 'buyer' && order.userId !== userId)) throw createError({ statusCode: 404, message: '找不到這筆訂單' })
@@ -392,6 +393,9 @@ export async function runOrderAction(orderNo: string, userId: string, actor: Ord
                 const date = new Date(typeof body?.meetupDate === 'string' ? body.meetupDate : NaN)
                 if (Number.isNaN(date.getTime())) throw createError({ statusCode: 400, message: '請選擇面交時間' })
                 data.meetupDate = date
+                data.meetupPlace = requireValid(cleanOrderText(body?.meetupPlace, '面交地點', MEETUP_PLACE_MAX_LENGTH, { required: true }))
+                //已經約定過再改時，通知信改寄「已更新」
+                if (order.meetupDate) mailEvents = [OrderMailEvent.面交已更新]
                 break
             }
             case OrderAction.站長備註:
@@ -410,7 +414,7 @@ export async function runOrderAction(orderNo: string, userId: string, actor: Ord
         return await tx.order.findUniqueOrThrow({ where: { id: order.id }, select: { ...adminOrderSelect } })
     }, { timeout: 15000 })
 
-    const mails = ACTION_MAILS[action] ?? []
+    const mails = mailEvents ?? ACTION_MAILS[action] ?? []
     //站長取消時買家收到取消通知；買家自己取消時雙方都收到
     if (mails.length) await sendOrderMails(mails, updated as never)
     return toAdminOrder(updated)

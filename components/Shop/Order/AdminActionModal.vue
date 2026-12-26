@@ -28,6 +28,9 @@
             <MyFormGroup v-if="config.fields.includes('meetupDate')" label="約定的面交時間">
                 <MyInput v-model="form.meetupDate" type="datetime-local" />
             </MyFormGroup>
+            <MyFormGroup v-if="config.fields.includes('meetupPlace')" label="約定的面交地點（會寄給買家並附地圖連結）">
+                <MyInput v-model="form.meetupPlace" :maxlength="MEETUP_PLACE_MAX_LENGTH" placeholder="例如：台中車站前站 7-11" />
+            </MyFormGroup>
             <MyFormGroup v-if="config.fields.includes('cancelReason')" label="原因（選填，會寄給買家）">
                 <UTextarea v-model="form.cancelReason" :rows="2" autoresize :maxlength="ORDER_TEXT_MAX_LENGTH" />
             </MyFormGroup>
@@ -41,10 +44,10 @@
 <script setup lang="ts">
 import useOrderAPI from "~/composables/api/useOrderAPI"
 import { OrderAction, OrderStatus, type AdminOrder, type OrderActionRequest } from "~/types/order"
-import { EXTRA_SHIPPING_FEE_MAX, ORDER_TEXT_MAX_LENGTH } from "~/utils/order"
+import { EXTRA_SHIPPING_FEE_MAX, MEETUP_PLACE_MAX_LENGTH, ORDER_TEXT_MAX_LENGTH } from "~/utils/order"
 
 // 站長訂單動作的彈窗：依動作顯示說明與要填的欄位，送出後回傳更新後的訂單；檢查以 server 為準
-type Field = 'trackingNo' | 'extraShippingFee' | 'extraFeeNote' | 'meetupDate' | 'cancelReason' | 'adminNote'
+type Field = 'trackingNo' | 'extraShippingFee' | 'extraFeeNote' | 'meetupDate' | 'meetupPlace' | 'cancelReason' | 'adminNote'
 const props = defineProps<{
     order: AdminOrder
     action: OrderAction | null
@@ -83,7 +86,10 @@ const ACTION_CONFIG: Partial<Record<OrderAction, { icon: string, fields: Field[]
         icon: 'i-heroicons-banknotes', fields: [],
         description: order => `確認已收到追加運費 ${money(order.extraShippingFee)}（買家回報末五碼 ${order.extraTransferLast5 ?? '未回報'}）？`,
     },
-    [OrderAction.約定面交]: { icon: 'i-heroicons-calendar-days', fields: ['meetupDate'], description: () => '與買家約好時間後填寫，會寄信通知買家。' },
+    [OrderAction.約定面交]: {
+        icon: 'i-heroicons-calendar-days', fields: ['meetupDate', 'meetupPlace'],
+        description: order => order.meetupDate ? '修改後會寄「面交時間地點已更新」的信通知買家。' : '與買家約好時間和地點後填寫，會寄信通知買家。',
+    },
     [OrderAction.站長備註]: { icon: 'i-heroicons-pencil-square', fields: ['adminNote'], description: () => '只有站長看得到。' },
 }
 const config = computed(() => (props.action && ACTION_CONFIG[props.action]) || { icon: 'i-heroicons-pencil-square', fields: [] as Field[], description: () => '' })
@@ -100,7 +106,7 @@ const warnings = computed(() => {
     return list
 })
 
-const emptyForm = () => ({ trackingNo: '', extraShippingFee: null as number | null, extraFeeNote: '', meetupDate: '', cancelReason: '', adminNote: '' })
+const emptyForm = () => ({ trackingNo: '', extraShippingFee: null as number | null, extraFeeNote: '', meetupDate: '', meetupPlace: '', cancelReason: '', adminNote: '' })
 const form = ref(emptyForm())
 const formError = ref('')
 const { isDirty, markClean } = useFormDirty(() => form.value)
@@ -111,6 +117,7 @@ watch(isOpen, (open) => {
         ...emptyForm(),
         trackingNo: props.order.trackingNo ?? '',
         meetupDate: props.order.meetupDate ? toDateTimeLocalValue(new Date(props.order.meetupDate)) : '',
+        meetupPlace: props.order.meetupPlace ?? '',
         adminNote: props.order.adminNote ?? '',
     }
     formError.value = ''
@@ -129,6 +136,10 @@ const { submitting, submit } = useSubmitting(async () => {
     if (fields.includes('meetupDate')) {
         if (!form.value.meetupDate) { formError.value = '請選擇面交時間'; return }
         payload.meetupDate = new Date(form.value.meetupDate).toISOString()
+    }
+    if (fields.includes('meetupPlace')) {
+        if (!form.value.meetupPlace.trim()) { formError.value = '請填寫面交地點'; return }
+        payload.meetupPlace = form.value.meetupPlace
     }
     formError.value = ''
     const updated = await runAdminOrderAction(props.order.orderNo, payload)

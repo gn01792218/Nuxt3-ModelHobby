@@ -1,6 +1,6 @@
 import { SHOP_RULES } from "~/data/shop"
 import { OrderStatus, type Order, type ShopPaymentInfo } from "~/types/order"
-import { formatOrderTime, getOrderStatusLabel, isCvsShipping } from "./order"
+import { formatOrderTime, getMapSearchUrl, getOrderStatusLabel, isCvsShipping } from "./order"
 import { isPaymentInfoConfigured, maskAccountNo } from "./shopPaymentInfo"
 
 // 訂單通知信的內容（純文字，不輸出 HTML，避免買家填的文字被當成 HTML）；寄送在 server/utils/orderMail.ts
@@ -11,6 +11,7 @@ export enum OrderMailEvent {
   確認入帳 = 'payment-confirmed',
   已出貨 = 'shipped',
   約定面交 = 'meetup-set',
+  面交已更新 = 'meetup-updated',
   已取消 = 'cancelled',
   站長訂單取消 = 'owner-cancelled',
   逾期取消 = 'expired',
@@ -22,7 +23,7 @@ export enum OrderMailEvent {
 }
 
 type MailOrder = Pick<Order, 'orderNo' | 'status' | 'itemsTotal' | 'shippingFee' | 'extraShippingFee' | 'extraFeeNote' | 'total' | 'receiverName'
-  | 'shippingMethod' | 'cvsStoreId' | 'cvsStoreName' | 'meetupNote' | 'meetupDate' | 'trackingNo' | 'transferLast5' | 'transferAt'
+  | 'shippingMethod' | 'cvsStoreId' | 'cvsStoreName' | 'meetupNote' | 'meetupDate' | 'meetupPlace' | 'trackingNo' | 'transferLast5' | 'transferAt'
   | 'expiresAt' | 'cancelReason' | 'note'> & Partial<Pick<Order, 'discount' | 'couponTitle'>> & { items: Pick<Order['items'][number], 'title' | 'unitPrice' | 'quantity'>[] }
 
 export type OrderMailContext = {
@@ -59,6 +60,7 @@ function shippingBlock(order: MailOrder): string[] {
     '【取貨方式】',
     `面交（${SHOP_RULES.meetupCity}），希望的區域／時段：${oneLine(order.meetupNote ?? '')}`,
     ...(order.meetupDate ? [`約定時間：${formatTime(order.meetupDate)}`] : []),
+    ...(order.meetupPlace ? [`約定地點：${oneLine(order.meetupPlace)}`, `地圖：${getMapSearchUrl(order.meetupPlace)}`] : []),
   ]
 }
 
@@ -132,7 +134,9 @@ export function buildOrderMail(event: OrderMailEvent, order: MailOrder, context:
         ...shippingBlock(order),
       ])
     case OrderMailEvent.約定面交:
-      return body('面交時間已約定', [...shippingBlock(order)])
+      return body('面交時間地點已約定', [...shippingBlock(order)])
+    case OrderMailEvent.面交已更新:
+      return body('面交時間地點已更新', ['面交時間或地點已更新，請以這封信為準。', '', ...shippingBlock(order)])
     case OrderMailEvent.已取消:
       return body('訂單已取消', [
         '您的訂單已取消，保留的商品已釋出。',
