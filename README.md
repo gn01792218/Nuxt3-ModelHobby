@@ -78,13 +78,7 @@ Check out the [deployment documentation](https://nuxt.com/docs/getting-started/d
 https://icones.js.org/collection/heroicons
 # 專案初始化
 ## 環境變數設置
-請添加一個.env檔案</br>
-1.資料庫相關</br>
-DATABASE_URL、SUPABASE_URL、SUPABASE_KEY</br>
-2.S3圖片相關</br>
-R2_ENDPOINT、R2_ACCESS_KEY_ID、R2_SECRET_ACCESS_KEY</br>
-3.圖片插件需要
-NUXT_IMAGE_PROVIDER=ipx 即可
+把 [.env.example](.env.example) 複製成 `.env` 後填入實際的值，各變數說明寫在檔案裡；部署流程與資料庫異動規則見 [docs/deployment.md](docs/deployment.md)。
 ## 資料庫的初始化
 請使用以下指令將DB schema 推上新的資料庫中，</br>
 **請使用port 5432的資料庫進行推送哦!(不要使用pool的)
