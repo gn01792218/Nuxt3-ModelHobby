@@ -91,7 +91,8 @@
 - 商品描述插圖的清檔沿用 `useDescriptionImageCleanup`（規則見 [finish-info-description.md](finish-info-description.md)），刪除商品時也只刪編輯器上傳的描述圖。
 - 商品沒上傳實拍照時，顯示的是模型既有的完成照/主圖（直接引用 DB 路徑），不會另外複製上傳；這些共用圖片在任何商品流程都不能刪。
 - 僅限面交（`meetupOnly`）的商品頁不顯示超商運費表，改顯示一句面交取貨說明；下單須知傳 `meetup-only` 隱藏超商寄送專用的條目（運費與分箱、超商理賠、超商取貨期限、門市資訊、運送損壞）。新增超商專用的下單須知條目時同樣加上這個判斷；條款頁維持完整內容。
-- 下單須知 [components/Shop/OrderNotice.vue](../components/Shop/OrderNotice.vue) 與運費表 [components/Shop/ShippingFeeTable.vue](../components/Shop/ShippingFeeTable.vue) 是明細頁、條款頁（之後的結帳頁）共用的唯一來源，文案裡的數字從 `SHOP_RULES` 帶入。
+- 下單須知 [components/Shop/OrderNotice.vue](../components/Shop/OrderNotice.vue) 與運費表 [components/Shop/ShippingFeeTable.vue](../components/Shop/ShippingFeeTable.vue) 是明細頁、條款頁、結帳頁共用的唯一來源，文案裡的數字從 `SHOP_RULES` 帶入；運費表文字顏色沿用外層，深色頁面與彈窗都能用。
+- 服務條款內容 [components/Shop/TermsContent.vue](../components/Shop/TermsContent.vue) 由 `/terms` 與結帳頁的條款彈窗 [components/Shop/TermsModal.vue](../components/Shop/TermsModal.vue) 共用；結帳頁點「服務條款」開彈窗不離開頁面，按「我同意」會勾選同意框，彈窗裡的連結另開新分頁。
 
 ## 聯絡賣家
 - 聯絡資訊存 `ShopContactInfo`（LINE ID、Email、電話、聯絡購買訊息開頭 `buyMessage`；全站一筆、id 固定 1），在上架管理「上架基礎設置 → 聯絡資訊」編輯（[components/Shop/ContactInfoModal.vue](../components/Shop/ContactInfoModal.vue)）。

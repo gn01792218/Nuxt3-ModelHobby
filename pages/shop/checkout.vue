@@ -93,13 +93,14 @@
                 <p v-if="coupon" class="text-xs text-earth-200">使用優惠券下單後，取消訂單或逾期未匯款都不會退還優惠券。</p>
                 <UCheckbox v-model="form.agreeTerms">
                     <template #label>
-                        <span class="text-sm text-steel-200">我已閱讀並同意 <NuxtLink to="/terms" target="_blank" class="underline">服務條款</NuxtLink> 與下單須知（不接受退換貨）</span>
+                        <span class="text-sm text-steel-200">我已閱讀並同意 <button type="button" class="underline" @click.prevent="showTerms = true">服務條款</button> 與下單須知（不接受退換貨）</span>
                     </template>
                 </UCheckbox>
                 <p v-if="formError" class="text-sm text-acent-300" role="alert">{{ formError }}</p>
                 <UButton type="submit" block size="lg" color="primary" label="確認下單" :loading="submitting" :disabled="!canSubmit" />
             </PanelCard>
         </form>
+        <ShopTermsModal v-model="showTerms" @agree="form.agreeTerms = true" />
         <ConfirmModal v-model="confirmCoupon" title="確認使用優惠券下單" confirm-label="確認下單" :loading="submitting" @confirm="placeOrder">
             <p class="text-sm text-steel-600 dark:text-steel-300">這筆訂單會使用「{{ coupon?.title }}」折抵 NT$ {{ amounts.discount.toLocaleString('en-US') }}。</p>
             <p class="mt-2 text-sm font-bold text-acent-600 dark:text-acent-300">{{ COUPON_NO_REFUND_NOTICE }}</p>
@@ -184,6 +185,7 @@ const pendingFull = computed(() => !!checkoutStatus.value && checkoutStatus.valu
 const canSubmit = computed(() => !!checkoutStatus.value?.paymentReady && !pendingFull.value && !submitting.value && !couponPending.value)
 
 const confirmCoupon = ref(false)
+const showTerms = ref(false)
 function buildPayload(): CheckoutRequest {
     return {
         ...form.value,
