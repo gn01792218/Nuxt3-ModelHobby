@@ -30,10 +30,10 @@
                     <MyInput v-if="form.sellingCurrency === Currency.RMB" v-model="form.sellingExchangeRate" type="number" placeholder="匯率（留空使用預設匯率）" class="min-w-40 flex-1" />
                 </div>
                 <p class="mt-1 flex flex-wrap items-center gap-2 text-xs text-steel-600 dark:text-steel-300">
-                    <span v-if="manualPrice === null">依通路帶入{{ form.sellingChannel === SellingChannel.蝦皮 ? '蝦皮售價' : '本站售價' }}</span>
+                    <span v-if="!priceEdited">依通路帶入{{ form.sellingChannel === SellingChannel.蝦皮 ? '蝦皮售價' : '本站售價' }}</span>
                     <template v-else>
                         <span>已手動修改</span>
-                        <UButton size="2xs" color="gray" variant="link" :padded="false" label="改回預設售價" @click="manualPrice = null" />
+                        <UButton size="2xs" color="gray" variant="link" :padded="false" label="改回預設售價" @click="priceEdited = false" />
                     </template>
                     <span v-if="purchasePriceTWD !== null">購買價格約 NT$ {{ Math.round(purchasePriceTWD).toLocaleString('en-US') }} / 件</span>
                     <span v-if="estimatedProfit !== null">預估毛利 <span :class="profitClass(estimatedProfit)">{{ profitText(estimatedProfit) }}</span></span>
@@ -72,7 +72,9 @@ const currencyOptions = [{ value: Currency.TW, label: '台幣' }, { value: Curre
 
 const sellable = computed(() => getSellableQuantity(props.listing))
 const form = ref(buildForm())
-const manualPrice = ref<number | null>(null) //手動輸入的賣價；null 代表跟著通路帶預設售價
+//手動改過賣價後不再跟著通路帶預設售價；清空也算手動（值為 null），不能用 null 判斷，否則刪到最後一個字會被填回預設值
+const priceEdited = ref(false)
+const manualPrice = ref<number | null>(null)
 const submitting = ref(false)
 const formError = ref('')
 
@@ -88,11 +90,12 @@ function buildForm(): Omit<SellListingRequest, 'sellingPrice'> {
 }
 
 //有修改時點外面不會關閉，改為確認是否放棄（FormModal）
-const { isDirty, markClean } = useFormDirty(() => [form.value, manualPrice.value])
+const { isDirty, markClean } = useFormDirty(() => [form.value, priceEdited.value, manualPrice.value])
 
 watch(isOpen, (open) => {
     if (!open) return
     form.value = buildForm()
+    priceEdited.value = false
     manualPrice.value = null
     formError.value = ''
     loadShopeeSetting()
@@ -101,8 +104,11 @@ watch(isOpen, (open) => {
 
 const defaultPrice = computed(() => getDefaultSalePrice(props.listing, form.value.sellingChannel, priceRule.value))
 const price = computed<number | null>({
-    get: () => manualPrice.value ?? defaultPrice.value,
-    set: (value) => { manualPrice.value = value },
+    get: () => priceEdited.value ? manualPrice.value : defaultPrice.value,
+    set: (value) => {
+        priceEdited.value = true
+        manualPrice.value = value
+    },
 })
 
 //購買單價只有站長版模型資料載入後才有；預估毛利用台幣計算
