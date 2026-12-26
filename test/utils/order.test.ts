@@ -5,7 +5,7 @@ import {
   MAX_ITEM_QUANTITY, MAX_ORDER_ITEMS, calculateOrderAmounts, formatOrderNo, formatOrderTime, getAllowedShippingMethods, getAvailableOrderActions, getBuyerOrderHint,
   getOrderActionLabel, getPaymentDeadline, isOrderExpired, isValidOrderNo, maskName, maskPhone, needsTransfer, normalizeMobilePhone, parseCartItems,
   parseCheckoutInput, parseExtraShippingFee, parseTrackingNo, parseTransferReport, resolveOrderAction,
-  getPaymentMethod, isOwnerTodoOrder, parseMyshipUrl,
+  getPaymentMethod, isOwnerTodoOrder, isPaymentOverdue, parseMyshipUrl,
 } from '~/utils/order'
 import { buildOrder } from '../fixtures/orders'
 
@@ -216,7 +216,10 @@ describe('7-11 賣貨便訂單', () => {
     expect(resolveOrderAction(myship(), OrderAction.確認入帳, 'owner').error).toContain('賣場連結')
     expect(resolveOrderAction(myship(), OrderAction.提供賣場連結, 'owner').data).toBe(OrderStatus.待付款)
     expect(resolveOrderAction(myship({ myshipUrl: url }), OrderAction.確認入帳, 'owner').data).toBe(OrderStatus.待出貨)
-    expect(getAvailableOrderActions(myship({ myshipUrl: url }), 'buyer')).toEqual([OrderAction.買家取消])
+    expect(getAvailableOrderActions(myship(), 'buyer')).toEqual([OrderAction.買家取消])
+    //提供賣場連結後買家可能已在賣貨便付款，不能自己取消
+    expect(getAvailableOrderActions(myship({ myshipUrl: url }), 'buyer')).toEqual([])
+    expect(resolveOrderAction(myship({ myshipUrl: url }), OrderAction.買家取消, 'buyer').error).toContain('聯絡賣家')
   })
 
   it('匯款訂單仍要買家回報後才能確認入帳，也不能提供賣場連結', () => {
@@ -234,6 +237,13 @@ describe('7-11 賣貨便訂單', () => {
     expect(isOwnerTodoOrder(myship())).toBe(true)
     expect(isOwnerTodoOrder(buildOrder())).toBe(false)
     expect(isOwnerTodoOrder(buildOrder({ status: OrderStatus.待確認入帳 }))).toBe(true)
+  })
+
+  it('付款期限過了也不自動取消（只標示逾期），匯款訂單照常自動取消', () => {
+    const past = '2026-01-01T00:00:00.000Z'
+    expect(isOrderExpired(myship({ myshipUrl: url, expiresAt: past, paymentMethod: PaymentMethod.賣貨便 }))).toBe(false)
+    expect(isPaymentOverdue(myship({ myshipUrl: url, expiresAt: past }))).toBe(true)
+    expect(isOrderExpired(buildOrder({ expiresAt: past }))).toBe(true)
   })
 
   it('出貨時寄件編號可留空', () => {

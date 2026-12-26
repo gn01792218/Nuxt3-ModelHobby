@@ -87,7 +87,7 @@ function myshipBlock(order: MailOrder): string[] {
     '【賣貨便付款】',
     `賣場連結：${order.myshipUrl ?? ''}`,
     `應付金額：${money(order.total)}`,
-    ...(order.expiresAt ? [`付款期限：${formatTime(order.expiresAt)}（逾期未付款，訂單會自動取消）`] : []),
+    ...(order.expiresAt ? [`付款期限：${formatTime(order.expiresAt)}（逾期未付款，賣家可能取消訂單）`] : []),
     '付款方式請選線上付款（信用卡等），不接受取貨付款；賣家確認付款後才會出貨。',
     `賣場連結一定是 https://${MYSHIP_HOST}/ 開頭，其他網址請勿點擊並聯絡賣家。`,
   ]
@@ -180,9 +180,7 @@ export function buildOrderMail(event: OrderMailEvent, order: MailOrder, context:
       ])
     case OrderMailEvent.逾期取消:
       return body('訂單逾期未匯款，已自動取消', [
-        isMyshipShipping(order.shippingMethod)
-          ? `訂單超過 ${SHOP_RULES.paymentDeadlineHours} 小時未在賣貨便完成付款，已自動取消，保留的商品已釋出。`
-          : `訂單超過 ${SHOP_RULES.paymentDeadlineHours} 小時未回報匯款，已自動取消，保留的商品已釋出。`,
+        `訂單超過 ${SHOP_RULES.paymentDeadlineHours} 小時未回報匯款，已自動取消，保留的商品已釋出。`,
         '如仍需要，歡迎重新下單。',
       ])
     case OrderMailEvent.已退款:

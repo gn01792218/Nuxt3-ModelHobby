@@ -1,5 +1,8 @@
 import { describe, it, expect } from 'vitest'
-import { SHIPPING_FEE_LIMITS, getMinCvsShippingFee, getShippingFee, getShippingFeeRows, parseShippingFeeTable } from '@/utils/shippingFee'
+import { SHIPPING_FEE_LIMITS, getMinCvsShippingFee, getShippingFee, getShippingFeeRows, parseShippingFeeTable, parseStoredShippingFeeTable } from '@/utils/shippingFee'
+
+//級距標籤的金額用 toLocaleString 加千分位，期望值用同一個格式化算出，不寫死 ICU 輸出
+const n = (value: number) => value.toLocaleString('en-US')
 import { DEFAULT_SHIPPING_FEE_TABLE as table, ShippingMethod, type ShippingFeeTable } from '~/data/shop'
 
 describe('shippingFee', () => {
@@ -35,9 +38,9 @@ describe('shippingFee', () => {
     it('should merge both stores into labeled rows', () => {
       const rows = getShippingFeeRows(table)
       expect(rows).toHaveLength(5)
-      expect(rows[0]).toEqual({ label: '1,000 元以下', sevenEleven: 60, family: 60 })
-      expect(rows[1]).toEqual({ label: '1,001 ~ 2,000 元', sevenEleven: 70, family: 70 })
-      expect(rows[4]).toEqual({ label: '4,001 元以上', sevenEleven: 100, family: 80 })
+      expect(rows[0]).toEqual({ label: `${n(1000)} 元以下`, sevenEleven: 60, family: 60 })
+      expect(rows[1]).toEqual({ label: `${n(1001)} ~ ${n(2000)} 元`, sevenEleven: 70, family: 70 })
+      expect(rows[4]).toEqual({ label: `${n(4001)} 元以上`, sevenEleven: 100, family: 80 })
     })
 
     it('兩家級距上限不同時，依兩家所有上限切出區間', () => {
@@ -47,9 +50,9 @@ describe('shippingFee', () => {
         [ShippingMethod.賣貨便]: 38,
       }
       expect(getShippingFeeRows(custom)).toEqual([
-        { label: '1,000 元以下', sevenEleven: 60, family: 65 },
-        { label: '1,001 ~ 2,000 元', sevenEleven: 80, family: 65 },
-        { label: '2,001 元以上', sevenEleven: 80, family: 75 },
+        { label: `${n(1000)} 元以下`, sevenEleven: 60, family: 65 },
+        { label: `${n(1001)} ~ ${n(2000)} 元`, sevenEleven: 80, family: 65 },
+        { label: `${n(2001)} 元以上`, sevenEleven: 80, family: 75 },
       ])
     })
 
@@ -109,5 +112,13 @@ describe('賣貨便運費', () => {
     expect(parseShippingFeeTable(withoutMyship).error).toContain('賣貨便')
     expect(parseShippingFeeTable({ ...table, [ShippingMethod.賣貨便]: 38.5 }).error).toContain('賣貨便')
     expect(parseShippingFeeTable({ ...table, [ShippingMethod.賣貨便]: 45 }).data?.[ShippingMethod.賣貨便]).toBe(45)
+  })
+  it('資料庫裡舊版沒有賣貨便運費的資料：補預設值，超商級距照用', () => {
+    const { [ShippingMethod.賣貨便]: _fee, ...old } = { ...table, [ShippingMethod.SEVEN_ELEVEN]: [{ maxAmount: null, fee: 65 }] }
+    const result = parseStoredShippingFeeTable(old)
+    expect(result.data?.[ShippingMethod.SEVEN_ELEVEN]).toEqual([{ maxAmount: null, fee: 65 }])
+    expect(result.data?.[ShippingMethod.賣貨便]).toBe(table[ShippingMethod.賣貨便])
+    expect(parseStoredShippingFeeTable({ ...table, [ShippingMethod.賣貨便]: 45 }).data?.[ShippingMethod.賣貨便]).toBe(45)
+    expect(parseStoredShippingFeeTable(null).error).toBeDefined()
   })
 })

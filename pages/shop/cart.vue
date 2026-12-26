@@ -40,7 +40,7 @@
                 <p class="text-xs text-steel-300">運費於結帳時依取貨方式計算：面交免運；交貨便／店到店依商品總額{{ minCvsFeeText }}、7-11 賣貨便每筆固定{{ myshipFeeText }}，整筆訂單收一次。</p>
                 <p v-if="hasMeetupOnly" class="text-xs text-earth-200">購物車有僅限面交的商品，整筆訂單只能選面交（{{ SHOP_RULES.meetupCity }}）。</p>
                 <UButton block size="lg" color="primary" icon="i-heroicons-credit-card" :label="user ? '前往結帳' : '登入後結帳'" :to="user ? '/shop/checkout' : getLoginRoute('/shop/checkout')" />
-                <p class="text-xs text-steel-300">一律以銀行轉帳付款，賣家確認入帳後才出貨或面交。</p>
+                <p class="text-xs text-steel-300">{{ hasMeetupOnly ? '以銀行轉帳付款' : '以銀行轉帳付款，或選 7-11 賣貨便在賣貨便線上付款' }}，賣家確認收款後才出貨或面交。</p>
             </PanelCard>
         </div>
     </main>

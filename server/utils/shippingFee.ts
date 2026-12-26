@@ -2,7 +2,7 @@ import type { Prisma, PrismaClient } from '@prisma/client'
 import { prisma } from '@/server/utils/prisma'
 import { getCachedPublicData } from '@/server/utils/publicCache'
 import { DEFAULT_SHIPPING_FEE_TABLE, type ShippingFeeTable } from '~/data/shop'
-import { parseShippingFeeTable } from '~/utils/shippingFee'
+import { parseStoredShippingFeeTable } from '~/utils/shippingFee'
 
 // 超商運費級距表（全站一筆，id 固定為 1）的讀取：沒存過或資料不合法時用預設表
 const SETTING_ID = 1
@@ -14,7 +14,7 @@ export function findShippingFeeSetting(client: PrismaClient | Prisma.Transaction
 
 export function toShippingFeeTable(setting: { tiers: Prisma.JsonValue } | null): ShippingFeeTable {
     if (!setting) return DEFAULT_SHIPPING_FEE_TABLE
-    const result = parseShippingFeeTable(setting.tiers)
+    const result = parseStoredShippingFeeTable(setting.tiers)
     if (result.error === undefined) return result.data
     console.error('[shippingFee] 資料庫的運費級距表不合法，改用預設表', result.error)
     return DEFAULT_SHIPPING_FEE_TABLE

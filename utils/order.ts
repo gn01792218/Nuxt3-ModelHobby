@@ -62,7 +62,13 @@ export const ORDER_ACTION_RULES: Record<OrderAction, ActionRule> = {
     to: () => OrderStatus.待確認入帳,
     check: order => isMyshipShipping(order.shippingMethod) ? '賣貨便訂單不用回報匯款，賣家確認付款後會通知您' : null,
   },
-  [OrderAction.買家取消]: { actor: 'buyer', from: [OrderStatus.待付款], to: () => OrderStatus.已取消 },
+  //賣貨便訂單提供賣場連結後，買家可能已在賣貨便付款（本站看不到），改由站長核對後取消
+  [OrderAction.買家取消]: {
+    actor: 'buyer',
+    from: [OrderStatus.待付款],
+    to: () => OrderStatus.已取消,
+    check: order => isMyshipShipping(order.shippingMethod) && order.myshipUrl ? '已提供賣貨便賣場，如需取消請聯絡賣家' : null,
+  },
   [OrderAction.確認收貨]: { actor: 'buyer', from: [OrderStatus.已出貨], to: () => OrderStatus.已完成 },
   [OrderAction.回報補匯]: {
     actor: 'buyer',
@@ -198,14 +204,17 @@ export function parseMyshipUrl(value: unknown): InputResult<string> {
   return { data: url.toString() }
 }
 
-// 付款期限：匯款訂單從下單起算、賣貨便訂單從站長提供賣場連結起算，SHOP_RULES.paymentDeadlineHours 小時
+// 付款期限：匯款訂單從下單起算、賣貨便訂單從站長提供賣場連結起算，SHOP_RULES.paymentDeadlineHours 小時（賣貨便逾期不自動取消，見 isOrderExpired）
 export function getPaymentDeadline(from: Date): Date {
   return new Date(from.getTime() + SHOP_RULES.paymentDeadlineHours * 60 * 60 * 1000)
 }
 
-// 待付款且超過匯款期限（尚未回報匯款）的訂單要自動取消
-export function isOrderExpired(order: { status: OrderStatus, expiresAt: string | Date | null }, now = new Date()): boolean {
+// 付款期限已過（待付款）：匯款訂單會被系統自動取消；賣貨便訂單只標示已逾期、不自動取消（買家可能剛在賣貨便付款，由站長核對後手動取消）
+export function isPaymentOverdue(order: { status: OrderStatus, expiresAt: string | Date | null }, now = new Date()): boolean {
   return order.status === OrderStatus.待付款 && !!order.expiresAt && new Date(order.expiresAt).getTime() <= now.getTime()
+}
+export function isOrderExpired(order: { status: OrderStatus, expiresAt: string | Date | null, paymentMethod?: PaymentMethod | string }, now = new Date()): boolean {
+  return order.paymentMethod !== PaymentMethod.賣貨便 && isPaymentOverdue(order, now)
 }
 
 // 待匯款（含追加運費待補匯）時，訂單頁與通知信才顯示收款帳號；賣貨便訂單在賣貨便付款，不顯示

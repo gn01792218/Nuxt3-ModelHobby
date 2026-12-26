@@ -122,7 +122,7 @@
     - 約定面交時時間與地點（`Order.meetupPlace`，自由文字限 `MEETUP_PLACE_MAX_LENGTH` 字）都必填，訂單頁與通知信附用地點文字搜尋的 Google 地圖連結（`getMapSearchUrl`）；已約定過再修改時改寄「面交時間地點已更新」（`OrderMailEvent.面交已更新`）。地點只出現在買家本人訂單頁、站長訂單管理與寄給買家的信。
     - 取消：買家只能取消待付款；站長可取消待付款、待確認入帳（買家已匯款時要另外退匯）。退款：待出貨、待面交、已出貨可退款，已完成不能退。
     - 追加運費（只限交貨便／店到店、一筆一次，賣貨便不能追加）：待付款時併入應付總額並重算匯款期限；已匯款後標記 `extraFeePaid = false`，買家回報補匯、站長確認補匯前不能出貨。
-  - 付款期限 `SHOP_RULES.paymentDeadlineHours`（`getPaymentDeadline`）：匯款從下單起算，賣貨便從站長提供賣場連結起算（之前 `expiresAt` 為 null，不會逾期取消）；待匯款（含待補運費）時才顯示收款帳號（`needsTransfer`，賣貨便訂單一律不顯示，通知信也不附）。
+  - 付款期限 `SHOP_RULES.paymentDeadlineHours`（`getPaymentDeadline`）：匯款從下單起算，賣貨便從站長提供賣場連結起算（之前 `expiresAt` 為 null）；逾期自動取消只套用匯款訂單（`isOrderExpired`），賣貨便訂單逾期只在後台標示（`isPaymentOverdue`），由站長核對賣貨便後手動取消；待匯款（含待補運費）時才顯示收款帳號（`needsTransfer`，賣貨便訂單一律不顯示，通知信也不附）。
   - 站長訂單管理的「待處理」用 `isOwnerTodoOrder`（含待付款的賣貨便訂單）。
 - 庫存：server 流程在 [server/utils/order.ts](../server/utils/order.ts)，全部在 transaction 內用條件式更新，被搶先修改回 409。
   - 會讀保留數量再寫入的流程（下單、修改商品、修改或拆分已上架的購買紀錄）先用 [server/utils/shopListing.ts](../server/utils/shopListing.ts) 的 `lockListings`（或 `assertReservationKept`）鎖住商品列，避免檢查後才被其他交易加上保留；同一位買家的下單另外用 advisory lock 排隊，平行送出也不會超過待付款筆數上限。批次編輯商品用條件式更新（保留數量與購買紀錄沒變才寫入），被改過的那筆回報失敗。
@@ -159,11 +159,12 @@
 - 買家不用回報匯款（`回報匯款` 對賣貨便訂單不開放）；待付款時訂單頁用 [components/Shop/Order/MyshipPayCard.vue](../components/Shop/Order/MyshipPayCard.vue) 顯示賣場連結、金額、期限與只接受線上付款的提醒。
 - 賣場連結存 `Order.myshipUrl`（欄位 SQL [prisma/sql/order-myship.sql](../prisma/sql/order-myship.sql)），一律經 [utils/order.ts](../utils/order.ts) 的 `parseMyshipUrl` 檢查：只接受 `https://` 且主機完全等於 `MYSHIP_HOST`（不可帶帳密、埠號），避免貼錯或站長帳號被盜時把釣魚連結寄給買家；顯示連結一律 `target="_blank" rel="noopener noreferrer"`，買家頁面與信件提醒連結一定是這個網域開頭。
 - 可重新提供連結（例如貼錯），每次提供都寄信並重新計算付款期限。
+- 本站看不到買家有沒有在賣貨便付款，所以提供賣場連結後：買家不能自己取消（要聯絡賣家）、付款期限過了也不自動取消（買家可能剛付款），避免已付款的訂單被取消、商品被別人買走。
 - 可用優惠券（開賣場時照折抵後的應付總額），不能追加運費；超商理賠、取貨期限等下單須知照常適用（`isStorePickupShipping`）。
 - 賣貨便的付款方式（只開線上付款、不開取貨付款）要站長在賣貨便開賣場時設定，本站只能提醒，無法強制。
 
 ## 運費
-- 運費表（交貨便／店到店級距、賣貨便每筆固定運費）由站長在後台「運費設定」（[pages/User/MyModel/ShippingFees.vue](../pages/User/MyModel/ShippingFees.vue)）維護，存在 `ShippingFeeSetting`（全站一筆，建表 SQL [prisma/sql/shipping-fees.sql](../prisma/sql/shipping-fees.sql)）；還沒存過時用 [data/shop.ts](../data/shop.ts) 的 `DEFAULT_SHIPPING_FEE_TABLE`。
+- 運費表（交貨便／店到店級距、賣貨便每筆固定運費）由站長在後台「運費設定」（[pages/User/MyModel/ShippingFees.vue](../pages/User/MyModel/ShippingFees.vue)）維護，存在 `ShippingFeeSetting`（全站一筆，建表 SQL [prisma/sql/shipping-fees.sql](../prisma/sql/shipping-fees.sql)）；還沒存過時用 [data/shop.ts](../data/shop.ts) 的 `DEFAULT_SHIPPING_FEE_TABLE`，讀資料庫用 `parseStoredShippingFeeTable`（缺少的運費欄位補預設值，不讓已存的級距整份失效；之後新增運費欄位時同樣在這裡補預設）。
 - 交貨便／店到店每家 1～`SHIPPING_FEE_LIMITS.maxTiers` 個級距、最後一級以上不限，兩家級距可以不同，賣貨便為單一整數運費；檢查一律用 [utils/shippingFee.ts](../utils/shippingFee.ts) 的 `parseShippingFeeTable`（前端表單、owner API、讀資料庫共用）。
 - 計算用 `getShippingFee`（面交免運、賣貨便固定、超商依商品總額級距整筆收一次），級距表一律當參數傳入，不要在共用函式裡讀預設表；表格顯示用 `getShippingFeeRows`（兩家級距上限合併切區間），購物車的「起」用 `getMinCvsShippingFee`。
 - API：`GET /api/shop/shipping-fees` 公開、走公開快取；`PUT` 限 owner，成功後公開快取自動清除。讀取在 [server/utils/shippingFee.ts](../server/utils/shippingFee.ts)：下單與優惠試算用 `loadShippingFeeTable`／`findShippingFeeSetting` 直接讀資料庫，前台顯示用 `getPublicShippingFeeTable`。

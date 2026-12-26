@@ -5,6 +5,8 @@
                 <span class="font-bold text-steel-50">{{ order.orderNo }}</span>
                 <ShopOrderStatusBadge :status="order.status" />
                 <UBadge v-if="!order.extraFeePaid" color="ochre" variant="subtle" :label="order.extraTransferLast5 ? '補匯已回報' : '待補運費'" />
+                <!-- 賣貨便逾期不自動取消：提醒站長到賣貨便核對，沒付款再手動取消 -->
+                <UBadge v-if="isMyshipShipping(order.shippingMethod) && isPaymentOverdue(order)" color="red" variant="subtle" label="付款已逾期，請到賣貨便核對" />
             </div>
             <span class="text-xs text-steel-300">{{ formatOrderTime(order.createdAt) }}</span>
         </div>

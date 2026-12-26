@@ -4,7 +4,7 @@
         <template v-if="url">
             <p class="text-sm text-steel-200">應付金額：<span class="font-bold text-steel-50">NT$ {{ amount.toLocaleString('en-US') }}</span></p>
             <UButton class="mt-3" color="primary" icon="i-heroicons-arrow-top-right-on-square" label="前往賣貨便下單付款" :to="url" target="_blank" rel="noopener noreferrer" external />
-            <p v-if="deadline" class="mt-3 text-sm text-acent-300">請於 {{ formatOrderTime(deadline) }} 前在賣貨便完成付款，逾期訂單自動取消。</p>
+            <p v-if="deadline" class="mt-3 text-sm text-acent-300">請於 {{ formatOrderTime(deadline) }} 前在賣貨便完成付款，逾期未付款賣家可能取消訂單。</p>
             <ul class="mt-2 list-disc space-y-1 pl-5 text-xs text-steel-300">
                 <li>付款方式請選線上付款（信用卡等），不接受取貨付款；賣家確認付款後才會出貨。</li>
                 <li>取件門市在賣貨便下單時選擇。</li>

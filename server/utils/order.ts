@@ -102,7 +102,7 @@ async function releaseReservations(tx: Prisma.TransactionClient, items: { listin
 
 const mailOrderSelect = { ...orderSelect, items: { select: { title: true, unitPrice: true, quantity: true, listingId: true } } } as const
 
-// 待付款超過匯款期限的訂單自動取消並釋放保留數量（不依賴排程，在讀取商品/訂單時順便處理）
+// 待付款超過匯款期限的匯款訂單自動取消並釋放保留數量（條件同 isOrderExpired；賣貨便訂單不自動取消，由站長核對賣貨便後手動取消）（不依賴排程，在讀取商品/訂單時順便處理）
 // throttle：公開商品 API 每次請求都會呼叫，同一個伺服器實例 1 分鐘內只查一次，失敗只記錄錯誤、不擋住商品頁
 let lastExpiryCheckAt = 0
 export async function releaseExpiredOrders(options: { throttle?: boolean } = {}) {
@@ -120,13 +120,13 @@ export async function releaseExpiredOrders(options: { throttle?: boolean } = {})
 
 async function cancelExpiredOrders(now: Date) {
     const expired = await prisma.order.findMany({
-        where: { status: OrderStatus.待付款, expiresAt: { lte: now } },
+        where: { status: OrderStatus.待付款, paymentMethod: PaymentMethod.匯款, expiresAt: { lte: now } },
         select: mailOrderSelect,
         take: 20,
     })
     const cancelled: typeof expired = []
     for (const order of expired) {
-        const cancelReason = isMyshipShipping(order.shippingMethod) ? '超過付款期限未在賣貨便完成付款，系統自動取消' : '超過匯款期限未回報匯款，系統自動取消'
+        const cancelReason = '超過匯款期限未回報匯款，系統自動取消'
         const done = await prisma.$transaction(async (tx) => {
             const { count } = await tx.order.updateMany({
                 where: { id: order.id, status: OrderStatus.待付款 },

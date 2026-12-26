@@ -1,7 +1,7 @@
 <template>
     <ul class="list-disc space-y-1.5 pl-5 text-sm leading-relaxed">
         <li><b>付款方式</b>：銀行轉帳（面交也需先匯款），請於下單後 {{ SHOP_RULES.paymentDeadlineHours }} 小時內完成匯款並到訂單頁回報帳號末五碼，逾期未回報訂單自動取消。</li>
-        <li v-if="!meetupOnly"><b>7-11 賣貨便</b>：取貨方式選賣貨便時改在賣貨便付款，賣家開立賣場後會寄連結給您，請於 {{ SHOP_RULES.paymentDeadlineHours }} 小時內在賣貨便下單並以線上付款完成付款（不接受取貨付款），逾期訂單自動取消。</li>
+        <li v-if="!meetupOnly"><b>7-11 賣貨便</b>：取貨方式選賣貨便時改在賣貨便付款，賣家開立賣場後會寄連結給您，請於 {{ SHOP_RULES.paymentDeadlineHours }} 小時內在賣貨便下單並以線上付款完成付款（不接受取貨付款），逾期未付款賣家可能取消訂單；提供賣場連結後如需取消請聯絡賣家。</li>
         <li><b>轉帳手續費</b>：由買家負擔。</li>
         <li><b>出貨時機</b>：賣家確認實際入帳（賣貨便為確認付款）後才出貨，匯款截圖不視為付款完成。</li>
         <li><b>照標價販售</b>：不議價。</li>

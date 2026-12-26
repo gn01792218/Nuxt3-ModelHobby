@@ -1,4 +1,4 @@
-import { CVS_SHIPPING_METHODS, ShippingMethod, type ShippingFeeTable } from "~/data/shop"
+import { CVS_SHIPPING_METHODS, DEFAULT_SHIPPING_FEE_TABLE, ShippingMethod, type ShippingFeeTable } from "~/data/shop"
 import type { ShippingFeeTier } from "~/types/shop"
 import type { InputResult } from "./modelInput"
 
@@ -60,6 +60,12 @@ export function parseShippingFeeTable(raw: unknown): InputResult<ShippingFeeTabl
   if (!isValidFee(myshipFee)) return { error: `7-11 賣貨便的運費要是 0～${SHIPPING_FEE_LIMITS.maxFee} 的整數` }
   table[ShippingMethod.賣貨便] = myshipFee
   return { data: table }
+}
+
+// 讀資料庫存的運費表：新增賣貨便之前存的資料沒有賣貨便運費，補上預設值再檢查，不讓已設定的超商級距整份失效
+export function parseStoredShippingFeeTable(raw: unknown): InputResult<ShippingFeeTable> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return parseShippingFeeTable(raw)
+  return parseShippingFeeTable({ [ShippingMethod.賣貨便]: DEFAULT_SHIPPING_FEE_TABLE[ShippingMethod.賣貨便], ...raw })
 }
 
 function isValidFee(fee: unknown): fee is number {

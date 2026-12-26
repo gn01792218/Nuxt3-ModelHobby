@@ -36,7 +36,7 @@ export const DEFAULT_SHIPPING_FEE_TABLE: ShippingFeeTable = {
         { maxAmount: 4000, fee: 80 },
         { maxAmount: null, fee: 80 },
     ],
-    [ShippingMethod.賣貨便]: 38,
+    [ShippingMethod.賣貨便]: 60,
 }
 
 export const CVS_STORE_SEARCH_LINKS = [
