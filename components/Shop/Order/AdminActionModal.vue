@@ -61,7 +61,11 @@ const ACTION_CONFIG: Partial<Record<OrderAction, { icon: string, fields: Field[]
         icon: 'i-heroicons-banknotes', fields: [],
         description: order => `確認已收到 ${money(order.total - (order.extraFeePaid ? 0 : order.extraShippingFee))}（買家回報末五碼 ${order.transferLast5 ?? '未填'}、${formatOrderTime(order.transferAt)}）？確認後商品對應的購買紀錄會改成已賣出（通路：本站，賣價為下單單價${order.items.some(item => item.discountShare > 0) ? '扣掉分攤的優惠折抵' : ''}），並通知買家。`,
     },
-    [OrderAction.出貨]: { icon: 'i-heroicons-truck', fields: ['trackingNo'], description: () => '填寫寄件單號後會寄信通知買家。' },
+    [OrderAction.出貨]: {
+        icon: 'i-heroicons-truck', fields: ['trackingNo'],
+        //門市由買家手動填寫，寄件前提醒核對店號與店名是否相符，避免寄錯門市
+        description: order => `寄件前請先在 ibon／FamiPort 輸入店號 ${order.cvsStoreId ?? '未填'}，確認顯示的門市是「${order.cvsStoreName ?? '未填'}」；對不上請先聯絡買家確認再寄出。填寫寄件單號後會寄信通知買家。`,
+    },
     [OrderAction.面交完成]: { icon: 'i-heroicons-hand-raised', fields: [], description: () => '確認已完成面交交貨，訂單會標記為完成。' },
     [OrderAction.標記完成]: { icon: 'i-heroicons-check-circle', fields: [], description: () => '買家已取貨但沒有按「確認收貨」時，可手動把訂單標記為完成。' },
     [OrderAction.站長取消]: { icon: 'i-heroicons-x-circle', fields: ['cancelReason'], description: () => '取消後保留的商品會釋出，並寄信通知買家。' },
