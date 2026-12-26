@@ -37,7 +37,7 @@
 ## 濫用防護
 - 安全標頭設在 [nuxt.config.ts](../nuxt.config.ts) 的 `routeRules`（禁止被其他網站嵌入、站內 iframe 只允許本站與 `youtube-nocookie.com`（`frame-src`）、`nosniff`、Referrer/Permissions Policy）；新增第三方嵌入或需要相機等權限時要同步調整。
 - 註冊頁用前端蜂蜜罐（隱藏欄位＋太快送出）擋簡單機器人，判斷在 [utils/botTrap.ts](../utils/botTrap.ts)；疑似機器人時假裝註冊成功、不送出。
-- 一般會員寫入依登入帳號限制頻率（[server/utils/memberRateLimit.ts](../server/utils/memberRateLimit.ts)：收藏/取消收藏合併計次、建立訂單、買家訂單動作、優惠試算各自計次，輸入優惠碼另外限制能試幾個不同代碼（[utils/rateLimit.ts](../utils/rateLimit.ts) 的 `createDistinctRateLimiter`，同一個代碼重算不計次），防暴力猜碼；查不到的優惠碼一律回同一句，不透露代碼是否存在），超過回 429；另外每位買家同時最多 `MAX_PENDING_ORDERS` 筆待付款訂單（下單時依使用者取 advisory lock，平行送出也不會超過），避免惡意鎖住庫存；計數存在伺服器記憶體（[utils/rateLimit.ts](../utils/rateLimit.ts)），serverless 多實例時各自計算，屬於基本防護。新增其他一般會員可寫入的 API 時比照加上頻率限制。
+- 一般會員寫入依登入帳號限制頻率（[server/utils/memberRateLimit.ts](../server/utils/memberRateLimit.ts)：收藏/取消收藏合併計次、建立訂單、買家訂單動作、優惠試算各自計次，輸入優惠碼另外限制能試幾個不同代碼（[utils/rateLimit.ts](../utils/rateLimit.ts) 的 `createDistinctRateLimiter`，同一個代碼重算不計次），防暴力猜碼；查不到的優惠碼與不宣傳的優惠碼不能用時一律回同一句，不透露代碼是否存在），超過回 429；另外每位買家同時最多 `MAX_PENDING_ORDERS` 筆待付款訂單（下單時依使用者取 advisory lock，平行送出也不會超過），避免惡意鎖住庫存；計數存在伺服器記憶體（[utils/rateLimit.ts](../utils/rateLimit.ts)），serverless 多實例時各自計算，屬於基本防護。新增其他一般會員可寫入的 API 時比照加上頻率限制。
 
 ## 待處理風險
 - 依賴套件弱點：`yarn audit` 正式依賴有嚴重/高風險弱點，執行期相關的是 `h3`（request smuggling，需 ≥1.15.5）、`sharp`/libvips（處理上傳圖片）、`@aws-sdk/client-s3` 內的 `fast-xml-parser`、`nuxt-swiper` 內的 `swiper`（prototype pollution）。需升級 `nuxt`、`@nuxt/image`、`@aws-sdk/client-s3`、`sharp`、`nuxt-swiper` 並做回歸測試。`exceljs`（蝦皮匯出）依賴的 `archiver`/`glob`/`uuid` 有中度弱點，但只在站長瀏覽器讀寫使用者自選的範本，不經伺服器、不碰檔案系統，風險低；有修正版時再升級。

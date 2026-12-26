@@ -4,7 +4,7 @@ import {
     type CouponInput, type CouponLimits, type CouponRule, type CouponScope, type CouponSummary,
 } from "~/types/coupon"
 import type { InputResult } from "./modelInput"
-import { LISTABLE_STATUSES } from "./shopListing"
+import { LISTABLE_STATUSES, isListingPurchasable } from "./shopListing"
 
 // 優惠券共用邏輯：前端與 server 共用，計算與檢查一律以 server 為準；規則見 docs/coupon.md
 
@@ -65,6 +65,38 @@ export type CouponLine = {
     scale: string | null
     theme: string | null
     status: number
+}
+
+// 算折扣明細要用的商品欄位（server 用 couponListingSelect 查詢）；purchaseInfo 要有 amount 才算得出剩餘可買數量
+export type CouponListingRow = {
+    id: number
+    price: number
+    status: number
+    quantity: number
+    reserved: number
+    model: { brand: string | null, type: string | null, scale: string | null, theme: string | null }
+    purchaseInfo: { status: number, amount: number }
+}
+
+export function toCouponLine(listing: CouponListingRow, quantity: number): CouponLine {
+    return {
+        listingId: listing.id,
+        unitPrice: listing.price,
+        quantity,
+        brand: listing.model.brand,
+        type: listing.model.type,
+        scale: listing.model.scale,
+        theme: listing.model.theme,
+        status: listing.purchaseInfo.status,
+    }
+}
+
+// 結帳試算用：購物車裡目前買得到的商品轉成折扣明細，查不到或不能買的略過
+export function getPurchasableCouponLines(items: { listingId: number, quantity: number }[], listings: CouponListingRow[]): CouponLine[] {
+    return items.flatMap((item) => {
+        const listing = listings.find(row => row.id === item.listingId)
+        return listing && isListingPurchasable(listing) ? [toCouponLine(listing, item.quantity)] : []
+    })
 }
 
 function matches<T>(list: T[], value: T | null): boolean {
@@ -182,6 +214,7 @@ export function getCouponLineShares(rule: CouponRule, lines: CouponLine[], disco
 }
 
 // 確認入帳時記的每件賣出價：(單價 × 數量 − 分攤的折抵) ÷ 數量，取到小數 2 位
+// 除不盡時賣價 × 數量跟實收會差幾分錢（每列最多 數量 × 0.005 元），屬於允許的誤差；不拆成多筆購買紀錄，退款才能整筆還原
 export function getDiscountedUnitPrice(unitPrice: number, quantity: number, discountShare: number): number {
     if (!discountShare || quantity <= 0) return unitPrice
     return Math.round(((unitPrice * quantity - discountShare) / quantity) * 100) / 100

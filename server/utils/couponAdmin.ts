@@ -1,9 +1,10 @@
 import type { H3Event } from 'h3'
+import type { Coupon } from '@prisma/client'
 import { prisma } from '@/server/utils/prisma'
 import { sendUserMails } from '@/server/utils/orderMail'
 import { lockCoupon, toAdminCoupon, toCouponRule } from '@/server/utils/coupon'
 import { CouponDistribution, type AdminCoupon, type AdminCouponDetail, type CouponBuyer, type CouponGrantResult } from '~/types/coupon'
-import { COUPON_GRANT_EMAILS_MAX, toCouponSummary } from '~/utils/coupon'
+import { COUPON_GRANT_EMAILS_MAX, getCouponLimitError, toCouponSummary } from '~/utils/coupon'
 import { buildCouponGrantedMail } from '~/utils/couponMail'
 import { parsePositiveInt } from '~/utils/parsePositiveInt'
 
@@ -76,11 +77,18 @@ async function findAuthUsers(userIds: string[], emails: string[]): Promise<AuthU
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
+// 已停用、已過期或已用完的券不能發放，避免寄出「可以使用」的通知信後會員卻用不了；還沒開始的可以先發（信裡會寫期間）
+function requireGrantable(coupon: Coupon) {
+    const error = getCouponLimitError({ ...coupon, startsAt: null, perUserLimit: null }, 0)
+    if (error) throw createError({ statusCode: 409, message: `${error}，不能發放；請先編輯優惠券` })
+}
+
 // 發會員專屬券：userIds 來自買家清單、emails 為站長輸入；已發過的略過，新發的寄信通知（寄信失敗不影響發券）
 export async function grantCoupon(couponId: number, rawUserIds: unknown, emails: string[]): Promise<CouponGrantResult> {
     const coupon = await prisma.coupon.findUnique({ where: { id: couponId } })
     if (!coupon) throw createError({ statusCode: 404, message: '找不到這張優惠券，可能已被刪除' })
     if (coupon.distribution !== CouponDistribution.會員專屬) throw createError({ statusCode: 409, message: '只有「指定會員專屬」的優惠券可以發給會員' })
+    requireGrantable(coupon)
     const userIds = Array.isArray(rawUserIds) ? rawUserIds.filter((id): id is string => typeof id === 'string' && UUID_PATTERN.test(id)) : []
     if (Array.isArray(rawUserIds) && userIds.length !== rawUserIds.length) throw createError({ statusCode: 400, message: '會員資料不正確，請重新整理後再試' })
     if (!userIds.length && !emails.length) throw createError({ statusCode: 400, message: '請選擇會員或輸入 Email' })
@@ -92,9 +100,10 @@ export async function grantCoupon(couponId: number, rawUserIds: unknown, emails:
     //鎖住券再確認仍是會員專屬並寫入，跟改發放方式、刪除同一把鎖；只寄信給這次真的新增的會員
     const newUsers = await prisma.$transaction(async (tx) => {
         await lockCoupon(tx, couponId)
-        const latest = await tx.coupon.findUnique({ where: { id: couponId }, select: { distribution: true } })
+        const latest = await tx.coupon.findUnique({ where: { id: couponId } })
         if (!latest) throw createError({ statusCode: 404, message: '找不到這張優惠券，可能已被刪除' })
         if (latest.distribution !== CouponDistribution.會員專屬) throw createError({ statusCode: 409, message: '只有「指定會員專屬」的優惠券可以發給會員' })
+        requireGrantable(latest)
         const existing = await tx.couponGrant.findMany({ where: { couponId, userId: { in: users.map(user => user.id) } }, select: { userId: true } })
         const existingIds = new Set(existing.map(grant => grant.userId))
         const created = users.filter(user => !existingIds.has(user.id))

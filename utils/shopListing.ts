@@ -21,7 +21,9 @@ export function getListingSku(listing: Pick<Listing, 'id'>): string {
 }
 
 // 剩餘可買數量：以綁定的購買紀錄目前件數為上限（狀態不可上架時為 0），扣掉未完成訂單保留的數量
-export function getListingAvailable(listing: Pick<Listing, 'quantity' | 'reserved' | 'purchaseInfo'>): number {
+// 只要求計算用得到的欄位，server 用精簡查詢結果（例如優惠試算）也能直接傳入
+type AvailabilitySource = Pick<Listing, 'quantity' | 'reserved'> & { purchaseInfo: Pick<PurchaseInfo, 'status' | 'amount'> }
+export function getListingAvailable(listing: AvailabilitySource): number {
   if (!canListPurchaseInfo(listing.purchaseInfo)) return 0
   return Math.max(0, Math.min(listing.quantity, listing.purchaseInfo.amount) - listing.reserved)
 }
@@ -39,7 +41,7 @@ export function getSyncedListingQuantity(listing: Pick<Listing, 'quantity' | 're
   return Math.max(amount, listing.reserved, 1)
 }
 
-export function isListingPurchasable(listing: Pick<Listing, 'status' | 'quantity' | 'reserved' | 'purchaseInfo'>): boolean {
+export function isListingPurchasable(listing: AvailabilitySource & Pick<Listing, 'status'>): boolean {
   return listing.status === ListingStatus.上架中 && getListingAvailable(listing) > 0
 }
 

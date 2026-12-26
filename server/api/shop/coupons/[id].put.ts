@@ -11,7 +11,7 @@ export default defineEventHandler(async (event) => {
     setNoStore(event)
     const current = await requireCoupon(event)
     const input = requireValidInput(parseCouponInput(await readBody(event)))
-    await requireValidCouponScope(input)
+    await requireValidCouponScope(input, current)
     const coupon = await prisma.$transaction(async (tx) => {
         await lockCoupon(tx, current.id)
         const latest = await tx.coupon.findUnique({ where: { id: current.id }, select: { distribution: true } })

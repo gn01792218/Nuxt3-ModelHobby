@@ -59,7 +59,7 @@ const money = (value: number) => `NT$ ${value.toLocaleString('en-US')}`
 const ACTION_CONFIG: Partial<Record<OrderAction, { icon: string, fields: Field[], description: (order: AdminOrder) => string }>> = {
     [OrderAction.確認入帳]: {
         icon: 'i-heroicons-banknotes', fields: [],
-        description: order => `確認已收到 ${money(order.total - (order.extraFeePaid ? 0 : order.extraShippingFee))}（買家回報末五碼 ${order.transferLast5 ?? '未填'}、${formatOrderTime(order.transferAt)}）？確認後商品對應的購買紀錄會改成已賣出（通路：本站，賣價為下單單價），並通知買家。`,
+        description: order => `確認已收到 ${money(order.total - (order.extraFeePaid ? 0 : order.extraShippingFee))}（買家回報末五碼 ${order.transferLast5 ?? '未填'}、${formatOrderTime(order.transferAt)}）？確認後商品對應的購買紀錄會改成已賣出（通路：本站，賣價為下單單價${order.discount ? '扣掉分攤的優惠折抵' : ''}），並通知買家。`,
     },
     [OrderAction.出貨]: { icon: 'i-heroicons-truck', fields: ['trackingNo'], description: () => '填寫寄件單號後會寄信通知買家。' },
     [OrderAction.面交完成]: { icon: 'i-heroicons-hand-raised', fields: [], description: () => '確認已完成面交交貨，訂單會標記為完成。' },

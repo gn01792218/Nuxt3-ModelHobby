@@ -76,6 +76,9 @@
                         <template #label>{{ selectedLabel(form.scope[field.key].length, form.scope[field.key]) }}</template>
                     </USelectMenu>
                 </MyFormGroup>
+                <p v-if="staleScopeText" class="text-xs text-acent-700 dark:text-acent-300 sm:col-span-full" role="note">
+                    已失效、比對不到任何商品：{{ staleScopeText }}。建議取消勾選；同一欄位全部取消就是不限。
+                </p>
                 <MyFormGroup label="商品狀態">
                     <USelectMenu v-model="form.scope.statuses" :options="COUPON_STATUS_OPTIONS" value-attribute="value" option-attribute="label" multiple placeholder="不限" aria-label="商品狀態">
                         <template #label>{{ selectedLabel(form.scope.statuses.length, statusLabels) }}</template>
@@ -105,7 +108,7 @@ const isOpen = defineModel<boolean>({ default: false })
 
 const { createCoupon, updateCoupon } = useCouponAPI()
 const { getAdminListings } = useShopAPI()
-const { brandOptions, scaleOptions, themeOptions } = useModelOptions()
+const { lists: modelOptionLists, brandOptions, scaleOptions, themeOptions } = useModelOptions()
 const { setLoadingState } = useMyModelStore()
 const { sendToast } = useMyToast()
 
@@ -116,11 +119,24 @@ const STRING_SCOPE_FIELDS: { key: StringScopeKey, label: string }[] = [
     { key: 'scales', label: '比例／等級' },
     { key: 'themes', label: '題材' },
 ]
-const stringScopeOptions = computed<Record<StringScopeKey, string[]>>(() => ({
+const baseStringScopeOptions = computed<Record<StringScopeKey, string[]>>(() => ({
     brands: brandOptions.value,
     types: COUPON_TYPE_OPTIONS,
     scales: scaleOptions.value,
     themes: themeOptions.value,
+}))
+// 已不在選項清單的值（選項被刪除）：仍放進下拉選單讓站長可以取消勾選；選項清單還沒載入時不判斷
+const staleStrings = computed<Record<StringScopeKey, string[]>>(() => {
+    const stale = (key: StringScopeKey) => key !== 'types' && !modelOptionLists.value
+        ? []
+        : form.value.scope[key].filter(name => !baseStringScopeOptions.value[key].includes(name))
+    return { brands: stale('brands'), types: stale('types'), scales: stale('scales'), themes: stale('themes') }
+})
+const stringScopeOptions = computed<Record<StringScopeKey, string[]>>(() => ({
+    brands: [...baseStringScopeOptions.value.brands, ...staleStrings.value.brands],
+    types: [...baseStringScopeOptions.value.types, ...staleStrings.value.types],
+    scales: [...baseStringScopeOptions.value.scales, ...staleStrings.value.scales],
+    themes: [...baseStringScopeOptions.value.themes, ...staleStrings.value.themes],
 }))
 const statusLabels = computed(() => form.value.scope.statuses.map(status => COUPON_STATUS_OPTIONS.find(option => option.value === status)?.label ?? ''))
 
@@ -157,11 +173,25 @@ const percentLabel = computed(() => {
 
 const listings = ref<Listing[]>([])
 const listingsLoading = ref(false)
-const listingOptions = computed(() => listings.value.map(listing => ({ value: listing.id, label: `#${listing.id} ${getListingTitle(listing)}` })))
+const listingsLoaded = ref(false)
+// 已被刪除的指定商品：清單載入成功後才判斷，放進下拉選單標成「已刪除」讓站長可以取消勾選
+const staleListingIds = computed(() => listingsLoaded.value
+    ? form.value.scope.listingIds.filter(id => !listings.value.some(listing => listing.id === id))
+    : [])
+const listingOptions = computed(() => [
+    ...listings.value.map(listing => ({ value: listing.id, label: `#${listing.id} ${getListingTitle(listing)}` })),
+    ...staleListingIds.value.map(id => ({ value: id, label: `#${id}（已刪除）` })),
+])
+const staleScopeText = computed(() => [
+    ...staleListingIds.value.map(id => `商品 #${id}（已刪除）`),
+    ...STRING_SCOPE_FIELDS.flatMap(field => staleStrings.value[field.key].map(name => `${field.label}「${name}」`)),
+].join('、'))
 async function loadListings() {
-    if (listings.value.length || listingsLoading.value) return
+    if (listingsLoaded.value || listingsLoading.value) return
     listingsLoading.value = true
+    //載入失敗時回傳空陣列，沒有商品就不判斷失效，避免把全部指定商品誤標成已刪除
     listings.value = await getAdminListings()
+    listingsLoaded.value = listings.value.length > 0
     listingsLoading.value = false
 }
 

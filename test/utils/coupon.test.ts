@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { CouponDiscountType, CouponDistribution, type CouponRule } from '~/types/coupon'
 import { ModelStatus } from '~/types/model'
+import { ListingStatus } from '~/types/shop'
 import {
   COUPON_GRANT_EMAILS_MAX, EMPTY_COUPON_SCOPE, allocateDiscount, calculateCouponDiscount, describeCouponConditions, describeCouponRule,
-  formatNtd, formatPercentOff, fromCouponPeriod, getAdminCouponStatus, getCouponLimitError, toCouponPeriod, getCouponLineShares, getDiscountedUnitPrice, isLineInCouponScope, normalizeCouponCode,
-  parseCouponInput, parseGrantEmails, type CouponLine,
+  formatNtd, formatPercentOff, fromCouponPeriod, getAdminCouponStatus, getCouponLimitError, getPurchasableCouponLines, toCouponPeriod, getCouponLineShares, getDiscountedUnitPrice, isLineInCouponScope, normalizeCouponCode,
+  parseCouponInput, parseGrantEmails, type CouponLine, type CouponListingRow,
 } from '~/utils/coupon'
 
 function line(overrides: Partial<CouponLine> = {}): CouponLine {
@@ -185,5 +186,34 @@ describe('站長後台狀態', () => {
     expect(getAdminCouponStatus({ ...base, endsAt: '2026-05-01T00:00:00Z' }, now).label).toBe('已結束')
     expect(getAdminCouponStatus({ ...base, totalLimit: 3, usedCount: 3 }, now).label).toBe('已用完')
     expect(getAdminCouponStatus({ ...base, startsAt: '2026-07-01T00:00:00Z' }, now).label).toBe('尚未開始')
+  })
+})
+
+describe('結帳試算的商品明細', () => {
+  function row(overrides: Partial<CouponListingRow> = {}): CouponListingRow {
+    return {
+      id: 1, price: 1000, status: ListingStatus.上架中, quantity: 2, reserved: 0,
+      model: { brand: '萬代_BANDAI', type: '科幻', scale: '1:144', theme: '鋼彈' },
+      purchaseInfo: { status: ModelStatus.未組裝, amount: 2 },
+      ...overrides,
+    }
+  }
+
+  it('買得到的商品轉成折扣明細', () => {
+    expect(getPurchasableCouponLines([{ listingId: 1, quantity: 2 }], [row()])).toEqual([
+      { listingId: 1, unitPrice: 1000, quantity: 2, brand: '萬代_BANDAI', type: '科幻', scale: '1:144', theme: '鋼彈', status: ModelStatus.未組裝 },
+    ])
+  })
+
+  it('查不到、已下架、售完或購買紀錄不可上架的略過', () => {
+    const listings = [
+      row({ id: 1 }),
+      row({ id: 2, status: ListingStatus.已下架 }),
+      row({ id: 3, reserved: 2 }),
+      row({ id: 4, purchaseInfo: { status: ModelStatus.已賣出, amount: 2 } }),
+      row({ id: 5, purchaseInfo: { status: ModelStatus.未組裝, amount: 0 } }),
+    ]
+    const items = [1, 2, 3, 4, 5, 6].map(listingId => ({ listingId, quantity: 1 }))
+    expect(getPurchasableCouponLines(items, listings).map(line => line.listingId)).toEqual([1])
   })
 })
