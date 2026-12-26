@@ -1,4 +1,4 @@
-import { SHOP_RULES, ShippingMethod } from "~/data/shop"
+import { SHOP_RULES, ShippingMethod, type ShippingFeeTable } from "~/data/shop"
 import { OrderAction, OrderStatus, type CartItem, type CheckoutRequest, type Order, type OrderActor } from "~/types/order"
 import type { CheckoutCoupon } from "~/types/coupon"
 import type { InputResult } from "./modelInput"
@@ -130,9 +130,9 @@ export function releasesReservation(action: OrderAction): boolean {
 
 // 訂單金額：商品總額＋運費（面交免運、超商依商品總額級距整筆收一次）−優惠折抵（由 utils/coupon.ts 的 calculateCouponDiscount 算出）
 // 運費級距依折抵前的商品總額計算（超商依申報價值收費）
-export function calculateOrderAmounts(lines: { unitPrice: number, quantity: number }[], shippingMethod: ShippingMethod, discount = 0) {
+export function calculateOrderAmounts(lines: { unitPrice: number, quantity: number }[], shippingMethod: ShippingMethod, feeTable: ShippingFeeTable, discount = 0) {
   const itemsTotal = lines.reduce((sum, line) => sum + line.unitPrice * line.quantity, 0)
-  const shippingFee = getShippingFee(shippingMethod, itemsTotal)
+  const shippingFee = getShippingFee(shippingMethod, itemsTotal, feeTable)
   //折抵後至少留 COUPON_MIN_PAYABLE 元（0 元訂單無法走匯款流程）
   const applied = Math.max(Math.min(discount, itemsTotal + shippingFee - COUPON_MIN_PAYABLE), 0)
   return { itemsTotal, shippingFee, discount: applied, total: itemsTotal + shippingFee - applied }

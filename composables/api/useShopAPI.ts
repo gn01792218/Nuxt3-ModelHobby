@@ -2,6 +2,7 @@ import type { BatchEditListingRequest, BatchEditListingResult, BatchListingReque
 import useApiBase from "./useApiBase";
 import { pickFreshCache } from "~/utils/freshCache";
 import type { CartListingStatus } from "~/utils/cart";
+import type { ShippingFeeTable } from "~/data/shop";
 
 //公開商品列表（/api/shop/listings）的各個 key，「更多商品」可沿用其中任一份
 const LISTINGS_KEYS = ['shop-listings', 'sale-listings', 'shop-related-listings'] as const
@@ -167,7 +168,31 @@ export default () => {
     return result as CartListingStatus[] | null
   }
 
+  //公開：超商運費級距表。運費表元件在商品頁、條款、購物車、結帳都會用，同 key 共用進行中的請求、抓過就沿用；
+  //失敗時不跳通知（data 為 null，由各處顯示「運費載入失敗」），要拿最新費率（例如結帳頁重新載入）呼叫 refresh
+  function useShippingFeeTable() {
+    return useFetchApi<ShippingFeeTable>(`/api/shop/shipping-fees`, "get", undefined, {
+      key: 'shipping-fee-table',
+      silentError: true,
+      dedupe: 'defer',
+      getCachedData: (key: string, nuxtApp: any) => nuxtApp.payload.data[key] ?? nuxtApp.static.data[key],
+    })
+  }
+  //結帳頁用：每次載入都重抓最新費率（失敗回傳 null，跟商品資料一起顯示載入失敗）
+  async function getShippingFeeTable() {
+    const table = await fetchApiBase(`/api/shop/shipping-fees`, "get")
+    return table as ShippingFeeTable | null
+  }
+  //owner：修改運費級距表
+  async function updateShippingFeeTable(payload: ShippingFeeTable) {
+    const table = await fetchApiBase(`/api/shop/shipping-fees`, "put", payload)
+    return table as ShippingFeeTable | null
+  }
+
   return {
+    useShippingFeeTable,
+    getShippingFeeTable,
+    updateShippingFeeTable,
     getCartStatuses,
     getShopeeExportTemplateInfo,
     getShopeeExportTemplateFile,

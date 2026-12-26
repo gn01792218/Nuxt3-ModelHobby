@@ -8,6 +8,7 @@ import { lockListings } from '@/server/utils/shopListing'
 import { sendOrderMails } from '@/server/utils/orderMail'
 import { findActivePaymentInfo, lockPaymentAccountsShared } from '@/server/utils/paymentAccount'
 import { applyCouponInOrder, couponListingSelect, recordCouponRedemption } from '@/server/utils/coupon'
+import { loadShippingFeeTable } from '@/server/utils/shippingFee'
 import { getDiscountedUnitPrice, toCouponLine } from '~/utils/coupon'
 import { ModelStatus, Currency } from '~/types/model'
 import { SellingChannel } from '~/types/purchaseInfo'
@@ -186,10 +187,11 @@ export async function createOrder(user: { id: string, email?: string | null }, i
         if (!getAllowedShippingMethods(lines).includes(input.shippingMethod)) {
             throw createError({ statusCode: 400, message: '購物車裡有僅限面交的商品，只能選擇面交' })
         }
-        const { shippingFee } = calculateOrderAmounts(lines, input.shippingMethod)
+        const feeTable = await loadShippingFeeTable(tx)
+        const { shippingFee } = calculateOrderAmounts(lines, input.shippingMethod, feeTable)
         const couponLines = lines.map(({ listing, quantity }) => toCouponLine(listing, quantity))
         const applied = input.coupon ? await applyCouponInOrder(tx, user.id, input.coupon, couponLines, shippingFee) : null
-        const amounts = calculateOrderAmounts(lines, input.shippingMethod, applied?.discount ?? 0)
+        const amounts = calculateOrderAmounts(lines, input.shippingMethod, feeTable, applied?.discount ?? 0)
         if (amounts.total !== input.expectedTotal) {
             throw createError({ statusCode: 409, message: '商品價格、運費或優惠折抵有變動，請回結帳頁重新確認金額' })
         }

@@ -91,7 +91,7 @@
 - 商品描述插圖的清檔沿用 `useDescriptionImageCleanup`（規則見 [finish-info-description.md](finish-info-description.md)），刪除商品時也只刪編輯器上傳的描述圖。
 - 商品沒上傳實拍照時，顯示的是模型既有的完成照/主圖（直接引用 DB 路徑），不會另外複製上傳；這些共用圖片在任何商品流程都不能刪。
 - 僅限面交（`meetupOnly`）的商品頁不顯示超商運費表，改顯示一句面交取貨說明；下單須知傳 `meetup-only` 隱藏超商寄送專用的條目（運費與分箱、超商理賠、超商取貨期限、門市資訊、運送損壞）。新增超商專用的下單須知條目時同樣加上這個判斷；條款頁維持完整內容。
-- 下單須知 [components/Shop/OrderNotice.vue](../components/Shop/OrderNotice.vue) 與運費表 [components/Shop/ShippingFeeTable.vue](../components/Shop/ShippingFeeTable.vue) 是明細頁、條款頁、結帳頁共用的唯一來源，文案裡的數字從 `SHOP_RULES` 帶入；運費表文字顏色沿用外層，深色頁面與彈窗都能用。
+- 下單須知 [components/Shop/OrderNotice.vue](../components/Shop/OrderNotice.vue) 與運費表 [components/Shop/ShippingFeeTable.vue](../components/Shop/ShippingFeeTable.vue) 是明細頁、條款頁、結帳頁共用的唯一來源，文案裡的數字從 `SHOP_RULES` 帶入、運費表的費率取自後台運費設定（見「運費」）；運費表文字顏色沿用外層，深色頁面與彈窗都能用。
 - 服務條款內容 [components/Shop/TermsContent.vue](../components/Shop/TermsContent.vue) 由 `/terms` 與結帳頁的條款彈窗 [components/Shop/TermsModal.vue](../components/Shop/TermsModal.vue) 共用；結帳頁點「服務條款」開彈窗不離開頁面，按「我同意」會勾選同意框，彈窗裡的連結另開新分頁。
 
 ## 聯絡賣家
@@ -153,4 +153,8 @@
 - 建表 SQL 在 [prisma/sql/shop-orders.sql](../prisma/sql/shop-orders.sql)（含開啟 RLS），部署前先在 Supabase 執行。
 
 ## 運費
-- 費率表放 [data/shop.ts](../data/shop.ts) 的 `SHIPPING_FEE_TABLE`，計算用 [utils/shippingFee.ts](../utils/shippingFee.ts) 的 `getShippingFee`（面交免運、超商依商品總額級距整筆收一次），表格顯示用 `getShippingFeeRows`；超商調價只改設定檔。
+- 超商運費級距表由站長在後台「運費設定」（[pages/User/MyModel/ShippingFees.vue](../pages/User/MyModel/ShippingFees.vue)）維護，存在 `ShippingFeeSetting`（全站一筆，建表 SQL [prisma/sql/shipping-fees.sql](../prisma/sql/shipping-fees.sql)）；還沒存過時用 [data/shop.ts](../data/shop.ts) 的 `DEFAULT_SHIPPING_FEE_TABLE`。
+- 每家超商 1～`SHIPPING_FEE_LIMITS.maxTiers` 個級距、最後一級以上不限，兩家級距可以不同；檢查一律用 [utils/shippingFee.ts](../utils/shippingFee.ts) 的 `parseShippingFeeTable`（前端表單、owner API、讀資料庫共用）。
+- 計算用 `getShippingFee`（面交免運、超商依商品總額級距整筆收一次），級距表一律當參數傳入，不要在共用函式裡讀預設表；表格顯示用 `getShippingFeeRows`（兩家級距上限合併切區間），購物車的「起」用 `getMinCvsShippingFee`。
+- API：`GET /api/shop/shipping-fees` 公開、走公開快取；`PUT` 限 owner，成功後公開快取自動清除。讀取在 [server/utils/shippingFee.ts](../server/utils/shippingFee.ts)：下單與優惠試算用 `loadShippingFeeTable`／`findShippingFeeSetting` 直接讀資料庫，前台顯示用 `getPublicShippingFeeTable`。
+- 前台：運費表元件與購物車用 `useShopAPI` 的 `useShippingFeeTable`（SSR、同 key 共用，失敗不跳通知、顯示載入失敗）；結帳頁每次載入用 `getShippingFeeTable` 重抓，載入失敗不顯示表單。改價後已成立的訂單不變，結帳中的買家送出時金額不同會被 409 擋下重新確認。

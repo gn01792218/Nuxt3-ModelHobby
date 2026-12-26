@@ -14,8 +14,13 @@ export enum ShippingMethod {
     全家 = "全家",
 }
 
-// 超商運費依商品總額（申報價值）級距計算，整筆訂單收一次；超商調價時只改這裡
-export const SHIPPING_FEE_TABLE: Record<ShippingMethod.SEVEN_ELEVEN | ShippingMethod.全家, ShippingFeeTier[]> = {
+export type CvsShippingMethod = ShippingMethod.SEVEN_ELEVEN | ShippingMethod.全家
+export const CVS_SHIPPING_METHODS: CvsShippingMethod[] = [ShippingMethod.SEVEN_ELEVEN, ShippingMethod.全家]
+// 超商運費級距表：依商品總額（申報價值）級距計算，整筆訂單收一次
+export type ShippingFeeTable = Record<CvsShippingMethod, ShippingFeeTier[]>
+
+// 站長還沒在後台「運費設定」存過費率時用的預設表；實際費率存在資料庫（server/utils/shippingFee.ts）
+export const DEFAULT_SHIPPING_FEE_TABLE: ShippingFeeTable = {
     [ShippingMethod.SEVEN_ELEVEN]: [
         { maxAmount: 1000, fee: 60 },
         { maxAmount: 2000, fee: 70 },

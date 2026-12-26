@@ -37,7 +37,7 @@
             </PanelCard>
             <PanelCard class="space-y-3">
                 <div class="flex justify-between text-sm"><span class="text-steel-300">商品總額</span><span class="font-bold text-steel-50">NT$ {{ itemsTotal.toLocaleString('en-US') }}</span></div>
-                <p class="text-xs text-steel-300">運費於結帳時依取貨方式計算：面交免運；超商依商品總額 NT$ {{ minCvsFee }} 起，整筆訂單收一次。</p>
+                <p class="text-xs text-steel-300">運費於結帳時依取貨方式計算：面交免運；超商依商品總額{{ minCvsFeeText }}，整筆訂單收一次。</p>
                 <p v-if="hasMeetupOnly" class="text-xs text-earth-200">購物車有僅限面交的商品，整筆訂單只能選面交（{{ SHOP_RULES.meetupCity }}）。</p>
                 <UButton block size="lg" color="primary" icon="i-heroicons-credit-card" :label="user ? '前往結帳' : '登入後結帳'" :to="user ? '/shop/checkout' : getLoginRoute('/shop/checkout')" />
                 <p class="text-xs text-steel-300">一律以銀行轉帳付款，賣家確認入帳後才出貨或面交。</p>
@@ -48,12 +48,12 @@
 
 <script setup lang="ts">
 import useShopAPI from "~/composables/api/useShopAPI"
-import { SHIPPING_FEE_TABLE, SHOP_RULES } from "~/data/shop"
+import { SHOP_RULES } from "~/data/shop"
 import { MAX_ITEM_QUANTITY } from "~/utils/order"
 
 const { user } = useUser()
 const { loaded, setQuantity, remove } = useCart()
-const { useListings } = useShopAPI()
+const { useListings, useShippingFeeTable } = useShopAPI()
 //公開商品列表（與商店頁共用同一份資料）：只含上架中且還有剩餘數量的商品，購物車裡不在列表的就是買不到了
 const { data: listings, status } = useListings()
 
@@ -66,7 +66,9 @@ const { reconciled, notices: adjustedNotices, allUnavailable, checking } = useCa
 const lines = computed(() => reconciled.value.lines)
 const itemsTotal = computed(() => lines.value.reduce((sum, line) => sum + line.listing.price * line.quantity, 0))
 const hasMeetupOnly = computed(() => lines.value.some(line => line.listing.meetupOnly))
-const minCvsFee = Math.min(...Object.values(SHIPPING_FEE_TABLE).map(tiers => tiers[0].fee))
+const { data: feeTable } = useShippingFeeTable()
+//運費表載入失敗時只說依級距計算，不顯示起始金額
+const minCvsFeeText = computed(() => feeTable.value ? ` NT$ ${getMinCvsShippingFee(feeTable.value)} 起` : "級距")
 
 function quantityOptions(available: number) {
     return Array.from({ length: Math.min(available, MAX_ITEM_QUANTITY) }, (_, index) => ({ label: `${index + 1} 件`, value: index + 1 }))

@@ -237,6 +237,13 @@ model ShopeeExportSetting {
   priceRuleValue Float    @default(0)
   updatedAt      DateTime @updatedAt
 }
+// 超商運費級距表：全站只有一筆（id 固定為 1），tiers 存各超商的級距（格式與檢查見 utils/shippingFee.ts 的 parseShippingFeeTable）；沒有資料時用 data/shop.ts 的預設表
+// 公開讀取經 /api/shop/shipping-fees，寫入限 owner；資料表開啟 RLS 且不建 policy（建表 SQL：prisma/sql/shipping-fees.sql）
+model ShippingFeeSetting {
+  id        Int      @id @default(1)
+  tiers     Json
+  updatedAt DateTime @updatedAt
+}
 // 蝦皮批次上架範本檔（從賣家中心下載的空白 .xlsx，含賣場 ID）：全站只有一筆（id 固定為 1），讀寫限 owner
 // 資料表需開啟 RLS 且不建 policy，避免被 Supabase REST 以 anon key 讀取（新增資料表後執行 prisma/sql/enable-rls-all-tables.sql）
 model ShopeeExportTemplate {

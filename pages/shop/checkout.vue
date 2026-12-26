@@ -7,7 +7,7 @@
         <ShopCartAdjustedNotice v-if="ready && !checking && !loadFailed" v-model="adjustedNotices" class="mb-4" />
         <div v-if="!ready || checking" class="py-16 text-center text-steel-300">載入中…</div>
         <div v-else-if="loadFailed" class="py-16 text-center text-steel-300">
-            <p class="mb-4">商品資料載入失敗，請稍後再試。</p>
+            <p class="mb-4">商品或運費資料載入失敗，請稍後再試。</p>
             <UButton color="primary" label="重新載入" @click="loadData" />
         </div>
         <div v-else-if="!lines.length" class="py-16 text-center text-steel-300">
@@ -112,7 +112,8 @@
 <script setup lang="ts">
 import useOrderAPI from "~/composables/api/useOrderAPI"
 import useApiBase from "~/composables/api/useApiBase"
-import { CVS_STORE_SEARCH_LINKS, SHOP_RULES, ShippingMethod } from "~/data/shop"
+import useShopAPI from "~/composables/api/useShopAPI"
+import { CVS_STORE_SEARCH_LINKS, DEFAULT_SHIPPING_FEE_TABLE, SHOP_RULES, ShippingMethod, type ShippingFeeTable } from "~/data/shop"
 import type { CouponOption } from "~/types/coupon"
 import type { CheckoutRequest } from "~/types/order"
 import type { PublicListing } from "~/types/shop"
@@ -122,13 +123,15 @@ import {
     calculateOrderAmounts, getAllowedShippingMethods, isCvsShipping, parseCheckoutInput,
 } from "~/utils/order"
 
-// 結帳（限登入）：商品與價格每次進頁面都重抓最新的公開商品資料，送出時 server 會再重新計算一次，金額不同就擋下
+// 結帳（限登入）：商品、價格與運費級距表每次進頁面都重抓最新資料，送出時 server 會再重新計算一次，金額不同就擋下
 const { loaded, removeMany } = useCart()
 const { getCheckoutStatus, createOrder } = useOrderAPI()
 const { fetchApiBase } = useApiBase()
+const { getShippingFeeTable } = useShopAPI()
 const router = useRouter()
 
 const listings = ref<PublicListing[]>([])
+const feeTable = ref<ShippingFeeTable | null>(null)
 const checkoutStatus = ref<Awaited<ReturnType<typeof getCheckoutStatus>>>(null)
 const dataLoaded = ref(false)
 const loadFailed = ref(false)
@@ -137,10 +140,11 @@ const ready = computed(() => loaded.value && dataLoaded.value)
 async function loadData() {
     dataLoaded.value = false
     loadFailed.value = false
-    const [result, status] = await Promise.all([fetchApiBase(`/api/shop/listings`, 'get'), getCheckoutStatus()])
-    loadFailed.value = !result
+    const [result, status, fees] = await Promise.all([fetchApiBase(`/api/shop/listings`, 'get'), getCheckoutStatus(), getShippingFeeTable()])
+    loadFailed.value = !result || !fees
     listings.value = (result ?? []) as PublicListing[]
     checkoutStatus.value = status
+    feeTable.value = fees
     dataLoaded.value = true
 }
 onMounted(loadData)
@@ -173,7 +177,10 @@ const isCvs = computed(() => isCvsShipping(form.value.shippingMethod))
 const cartItems = computed(() => lines.value.map(line => ({ listingId: line.listing.id, quantity: line.quantity })))
 const coupon = ref<CouponOption | null>(null)
 const couponPending = ref(false)
-const amounts = computed(() => calculateOrderAmounts(lines.value.map(line => ({ unitPrice: line.listing.price, quantity: line.quantity })), form.value.shippingMethod, coupon.value?.discount ?? 0))
+//運費表載入失敗時整個表單不顯示（loadFailed），預設表只是讓型別不為 null，不會顯示給買家
+const amounts = computed(() => calculateOrderAmounts(
+    lines.value.map(line => ({ unitPrice: line.listing.price, quantity: line.quantity })), form.value.shippingMethod, feeTable.value ?? DEFAULT_SHIPPING_FEE_TABLE, coupon.value?.discount ?? 0,
+))
 
 const showNotice = ref(false)
 const formError = ref('')
