@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { OrderStatus } from '~/types/order'
-import { buildOrderMail, OrderMailEvent } from '~/utils/orderMail'
+import { buildOrderMail, buildPaymentInfoChangedMail, OrderMailEvent } from '~/utils/orderMail'
 import { buildOrder } from '../fixtures/orders'
 
 const paymentInfo = { bankCode: '822', bankName: '中國信託', accountNo: '123456789012', accountName: '王大明' }
@@ -28,5 +28,37 @@ describe('buildOrderMail', () => {
     const { text } = buildOrderMail(OrderMailEvent.追加運費, order, { orderUrl: '', paymentInfo })
     expect(text).toContain('需分 2 箱')
     expect(text).toContain('應匯金額：NT$ 60')
+  })
+})
+
+describe('收款帳號變更通知', () => {
+  const newInfo = { bankCode: '808', bankName: '玉山商業銀行', accountNo: '9876543210123', accountName: '王大明' }
+
+  it('買家收到新帳號與待匯金額，並提醒以訂單頁為準', () => {
+    const { subject, text } = buildOrderMail(OrderMailEvent.收款帳號更新, buildOrder(), { orderUrl: 'https://example.com/shop/order/1', paymentInfo: newInfo })
+    expect(subject).toContain('收款帳號已更新')
+    expect(text).toContain('9876543210123')
+    expect(text).toContain('應匯金額：NT$ 1,060')
+    expect(text).toContain('以訂單頁顯示的為準')
+  })
+  it('已付款後追加運費的訂單只要求補匯追加的金額', () => {
+    const order = buildOrder({ status: OrderStatus.待出貨, extraShippingFee: 60, extraFeePaid: false, total: 1120 })
+    const { text } = buildOrderMail(OrderMailEvent.收款帳號更新, order, { orderUrl: '', paymentInfo: newInfo })
+    expect(text).toContain('應匯金額：NT$ 60')
+  })
+  it('站長通知信只寫帳號末四碼，不寫完整帳號', () => {
+    const { text } = buildPaymentInfoChangedMail(paymentInfo, newInfo, { changedAt: new Date('2026-12-26T04:00:00Z'), notifiedOrders: 2, settingUrl: 'https://example.com/User/MyModel/Shop' })
+    expect(text).toContain('末四碼 9012')
+    expect(text).toContain('末四碼 0123')
+    expect(text).not.toContain('9876543210123')
+    expect(text).not.toContain('123456789012')
+    expect(text).toContain('2 筆待匯款訂單')
+    expect(text).toContain('2026/12/26 12:00')
+  })
+  it('清除設定時修改後顯示未設定', () => {
+    const empty = { bankCode: '', bankName: '', accountNo: '', accountName: '' }
+    const { text } = buildPaymentInfoChangedMail(paymentInfo, empty, { changedAt: new Date(), notifiedOrders: 0, settingUrl: '' })
+    expect(text).toContain('修改後：（未設定）')
+    expect(text).not.toContain('待匯款訂單')
   })
 })

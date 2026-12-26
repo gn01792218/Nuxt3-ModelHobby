@@ -17,10 +17,10 @@
 <script setup lang="ts">
 import type { ShopPaymentInfo } from "~/types/order"
 
-// 待匯款訂單的收款帳號（只在下單者本人的訂單頁顯示），帳號與金額可複製
+// 待匯款訂單的收款帳號（只在下單者本人的訂單頁顯示），帳號與金額可複製；站長設定收款帳號時也用來預覽買家看到的樣子
 const props = defineProps<{
     info: ShopPaymentInfo
-    amount: number
+    amount?: number //不傳時不顯示應匯金額（例如站長設定時的預覽）
     deadline?: string | null
 }>()
 const { sendToast } = useMyToast()
@@ -28,7 +28,7 @@ const rows = computed(() => [
     { label: '銀行', value: `${props.info.bankCode} ${props.info.bankName}`, copy: props.info.bankCode },
     { label: '帳號', value: props.info.accountNo, copy: props.info.accountNo },
     { label: '戶名', value: props.info.accountName, copy: '' },
-    { label: '應匯金額', value: `NT$ ${props.amount.toLocaleString('en-US')}`, copy: String(props.amount) },
+    ...(props.amount === undefined ? [] : [{ label: '應匯金額', value: `NT$ ${props.amount.toLocaleString('en-US')}`, copy: String(props.amount) }]),
 ])
 async function copy(text: string) {
     try {

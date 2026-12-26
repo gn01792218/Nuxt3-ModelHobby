@@ -1,4 +1,4 @@
-import type { AdminOrder, CheckoutRequest, Order, OrderActionRequest, OrderDetailResponse, ShopPaymentInfo } from "~/types/order";
+import type { AdminOrder, CheckoutRequest, Order, OrderActionRequest, OrderDetailResponse, PaymentInfoSetting, ShopPaymentInfo } from "~/types/order";
 import useApiBase from "./useApiBase";
 
 // 購物車結帳與訂單：訂單含收件人個資，一律在瀏覽器端抓（不走 SSR）
@@ -33,7 +33,7 @@ export default () => {
 
   //站長：收款帳號
   async function getPaymentInfo() {
-    return await fetchApiBase(`/api/shop/payment-info`, "get") as ShopPaymentInfo | null
+    return await fetchApiBase(`/api/shop/payment-info`, "get") as PaymentInfoSetting | null
   }
   async function updatePaymentInfo(payload: ShopPaymentInfo) {
     return await fetchApiBase(`/api/shop/payment-info`, "put", payload) as ShopPaymentInfo | null

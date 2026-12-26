@@ -129,9 +129,13 @@
 - 買家訂單頁顯示收款帳號 [PaymentInfoCard.vue](../components/Shop/Order/PaymentInfoCard.vue)，回報匯款／補匯用 [TransferReportModal.vue](../components/Shop/Order/TransferReportModal.vue)（檢查用 `parseTransferReport`）；狀態說明用 `getBuyerOrderHint`。
 - 站長訂單管理依「待處理／待付款／已出貨／已完成／取消／退款／全部」分頁（分頁與搜尋關鍵字同步到網址 `tab`、`q`），卡片 [AdminCard.vue](../components/Shop/Order/AdminCard.vue) 個資預設遮罩；所有站長動作共用 [AdminActionModal.vue](../components/Shop/Order/AdminActionModal.vue)（依動作顯示說明與欄位），商品同時掛蝦皮時在確認入帳與退款提醒調整蝦皮庫存。
 - 收款帳號存 `ShopPaymentInfo`（全站一筆、id 固定 1），在上架管理「上架基礎設置 → 收款帳號」編輯（[components/Shop/PaymentInfoModal.vue](../components/Shop/PaymentInfoModal.vue)），整理與檢查用 [utils/shopPaymentInfo.ts](../utils/shopPaymentInfo.ts)；四個欄位都填（`isPaymentInfoConfigured`）才能下單。
+  - 銀行只能從 [data/banks.ts](../data/banks.ts) 的清單選（財金資訊公司公開的參加機構清單，只收銀行與中華郵政，檔頭註明來源與整理日期，銀行合併或新設時照來源更新）；銀行名稱一律由 server 依代碼帶入（`resolvePaymentInfo`），不採用前端送來的名稱。已存的代碼不在清單時，編輯時要求重新選。
+  - 帳號位數跟該銀行常見位數不同時只提醒、不擋儲存（`getAccountLengthHint`，位數存在清單的 `accountLengths`）；沒有官方資料，只列有把握的銀行，沒列的不提醒。
+  - 儲存前先預覽買家看到的匯款資訊（沿用 `PaymentInfoCard`），並顯示目前待匯款訂單數；有變更時儲存成功後提醒站長轉 1 元測試。
+  - 買家匯款用得到的欄位（代碼、帳號、戶名，`isSamePaymentInfo`）有變更時，寄 `buildPaymentInfoChangedMail` 給站長（帳號只寫末四碼），並寄 `OrderMailEvent.收款帳號更新` 給待匯款訂單（`pendingTransferOrderWhere`）的買家；清除設定時不通知買家。
 - API（訂單相關回應一律 `Cache-Control: no-store`）：
   - 登入者：`GET /api/shop/checkout-status`（只回收款帳號是否設定的布林值與待付款訂單數）、`POST /api/shop/orders`（建立訂單）、`GET /api/shop/orders`（本人訂單）、`GET /api/shop/orders/[orderNo]`（本人訂單明細，待匯款時附收款帳號）、`POST /api/shop/orders/[orderNo]/action`（買家動作）。userId 與通知信 Email 一律取自登入 token，查詢都加上 `userId` 條件，別人的訂單回 404。
-  - 站長：`GET /api/shop/admin/orders`、`POST /api/shop/admin/orders/[orderNo]/action`、`GET`/`PUT /api/shop/payment-info`，第一行呼叫 `requireOwner`。
+  - 站長：`GET /api/shop/admin/orders`、`POST /api/shop/admin/orders/[orderNo]/action`、`GET`/`PUT /api/shop/payment-info`（GET 另回待匯款訂單數），第一行呼叫 `requireOwner`。
   - 訂單編號 `formatOrderNo`（日期＋8 碼隨機碼，server 用 `crypto` 產生），路由參數用 `isValidOrderNo` 驗證。
   - 濫用防護：建立訂單與訂單動作有頻率限制（[server/utils/memberRateLimit.ts](../server/utils/memberRateLimit.ts)），每人同時最多 `MAX_PENDING_ORDERS` 筆待付款訂單。
 - 通知信：Gmail SMTP（環境變數 `GMAIL_USER`、`GMAIL_APP_PASSWORD`，放 server 端 runtimeConfig；沒設定就不寄，訂單照常運作），寄送在 [server/utils/orderMail.ts](../server/utils/orderMail.ts)，內容在 [utils/orderMail.ts](../utils/orderMail.ts) 的 `buildOrderMail`（純文字、主旨去掉換行）。哪個動作寄給誰見 `ACTION_MAILS`；買家的信只寄到下單帳號的 Email，站長的信寄到 `OWNER_EMAIL`；寄信失敗只記錄錯誤，不影響訂單操作；SMTP 連線設短逾時，整批寄信最多等幾秒就先回應 API，避免 serverless 函式逾時讓買家以為下單失敗而重送。

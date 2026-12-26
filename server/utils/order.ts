@@ -64,6 +64,14 @@ export async function requireUser(event: H3Event) {
     return user
 }
 
+// 進行中且待匯款（含待補運費）的訂單，條件與 isOrderOpen && needsTransfer 相同；收款帳號變更時用來通知這些訂單的買家
+export const pendingTransferOrderWhere: Prisma.OrderWhereInput = {
+    OR: [
+        { status: OrderStatus.待付款 },
+        { extraFeePaid: false, status: { notIn: [OrderStatus.已完成, OrderStatus.已取消, OrderStatus.已退款] } },
+    ],
+}
+
 // 訂單明細回應：待匯款（含待補運費）時才附上收款帳號
 export async function getOrderDetailResponse(orderNo: string, userId: string) {
     const [order, paymentInfo] = await prisma.$transaction([

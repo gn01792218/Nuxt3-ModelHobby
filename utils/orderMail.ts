@@ -1,6 +1,7 @@
 import { SHOP_RULES } from "~/data/shop"
 import { OrderStatus, type Order, type ShopPaymentInfo } from "~/types/order"
 import { formatOrderTime, getOrderStatusLabel, isCvsShipping } from "./order"
+import { isPaymentInfoConfigured, maskAccountNo } from "./shopPaymentInfo"
 
 // 訂單通知信的內容（純文字，不輸出 HTML，避免買家填的文字被當成 HTML）；寄送在 server/utils/orderMail.ts
 export enum OrderMailEvent {
@@ -17,6 +18,7 @@ export enum OrderMailEvent {
   追加運費 = 'extra-fee',
   站長收到補匯回報 = 'owner-extra-fee-reported',
   站長買家確認收貨 = 'owner-completed',
+  收款帳號更新 = 'payment-info-updated',
 }
 
 type MailOrder = Pick<Order, 'orderNo' | 'status' | 'itemsTotal' | 'shippingFee' | 'extraShippingFee' | 'extraFeeNote' | 'total' | 'receiverName'
@@ -70,6 +72,12 @@ function paymentBlock(info: ShopPaymentInfo | null | undefined, amount: number, 
     ...(deadline ? [`匯款期限：${formatTime(deadline)}（逾期未回報匯款，訂單會自動取消）`] : []),
     '匯款後請到訂單頁回報匯款帳號末五碼與匯款時間。',
   ]
+}
+
+// 待匯款訂單要匯的金額與期限：待付款匯總額（有期限），已付款後追加運費只匯追加的金額
+function pendingPaymentBlock(info: ShopPaymentInfo | null | undefined, order: MailOrder): string[] {
+  const unpaid = order.status === OrderStatus.待付款
+  return paymentBlock(info, unpaid ? order.total : order.extraShippingFee, unpaid ? order.expiresAt : null)
 }
 
 export function buildOrderMail(event: OrderMailEvent, order: MailOrder, context: OrderMailContext): { subject: string, text: string } {
@@ -151,11 +159,42 @@ export function buildOrderMail(event: OrderMailEvent, order: MailOrder, context:
           ? '追加運費已併入應付總額，匯款期限重新計算。'
           : '請補匯追加運費後到訂單頁回報，補足前無法出貨；不同意可聯絡賣家取消訂單並全額退款。',
         '',
-        ...paymentBlock(context.paymentInfo, order.status === OrderStatus.待付款 ? order.total : order.extraShippingFee, order.status === OrderStatus.待付款 ? order.expiresAt : null),
+        ...pendingPaymentBlock(context.paymentInfo, order),
+      ])
+    case OrderMailEvent.收款帳號更新:
+      return body('收款帳號已更新', [
+        '賣家已更新收款帳號，尚未匯款的話請匯到以下帳戶；帳號以訂單頁顯示的為準。',
+        '如果已經匯到先前的帳戶，請照常到訂單頁回報，並聯絡賣家確認。',
+        '',
+        ...pendingPaymentBlock(context.paymentInfo, order),
       ])
     case OrderMailEvent.站長收到補匯回報:
       return ownerBody('買家已回報補匯運費', [`追加運費：${money(order.extraShippingFee)}`])
     case OrderMailEvent.站長買家確認收貨:
       return ownerBody('買家已確認收貨', ['訂單已完成。'])
+  }
+}
+
+// 收款帳號變更時寄給站長的通知（帳號只寫末四碼）：站長登入被盜、帳號被改掉時能馬上發現
+export function buildPaymentInfoChangedMail(
+  before: ShopPaymentInfo,
+  after: ShopPaymentInfo,
+  context: { changedAt: Date, notifiedOrders: number, settingUrl: string },
+): { subject: string, text: string } {
+  const describe = (info: ShopPaymentInfo) => isPaymentInfoConfigured(info)
+    ? `${info.bankCode} ${oneLine(info.bankName)}，帳號${maskAccountNo(info.accountNo)}，戶名 ${oneLine(info.accountName)}`
+    : '（未設定）'
+  return {
+    subject: '【模時間站長】收款帳號已變更',
+    text: [
+      `收款帳號在 ${formatTime(context.changedAt)} 被修改。`,
+      '',
+      `修改前：${describe(before)}`,
+      `修改後：${describe(after)}`,
+      ...(context.notifiedOrders ? ['', `已寄信通知 ${context.notifiedOrders} 筆待匯款訂單的買家改匯到新帳號。`] : []),
+      '',
+      '如果不是你本人修改的，請立刻登入改回正確帳號並更換密碼。',
+      `設定頁面：${context.settingUrl}`,
+    ].join('\n'),
   }
 }

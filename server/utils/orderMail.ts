@@ -25,6 +25,19 @@ function getTransporter() {
     return transporter
 }
 
+// 最多等 MAIL_WAIT_MS，逾時就先讓 API 回應（寄信本身照常在背景繼續）
+async function waitForMail(task: Promise<void>, label: string) {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const timeout = new Promise<void>((resolve) => {
+        timer = setTimeout(() => {
+            console.error('[orderMail] 寄送通知信逾時，先回應請求', label)
+            resolve()
+        }, MAIL_WAIT_MS)
+    })
+    await Promise.race([task, timeout])
+    clearTimeout(timer)
+}
+
 const OWNER_EVENTS = new Set([
     OrderMailEvent.站長新訂單,
     OrderMailEvent.站長收到匯款回報,
@@ -33,22 +46,14 @@ const OWNER_EVENTS = new Set([
     OrderMailEvent.站長買家確認收貨,
 ])
 // 內文要附收款帳號的事件
-const PAYMENT_EVENTS = new Set([OrderMailEvent.下單, OrderMailEvent.追加運費])
+const PAYMENT_EVENTS = new Set([OrderMailEvent.下單, OrderMailEvent.追加運費, OrderMailEvent.收款帳號更新])
 
 type MailOrder = Parameters<typeof buildOrderMail>[1] & Pick<Order, 'receiverEmail'>
 
 export async function sendOrderMails(events: OrderMailEvent[], order: MailOrder) {
     const mailer = getTransporter()
     if (!mailer || !events.length) return
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const timeout = new Promise<void>((resolve) => {
-        timer = setTimeout(() => {
-            console.error('[orderMail] 寄送通知信逾時，先回應請求', order.orderNo)
-            resolve()
-        }, MAIL_WAIT_MS)
-    })
-    await Promise.race([deliver(mailer, events, order), timeout])
-    clearTimeout(timer)
+    await waitForMail(deliver(mailer, events, order), order.orderNo)
 }
 
 async function deliver(mailer: Transporter, events: OrderMailEvent[], order: MailOrder) {
@@ -74,4 +79,15 @@ async function deliver(mailer: Transporter, events: OrderMailEvent[], order: Mai
     catch (error) {
         console.error('[orderMail] 寄送通知信失敗', error)
     }
+}
+
+// 寄給站長的系統通知（例如收款帳號變更），收件者固定是 runtimeConfig 的 ownerEmail；失敗只記錄錯誤
+export async function sendOwnerMail(mail: { subject: string, text: string }) {
+    const mailer = getTransporter()
+    const { gmailUser, ownerEmail } = useRuntimeConfig()
+    if (!mailer || !ownerEmail) return
+    const task = mailer.sendMail({ from: `模時間 <${gmailUser}>`, to: ownerEmail as string, subject: mail.subject, text: mail.text })
+        .then(() => undefined)
+        .catch((error) => { console.error('[orderMail] 寄送站長通知信失敗', error) })
+    await waitForMail(task, mail.subject)
 }

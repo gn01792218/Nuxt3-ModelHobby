@@ -112,6 +112,12 @@ export declare interface ShopPaymentInfo {
     accountName: string
 }
 
+// 站長讀取收款帳號設定：附上目前待匯款（含待補運費）的訂單數
+export declare interface PaymentInfoSetting {
+    info: ShopPaymentInfo
+    pendingTransferOrders: number
+}
+
 // 訂單明細 API：待匯款（含待補運費）時才帶收款帳號
 export declare interface OrderDetailResponse {
     order: Order
