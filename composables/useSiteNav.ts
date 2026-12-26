@@ -7,6 +7,11 @@ export interface SiteNavItem {
   authority: Authority
 }
 
+export interface SiteNavGroup {
+  label: string
+  items: SiteNavItem[]
+}
+
 // 頁首主選單：所有人都看得到的項目；MEMBER 項目未登入時隱藏、SUPER 項目只有站長看得到
 const MAIN_NAVS: SiteNavItem[] = [
   { label: '首頁', to: '/', icon: 'i-heroicons-home-solid', authority: Authority.All },
@@ -20,12 +25,31 @@ const CART_NAV: SiteNavItem = { label: '購物車', to: '/shop/cart', icon: 'i-h
 const MEMBER_LINKS: SiteNavItem[] = [
   { label: '我的收藏', to: '/User/WishList', icon: 'i-heroicons-heart-solid', authority: Authority.MEMBER },
   { label: '我的訂單', to: '/User/Orders', icon: 'i-heroicons-receipt-percent-solid', authority: Authority.MEMBER },
-  { label: '我的模型', to: '/User/MyModel', icon: 'i-heroicons-cube-solid', authority: Authority.SUPER },
-  { label: '上架管理', to: '/User/MyModel/Shop', icon: 'i-heroicons-building-storefront-solid', authority: Authority.SUPER },
-  { label: '訂單管理', to: '/User/MyModel/Orders', icon: 'i-heroicons-clipboard-document-list-solid', authority: Authority.SUPER },
-  { label: '圖片清理', to: '/User/MyModel/ImageCleanup', icon: 'i-heroicons-photo-solid', authority: Authority.SUPER },
-  { label: '浮水印設定', to: '/User/MyModel/Watermark', icon: 'i-heroicons-sparkles-solid', authority: Authority.SUPER },
-  { label: '模型選項設定', to: '/User/MyModel/ModelOptions', icon: 'i-heroicons-tag-solid', authority: Authority.SUPER },
+]
+
+// 站長後台頁面（分組）：頁首「後台」選單與後台頁面的側邊欄共用
+const OWNER_NAV_GROUPS: SiteNavGroup[] = [
+  {
+    label: '模型',
+    items: [
+      { label: '我的模型', to: '/User/MyModel', icon: 'i-heroicons-cube-solid', authority: Authority.SUPER },
+      { label: '模型選項設定', to: '/User/MyModel/ModelOptions', icon: 'i-heroicons-tag-solid', authority: Authority.SUPER },
+    ],
+  },
+  {
+    label: '商店',
+    items: [
+      { label: '上架管理', to: '/User/MyModel/Shop', icon: 'i-heroicons-building-storefront-solid', authority: Authority.SUPER },
+      { label: '訂單管理', to: '/User/MyModel/Orders', icon: 'i-heroicons-clipboard-document-list-solid', authority: Authority.SUPER },
+      { label: '浮水印設定', to: '/User/MyModel/Watermark', icon: 'i-heroicons-sparkles-solid', authority: Authority.SUPER },
+    ],
+  },
+  {
+    label: '工具',
+    items: [
+      { label: '圖片清理', to: '/User/MyModel/ImageCleanup', icon: 'i-heroicons-photo-solid', authority: Authority.SUPER },
+    ],
+  },
 ]
 
 // 頁首導覽資料與「目前頁面」判斷：網址跟項目完全相同才亮，進到子頁面（例如商品詳細頁）時都不亮
@@ -42,14 +66,19 @@ export default () => {
 
   const mainNavs = computed(() => MAIN_NAVS.filter(isVisible))
   const memberLinks = computed(() => MEMBER_LINKS.filter(isVisible))
+  const ownerNavGroups = computed(() => OWNER_NAV_GROUPS
+    .map(group => ({ ...group, items: group.items.filter(isVisible) }))
+    .filter(group => group.items.length))
+  const ownerLinks = computed(() => ownerNavGroups.value.flatMap(group => group.items))
   const activePath = computed(() =>
-    findActiveNavPath([...mainNavs.value, CART_NAV, ...memberLinks.value].map(item => item.to), route.path),
+    findActiveNavPath([...mainNavs.value, CART_NAV, ...memberLinks.value, ...ownerLinks.value].map(item => item.to), route.path),
   )
   function isActive(to: string) {
     return activePath.value === to
   }
-  // 目前頁面在頭像選單裡時，頭像按鈕也要亮，讓使用者知道自己在哪一區
+  // 目前頁面在頭像選單／後台選單裡時，該選單的按鈕也要亮，讓使用者知道自己在哪一區
   const isMemberActive = computed(() => memberLinks.value.some(link => isActive(link.to)))
+  const isOwnerActive = computed(() => ownerLinks.value.some(link => isActive(link.to)))
 
-  return { mainNavs, cartNav: CART_NAV, memberLinks, isActive, isMemberActive }
+  return { mainNavs, cartNav: CART_NAV, memberLinks, ownerNavGroups, isActive, isMemberActive, isOwnerActive }
 }
