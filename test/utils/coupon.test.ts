@@ -116,13 +116,19 @@ describe('期間與次數', () => {
 describe('顯示文字', () => {
   it('折扣方式', () => {
     expect(describeCouponRule(rule())).toBe(`折 ${formatNtd(100)}`)
-    expect(describeCouponRule(rule({ discountType: CouponDiscountType.百分比折扣, discountValue: 10, maxDiscount: 300 }))).toBe(`打 9 折（最多折 ${formatNtd(300)}）`)
+    expect(describeCouponRule(rule({ discountType: CouponDiscountType.百分比折扣, discountValue: 10, maxDiscount: 300 }))).toBe('打 9 折')
     expect(describeCouponRule(rule({ discountType: CouponDiscountType.免運費 }))).toBe('免運費')
     expect(formatPercentOff(15)).toBe('85 折')
   })
   it('使用條件', () => {
     const conditions = describeCouponConditions({ ...rule({ minSpend: 1000, scope: { ...EMPTY_COUPON_SCOPE, brands: ['萬代_BANDAI'] } }), perUserLimit: 1, totalLimit: 20 })
     expect(conditions).toEqual([`適用商品滿 ${formatNtd(1000)}`, '限品牌：萬代_BANDAI', '每人限用 1 次', '限量 20 張'])
+  })
+  it('百分比折扣的折抵上限列在條件最前面，其他折扣方式不列', () => {
+    const percent = describeCouponConditions({ ...rule({ discountType: CouponDiscountType.百分比折扣, discountValue: 10, maxDiscount: 300, minSpend: 500 }), perUserLimit: null, totalLimit: null })
+    expect(percent).toEqual([`最多折 ${formatNtd(300)}`, `商品滿 ${formatNtd(500)}`])
+    const amount = describeCouponConditions({ ...rule({ maxDiscount: 300 }), perUserLimit: null, totalLimit: null })
+    expect(amount).not.toContain(`最多折 ${formatNtd(300)}`)
   })
 })
 

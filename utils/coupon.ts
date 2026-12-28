@@ -129,10 +129,11 @@ export function formatPercentOff(percentOff: number): string {
     return rest % 10 === 0 ? `${rest / 10} 折` : `${rest} 折`
 }
 
-export function describeCouponRule(rule: Pick<CouponRule, 'discountType' | 'discountValue' | 'maxDiscount'>): string {
+// 優惠內容（票根的大字，要短）：百分比折扣的折抵上限放在 describeCouponConditions
+export function describeCouponRule(rule: Pick<CouponRule, 'discountType' | 'discountValue'>): string {
     switch (rule.discountType) {
         case CouponDiscountType.折抵金額: return `折 ${formatNtd(rule.discountValue)}`
-        case CouponDiscountType.百分比折扣: return `打 ${formatPercentOff(rule.discountValue)}${rule.maxDiscount ? `（最多折 ${formatNtd(rule.maxDiscount)}）` : ''}`
+        case CouponDiscountType.百分比折扣: return `打 ${formatPercentOff(rule.discountValue)}`
         case CouponDiscountType.免運費: return '免運費'
         default: return ''
     }
@@ -142,6 +143,7 @@ export function describeCouponRule(rule: Pick<CouponRule, 'discountType' | 'disc
 export function describeCouponConditions(coupon: CouponRule & Pick<CouponLimits, 'perUserLimit' | 'totalLimit'>): string[] {
     const { scope } = coupon
     const conditions: string[] = []
+    if (coupon.discountType === CouponDiscountType.百分比折扣 && coupon.maxDiscount) conditions.push(`最多折 ${formatNtd(coupon.maxDiscount)}`)
     if (coupon.minSpend > 0) conditions.push(`${isCouponScopeAll(scope) ? '商品' : '適用商品'}滿 ${formatNtd(coupon.minSpend)}`)
     if (scope.listingIds.length) conditions.push('限指定商品')
     if (scope.brands.length) conditions.push(`限品牌：${scope.brands.join('、')}`)

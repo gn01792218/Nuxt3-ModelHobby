@@ -108,8 +108,8 @@ export declare interface CouponSummary {
     title: string
     description: string
     distribution: CouponDistribution
-    ruleText: string //例如「折 NT$100」「打 9 折（最多折 NT$200）」「免運費」
-    conditions: string[] //例如「適用商品滿 NT$1,000」「限品牌：萬代」「每人限用 1 次」
+    ruleText: string //例如「折 NT$100」「打 9 折」「免運費」（折抵上限列在 conditions）
+    conditions: string[] //例如「最多折 NT$200」「適用商品滿 NT$1,000」「限品牌：萬代」「每人限用 1 次」
     startsAt: string | null
     endsAt: string | null
 }
