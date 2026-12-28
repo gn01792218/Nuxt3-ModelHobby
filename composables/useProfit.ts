@@ -16,6 +16,17 @@ export default () => {
   function getUnitCostTWD(purchaseInfo: CostSource) {
     return toTWD(purchaseInfo.currency, Number(purchaseInfo.price) || 0, 1, purchaseInfo.exchangeRate) + getExtraCostTWD(purchaseInfo.extraCosts)
   }
+  // 單件成本的組成（台幣、未取整）：第一項是購買單價，後面依序是每筆追加金額（帶名稱）；上架畫面顯示「購買單價 1,000 ＋ 蝕刻片 250」用
+  function getUnitCostItems(purchaseInfo: CostSource) {
+    return [
+      { name: '購買單價', amount: toTWD(purchaseInfo.currency, Number(purchaseInfo.price) || 0, 1, purchaseInfo.exchangeRate) },
+      ...(purchaseInfo.extraCosts ?? []).map(cost => ({ name: cost.name, amount: toTWD(cost.currency, Number(cost.price) || 0, 1, cost.exchangeRate) })),
+    ]
+  }
+  // 只要金額的版本：表單與卡片顯示「1,000 ＋ 250 ＝ NT$ 1,250」用
+  function getUnitCostParts(purchaseInfo: CostSource) {
+    return getUnitCostItems(purchaseInfo).map(item => item.amount)
+  }
   function getProfit(purchaseInfo: PurchaseInfo, withAmount = false) {
     const unitCostTWD = getUnitCostTWD(purchaseInfo)
     if (!unitCostTWD || !purchaseInfo.sellingPrice) return null
@@ -44,6 +55,8 @@ export default () => {
     //methods
     getExtraCostTWD,
     getUnitCostTWD,
+    getUnitCostItems,
+    getUnitCostParts,
     getProfit,
     getModelSoldProfit,
     profitText,

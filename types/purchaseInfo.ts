@@ -57,7 +57,7 @@ export declare interface UpdatePurchaseInfoRequest{
     currency?:Currency,
     price?:number,
     exchangeRate?:number|null,
-    sellingPrice:number,
+    sellingPrice?:number,
     sellingCurrency?:Currency,
     sellingExchangeRate?:number|null,
     amount?:number,

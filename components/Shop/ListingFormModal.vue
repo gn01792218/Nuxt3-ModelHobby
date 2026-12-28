@@ -17,7 +17,7 @@
             </MyFormGroup>
             <MyFormGroup label="售價（台幣）">
                 <MyInput v-model="form.price" type="number" placeholder="售價" />
-                <p v-if="purchasePriceTWD !== null" class="mt-1 text-xs text-steel-600 dark:text-steel-300">購買成本：約 {{ formatRoundedTWD(purchasePriceTWD) }} / 件</p>
+                <p class="mt-1 text-xs text-steel-600 dark:text-steel-300"><ShopPurchaseCostHint :purchase-info-id="source.purchaseInfo.id" /></p>
             </MyFormGroup>
             <MyFormGroup :label="`數量（最多 ${source.purchaseInfo.amount}）`">
                 <MyInput v-model="form.quantity" type="number" placeholder="數量" />
@@ -68,7 +68,6 @@ import useShopAPI from "~/composables/api/useShopAPI"
 import { ListingStatus, SalesPlatform, type Listing, type ListingFormRequest, type ListingFormSource } from "~/types/shop"
 import { StorageBucket } from "~/types/storage"
 import { getStatusLabel } from "~/utils/modelStatus"
-import { formatRoundedTWD } from "~/utils/currency"
 import useWatermarkImageList from "~/composables/useWatermarkImageList"
 
 const props = defineProps<{
@@ -92,9 +91,6 @@ const statusOptions = computed(() => [
     ...(props.source.listing?.status === ListingStatus.已售完 ? [{ value: ListingStatus.已售完, label: '已售完' }] : []),
 ])
 
-//售價欄下方提示該購買紀錄的單件購買成本（含追加金額，換算台幣、四捨五入）
-const { getPurchaseUnitPriceTWD } = usePurchaseUnitPrice()
-const purchasePriceTWD = computed(() => getPurchaseUnitPriceTWD(props.source.purchaseInfo.id))
 const form = ref<ListingFormRequest>(buildForm())
 
 //蝦皮售價：輸入框保留字串，留空代表依加價規則計算；提示文字顯示依目前售價算出的蝦皮售價

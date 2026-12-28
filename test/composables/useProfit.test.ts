@@ -48,6 +48,19 @@ describe('useProfit', () => {
       expect(getUnitCostTWD(createPurchaseInfo({ price: 1000 }))).toBe(1000)
     })
 
+    it('getUnitCostParts 依序回傳購買單價與各筆追加金額（台幣）', () => {
+      const { getUnitCostParts } = useProfit()
+      const info = createPurchaseInfo({ price: 100, currency: Currency.RMB, exchangeRate: 4, extraCosts: [{ name: '蝕刻片', price: 250, currency: Currency.TW }] })
+      expect(getUnitCostParts(info)).toEqual([400, 250])
+      expect(getUnitCostParts(createPurchaseInfo({ price: 100 }))).toEqual([100])
+    })
+
+    it('getUnitCostItems 帶名稱：購買單價在前，追加金額依序在後', () => {
+      const { getUnitCostItems } = useProfit()
+      const info = createPurchaseInfo({ price: 1000, extraCosts: [{ name: '蝕刻片', price: 250, currency: Currency.TW }, { name: '木甲板', price: 150, currency: Currency.TW }] })
+      expect(getUnitCostItems(info)).toEqual([{ name: '購買單價', amount: 1000 }, { name: '蝕刻片', amount: 250 }, { name: '木甲板', amount: 150 }])
+    })
+
     it('金額沒填的追加金額以 0 計', () => {
       const { getUnitCostTWD } = useProfit()
       expect(getUnitCostTWD(createPurchaseInfo({ price: 100, extraCosts: [{ name: '未填', price: null, currency: Currency.TW }] }))).toBe(100)

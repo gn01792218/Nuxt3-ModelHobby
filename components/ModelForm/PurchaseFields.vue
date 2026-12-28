@@ -8,6 +8,7 @@
         </MyFormGroup>
         <MyFormGroup label="購買單價">
             <MyInput v-model="form.price" type="number" placeholder="購買單價" />
+            <ModelFormTwdHint :price="form.price" :currency="form.currency" :exchange-rate="form.exchangeRate" />
         </MyFormGroup>
         <MyFormGroup label="幣種">
             <MySelect v-model="form.currency" :options="CURRENCY_OPTIONS" option-attribute="label" value-attribute="value" />
@@ -32,6 +33,7 @@
     <FormSection title="賣出" hint="還沒賣出可以先不填">
         <MyFormGroup label="賣出單價">
             <MyInput v-model="form.sellingPrice" type="number" placeholder="賣出單價" />
+            <ModelFormTwdHint :price="form.sellingPrice" :currency="form.sellingCurrency" :exchange-rate="form.sellingExchangeRate" />
         </MyFormGroup>
         <MyFormGroup label="幣種">
             <MySelect v-model="form.sellingCurrency" :options="CURRENCY_OPTIONS" option-attribute="label" value-attribute="value" />

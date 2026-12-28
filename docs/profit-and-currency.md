@@ -3,9 +3,11 @@
 - 換算成台幣一律呼叫 [composables/useExchange.ts](../composables/useExchange.ts) 的 `toTWD`，不要自己寫換算公式或寫死匯率。可傳入自訂匯率，只在幣種為人民幣時生效，留空（含清空的數字欄位）或不是正數時用預設匯率。
 - 購買紀錄的成本 = 購買單價 + 追加金額（`PurchaseInfoExtraCost`，例如後來加買的蝕刻片、木甲板，不另開模型也不拆購買紀錄）：
   - 追加金額以每件計，各自可選幣種與匯率，加總後乘上數量。
-  - 單件成本一律用 `useProfit` 的 `getUnitCostTWD`（追加金額加總是 `getExtraCostTWD`），毛利、統計區總花費、購買紀錄卡片、上架售價提示與售價規則都用它，不要只讀 `price`；總成本不存資料庫，由前端加總。
+  - 單件成本一律用 `useProfit` 的 `getUnitCostTWD`（追加金額加總是 `getExtraCostTWD`，逐項組成是 `getUnitCostItems`／`getUnitCostParts`），毛利、統計區總花費、購買紀錄卡片、上架售價提示與售價規則都用它，不要只讀 `price`；總成本不存資料庫，由前端加總。
   - 寫入時追加金額跟著購買紀錄表單整份送出、整份取代（[server/utils/purchaseInfoExtraCost.ts](../server/utils/purchaseInfoExtraCost.ts)）；回傳購買紀錄給站長的 API 一律帶 `purchaseInfoExtraCostsInclude`，前端用回傳資料整筆取代本地資料，少帶會讓成本算錯。
-  - 表單的追加金額清單是 [components/ModelForm/ExtraCostFields.vue](../components/ModelForm/ExtraCostFields.vue)，修改時用 [utils/purchaseInfoForm.ts](../utils/purchaseInfoForm.ts) 的 `toPurchaseInfoForm` 建立複本；幣種選項用 [utils/currency.ts](../utils/currency.ts) 的 `CURRENCY_OPTIONS`；送出前用 `withoutEmptyExtraCosts` 略過沒填的列。
+  - 表單的追加金額清單是 [components/ModelForm/ExtraCostFields.vue](../components/ModelForm/ExtraCostFields.vue)（已填好的列收成摘要，新增的列自動聚焦），單筆欄位是 [ExtraCostRowFields.vue](../components/ModelForm/ExtraCostRowFields.vue)（名稱用 `useExtraCostNameSuggestions` 提供填過的名稱）；購買紀錄卡片的「追加金額」按鈕開 [ExtraCostAddModal.vue](../components/ModelDetial/PurchaseInfo/ExtraCostAddModal.vue) 只補記一筆，修改時用 [utils/purchaseInfoForm.ts](../utils/purchaseInfoForm.ts) 的 `toPurchaseInfoForm` 建立複本；幣種選項用 [utils/currency.ts](../utils/currency.ts) 的 `CURRENCY_OPTIONS`；送出前用 `withoutEmptyExtraCosts` 略過沒填的列。
+- 要讓使用者核對成本時列出算式：後台卡片與表單用 [components/UnitCostBreakdown.vue](../components/UnitCostBreakdown.vue)（「1,000 ＋ 250 ＝ NT$ 1,250」），上架相關畫面用 [components/Shop/PurchaseCostHint.vue](../components/Shop/PurchaseCostHint.vue)（列出每一項名稱）。
+- 表單的外幣金額欄位下方用 [components/ModelForm/TwdHint.vue](../components/ModelForm/TwdHint.vue) 即時顯示換算台幣。
 - 後台顯示購買金額（購買單價、追加金額）用共用元件 [components/PurchasePriceText.vue](../components/PurchasePriceText.vue)：顯示原幣金額，外幣時下方加一行換算台幣。
 - 依幣種顯示原始金額用 [utils/currency.ts](../utils/currency.ts) 的 `formatCurrencyPrice`；換算後可能有小數的台幣（例如成本）用 `formatRoundedTWD` 四捨五入顯示，不要在元件裡寫 `Math.round(...).toLocaleString`。
 - 毛利計算/顯示一律呼叫 [composables/useProfit.ts](../composables/useProfit.ts)：

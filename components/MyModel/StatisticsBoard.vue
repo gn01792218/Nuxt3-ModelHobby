@@ -1,7 +1,7 @@
 <template>
     <!-- 頁面固定深藍底：文字指定淺色，不跟著裝置的淺色模式變黑 -->
     <div class="text-steel-100">
-        <p>總花費 : <span class="text-acent-300">{{ totalCoast }}</span>台幣（四捨五入）</p>
+        <p>總花費 : <span class="text-acent-300">{{ totalCoast }}</span>台幣（含追加金額，四捨五入）</p>
         <p>目前共有{{ myModelCount }} 個模型-賣出{{ selledCount }} = {{ myModelCount - selledCount }}</p>
         <p>未入庫:{{ unStockInCount }}個</p>
         <p>未組裝:{{ unFinishedCount }}個</p>
@@ -14,7 +14,7 @@
         <MySelect class="cursor-pointer" v-model="purchaseDate" :options="purchaseDateSelects" option-attribute="name" variant="none" select-class="!text-white [&>option]:bg-steel-900 [&>option]:text-white" @change="onPurchaseDateChange"/>
     </UDivider>
     <div class="text-steel-100">
-        <p>本月花費 <span class="text-acent-300">{{ thisMonthPurchaseCoast }}</span>元</p>
+        <p>本月花費（含追加金額） <span class="text-acent-300">{{ thisMonthPurchaseCoast }}</span>元</p>
         <p class="cursor-pointer" @click="openModelsDetailModal(thisMonthFinishedModels)">已完成<span
                 class="text-olive-300">{{ thisMonthFinishedCount }}</span>個模型</p>
         <p class="cursor-pointer" @click="openModelsDetailModal(thisMonthPurchaseModels)">本月購入了<span

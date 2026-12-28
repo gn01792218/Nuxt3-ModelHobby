@@ -11,7 +11,12 @@ export function formatCurrencyPrice(price: number, currency: Currency) {
   return `${currency === Currency.TW ? 'NT$' : '人民幣'} ${price.toLocaleString('en-US')}`
 }
 
+// 可能有小數的金額四捨五入後加千分位，例如「1,350」（不帶幣別，用在算式等已知是台幣的地方）
+export function formatRoundedAmount(value: number) {
+  return Math.round(value).toLocaleString('en-US')
+}
+
 // 換算後的台幣金額（可能有小數，例如成本）四捨五入顯示，例如「NT$ 1,350」
 export function formatRoundedTWD(value: number) {
-  return `NT$ ${Math.round(value).toLocaleString('en-US')}`
+  return `NT$ ${formatRoundedAmount(value)}`
 }

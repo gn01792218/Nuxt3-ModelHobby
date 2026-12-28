@@ -83,8 +83,7 @@ const modelSize = ref<ModelSize>({
    length: 0,
    height: 0
 })
-//購買日期預設今天（新增模型時通常是剛買的），可再改或清除
-const modelPurchaseInfo = ref<PurchaseInfoForm>({ ...createEmptyPurchaseInfoForm(), purchase_date: new Date() })
+const modelPurchaseInfo = ref<PurchaseInfoForm>(createEmptyPurchaseInfoForm())
 const modelFinishInfo = ref<Partial<ModelFinishInfo>>({
    process_imgs: [],
    gallery: []

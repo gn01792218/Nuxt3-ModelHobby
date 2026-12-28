@@ -14,6 +14,7 @@
                 :finish-infos="currentModel.finish_infos ?? []"
                 :listing="getListing(purchaseInfo.id)"
                 @edit="openEdit(purchaseInfo)"
+                @add-extra-cost="openExtraCostAdd(purchaseInfo)"
                 @split="openSplit(purchaseInfo)"
                 @delete="openDelete(purchaseInfo)"
                 @edit-listing="openListingForm(purchaseInfo, getListing(purchaseInfo.id))"
@@ -23,6 +24,7 @@
         </ul>
 
         <ModelDetialPurchaseInfoEditModal v-model="showEdit" :model-id="currentModel.id" :source="editSource" @saved="(saved) => upsertItemsById(currentModel.purchase_infos, [saved])" />
+        <ModelDetialPurchaseInfoExtraCostAddModal v-if="extraCostSource" v-model="showExtraCostAdd" :source="extraCostSource" @saved="(saved) => upsertItemsById(currentModel.purchase_infos, [saved])" />
         <ModelDetialPurchaseInfoSplitModal v-if="splitSource" v-model="showSplit" :source="splitSource" @split="({ origin, created }) => upsertItemsById(currentModel.purchase_infos, [origin, created])" />
         <ConfirmModal
             v-model="showDelete"
@@ -100,6 +102,13 @@ const editSource = ref<PurchaseInfo | null>(null)
 function openEdit(purchaseInfo: PurchaseInfo | null) {
     editSource.value = purchaseInfo
     showEdit.value = true
+}
+//卡片上的快捷按鈕：只補記一筆追加金額，不用打開完整的修改表單
+const showExtraCostAdd = ref(false)
+const extraCostSource = ref<PurchaseInfo | null>(null)
+function openExtraCostAdd(purchaseInfo: PurchaseInfo) {
+    extraCostSource.value = purchaseInfo
+    showExtraCostAdd.value = true
 }
 
 const showSplit = ref(false)

@@ -11,7 +11,7 @@
 - 上架彈窗編輯既有商品時保留原狀態（已售完的商品選單多一個已售完），不要把狀態預設回上架中。
 - 商品標題用 `getListingTitle`（自訂標題 → `getModelDisplayName`）。
 - 商品狀況文字（`ListingConditionText`）依購買紀錄狀態各設一段（富文本、不開放插圖），同狀態的商品共用；在上架管理的「上架基礎設置 → 商品狀況文字」設定（[components/Shop/ConditionTextModal.vue](../components/Shop/ConditionTextModal.vue)），存檔內容空白即刪除該狀態設定。沒設定的狀態在商品頁不顯示「商品狀況」。公開明細 API 依購買紀錄**目前**狀態帶出 `conditionText`；後台共用 [composables/useListingConditionTexts.ts](../composables/useListingConditionTexts.ts)，API 在 `/api/shop/conditions`，限 owner。
-- 上架/編輯彈窗的售價欄下方顯示該購買紀錄的單件購買成本（購買單價＋追加金額，四捨五入），上架、批次上架／批次編輯的售價規則、賣出商品的毛利一律用 [composables/usePurchaseUnitPrice.ts](../composables/usePurchaseUnitPrice.ts) 的 `getPurchaseUnitPriceTWD`（從 store 的 `myModelList` 依購買紀錄 id 取、換算台幣），不要為此讓商品 API 帶出進價。
+- 上架/編輯彈窗、批次上架、批次編輯、賣出商品都用 [components/Shop/PurchaseCostHint.vue](../components/Shop/PurchaseCostHint.vue) 顯示該購買紀錄的單件購買成本（購買單價＋追加金額，四捨五入，有追加金額時列出每一項），上架、批次上架／批次編輯的售價規則、賣出商品的毛利一律用 [composables/usePurchaseUnitPrice.ts](../composables/usePurchaseUnitPrice.ts) 的 `getPurchaseUnitPriceTWD`（從 store 的 `myModelList` 依購買紀錄 id 取、換算台幣），不要為此讓商品 API 帶出進價。
 - 上架管理的「已上架」商品卡片與「可上架」購買紀錄都有「查看模型」連到後台模型頁（`getModelAdminPath`，同分頁開啟，回上一頁保留分頁與篩選）；已上架卡片另有「查看商品頁」連到前台商品頁（只限上架中）。
 - 上架管理的列表多選（可上架的批次上架、已上架的批次編輯與匯出蝦皮 Excel）共用 [composables/useTabSelection.ts](../composables/useTabSelection.ts)（勾選跨子分頁累積，「全選此分頁」只選目前子分頁篩選後的項目；點整張卡片/整列也能切換勾選，用 `toggleByClick`，點到卡片內的按鈕、連結或選取文字時不切換）與工具列 [components/Shop/SelectionToolbar.vue](../components/Shop/SelectionToolbar.vue)，新增多選動作時沿用。
 - 批次上架：上架管理「可上架」勾選後按「批次上架」開 [components/Shop/BatchListingModal.vue](../components/Shop/BatchListingModal.vue)。

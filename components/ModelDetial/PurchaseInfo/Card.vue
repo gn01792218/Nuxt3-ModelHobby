@@ -7,27 +7,33 @@
         </div>
 
         <dl class="grid grid-cols-2 gap-x-4 gap-y-3">
+            <!-- 有追加金額時購買成本才是重點：放最上面並列出算式，方便核對 -->
+            <InfoItem v-if="purchaseInfo.extraCosts?.length" label="購買成本（每件，單價＋追加金額）" class="col-span-2">
+                <UnitCostBreakdown :source="purchaseInfo" class="text-base" />
+                <span v-if="purchaseInfo.amount > 1" class="block text-xs text-steel-300">{{ purchaseInfo.amount }} 件共約 {{ formatRoundedTWD(unitCostTWD * purchaseInfo.amount) }}</span>
+            </InfoItem>
             <InfoItem label="購買單價">
                 <PurchasePriceText :price="purchaseInfo.price" :currency="purchaseInfo.currency" :exchange-rate="purchaseInfo.exchangeRate" />
             </InfoItem>
             <InfoItem label="購買日期" :value="formatDateYYYYMMDD(purchaseInfo.purchase_date ?? '')" />
             <InfoItem label="購買平台" :value="purchaseInfo.e_commerce_name" />
             <InfoItem label="購買商家" :value="purchaseInfo.shop_name" />
-            <template v-if="purchaseInfo.extraCosts?.length">
-                <InfoItem label="追加金額（每件）" class="col-span-2">
-                    <ul class="space-y-1">
-                        <li v-for="cost in purchaseInfo.extraCosts" :key="cost.id" class="flex flex-wrap items-start gap-x-2">
-                            <span>{{ cost.name }}</span>
-                            <PurchasePriceText :price="Number(cost.price) || 0" :currency="cost.currency" :exchange-rate="cost.exchangeRate" />
-                            <span v-if="cost.date" class="text-xs leading-5 text-steel-300">{{ formatDateYYYYMMDD(cost.date) }}</span>
-                        </li>
-                    </ul>
-                </InfoItem>
-                <InfoItem label="購買成本（單價＋追加金額）" class="col-span-2">
-                    <span class="font-bold">約 {{ formatRoundedTWD(unitCostTWD) }} / 件</span>
-                    <span v-if="purchaseInfo.amount > 1" class="block text-xs text-steel-300">{{ purchaseInfo.amount }} 件共約 {{ formatRoundedTWD(unitCostTWD * purchaseInfo.amount) }}</span>
-                </InfoItem>
-            </template>
+            <InfoItem v-if="purchaseInfo.extraCosts?.length" :label="`追加金額（每件，${purchaseInfo.extraCosts.length} 筆）`" class="col-span-2">
+                <ul class="space-y-1">
+                    <li v-for="cost in visibleExtraCosts" :key="cost.id" class="flex flex-wrap items-start gap-x-2">
+                        <span>{{ cost.name }}</span>
+                        <PurchasePriceText :price="Number(cost.price) || 0" :currency="cost.currency" :exchange-rate="cost.exchangeRate" />
+                        <span v-if="cost.date" class="text-xs leading-5 text-steel-300">{{ formatDateYYYYMMDD(cost.date) }}</span>
+                    </li>
+                </ul>
+                <button
+                    v-if="(purchaseInfo.extraCosts?.length ?? 0) > EXTRA_COST_PREVIEW_COUNT"
+                    type="button"
+                    class="mt-1 text-xs font-bold text-acent-300 hover:text-acent-200"
+                    :aria-expanded="showAllExtraCosts"
+                    @click="showAllExtraCosts = !showAllExtraCosts"
+                >{{ showAllExtraCosts ? '收起' : `顯示全部（還有 ${hiddenExtraCostCount} 筆）` }}</button>
+            </InfoItem>
         </dl>
 
         <!-- 還沒賣出也沒填過賣出資料時不顯示，卡片只留有用的內容 -->
@@ -73,6 +79,7 @@
             </div>
             <div class="flex flex-wrap gap-2">
                 <UButton size="sm" label="修改" color="white" icon="i-heroicons-pencil-square" @click="emit('edit')" />
+                <UButton size="sm" label="追加金額" color="white" icon="i-heroicons-plus" aria-label="新增追加金額" @click="emit('addExtraCost')" />
                 <UButton v-if="purchaseInfo.amount > 1" size="sm" label="拆分" color="white" icon="i-heroicons-scissors" @click="emit('split')" />
                 <UButton size="sm" label="刪除" color="red" icon="i-heroicons-trash" class="ml-auto" @click="emit('delete')" />
             </div>
@@ -96,6 +103,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{
     edit: []
+    addExtraCost: []
     split: []
     delete: []
     editListing: []
@@ -109,6 +117,14 @@ const { formatDateYYYYMMDD } = useDate()
 
 const profit = computed(() => getProfit(props.purchaseInfo))
 const unitCostTWD = computed(() => getUnitCostTWD(props.purchaseInfo))
+//追加金額超過 EXTRA_COST_PREVIEW_COUNT 筆時先收起，卡片不會被拉得太長
+const EXTRA_COST_PREVIEW_COUNT = 3
+const showAllExtraCosts = ref(false)
+const visibleExtraCosts = computed(() => {
+    const costs = props.purchaseInfo.extraCosts ?? []
+    return showAllExtraCosts.value ? costs : costs.slice(0, EXTRA_COST_PREVIEW_COUNT)
+})
+const hiddenExtraCostCount = computed(() => showAllExtraCosts.value ? 0 : Math.max(0, (props.purchaseInfo.extraCosts?.length ?? 0) - EXTRA_COST_PREVIEW_COUNT))
 const hasSellingInfo = computed(() => {
     const { status, sellingPrice, sellingDate, sellingChannel } = props.purchaseInfo
     return status === ModelStatus.已賣出 || !!sellingPrice || !!sellingDate || !!sellingChannel

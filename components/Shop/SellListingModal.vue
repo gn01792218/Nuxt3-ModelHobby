@@ -35,7 +35,7 @@
                         <span>已手動修改</span>
                         <UButton size="2xs" color="gray" variant="link" :padded="false" label="改回預設售價" @click="priceEdited = false" />
                     </template>
-                    <span v-if="purchasePriceTWD !== null">購買成本約 {{ formatRoundedTWD(purchasePriceTWD) }} / 件</span>
+                    <ShopPurchaseCostHint :purchase-info-id="listing.purchaseInfo.id" />
                     <span v-if="estimatedProfit !== null">預估毛利 <span :class="profitClass(estimatedProfit)">{{ profitText(estimatedProfit) }}</span></span>
                 </p>
             </MyFormGroup>
@@ -53,7 +53,7 @@ import { Currency } from "~/types/model"
 import { SellingChannel } from "~/types/purchaseInfo"
 import { ListingStatus, type Listing, type SellListingRequest, type SellListingResponse } from "~/types/shop"
 import { SELLING_CHANNEL_NOTE_MAX_LENGTH } from "~/utils/modelInput"
-import { CURRENCY_OPTIONS, formatRoundedTWD } from "~/utils/currency"
+import { CURRENCY_OPTIONS } from "~/utils/currency"
 import { SELLING_CHANNEL_OPTIONS, getDefaultSalePrice, getSellableQuantity, parseSaleInput, planSale } from "~/utils/shopSale"
 
 // 賣出商品：填數量、通路、賣價（依通路帶預設售價，可手動覆寫）、日期；送出後由 server 拆分/更新購買紀錄並扣商品數量

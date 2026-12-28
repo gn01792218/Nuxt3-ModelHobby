@@ -32,7 +32,7 @@
                         <ModelStatusBadge v-for="item in statusAmounts" :key="item.status" :status="item.status" :amount="item.amount" />
                     </div>
                     <dl class="grid grid-cols-2 gap-4 lg:grid-cols-3">
-                        <InfoItem label="總花費（不含已賣出）">
+                        <InfoItem label="總花費（不含已賣出，含追加金額）">
                             <span class="text-lg font-bold">NT$ {{ getTotalCost([currentModel]).toLocaleString('en-US') }}</span>
                         </InfoItem>
                         <InfoItem label="已賣出毛利">
