@@ -40,7 +40,7 @@ describe('isAddOnOfferActive / getAdminAddOnStatus', () => {
 describe('calculateAddOnPricing', () => {
   it('購物車同時有活動商品與加購品才用加購價', () => {
     const result = calculateAddOnPricing([line(1, 1000), line(2, 800)], [offer()], NOW)
-    expect(pick(result, 2)).toEqual({ listingId: 2, addOnQuantity: 1, addOnDiscount: 300, parts: [{ promotionId: 1, title: '加購專區', price: 500, quantity: 1 }] })
+    expect(pick(result, 2)).toEqual({ listingId: 2, quantity: 1, addOnQuantity: 1, addOnDiscount: 300, parts: [{ promotionId: 1, title: '加購專區', price: 500, quantity: 1 }] })
     expect(pick(result, 1).addOnQuantity).toBe(0)
     expect(result.totalDiscount).toBe(300)
     expect(calculateAddOnPricing([line(2, 800)], [offer()], NOW).totalDiscount).toBe(0)
@@ -74,6 +74,7 @@ describe('calculateAddOnPricing', () => {
     const result = calculateAddOnPricing([line(1, 1000), line(2, 1000), line(3, 800, 3)], offers, NOW)
     expect(pick(result, 3)).toEqual({
       listingId: 3,
+      quantity: 3,
       addOnQuantity: 2,
       addOnDiscount: 300 + 200,
       parts: [{ promotionId: 2, title: 'B 活動', price: 500, quantity: 1 }, { promotionId: 1, title: 'A 活動', price: 600, quantity: 1 }],
@@ -233,5 +234,32 @@ describe('getCartAddOnSuggestions', () => {
   it('購物車沒有活動商品的活動不列', () => {
     const offers = [offer()]
     expect(getCartAddOnSuggestions(calculateAddOnPricing([line(2, 800)], offers, NOW), offers, NOW)).toEqual([])
+  })
+})
+
+describe('code review 修正', () => {
+  it('買家自己減少加購品件數不提示恢復原價，失去活動商品才提示', () => {
+    const offers = [offer({ items: [{ listingId: 2, price: 500, limitPerMain: 2 }] })]
+    const before = calculateAddOnPricing([line(1, 1000), line(2, 800, 2)], offers, NOW)
+    const fewer = calculateAddOnPricing([line(1, 1000), line(2, 800, 1)], offers, NOW)
+    expect(getAddOnLostNotices(before, fewer, () => '加購品')).toEqual([])
+    const noMain = calculateAddOnPricing([line(2, 800, 1)], offers, NOW)
+    expect(getAddOnLostNotices(before, noMain, () => '加購品')).toEqual(['「加購品」已不符合加購條件，1 件恢復原價'])
+  })
+  it('同時是加購品與活動商品、加購價沒用上時算活動商品，推薦其他活動的加購品', () => {
+    const offers = [
+      offer({ id: 1, mainListingIds: [1], minMainAmount: 5000, items: [{ listingId: 3, price: 300, limitPerMain: 1 }] }),
+      offer({ id: 2, mainListingIds: [3], items: [{ listingId: 4, price: 100, limitPerMain: 1 }] }),
+    ]
+    const pricing = calculateAddOnPricing([line(1, 1000), line(3, 600)], offers, NOW)
+    expect(pick(pricing, 3).addOnQuantity).toBe(0)
+    expect(getCartAddOnSuggestions(pricing, offers, NOW).map(entry => entry.offerId)).toEqual([1, 2])
+  })
+  it('省的金額相同時保留較多活動商品', () => {
+    const offers = [offer({ id: 1, mainListingIds: [1], items: [{ listingId: 3, price: 300, limitPerMain: 1 }] }), offer({ id: 2, mainListingIds: [3], items: [{ listingId: 5, price: 100, limitPerMain: 1 }] })]
+    //商品 3 有 2 件：只有 1 件能用加購價，另 1 件留著當活動商品
+    const pricing = calculateAddOnPricing([line(1, 1000), line(3, 600, 2)], offers, NOW)
+    expect(pick(pricing, 3).addOnQuantity).toBe(1)
+    expect(pricing.offers.find(entry => entry.id === 2)?.mainCount).toBe(1)
   })
 })

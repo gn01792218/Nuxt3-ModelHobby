@@ -9,7 +9,7 @@ import { sendOrderMails } from '@/server/utils/orderMail'
 import { findActivePaymentInfo, lockPaymentAccountsShared } from '@/server/utils/paymentAccount'
 import { applyCouponInOrder, couponListingSelect, recordCouponRedemption } from '@/server/utils/coupon'
 import { loadShippingFeeTable } from '@/server/utils/shippingFee'
-import { loadAddOnOffers } from '@/server/utils/addOn'
+import { loadAddOnOffers, lockUsedAddOnPromotions } from '@/server/utils/addOn'
 import { calculateAddOnPricing } from '~/utils/addOn'
 import { getDiscountedUnitPrice, toCouponLine } from '~/utils/coupon'
 import { ModelStatus, Currency } from '~/types/model'
@@ -233,6 +233,7 @@ export async function createOrder(user: { id: string, email?: string | null }, i
         if (amounts.total !== input.expectedTotal) {
             throw createError({ statusCode: 409, message: '商品價格、加購優惠、運費或優惠折抵有變動，請回結帳頁重新確認金額' })
         }
+        await lockUsedAddOnPromotions(tx, addOnPricing.lines.flatMap(line => line.parts.map(part => part.promotionId)))
 
         for (const { listing, quantity } of lines) {
             const { count } = await tx.listing.updateMany({

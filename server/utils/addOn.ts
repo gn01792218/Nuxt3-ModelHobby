@@ -76,33 +76,41 @@ async function loadPublicAddOnOffers(): Promise<AddOnOffer[]> {
 }
 
 // 各活動被幾筆訂單用過（訂單明細的 addOnPromotionIds 快照，不分訂單狀態）
-async function countAddOnUsage(client: AddOnDbClient, promotionIds?: number[]): Promise<Map<number, number>> {
-    const rows = await client.$queryRaw<{ id: number, count: bigint }[]>`
-        SELECT "promotionId" AS "id", COUNT(DISTINCT "orderId") AS "count"
-        FROM (SELECT "orderId", unnest("addOnPromotionIds") AS "promotionId" FROM "OrderItem") AS "usage"
-        GROUP BY "promotionId"`
-    const usage = new Map(rows.map(row => [Number(row.id), Number(row.count)]))
-    if (promotionIds) for (const id of promotionIds) if (!usage.has(id)) usage.set(id, 0)
-    return usage
+// 回傳 Prisma 查詢，可放進 $transaction([...]) 批次送出；有指定活動時只掃有用到這些活動的訂單明細
+function queryAddOnUsage(client: AddOnDbClient, promotionIds?: number[]) {
+    return promotionIds
+        ? client.$queryRaw<{ id: number, count: bigint }[]>`
+            SELECT "promotionId" AS "id", COUNT(DISTINCT "orderId") AS "count"
+            FROM (SELECT "orderId", unnest("addOnPromotionIds") AS "promotionId" FROM "OrderItem" WHERE "addOnPromotionIds" && ${promotionIds}::int[]) AS "usage"
+            WHERE "promotionId" = ANY(${promotionIds}::int[])
+            GROUP BY "promotionId"`
+        : client.$queryRaw<{ id: number, count: bigint }[]>`
+            SELECT "promotionId" AS "id", COUNT(DISTINCT "orderId") AS "count"
+            FROM (SELECT "orderId", unnest("addOnPromotionIds") AS "promotionId" FROM "OrderItem" WHERE cardinality("addOnPromotionIds") > 0) AS "usage"
+            GROUP BY "promotionId"`
 }
+const toUsageMap = (rows: { id: number, count: bigint }[]) => new Map(rows.map(row => [Number(row.id), Number(row.count)]))
 
 export function toAdminAddOn(row: PromotionRow, usedCount: number): AdminAddOnPromotion {
     return { ...toAddOnOffer(row), name: row.name, isActive: row.isActive, usedCount, createdAt: row.createdAt.toISOString() }
 }
 
 export async function listAdminAddOns(): Promise<AdminAddOnPromotion[]> {
-    const [rows, usage] = await Promise.all([
+    const [rows, usageRows] = await prisma.$transaction([
         prisma.addOnPromotion.findMany({ include: { items: true }, orderBy: { id: 'desc' } }),
-        countAddOnUsage(prisma),
+        queryAddOnUsage(prisma),
     ])
+    const usage = toUsageMap(usageRows)
     return rows.map(row => toAdminAddOn(row, usage.get(row.id) ?? 0))
 }
 
 export async function getAdminAddOn(client: AddOnDbClient, id: number): Promise<AdminAddOnPromotion> {
-    const row = await client.addOnPromotion.findUnique({ where: { id }, include: { items: true } })
+    const [row, usageRows] = await Promise.all([
+        client.addOnPromotion.findUnique({ where: { id }, include: { items: true } }),
+        queryAddOnUsage(client, [id]),
+    ])
     if (!row) throw createError({ statusCode: 404, message: '找不到這個加購活動，可能已被刪除' })
-    const usage = await countAddOnUsage(client, [id])
-    return toAdminAddOn(row, usage.get(id) ?? 0)
+    return toAdminAddOn(row, toUsageMap(usageRows).get(id) ?? 0)
 }
 
 // 路由參數的活動 id：不合法或不存在一律回 404
@@ -115,6 +123,25 @@ export async function requireAddOn(event: H3Event) {
 
 export async function isAddOnUsed(client: AddOnDbClient, id: number): Promise<boolean> {
     return (await client.orderItem.count({ where: { addOnPromotionIds: { has: id } } })) > 0
+}
+
+// 下單時對用到的活動加共享鎖，跟刪除活動（deleteUnusedAddOn 的 FOR UPDATE）互相等待：
+// 活動在讀取後被刪掉就回 409；鎖住後刪除要等訂單成立，屆時會看到已被用過而擋下
+export async function lockUsedAddOnPromotions(tx: Prisma.TransactionClient, promotionIds: number[]) {
+    const ids = [...new Set(promotionIds)]
+    if (!ids.length) return
+    const rows = await tx.$queryRaw<{ id: number }[]>`SELECT "id" FROM "AddOnPromotion" WHERE "id" = ANY(${ids}::int[]) FOR SHARE`
+    if (rows.length !== ids.length) throw createError({ statusCode: 409, message: '加購優惠有變動，請回結帳頁重新確認金額' })
+}
+
+// 刪除沒被訂單用過的活動：鎖住活動後再檢查與刪除，避免檢查完到刪除之間剛好有訂單用到它
+export async function deleteUnusedAddOn(id: number) {
+    await prisma.$transaction(async (tx) => {
+        const locked = await tx.$queryRaw<{ id: number }[]>`SELECT "id" FROM "AddOnPromotion" WHERE "id" = ${id} FOR UPDATE`
+        if (!locked.length) throw createError({ statusCode: 404, message: '找不到這個加購活動，可能已被刪除' })
+        if (await isAddOnUsed(tx, id)) throw createError({ statusCode: 409, message: '已有訂單用過這個加購活動，不能刪除，請改為停用' })
+        await tx.addOnPromotion.delete({ where: { id } })
+    })
 }
 
 export function toAddOnData(input: AddOnPromotionInput) {

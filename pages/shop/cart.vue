@@ -5,6 +5,7 @@
         </NuxtLink>
         <SectionTitle title="購物車" icon="i-heroicons-shopping-cart" />
         <ShopCartAdjustedNotice v-if="!checking" v-model="adjustedNotices" class="mt-4" />
+        <ShopCartAdjustedNotice v-model="addOnLostNotices" class="mt-4" />
         <CouponPromotionList v-if="lines.length" class="mt-4" title="結帳可用的優惠" />
         <!-- 購物車存在瀏覽器，讀回並核對最新商品資料前顯示載入中 -->
         <div v-if="!ready || checking" class="py-16 text-center text-steel-300">載入中…</div>
@@ -25,7 +26,7 @@
                                     <TruncateText :text="getListingTitle(line.listing)" class="text-sm font-bold text-steel-50" />
                                 </NuxtLink>
                                 <p class="text-sm text-steel-200">NT$ {{ line.listing.price.toLocaleString('en-US') }}</p>
-                                <ShopAddOnLineNote :quantity="line.quantity" v-bind="pricingOf(line.listing.id)" :add-on-title="titleOf(line.listing.id)" />
+                                <ShopAddOnLineNote :quantity="line.quantity" :add-on-quantity="pricingOf(line.listing.id).addOnQuantity" :add-on-discount="pricingOf(line.listing.id).addOnDiscount" :add-on-title="titleOf(line.listing.id)" />
                                 <p v-if="line.listing.meetupOnly" class="text-xs text-earth-200">僅限面交（{{ SHOP_RULES.meetupCity }}）</p>
                                 <div class="flex items-center gap-2">
                                     <MySelect :model-value="line.quantity" :options="quantityOptions(line.available)" size="xs" class="w-24" :aria-label="`${getListingTitle(line.listing)}的數量`"
@@ -79,15 +80,15 @@ const { data: addOnOffers, status: addOnStatus } = useAddOnOffers()
 const { pricing, pricingOf, titleOf, itemsTotal } = useAddOnPricing(lines, computed(() => addOnOffers.value ?? []))
 //加購推薦與解鎖進度：購物車裡的活動商品還能用加購價帶走的商品
 const { groups: addOnGroups } = useCartAddOnGroups(pricing, computed(() => addOnOffers.value ?? []), computed(() => listings.value ?? []))
-// 改數量或移除後，失去加購價的商品（例如移除了活動商品）在上方提示恢復原價
+// 改數量或移除後，失去加購價的商品（例如移除了活動商品）在上方提示恢復原價；每次變動重算，只顯示這次的變化
+const addOnLostNotices = ref<string[]>([])
 function changeCart(action: () => void) {
     const before = pricing.value
     action()
-    const notices = getAddOnLostNotices(before, pricing.value, (id) => {
+    addOnLostNotices.value = getAddOnLostNotices(before, pricing.value, (id) => {
         const listing = lines.value.find(line => line.listing.id === id)?.listing
         return listing ? getListingTitle(listing) : '商品'
     })
-    if (notices.length) adjustedNotices.value = [...adjustedNotices.value, ...notices]
 }
 const hasMeetupOnly = computed(() => lines.value.some(line => line.listing.meetupOnly))
 const { data: feeTable } = useShippingFeeTable()

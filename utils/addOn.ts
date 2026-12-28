@@ -62,6 +62,7 @@ export type AddOnCartLine ={ listingId: number, price: number, quantity: number 
 export type AddOnLinePart = { promotionId: number, title: string, price: number, quantity: number }
 export type AddOnLinePricing = {
     listingId: number
+    quantity: number //購物車裡的件數
     addOnQuantity: number //以加購價計算的件數
     addOnDiscount: number //比原價少收的金額（整列合計）
     parts: AddOnLinePart[] //各活動的加購價與件數（多個活動時由便宜到貴）
@@ -96,7 +97,8 @@ export function calculateAddOnPricing(lines: AddOnCartLine[], offers: AddOnOffer
         .filter(entry => entry.mains.length)
     const withItems = active.filter(entry => entry.items.length)
     const itemIds = new Set(withItems.flatMap(entry => entry.items.map(item => item.listingId)))
-    const mainIds = new Set(withItems.flatMap(entry => entry.mains))
+    //所有進行中活動的活動商品（包括購物車還沒有加購品的活動），讓同時是加購品的商品也會試算當活動商品的分配
+    const mainIds = new Set(active.flatMap(entry => entry.mains))
     const dual = lines.filter(line => itemIds.has(line.listingId) && mainIds.has(line.listingId))
 
     const asB = new Map<number, number>()
@@ -106,6 +108,7 @@ export function calculateAddOnPricing(lines: AddOnCartLine[], offers: AddOnOffer
     for (const line of dual) asB.set(line.listingId, 0)
 
     let best = evaluateAddOnAssignment(lines, active, asB)
+    let bestAsB = 0
     const combinations = dual.reduce((count, line) => count * (line.quantity + 1), 1)
     if (dual.length && combinations <= MAX_ROLE_COMBINATIONS) {
         const counters = dual.map(() => 0)
@@ -120,7 +123,11 @@ export function calculateAddOnPricing(lines: AddOnCartLine[], offers: AddOnOffer
             }
             dual.forEach((line, index) => asB.set(line.listingId, counters[index]))
             const result = evaluateAddOnAssignment(lines, active, asB)
-            if (result.totalDiscount > best.totalDiscount) best = result
+            const asBTotal = counters.reduce((sum, count) => sum + count, 0)
+            if (result.totalDiscount > best.totalDiscount || (result.totalDiscount === best.totalDiscount && asBTotal < bestAsB)) {
+                best = result
+                bestAsB = asBTotal
+            }
         }
     }
     return best
@@ -156,7 +163,7 @@ function evaluateAddOnAssignment(lines: AddOnCartLine[], active: ActiveEntry[], 
         const addOnQuantity = parts.reduce((sum, part) => sum + part.quantity, 0)
         const addOnDiscount = parts.reduce((sum, part) => sum + (line.price - part.price) * part.quantity, 0)
         totalDiscount += addOnDiscount
-        return { listingId: line.listingId, addOnQuantity, addOnDiscount, parts }
+        return { listingId: line.listingId, quantity: line.quantity, addOnQuantity, addOnDiscount, parts }
     })
     return { lines: result, totalDiscount, offers }
 }
@@ -191,10 +198,11 @@ export function describeAddOnOffer(offer: Pick<AddOnOffer, 'items' | 'minMainAmo
 }
 
 // 購物車變動後失去加購價的商品（例如移除了活動商品），一則一行；titleOf 取商品名稱
+// 買家自己減少加購品件數造成的減少不算（只比較還在購物車裡的件數）
 export function getAddOnLostNotices(before: AddOnPricing, after: AddOnPricing, titleOf: (listingId: number) => string): string[] {
     return after.lines.flatMap((line) => {
         const previous = before.lines.find(entry => entry.listingId === line.listingId)
-        const lost = (previous?.addOnQuantity ?? 0) - line.addOnQuantity
+        const lost = Math.min(previous?.addOnQuantity ?? 0, line.quantity) - line.addOnQuantity
         return lost > 0 ? [`「${titleOf(line.listingId)}」已不符合加購條件，${lost} 件恢復原價`] : []
     })
 }

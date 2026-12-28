@@ -93,7 +93,7 @@
                     <li v-for="line in lines" :key="line.listing.id" class="flex justify-between gap-3">
                         <div class="min-w-0">
                             <TruncateText :text="`${getListingTitle(line.listing)} × ${line.quantity}`" class="text-steel-200" />
-                            <ShopAddOnLineNote :quantity="line.quantity" v-bind="pricingOf(line.listing.id)" :add-on-title="titleOf(line.listing.id)" />
+                            <ShopAddOnLineNote :quantity="line.quantity" :add-on-quantity="pricingOf(line.listing.id).addOnQuantity" :add-on-discount="pricingOf(line.listing.id).addOnDiscount" :add-on-title="titleOf(line.listing.id)" />
                         </div>
                         <ShopAddOnLineSubtotal :unit-price="line.listing.price" :quantity="line.quantity" :add-on-discount="pricingOf(line.listing.id).addOnDiscount" class="font-normal" />
                     </li>

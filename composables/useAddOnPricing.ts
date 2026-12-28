@@ -9,7 +9,7 @@ export default function useAddOnPricing(lines: Ref<CartLine[]>, offers: Ref<AddO
     lines.value.map(line => ({ listingId: line.listing.id, price: line.listing.price, quantity: line.quantity })),
     offers.value,
   ))
-  const EMPTY: Omit<AddOnLinePricing, 'listingId'> = { addOnQuantity: 0, addOnDiscount: 0, parts: [] }
+  const EMPTY: Omit<AddOnLinePricing, 'listingId'> = { quantity: 0, addOnQuantity: 0, addOnDiscount: 0, parts: [] }
   function pricingOf(listingId: number): Omit<AddOnLinePricing, 'listingId'> {
     return pricing.value.lines.find(line => line.listingId === listingId) ?? EMPTY
   }

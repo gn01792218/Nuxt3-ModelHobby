@@ -68,7 +68,13 @@ const { copyText } = useCopyText()
 
 const money = (value: number) => `NT$ ${value.toLocaleString('en-US')}`
 const isMyship = computed(() => isMyshipShipping(props.order.shippingMethod))
-const soldNote = (order: AdminOrder) => `確認後商品對應的購買紀錄會改成已賣出（通路：本站，賣價為下單單價${order.items.some(item => item.discountShare > 0) ? '扣掉分攤的優惠折抵' : ''}），並通知買家。`
+const soldNote = (order: AdminOrder) => {
+    const deductions = [
+        ...(order.items.some(item => item.addOnDiscount > 0) ? ['加購優惠'] : []),
+        ...(order.items.some(item => item.discountShare > 0) ? ['分攤的優惠折抵'] : []),
+    ]
+    return `確認後商品對應的購買紀錄會改成已賣出（通路：本站，賣價為下單單價${deductions.length ? `扣掉${deductions.join('與')}` : ''}），並通知買家。`
+}
 const ACTION_CONFIG: Partial<Record<OrderAction, { icon: string, fields: Field[], description: (order: AdminOrder) => string }>> = {
     [OrderAction.確認入帳]: {
         icon: 'i-heroicons-banknotes', fields: [],
