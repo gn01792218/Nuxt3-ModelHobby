@@ -30,7 +30,7 @@
 ## 頁面與元件
 - 站長：`/User/MyModel/Coupons` 優惠券管理（後台「商店」分組），新增/編輯 [components/Coupon/EditModal.vue](../components/Coupon/EditModal.vue)、發放與使用紀錄 [DetailModal.vue](../components/Coupon/DetailModal.vue)、發放 [GrantModal.vue](../components/Coupon/GrantModal.vue)。
 - 會員：`/User/Coupons` 我的優惠券（頭像選單，限登入），只列會員專屬券與狀態。
-- 前台宣傳：商店列表與購物車放 [components/Coupon/PromotionList.vue](../components/Coupon/PromotionList.vue)（`promote` 且已開始的公開優惠碼可複製、自動套用活動），只在瀏覽器端抓；給買家看的券卡片一律用 [components/Coupon/SummaryCard.vue](../components/Coupon/SummaryCard.vue)。
+- 前台宣傳：商店列表與購物車放 [components/Coupon/PromotionList.vue](../components/Coupon/PromotionList.vue)（`promote` 且已開始的公開優惠碼可複製、自動套用活動），只在瀏覽器端抓；給買家看的券卡片（宣傳、我的優惠券、結帳選券）一律用 [components/Coupon/SummaryCard.vue](../components/Coupon/SummaryCard.vue)，結帳頁只有已選的券加光暈（`glow`），折抵金額放票根下方（`stub` slot）。
 - 訂單金額明細 `AmountSummary` 帶 `discount`／`couponTitle` 顯示「優惠折抵」，買家與站長訂單頁、通知信（`buildOrderMail`）都會列出。
 
 ## API 與權限

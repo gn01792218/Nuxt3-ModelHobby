@@ -14,20 +14,24 @@
         </p>
         <fieldset v-else-if="quote?.options.length" class="space-y-2">
             <legend class="sr-only">選擇要使用的優惠券（每筆訂單限用一張）</legend>
-            <label v-for="option in quote.options" :key="option.id" class="flex cursor-pointer gap-2 rounded-md border p-2 transition-colors motion-reduce:transition-none"
-                :class="selectedId === option.id ? 'border-main-400 bg-main-900/40' : 'border-steel-500/30 hover:border-steel-400/60'">
-                <input v-model="selectedId" type="radio" name="checkout-coupon" :value="option.id" class="mt-1 accent-main-400">
-                <span class="min-w-0 flex-1 text-sm">
-                    <span class="flex flex-wrap items-baseline justify-between gap-x-2">
-                        <span class="font-bold text-steel-50">{{ option.title }}</span>
-                        <span class="text-olive-200">−NT$ {{ option.discount.toLocaleString('en-US') }}</span>
-                    </span>
-                    <span class="block text-xs text-steel-300">{{ option.ruleText }}<template v-if="option.conditions.length">・{{ option.conditions.join('・') }}</template></span>
-                </span>
+            <!-- 票券本身就是選項：已選的加光暈與「已選用」，未選的較暗；原生 radio 保留給鍵盤操作與報讀，聚焦時卡片顯示外框 -->
+            <label v-for="option in quote.options" :key="option.id" class="block cursor-pointer">
+                <input v-model="selectedId" type="radio" name="checkout-coupon" :value="option.id" class="peer sr-only"
+                    :aria-label="`${option.title}，折抵 NT$ ${option.discount.toLocaleString('en-US')}`">
+                <CouponSummaryCard :summary="option" :glow="selectedId === option.id"
+                    class="rounded-2xl transition-opacity peer-focus-visible:ring-2 peer-focus-visible:ring-ochre-300 motion-reduce:transition-none"
+                    :class="selectedId === option.id ? '' : 'opacity-75 hover:opacity-100'">
+                    <template #stub>
+                        <span class="text-sm font-bold">−NT$ {{ option.discount.toLocaleString('en-US') }}</span>
+                        <span v-if="selectedId === option.id" class="flex items-center gap-0.5 rounded-full bg-earth-950 px-2 py-0.5 text-xs font-bold text-ochre-200">
+                            <UIcon name="i-heroicons-check" class="h-3.5 w-3.5" aria-hidden="true" />已選用
+                        </span>
+                    </template>
+                </CouponSummaryCard>
             </label>
             <label class="flex cursor-pointer items-center gap-2 rounded-md border p-2 text-sm text-steel-200"
-                :class="selectedId === NONE ? 'border-main-400 bg-main-900/40' : 'border-steel-500/30 hover:border-steel-400/60'">
-                <input v-model="selectedId" type="radio" name="checkout-coupon" :value="NONE" class="accent-main-400">
+                :class="selectedId === NONE ? 'border-ochre-300 bg-earth-950/60' : 'border-steel-500/30 hover:border-steel-400/60'">
+                <input v-model="selectedId" type="radio" name="checkout-coupon" :value="NONE" class="accent-ochre-400">
                 不使用優惠券
             </label>
         </fieldset>

@@ -1,9 +1,10 @@
 <template>
-    <component :is="muted ? 'div' : GlowBorder" v-bind="muted ? {} : { tone: 'gold' }" class="h-full" :class="muted ? '' : 'rounded-2xl'">
-        <article class="coupon-ticket flex h-full overflow-hidden [--stub:6.5rem] sm:[--stub:7.5rem]" :class="muted ? 'rounded-2xl' : 'rounded-[13px]'">
+    <component :is="glowing ? GlowBorder : 'div'" v-bind="glowing ? { tone: 'gold' } : {}" class="h-full rounded-2xl">
+        <article class="coupon-ticket flex h-full overflow-hidden [--stub:6.5rem] sm:[--stub:7.5rem]" :class="glowing ? 'rounded-[13px]' : 'rounded-2xl'">
             <div class="flex w-[var(--stub)] shrink-0 flex-col items-center justify-center gap-1 px-2 py-3 text-center" :class="muted ? 'bg-steel-700 text-steel-200' : 'bg-gradient-to-br from-ochre-300 to-ochre-500 text-earth-950'">
                 <UIcon name="i-heroicons-ticket" class="h-6 w-6" aria-hidden="true" />
                 <span class="break-words text-lg font-black leading-tight sm:text-xl">{{ summary.ruleText }}</span>
+                <slot name="stub" />
             </div>
             <div class="min-w-0 flex-1 space-y-1 border-l-2 border-dashed p-3" :class="muted ? 'border-steel-600 bg-steel-900/60' : 'border-ochre-300/60 bg-earth-950'">
                 <h3 class="text-base font-bold" :class="muted ? 'text-steel-300' : 'text-ochre-50'">{{ summary.title }}</h3>
@@ -26,13 +27,17 @@
 <script setup lang="ts">
 import type { CouponSummary } from "~/types/coupon"
 
-// 給買家看的優惠券卡片（我的優惠券、商店宣傳共用）：票券造型，左側票根顯示優惠內容，右側規則、條件、期間，有優惠碼時可一鍵複製；default slot 放狀態等補充
-// 可用的券外面套 GlowBorder 吸睛，不能用的券（muted）灰色、不加光暈
+// 給買家看的優惠券卡片（我的優惠券、商店宣傳、結帳選券共用）：票券造型，左側票根顯示優惠內容，右側規則、條件、期間，有優惠碼時可一鍵複製
+// default slot 放狀態等補充，stub slot 放在票根優惠內容下方（例如結帳的折抵金額）
+// 可用的券外面套 GlowBorder 吸睛（glow 關掉就不套，例如結帳頁未選的券），不能用的券（muted）灰色、不加光暈
 const props = withDefaults(defineProps<{
     summary: CouponSummary
     code?: string | null
     muted?: boolean //不能用的券（已過期、已用完）
-}>(), { code: null, muted: false })
+    glow?: boolean
+}>(), { code: null, muted: false, glow: true })
+
+const glowing = computed(() => props.glow && !props.muted)
 
 const GlowBorder = resolveComponent('GlowBorder')
 const { copyText } = useCopyText()
