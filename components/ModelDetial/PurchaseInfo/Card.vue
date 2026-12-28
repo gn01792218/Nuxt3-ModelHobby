@@ -29,6 +29,14 @@
             <InfoItem label="賣出通路" class="col-span-2" :value="getSellingChannelLabel(purchaseInfo.sellingChannel, purchaseInfo.sellingChannelNote) ?? '未記錄'" />
         </dl>
 
+        <dl v-if="purchaseInfo.note" class="border-t border-steel-500/30 pt-3">
+            <InfoItem label="備註">
+                <ExpandableContent :collapsed-rem="6">
+                    <p class="whitespace-pre-line">{{ purchaseInfo.note }}</p>
+                </ExpandableContent>
+            </InfoItem>
+        </dl>
+
         <!-- owner 可直接在這裡改對應的完成資訊；沒對應時提醒（上架時沒有實拍照就不會顯示完成照） -->
         <div v-if="isOwner && finishInfos.length" class="space-y-1 border-t border-steel-500/30 pt-3">
             <ModelDetialPurchaseInfoFinishInfoLinkSelect

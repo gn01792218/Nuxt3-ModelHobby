@@ -24,6 +24,9 @@
         <MyFormGroup label="購買日期">
             <DateField v-model="form.purchase_date" label="購買日期" />
         </MyFormGroup>
+        <MyFormGroup :label="`備註（選填，最多 ${PURCHASE_INFO_NOTE_MAX_LENGTH} 字）`" class="sm:col-span-full">
+            <UTextarea v-model="form.note" :rows="2" autoresize :maxlength="PURCHASE_INFO_NOTE_MAX_LENGTH" placeholder="例如：盒損、附贈品、預購批次" />
+        </MyFormGroup>
     </FormSection>
     <FormSection title="賣出" hint="還沒賣出可以先不填">
         <MyFormGroup label="賣出單價">
@@ -52,7 +55,7 @@
 <script setup lang="ts">
 import { Currency, Ecommerce } from '~/types/model'
 import { type PurchaseInfoForm, SellingChannel } from '~/types/purchaseInfo'
-import { SELLING_CHANNEL_NOTE_MAX_LENGTH } from '~/utils/modelInput'
+import { PURCHASE_INFO_NOTE_MAX_LENGTH, SELLING_CHANNEL_NOTE_MAX_LENGTH } from '~/utils/modelInput'
 import { SELLING_CHANNEL_OPTIONS } from '~/utils/shopSale'
 
 // 購買紀錄欄位（新增模型、新增／修改購買紀錄共用）；直接改傳入的 form，呼叫端要傳表單自己的複本

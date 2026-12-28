@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { parseModelSizeInput, parseMyModelInput, parsePurchaseInfoInput } from '@/utils/modelInput'
+import { PURCHASE_INFO_NOTE_MAX_LENGTH, parseModelSizeInput, parseMyModelInput, parsePurchaseInfoInput } from '@/utils/modelInput'
 import { Currency, ModelStatus, SizeUnit } from '~/types/model'
 
 const validPurchaseInfo = {
@@ -45,6 +45,14 @@ describe('modelInput', () => {
       expect(parsePurchaseInfoInput({ sellingChannel: 'shopee', sellingChannelNote: '露天' }, { partial: true }).data)
         .toEqual({ sellingChannel: 'shopee', sellingChannelNote: null })
       expect(parsePurchaseInfoInput({ sellingChannelNote: '露天' }, { partial: true }).data).toEqual({})
+    })
+
+    it('備註保留換行、去頭尾空白，空白視為 null，超過上限回傳錯誤', () => {
+      expect(parsePurchaseInfoInput({ note: '  盒損\n附贈品  ' }, { partial: true }).data).toEqual({ note: '盒損\n附贈品' })
+      expect(parsePurchaseInfoInput({ note: '   ' }, { partial: true }).data).toEqual({ note: null })
+      expect(parsePurchaseInfoInput({ note: 'a'.repeat(PURCHASE_INFO_NOTE_MAX_LENGTH) }, { partial: true }).data?.note).toHaveLength(PURCHASE_INFO_NOTE_MAX_LENGTH)
+      expect(parsePurchaseInfoInput({ note: 'a'.repeat(PURCHASE_INFO_NOTE_MAX_LENGTH + 1) }, { partial: true }).error).toBe(`備註最多 ${PURCHASE_INFO_NOTE_MAX_LENGTH} 個字`)
+      expect(parsePurchaseInfoInput({ note: 123 }, { partial: true }).error).toBe('備註格式不正確')
     })
 
     it('不合法的值回傳錯誤', () => {

@@ -46,6 +46,7 @@ const readShortText = (maxLength: number): FieldReader => (value, label) => {
 }
 
 export const SELLING_CHANNEL_NOTE_MAX_LENGTH = 50
+export const PURCHASE_INFO_NOTE_MAX_LENGTH = 500
 
 type FieldSpec = { label: string, read: FieldReader, required?: boolean }
 
@@ -91,6 +92,7 @@ const purchaseInfoFields: Record<string, FieldSpec> = {
   sellingDate: { label: '賣出日期', read: readNullableDate },
   sellingChannel: { label: '賣出通路', read: readNullableEnum(Object.values(SellingChannel)) },
   sellingChannelNote: { label: '通路說明', read: readShortText(SELLING_CHANNEL_NOTE_MAX_LENGTH) },
+  note: { label: '備註', read: readShortText(PURCHASE_INFO_NOTE_MAX_LENGTH) },
 }
 
 export type PurchaseInfoInput = {
@@ -108,6 +110,7 @@ export type PurchaseInfoInput = {
   sellingDate?: Date | null
   sellingChannel?: SellingChannel | null
   sellingChannelNote?: string | null
+  note?: string | null
 }
 
 // 購買紀錄：對應的完成資訊（finishInfoId）不在白名單內，只能透過完成資訊表單或購買紀錄的對應 API 設定

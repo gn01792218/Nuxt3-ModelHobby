@@ -22,6 +22,7 @@ export declare interface PurchaseInfo{
     sellingDate?:Date|null,
     sellingChannel?:SellingChannel|null, //賣出通路，null 代表未記錄；只有站長版資料會帶
     sellingChannelNote?:string|null, //通路為「其他」時的說明
+    note?:string|null, //站長備註（多行純文字）；只有站長版資料會帶
     finishInfoId?:number|null, //對應的完成資訊（多對一、可不填）；只有站長版模型資料會帶，只能透過完成資訊表單或對應 API 修改
 }
 export declare interface CreatePurchaseInfoRequest{
@@ -37,6 +38,7 @@ export declare interface CreatePurchaseInfoRequest{
     shop_name?:string,
     purchase_date?:Date|null,
     sellingDate?:Date|null,
+    note?:string|null,
 }
 export declare interface UpdatePurchaseInfoRequest{
     status?:ModelStatus,
@@ -53,6 +55,7 @@ export declare interface UpdatePurchaseInfoRequest{
     sellingDate?:Date|null,
     sellingChannel?:SellingChannel|null,
     sellingChannelNote?:string|null,
+    note?:string|null,
 }
 export declare interface SplitPurchaseInfoRequest{
     amount:number,

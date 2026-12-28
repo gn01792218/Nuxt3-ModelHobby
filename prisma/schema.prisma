@@ -62,6 +62,7 @@ model PurchaseInfo {
   sellingDate         DateTime?
   sellingChannel      String? // 賣出通路代碼（types/purchaseInfo.ts 的 SellingChannel），null 代表未記錄；內部資料不公開
   sellingChannelNote  String? // 通路為「其他」時的說明（例如露天、朋友轉讓）
+  note                String? // 站長備註（多行純文字）；內部資料不公開
   modelId             Int
   model               MyModel          @relation(fields: [modelId], references: [id], onDelete: Cascade)
   listing             Listing?
