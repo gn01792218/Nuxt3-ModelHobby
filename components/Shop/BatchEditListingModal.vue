@@ -49,7 +49,7 @@
                         <p class="text-xs text-steel-600 dark:text-steel-300">
                             購買紀錄 #{{ listing.purchaseInfo.id }}・{{ getStatusLabel(listing.purchaseInfo.status) }} {{ listing.purchaseInfo.amount }} 件
                             <template v-if="listing.reserved">・保留 {{ listing.reserved }} 件</template>
-                            <template v-if="getUnitCost(listing.purchaseInfo.id) !== null">・<ShopPurchaseCostHint :purchase-info-id="listing.purchaseInfo.id" /></template>
+                            <template v-if="getUnitCost(listing.purchaseInfo.id) !== null">・<ShopPurchaseCostHint :purchase-info-id="listing.purchaseInfo.id" collapsible /></template>
                         </p>
                     </div>
                     <UButton icon="i-heroicons-x-mark" size="xs" color="gray" variant="ghost" :aria-label="`不編輯${getListingTitle(listing)}`" :disabled="submitting" @click="hide([listing.id])" />
