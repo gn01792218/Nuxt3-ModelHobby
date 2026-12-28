@@ -49,7 +49,7 @@
                         <p class="text-xs text-steel-600 dark:text-steel-300">
                             購買紀錄 #{{ listing.purchaseInfo.id }}・{{ getStatusLabel(listing.purchaseInfo.status) }} {{ listing.purchaseInfo.amount }} 件
                             <template v-if="listing.reserved">・保留 {{ listing.reserved }} 件</template>
-                            <template v-if="getUnitCost(listing.purchaseInfo.id) !== null">・購買價格約 NT$ {{ Math.round(getUnitCost(listing.purchaseInfo.id)!).toLocaleString('en-US') }} / 件</template>
+                            <template v-if="getUnitCost(listing.purchaseInfo.id) !== null">・購買成本約 NT$ {{ Math.round(getUnitCost(listing.purchaseInfo.id)!).toLocaleString('en-US') }} / 件</template>
                         </p>
                     </div>
                     <UButton icon="i-heroicons-x-mark" size="xs" color="gray" variant="ghost" :aria-label="`不編輯${getListingTitle(listing)}`" :disabled="submitting" @click="hide([listing.id])" />
@@ -93,7 +93,7 @@ const isOpen = defineModel<boolean>({ default: false })
 
 type RowForm = { price: number | string, shopeePrice: number | string, quantity: number | string, meetupOnly: boolean, alsoOnShopee: boolean, status: ListingStatus }
 type RowFlag = 'meetupOnly' | 'alsoOnShopee'
-enum PriceBase { 購買價格 = 'purchase', 目前售價 = 'current' }
+enum PriceBase { 購買成本 = 'purchase', 目前售價 = 'current' }
 
 const { updateListingsBatch } = useShopAPI()
 const { getPurchaseUnitPriceTWD: getUnitCost } = usePurchaseUnitPrice()
@@ -106,14 +106,14 @@ const statusOptions = [
     { value: ListingStatus.已下架, label: '已下架' },
 ]
 const priceBaseOptions = [
-    { value: PriceBase.購買價格, label: '依購買價格' },
+    { value: PriceBase.購買成本, label: '依購買成本' },
     { value: PriceBase.目前售價, label: '依目前售價' },
 ]
 const priceRuleOptions = [
     { value: PriceRuleMode.倍率, label: '× 倍率' },
     { value: PriceRuleMode.加固定金額, label: '+ 固定金額' },
 ]
-const priceRule = ref<{ base: PriceBase, mode: PriceRuleMode, value: number | string }>({ base: PriceBase.購買價格, mode: PriceRuleMode.倍率, value: '' })
+const priceRule = ref<{ base: PriceBase, mode: PriceRuleMode, value: number | string }>({ base: PriceBase.購買成本, mode: PriceRuleMode.倍率, value: '' })
 const rulePlaceholder = computed(() => {
     if (priceRule.value.mode === PriceRuleMode.倍率) return priceRule.value.base === PriceBase.目前售價 ? '例如 0.9' : '例如 1.2'
     return priceRule.value.base === PriceBase.目前售價 ? '例如 -100' : '例如 300'
@@ -180,10 +180,10 @@ function applyRuleToAll() {
         else rows.value[listing.id].price = price
     }
     if (skipped === visibleListings.value.length) {
-        const hint = priceRule.value.base === PriceBase.目前售價 ? '請確認規則數值，且算出來的售價要大於 0' : '請確認規則數值，且購買紀錄有購買價格'
+        const hint = priceRule.value.base === PriceBase.目前售價 ? '請確認規則數值，且算出來的售價要大於 0' : '請確認規則數值，且購買紀錄有購買成本'
         return sendToast({ title: '無法套用售價規則', description: hint, color: 'red' })
     }
-    if (skipped) sendToast({ title: `有 ${skipped} 筆沒有套用`, description: '沒有購買價格或算出來不是正數，請手填售價', color: 'ochre' })
+    if (skipped) sendToast({ title: `有 ${skipped} 筆沒有套用`, description: '沒有購買成本或算出來不是正數，請手填售價', color: 'ochre' })
 }
 
 function setAllStatus(status: ListingStatus) {

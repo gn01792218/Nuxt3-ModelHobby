@@ -14,6 +14,21 @@
             <InfoItem label="購買日期" :value="formatDateYYYYMMDD(purchaseInfo.purchase_date ?? '')" />
             <InfoItem label="購買平台" :value="purchaseInfo.e_commerce_name" />
             <InfoItem label="購買商家" :value="purchaseInfo.shop_name" />
+            <template v-if="purchaseInfo.extraCosts?.length">
+                <InfoItem label="追加金額（每件）" class="col-span-2">
+                    <ul class="space-y-1">
+                        <li v-for="cost in purchaseInfo.extraCosts" :key="cost.id" class="flex flex-wrap items-baseline gap-x-2">
+                            <span>{{ cost.name }}</span>
+                            <span class="font-bold">{{ formatPrice(Number(cost.price) || 0, cost.currency) }}</span>
+                            <span v-if="cost.date" class="text-xs text-steel-300">{{ formatDateYYYYMMDD(cost.date) }}</span>
+                        </li>
+                    </ul>
+                </InfoItem>
+                <InfoItem label="購買成本（單價＋追加金額）" class="col-span-2">
+                    <span class="font-bold">約 NT$ {{ Math.round(unitCostTWD).toLocaleString('en-US') }} / 件</span>
+                    <span v-if="purchaseInfo.amount > 1" class="block text-xs text-steel-300">{{ purchaseInfo.amount }} 件共約 NT$ {{ Math.round(unitCostTWD * purchaseInfo.amount).toLocaleString('en-US') }}</span>
+                </InfoItem>
+            </template>
         </dl>
 
         <!-- 還沒賣出也沒填過賣出資料時不顯示，卡片只留有用的內容 -->
@@ -89,11 +104,12 @@ const emit = defineEmits<{
 }>()
 
 const { isOwner } = useOwner()
-const { getProfit, profitText, profitClass } = useProfit()
+const { getProfit, getUnitCostTWD, profitText, profitClass } = useProfit()
 const { toTWD } = useExchange()
 const { formatDateYYYYMMDD } = useDate()
 
 const profit = computed(() => getProfit(props.purchaseInfo))
+const unitCostTWD = computed(() => getUnitCostTWD(props.purchaseInfo))
 const hasSellingInfo = computed(() => {
     const { status, sellingPrice, sellingDate, sellingChannel } = props.purchaseInfo
     return status === ModelStatus.已賣出 || !!sellingPrice || !!sellingDate || !!sellingChannel

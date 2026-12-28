@@ -20,7 +20,7 @@
 - 各狀態組合的情境假資料與預期顯示結果見 [model-status-scenarios.md](model-status-scenarios.md)。
 - 拆分購買紀錄：[server/api/myModels/PurchaseInfo/split/[Id].post.ts](../server/api/myModels/PurchaseInfo/split/[Id].post.ts) 在同一個 transaction 內扣原紀錄數量並複製其他欄位建立新狀態紀錄：
   - 合法性用 `isValidSplit` 前後端共用：拆出數量為正整數且原紀錄至少留 1 件、新狀態是合法的 `ModelStatus` 且與原紀錄不同；不合法回 400。
-  - 新紀錄複製原紀錄的其他欄位，包含對應的完成資訊（`finishInfoId`），同一件完成作品拆出去賣時仍對應同一筆完成資訊。
+  - 新紀錄複製原紀錄的其他欄位，包含對應的完成資訊（`finishInfoId`），同一件完成作品拆出去賣時仍對應同一筆完成資訊；追加金額以每件計，也複製到新紀錄（[server/utils/splitPurchaseInfo.ts](../server/utils/splitPurchaseInfo.ts)），兩筆的單件成本不變。訂單退款把拆出的紀錄併回原紀錄時，以原紀錄的追加金額為準。
   - 扣數量用條件式 `decrement`（剩餘數量仍大於拆出數量才扣），避免同時拆分互相覆蓋；條件不成立回 409。
   - 前端拆分視窗預設新狀態為已賣出，失敗時關閉 loading 並提示錯誤。
   - 有上架商品的購買紀錄可改用「賣出商品」一次完成拆分、填賣價與扣商品數量，規則見 [shop.md](shop.md)。

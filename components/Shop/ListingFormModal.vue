@@ -17,7 +17,7 @@
             </MyFormGroup>
             <MyFormGroup label="售價（台幣）">
                 <MyInput v-model="form.price" type="number" placeholder="售價" />
-                <p v-if="purchasePriceTWD !== null" class="mt-1 text-xs text-steel-600 dark:text-steel-300">購買價格：約 NT$ {{ purchasePriceTWD.toLocaleString('en-US') }} / 件</p>
+                <p v-if="purchasePriceTWD !== null" class="mt-1 text-xs text-steel-600 dark:text-steel-300">購買成本：約 NT$ {{ purchasePriceTWD.toLocaleString('en-US') }} / 件</p>
             </MyFormGroup>
             <MyFormGroup :label="`數量（最多 ${source.purchaseInfo.amount}）`">
                 <MyInput v-model="form.quantity" type="number" placeholder="數量" />
@@ -91,7 +91,7 @@ const statusOptions = computed(() => [
     ...(props.source.listing?.status === ListingStatus.已售完 ? [{ value: ListingStatus.已售完, label: '已售完' }] : []),
 ])
 
-//售價欄下方提示該購買紀錄的單件購買價格（換算台幣、四捨五入）
+//售價欄下方提示該購買紀錄的單件購買成本（含追加金額，換算台幣、四捨五入）
 const { getPurchaseUnitPriceTWD } = usePurchaseUnitPrice()
 const purchasePriceTWD = computed(() => {
     const price = getPurchaseUnitPriceTWD(props.source.purchaseInfo.id)

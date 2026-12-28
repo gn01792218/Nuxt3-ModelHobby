@@ -1,3 +1,4 @@
+import { purchaseInfoExtraCostsInclude } from '@/server/utils/purchaseInfoExtraCost'
 import { prisma } from '@/server/utils/prisma'
 import { ownerListingInclude } from '@/server/utils/shopListing'
 import { applyListingSale } from '@/server/utils/listingSale'
@@ -20,7 +21,7 @@ export default defineEventHandler(async (event) => {
 
         //interactive transaction 只有一條連線，查詢依序送出
         const updatedListing = await tx.listing.findUniqueOrThrow({ where: { id }, include: ownerListingInclude })
-        const purchaseInfos = await tx.purchaseInfo.findMany({ where: { id: { in: [...new Set([listing.purchaseInfoId, soldPurchaseInfoId])] } }, orderBy: { id: 'asc' } })
+        const purchaseInfos = await tx.purchaseInfo.findMany({ where: { id: { in: [...new Set([listing.purchaseInfoId, soldPurchaseInfoId])] } }, orderBy: { id: 'asc' }, include: purchaseInfoExtraCostsInclude })
         return { listing: updatedListing, purchaseInfos }
     }, { timeout: 15000 })
 })

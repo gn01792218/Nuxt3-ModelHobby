@@ -47,6 +47,30 @@ const readShortText = (maxLength: number): FieldReader => (value, label) => {
 
 export const SELLING_CHANNEL_NOTE_MAX_LENGTH = 50
 export const PURCHASE_INFO_NOTE_MAX_LENGTH = 500
+export const EXTRA_COST_NAME_MAX_LENGTH = 50
+export const MAX_EXTRA_COSTS = 20
+
+export type ExtraCostInput = { name: string, price: number, currency: string, exchangeRate: number | null, date: Date | null }
+
+// 追加金額清單：每筆只挑名稱、金額、幣種、匯率、日期，前端多送的 id、purchaseInfoId 忽略；整份清單取代原本的追加金額
+const readExtraCosts: FieldReader = (value, label) => {
+  if (!Array.isArray(value)) return fail(`${label}格式不正確`)
+  if (value.length > MAX_EXTRA_COSTS) return fail(`${label}最多 ${MAX_EXTRA_COSTS} 筆`)
+  return value.map((item, index): ExtraCostInput => {
+    if (!item || typeof item !== 'object') return fail(`${label}格式不正確`)
+    const source = item as Record<string, unknown>
+    const prefix = `第 ${index + 1} 筆${label}的`
+    const name = readShortText(EXTRA_COST_NAME_MAX_LENGTH)(source.name ?? '', `${prefix}名稱`) as string | null
+    if (!name) return fail(`請輸入${prefix}名稱`)
+    return {
+      name,
+      price: readNonNegativeNumber(source.price, `${prefix}金額`) as number,
+      currency: readEnum(currencies)(source.currency, `${prefix}幣種`) as string,
+      exchangeRate: source.exchangeRate === undefined ? null : readNonNegativeNumberOrNull(source.exchangeRate, `${prefix}匯率`) as number | null,
+      date: source.date === undefined ? null : readNullableDate(source.date, `${prefix}日期`) as Date | null,
+    }
+  })
+}
 
 type FieldSpec = { label: string, read: FieldReader, required?: boolean }
 
@@ -93,6 +117,7 @@ const purchaseInfoFields: Record<string, FieldSpec> = {
   sellingChannel: { label: '賣出通路', read: readNullableEnum(Object.values(SellingChannel)) },
   sellingChannelNote: { label: '通路說明', read: readShortText(SELLING_CHANNEL_NOTE_MAX_LENGTH) },
   note: { label: '備註', read: readShortText(PURCHASE_INFO_NOTE_MAX_LENGTH) },
+  extraCosts: { label: '追加金額', read: readExtraCosts },
 }
 
 export type PurchaseInfoInput = {
@@ -111,6 +136,7 @@ export type PurchaseInfoInput = {
   sellingChannel?: SellingChannel | null
   sellingChannelNote?: string | null
   note?: string | null
+  extraCosts?: ExtraCostInput[]
 }
 
 // 購買紀錄：對應的完成資訊（finishInfoId）不在白名單內，只能透過完成資訊表單或購買紀錄的對應 API 設定

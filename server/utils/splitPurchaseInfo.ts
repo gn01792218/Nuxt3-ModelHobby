@@ -1,11 +1,13 @@
 import type { Prisma } from '@prisma/client'
 import { isValidSplit } from '~/utils/modelStatus'
+import { purchaseInfoExtraCostsInclude } from '@/server/utils/purchaseInfoExtraCost'
 
-// 拆分購買紀錄：從原紀錄扣掉 amount，複製其他欄位（含對應的完成資訊 finishInfoId）建立一筆新狀態的紀錄；需在 transaction 內呼叫
+// 拆分購買紀錄：從原紀錄扣掉 amount，複製其他欄位（含對應的完成資訊 finishInfoId、追加金額）建立一筆新狀態的紀錄；需在 transaction 內呼叫
+// 追加金額以每件計，兩筆紀錄都保留同樣的追加金額，單件成本不變
 // expected：呼叫端先前讀到的數量與狀態，紀錄已被改過就回 409（例如賣出時依舊資料決定要拆分）
 export async function splitPurchaseInfo(tx: Prisma.TransactionClient, id: number, amount: number, status: number, expected?: { amount: number, status: number }) {
     const changed = () => createError({ statusCode: 409, message: '購買紀錄數量已變更，請重新整理後再試' })
-    const origin = await tx.purchaseInfo.findUnique({ where: { id } })
+    const origin = await tx.purchaseInfo.findUnique({ where: { id }, include: purchaseInfoExtraCostsInclude })
     if (!origin) throw createError({ statusCode: 404, message: '找不到這筆購買紀錄' })
     if (expected && (origin.amount !== expected.amount || origin.status !== expected.status)) throw changed()
     if (!isValidSplit(origin, amount, status)) throw createError({ statusCode: 400, message: '拆出數量或新狀態不正確' })
@@ -17,10 +19,16 @@ export async function splitPurchaseInfo(tx: Prisma.TransactionClient, id: number
     })
     if (count === 0) throw changed()
 
-    const { id: _id, ...originData } = origin
+    const { id: _id, extraCosts, ...originData } = origin
     const created = await tx.purchaseInfo.create({
-        data: { ...originData, amount, status }
+        data: {
+            ...originData,
+            amount,
+            status,
+            extraCosts: { create: extraCosts.map(({ id: _costId, purchaseInfoId: _purchaseInfoId, ...cost }) => cost) },
+        },
+        include: purchaseInfoExtraCostsInclude,
     })
-    const updatedOrigin = await tx.purchaseInfo.findUniqueOrThrow({ where: { id } })
+    const updatedOrigin = await tx.purchaseInfo.findUniqueOrThrow({ where: { id }, include: purchaseInfoExtraCostsInclude })
     return { origin: updatedOrigin, created }
 }

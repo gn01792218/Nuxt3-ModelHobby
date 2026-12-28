@@ -1,17 +1,27 @@
-import type { PurchaseInfo } from "~/types/purchaseInfo";
+import type { PurchaseExtraCost, PurchaseInfo } from "~/types/purchaseInfo";
 import { ModelStatus, type Model } from "~/types/model";
 import { getPurchaseInfosByStatus } from "~/utils/modelStatus";
 import useExchange from "./useExchange";
 
+type CostSource = Pick<PurchaseInfo, 'currency' | 'price' | 'exchangeRate' | 'extraCosts'>
+
 export default () => {
   const { toTWD } = useExchange();
 
+  // 追加金額（每件）換算台幣的加總，未取整；金額沒填的列以 0 計
+  function getExtraCostTWD(extraCosts: PurchaseExtraCost[] | undefined) {
+    return (extraCosts ?? []).reduce((total, cost) => total + toTWD(cost.currency, Number(cost.price) || 0, 1, cost.exchangeRate), 0)
+  }
+  // 單件成本（台幣、未取整）= 購買單價 + 追加金額；毛利、總花費、上架售價提示都用這個
+  function getUnitCostTWD(purchaseInfo: CostSource) {
+    return toTWD(purchaseInfo.currency, Number(purchaseInfo.price) || 0, 1, purchaseInfo.exchangeRate) + getExtraCostTWD(purchaseInfo.extraCosts)
+  }
   function getProfit(purchaseInfo: PurchaseInfo, withAmount = false) {
-    if (!purchaseInfo.price || !purchaseInfo.sellingPrice) return null
+    const unitCostTWD = getUnitCostTWD(purchaseInfo)
+    if (!unitCostTWD || !purchaseInfo.sellingPrice) return null
     const amount = withAmount ? purchaseInfo.amount : 1
     const sellingPriceTWD = toTWD(purchaseInfo.sellingCurrency, purchaseInfo.sellingPrice, amount, purchaseInfo.sellingExchangeRate)!
-    const priceTWD = toTWD(purchaseInfo.currency, purchaseInfo.price, amount, purchaseInfo.exchangeRate)!
-    return Math.round(sellingPriceTWD - priceTWD)
+    return Math.round(sellingPriceTWD - unitCostTWD * amount)
   }
   // 單一模型「已賣出」購買資訊（乘上數量）的毛利加總；全部算不出毛利時回傳 null
   function getModelSoldProfit(model: Model) {
@@ -32,6 +42,8 @@ export default () => {
 
   return {
     //methods
+    getExtraCostTWD,
+    getUnitCostTWD,
     getProfit,
     getModelSoldProfit,
     profitText,

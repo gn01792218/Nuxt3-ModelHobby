@@ -26,7 +26,7 @@
             <MyFormGroup label="賣出價格（單價）" class="sm:col-span-full">
                 <div class="flex flex-wrap gap-2">
                     <MyInput v-model="price" type="number" placeholder="賣出價格" class="min-w-32 flex-1" />
-                    <MySelect v-model="form.sellingCurrency" :options="currencyOptions" option-attribute="label" value-attribute="value" />
+                    <MySelect v-model="form.sellingCurrency" :options="CURRENCY_OPTIONS" option-attribute="label" value-attribute="value" />
                     <MyInput v-if="form.sellingCurrency === Currency.RMB" v-model="form.sellingExchangeRate" type="number" placeholder="匯率（留空使用預設匯率）" class="min-w-40 flex-1" />
                 </div>
                 <p class="mt-1 flex flex-wrap items-center gap-2 text-xs text-steel-600 dark:text-steel-300">
@@ -35,7 +35,7 @@
                         <span>已手動修改</span>
                         <UButton size="2xs" color="gray" variant="link" :padded="false" label="改回預設售價" @click="priceEdited = false" />
                     </template>
-                    <span v-if="purchasePriceTWD !== null">購買價格約 NT$ {{ Math.round(purchasePriceTWD).toLocaleString('en-US') }} / 件</span>
+                    <span v-if="purchasePriceTWD !== null">購買成本約 NT$ {{ Math.round(purchasePriceTWD).toLocaleString('en-US') }} / 件</span>
                     <span v-if="estimatedProfit !== null">預估毛利 <span :class="profitClass(estimatedProfit)">{{ profitText(estimatedProfit) }}</span></span>
                 </p>
             </MyFormGroup>
@@ -53,6 +53,7 @@ import { Currency } from "~/types/model"
 import { SellingChannel } from "~/types/purchaseInfo"
 import { ListingStatus, type Listing, type SellListingRequest, type SellListingResponse } from "~/types/shop"
 import { SELLING_CHANNEL_NOTE_MAX_LENGTH } from "~/utils/modelInput"
+import { CURRENCY_OPTIONS } from "~/utils/currency"
 import { SELLING_CHANNEL_OPTIONS, getDefaultSalePrice, getSellableQuantity, parseSaleInput, planSale } from "~/utils/shopSale"
 
 // 賣出商品：填數量、通路、賣價（依通路帶預設售價，可手動覆寫）、日期；送出後由 server 拆分/更新購買紀錄並扣商品數量
@@ -68,7 +69,7 @@ const { priceRule, loadSetting: loadShopeeSetting } = useShopeeExportSetting()
 const { getPurchaseUnitPriceTWD } = usePurchaseUnitPrice()
 const { toTWD } = useExchange()
 const { profitText, profitClass } = useProfit()
-const currencyOptions = [{ value: Currency.TW, label: '台幣' }, { value: Currency.RMB, label: '人民幣' }]
+
 
 const sellable = computed(() => getSellableQuantity(props.listing))
 const form = ref(buildForm())

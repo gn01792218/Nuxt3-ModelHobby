@@ -5,13 +5,13 @@ import useProfit from "./useProfit";
 
 export default () => {
   const { toTWD } = useExchange();
-  const { getModelSoldProfit } = useProfit();
+  const { getModelSoldProfit, getUnitCostTWD } = useProfit();
 
-  // 總花費：只算尚未賣出的購買紀錄，四捨五入
+  // 總花費：只算尚未賣出的購買紀錄（單件成本含追加金額，乘上數量），四捨五入
   function getTotalCost(models: Model[]) {
     let total = 0
     models.forEach(model => model.purchase_infos?.forEach(info => {
-      if (!isInStatus(info, ModelStatus.已賣出)) total += toTWD(info.currency, info.price, info.amount, info.exchangeRate)
+      if (!isInStatus(info, ModelStatus.已賣出)) total += getUnitCostTWD(info) * info.amount
     }))
     return Math.round(total)
   }

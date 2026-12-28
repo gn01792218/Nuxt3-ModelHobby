@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import useModelStatistics from '@/composables/useModelStatistics'
 import useProfit from '@/composables/useProfit'
 import { filterModelsByStatus } from '@/utils/modelStatus'
-import { ModelStatus } from '~/types/model'
+import { Currency, ModelStatus, type Model } from '~/types/model'
 import { myModels, mixed, soldAtLoss, soldWithoutPrice } from '../fixtures/myModels'
 
 const soldModels = filterModelsByStatus(myModels, ModelStatus.已賣出)
@@ -12,6 +12,13 @@ describe('useModelStatistics（以 fixtures/myModels 情境驗證統計區）', 
     const { getTotalCost } = useModelStatistics()
     // 虎式 500 + 豹式 900 + 零戰已組裝 800 + 零戰未組裝 800 + 大和號 1200 + 四號 300 × 2
     expect(getTotalCost(myModels)).toBe(4800)
+  })
+
+  it('總花費含追加金額（每件計，乘上數量）', () => {
+    const { getTotalCost } = useModelStatistics()
+    const carrier = { purchase_infos: [{ id: 1, status: ModelStatus.已組裝, currency: Currency.TW, price: 1000, amount: 2, sellingPrice: 0, sellingCurrency: Currency.TW,
+      extraCosts: [{ name: '蝕刻片', price: 250, currency: Currency.TW }, { name: '木甲板', price: 150, currency: Currency.TW }] }] } as unknown as Model
+    expect(getTotalCost([carrier])).toBe(2800)
   })
 
   it('已賣出金額只算已賣出紀錄的售價乘數量', () => {

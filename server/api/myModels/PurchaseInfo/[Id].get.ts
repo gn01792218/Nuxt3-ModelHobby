@@ -1,3 +1,4 @@
+import { purchaseInfoExtraCostsInclude } from '@/server/utils/purchaseInfoExtraCost'
 import { prisma } from '@/server/utils/prisma'
 import { parsePositiveInt } from '~/utils/parsePositiveInt'
 
@@ -6,5 +7,5 @@ export default defineEventHandler(async (event)=>{
     await requireOwner(event)
     const modelId = parsePositiveInt(event.context.params?.Id)
     if (!modelId) throw createError({ statusCode: 404, message: '找不到這個模型' })
-    return await prisma.purchaseInfo.findMany({ where: { modelId } })
+    return await prisma.purchaseInfo.findMany({ where: { modelId }, include: purchaseInfoExtraCostsInclude })
 })

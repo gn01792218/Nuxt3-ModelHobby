@@ -69,8 +69,23 @@ model PurchaseInfo {
   // 這筆購買紀錄做出的是哪一筆完成作品（多對一、可不填）：同一件完成作品的多件拆成多筆購買紀錄各自記賣價時，仍對應同一筆完成資訊；上架時用來取對應的完成照，完成資訊刪除時自動清空
   finishInfoId        Int?
   finishInfo          ModelFinishInfo? @relation(fields: [finishInfoId], references: [id], onDelete: SetNull)
+  extraCosts          PurchaseInfoExtraCost[]
 
   @@index([finishInfoId])
+}
+
+// 購買紀錄的追加金額（例如後來為這件模型加買的蝕刻片、木甲板）：以每件計，成本 = 購買單價 + 追加金額，加總乘上數量；拆分時複製到新紀錄；內部資料不公開
+model PurchaseInfoExtraCost {
+  id             Int          @id @default(autoincrement())
+  purchaseInfoId Int
+  purchaseInfo   PurchaseInfo @relation(fields: [purchaseInfoId], references: [id], onDelete: Cascade)
+  name           String
+  price          Float
+  currency       String
+  exchangeRate   Float?
+  date           DateTime?
+
+  @@index([purchaseInfoId])
 }
 
 model ModelFinishInfo {

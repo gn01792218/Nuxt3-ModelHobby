@@ -17,7 +17,7 @@
 import useMyModelsAPI from '~/composables/api/useMyModelsAPI'
 import type { PurchaseInfo, PurchaseInfoForm } from '~/types/purchaseInfo'
 import { useMyModelStore } from '~/store/useMyModelStore'
-import { createEmptyPurchaseInfoForm } from '~/utils/purchaseInfoForm'
+import { createEmptyPurchaseInfoForm, toPurchaseInfoForm } from '~/utils/purchaseInfoForm'
 
 // 新增／修改購買紀錄：source 有值為修改，null 為新增；編輯的是複本，取消不用還原，成功後由父層寫回本地資料
 const props = defineProps<{
@@ -36,7 +36,7 @@ const form = ref<PurchaseInfoForm>(createEmptyPurchaseInfoForm())
 const { isDirty, markClean } = useFormDirty(() => form.value)
 watch(isOpen, (open) => {
     if (!open) return
-    form.value = props.source ? { ...props.source } : createEmptyPurchaseInfoForm()
+    form.value = props.source ? toPurchaseInfoForm(props.source) : createEmptyPurchaseInfoForm()
     markClean()
 })
 

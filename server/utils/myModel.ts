@@ -1,5 +1,6 @@
 import { ListingStatus } from '~/types/shop'
 import { prisma } from '@/server/utils/prisma'
+import { purchaseInfoExtraCostsInclude } from '@/server/utils/purchaseInfoExtraCost'
 
 // 公開 API 的購買紀錄只帶前台需要的欄位（狀態、件數），進價、賣出價、購買商家/平台、日期一律不外流
 export const publicPurchaseInfoSelect = {
@@ -58,7 +59,7 @@ export const publicModelInclude = {
 export const ownerModelInclude = {
     size: true,
     finish_infos: true,
-    purchase_infos: true,
+    purchase_infos: { include: purchaseInfoExtraCostsInclude },
     favorites: { select: { userId: true } },
 } as const
 

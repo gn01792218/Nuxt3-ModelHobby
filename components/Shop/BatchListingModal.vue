@@ -14,7 +14,7 @@
     >
         <!-- 共用設定：描述與狀態整批套用；僅限面交/同時掛蝦皮勾這裡會套用到全部，下方每筆可再個別調整 -->
         <FormSection title="共用設定" :columns="1">
-            <MyFormGroup label="售價規則（依購買價格換算台幣後計算，四捨五入）">
+            <MyFormGroup label="售價規則（依購買成本換算台幣後計算，四捨五入）">
                 <div class="flex flex-wrap items-center gap-2">
                     <MySelect v-model="priceRule.mode" :options="priceRuleOptions" option-attribute="label" value-attribute="value" aria-label="售價規則" />
                     <MyInput v-model="priceRule.value" type="number" class="w-28" :placeholder="priceRule.mode === PriceRuleMode.倍率 ? '例如 1.2' : '例如 300'" aria-label="規則數值" />
@@ -43,8 +43,8 @@
                         <TruncateText class="font-bold" :text="model.name_zh" />
                         <p class="text-xs text-steel-600 dark:text-steel-300">
                             購買紀錄 #{{ purchaseInfo.id }}・{{ getStatusLabel(purchaseInfo.status) }} {{ purchaseInfo.amount }} 件
-                            <template v-if="getUnitCost(purchaseInfo.id) !== null">・購買價格約 NT$ {{ Math.round(getUnitCost(purchaseInfo.id)!).toLocaleString('en-US') }} / 件</template>
-                            <template v-else>・沒有購買價格，請手填售價</template>
+                            <template v-if="getUnitCost(purchaseInfo.id) !== null">・購買成本約 NT$ {{ Math.round(getUnitCost(purchaseInfo.id)!).toLocaleString('en-US') }} / 件</template>
+                            <template v-else>・沒有購買成本，請手填售價</template>
                         </p>
                     </div>
                     <UButton icon="i-heroicons-x-mark" size="xs" color="gray" variant="ghost" :aria-label="`移除${model.name_zh}`" :disabled="submitting" @click="emit('remove', purchaseInfo.id)" />
@@ -150,8 +150,8 @@ function applyRuleToAll() {
         if (price === null) skipped++
         else rows.value[purchaseInfo.id].price = price
     }
-    if (skipped === props.items.length) return sendToast({ title: '無法套用售價規則', description: '請確認規則數值，且購買紀錄有購買價格', color: 'red' })
-    if (skipped) sendToast({ title: `有 ${skipped} 筆沒有套用`, description: '沒有購買價格或算出來不是正數，請手填售價', color: 'ochre' })
+    if (skipped === props.items.length) return sendToast({ title: '無法套用售價規則', description: '請確認規則數值，且購買紀錄有購買成本', color: 'red' })
+    if (skipped) sendToast({ title: `有 ${skipped} 筆沒有套用`, description: '沒有購買成本或算出來不是正數，請手填售價', color: 'ochre' })
 }
 
 function isAllChecked(flag: RowFlag) {

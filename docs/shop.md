@@ -11,19 +11,19 @@
 - 上架彈窗編輯既有商品時保留原狀態（已售完的商品選單多一個已售完），不要把狀態預設回上架中。
 - 商品標題用 `getListingTitle`（自訂標題 → `getModelDisplayName`）。
 - 商品狀況文字（`ListingConditionText`）依購買紀錄狀態各設一段（富文本、不開放插圖），同狀態的商品共用；在上架管理的「上架基礎設置 → 商品狀況文字」設定（[components/Shop/ConditionTextModal.vue](../components/Shop/ConditionTextModal.vue)），存檔內容空白即刪除該狀態設定。沒設定的狀態在商品頁不顯示「商品狀況」。公開明細 API 依購買紀錄**目前**狀態帶出 `conditionText`；後台共用 [composables/useListingConditionTexts.ts](../composables/useListingConditionTexts.ts)，API 在 `/api/shop/conditions`，限 owner。
-- 上架/編輯彈窗的售價欄下方顯示該購買紀錄的單件購買價格（四捨五入），購買單價一律用 [composables/usePurchaseUnitPrice.ts](../composables/usePurchaseUnitPrice.ts) 的 `getPurchaseUnitPriceTWD`（從 store 的 `myModelList` 依購買紀錄 id 取、換算台幣），不要為此讓商品 API 帶出進價。
+- 上架/編輯彈窗的售價欄下方顯示該購買紀錄的單件購買成本（購買單價＋追加金額，四捨五入），上架、批次上架／批次編輯的售價規則、賣出商品的毛利一律用 [composables/usePurchaseUnitPrice.ts](../composables/usePurchaseUnitPrice.ts) 的 `getPurchaseUnitPriceTWD`（從 store 的 `myModelList` 依購買紀錄 id 取、換算台幣），不要為此讓商品 API 帶出進價。
 - 上架管理的「已上架」商品卡片與「可上架」購買紀錄都有「查看模型」連到後台模型頁（`getModelAdminPath`，同分頁開啟，回上一頁保留分頁與篩選）；已上架卡片另有「查看商品頁」連到前台商品頁（只限上架中）。
 - 上架管理的列表多選（可上架的批次上架、已上架的批次編輯與匯出蝦皮 Excel）共用 [composables/useTabSelection.ts](../composables/useTabSelection.ts)（勾選跨子分頁累積，「全選此分頁」只選目前子分頁篩選後的項目；點整張卡片/整列也能切換勾選，用 `toggleByClick`，點到卡片內的按鈕、連結或選取文字時不切換）與工具列 [components/Shop/SelectionToolbar.vue](../components/Shop/SelectionToolbar.vue)，新增多選動作時沿用。
 - 批次上架：上架管理「可上架」勾選後按「批次上架」開 [components/Shop/BatchListingModal.vue](../components/Shop/BatchListingModal.vue)。
   - 描述與狀態（上架中／已下架）整批共用；描述不開放插圖，避免刪除其中一個商品時清掉其他商品共用的描述圖。
   - 售價、數量（預設帶滿件數）、僅限面交、同時掛蝦皮逐筆設定；上方的僅限面交／同時掛蝦皮勾選會套用到全部。
-  - 售價可用規則一鍵帶入：購買單價 × 倍率或 + 固定金額、四捨五入，計算用 [utils/priceRule.ts](../utils/priceRule.ts) 的 `applyPriceRule`；沒有購買價格的那筆手填。
+  - 售價可用規則一鍵帶入：購買成本 × 倍率或 + 固定金額、四捨五入，計算用 [utils/priceRule.ts](../utils/priceRule.ts) 的 `applyPriceRule`；沒有購買成本的那筆手填。
   - 勾「同時掛蝦皮」的那筆可填蝦皮售價，留空依加價規則計算（見下方「外部平台售價」）。
   - 不帶標題與實拍照（標題顯示展示名稱、商品圖照 `getListingImages` 規則退回），要補請上架後逐筆編輯。
   - 能建的先建：前端與 server 都逐筆用 `validateListingInput` 檢查（單筆轉換用 `toBatchListingForm`），合法的建立、不合法的留在彈窗顯示原因。一次最多 `MAX_BATCH_LISTINGS` 筆。
 - 批次編輯：上架管理「已上架」勾選後按「批次編輯」開 [components/Shop/BatchEditListingModal.vue](../components/Shop/BatchEditListingModal.vue)。
   - 售價、蝦皮售價、數量、狀態、僅限面交、同時掛蝦皮逐筆設定，各筆帶入目前的值；上方共用設定可一鍵套用到全部。標題、實拍照、影片不在批次範圍。
-  - 售價規則可選依購買價格或依目前售價（儲存前的售價），共用 `applyPriceRule`；依目前售價的固定金額可輸入負數。
+  - 售價規則可選依購買成本或依目前售價（儲存前的售價），共用 `applyPriceRule`；依目前售價的固定金額可輸入負數。
   - 已售完的商品狀態維持已售完（`toBatchEditListingForm`），其他欄位照改。
   - 勾「取代全部商品描述」才會改描述，整段換成同一段（不開放插圖）；儲存成功後，舊描述中編輯器上傳、且沒被任何商品／完成資訊描述、常用上架訊息、商品狀況文字引用的插圖從 R2 刪除（server 用 `findUnreferencedDescriptionImages` 判斷後回傳，前端刪檔）。
   - 能存的先存，不合法的留在彈窗顯示原因；儲存成功的從彈窗隱藏，不影響列表勾選。

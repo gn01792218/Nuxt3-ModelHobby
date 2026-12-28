@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { PURCHASE_INFO_NOTE_MAX_LENGTH, parseModelSizeInput, parseMyModelInput, parsePurchaseInfoInput } from '@/utils/modelInput'
+import { EXTRA_COST_NAME_MAX_LENGTH, MAX_EXTRA_COSTS, PURCHASE_INFO_NOTE_MAX_LENGTH, parseModelSizeInput, parseMyModelInput, parsePurchaseInfoInput } from '@/utils/modelInput'
 import { Currency, ModelStatus, SizeUnit } from '~/types/model'
 
 const validPurchaseInfo = {
@@ -53,6 +53,30 @@ describe('modelInput', () => {
       expect(parsePurchaseInfoInput({ note: 'a'.repeat(PURCHASE_INFO_NOTE_MAX_LENGTH) }, { partial: true }).data?.note).toHaveLength(PURCHASE_INFO_NOTE_MAX_LENGTH)
       expect(parsePurchaseInfoInput({ note: 'a'.repeat(PURCHASE_INFO_NOTE_MAX_LENGTH + 1) }, { partial: true }).error).toBe(`備註最多 ${PURCHASE_INFO_NOTE_MAX_LENGTH} 個字`)
       expect(parsePurchaseInfoInput({ note: 123 }, { partial: true }).error).toBe('備註格式不正確')
+    })
+
+    it('追加金額只挑允許的欄位，名稱去空白、日期與匯率可不帶', () => {
+      const result = parsePurchaseInfoInput({ extraCosts: [
+        { id: 9, purchaseInfoId: 1, name: ' 蝕刻片 ', price: '250', currency: 'tw' },
+        { name: '木甲板', price: 20, currency: 'rmb', exchangeRate: 4.6, date: '2026-12-01T00:00:00.000Z' },
+      ] }, { partial: true })
+      expect(result.data).toEqual({ extraCosts: [
+        { name: '蝕刻片', price: 250, currency: 'tw', exchangeRate: null, date: null },
+        { name: '木甲板', price: 20, currency: 'rmb', exchangeRate: 4.6, date: new Date('2026-12-01T00:00:00.000Z') },
+      ] })
+      expect(parsePurchaseInfoInput({ extraCosts: [] }, { partial: true }).data).toEqual({ extraCosts: [] })
+    })
+
+    it('追加金額不合法時回傳指出第幾筆的錯誤', () => {
+      expect(parsePurchaseInfoInput({ extraCosts: 'x' }, { partial: true }).error).toBe('追加金額格式不正確')
+      expect(parsePurchaseInfoInput({ extraCosts: [{ name: ' ', price: 1, currency: 'tw' }] }, { partial: true }).error).toBe('請輸入第 1 筆追加金額的名稱')
+      expect(parsePurchaseInfoInput({ extraCosts: [{ name: 'a'.repeat(EXTRA_COST_NAME_MAX_LENGTH + 1), price: 1, currency: 'tw' }] }, { partial: true }).error).toBe(`第 1 筆追加金額的名稱最多 ${EXTRA_COST_NAME_MAX_LENGTH} 個字`)
+      expect(parsePurchaseInfoInput({ extraCosts: [{ name: 'a', price: 1, currency: 'tw' }, { name: 'b', price: null, currency: 'tw' }] }, { partial: true }).error).toBe('請輸入正確的第 2 筆追加金額的金額')
+      expect(parsePurchaseInfoInput({ extraCosts: [{ name: 'a', price: -1, currency: 'tw' }] }, { partial: true }).error).toBe('請輸入正確的第 1 筆追加金額的金額')
+      expect(parsePurchaseInfoInput({ extraCosts: [{ name: 'a', price: 1, currency: 'usd' }] }, { partial: true }).error).toBe('第 1 筆追加金額的幣種不正確')
+      expect(parsePurchaseInfoInput({ extraCosts: [null] }, { partial: true }).error).toBe('追加金額格式不正確')
+      const tooMany = Array.from({ length: MAX_EXTRA_COSTS + 1 }, () => ({ name: 'a', price: 1, currency: 'tw' }))
+      expect(parsePurchaseInfoInput({ extraCosts: tooMany }, { partial: true }).error).toBe(`追加金額最多 ${MAX_EXTRA_COSTS} 筆`)
     })
 
     it('不合法的值回傳錯誤', () => {

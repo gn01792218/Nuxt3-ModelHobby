@@ -36,6 +36,38 @@ describe('useProfit', () => {
     })
   })
 
+  describe('getUnitCostTWD', () => {
+    it('單件成本 = 購買單價 + 追加金額（各自換算台幣）', () => {
+      const { getUnitCostTWD, getExtraCostTWD } = useProfit()
+      const extraCosts = [
+        { name: '蝕刻片', price: 250, currency: Currency.TW },
+        { name: '木甲板', price: 20, currency: Currency.RMB, exchangeRate: 5 },
+      ]
+      expect(getExtraCostTWD(extraCosts)).toBe(350)
+      expect(getUnitCostTWD(createPurchaseInfo({ price: 1000, extraCosts }))).toBe(1350)
+      expect(getUnitCostTWD(createPurchaseInfo({ price: 1000 }))).toBe(1000)
+    })
+
+    it('金額沒填的追加金額以 0 計', () => {
+      const { getUnitCostTWD } = useProfit()
+      expect(getUnitCostTWD(createPurchaseInfo({ price: 100, extraCosts: [{ name: '未填', price: null, currency: Currency.TW }] }))).toBe(100)
+    })
+  })
+
+  describe('getProfit 含追加金額', () => {
+    it('毛利扣掉追加金額，乘數量時追加金額也乘數量', () => {
+      const { getProfit } = useProfit()
+      const info = createPurchaseInfo({ price: 100, sellingPrice: 200, amount: 2, extraCosts: [{ name: '蝕刻片', price: 30, currency: Currency.TW }] })
+      expect(getProfit(info)).toBe(70)
+      expect(getProfit(info, true)).toBe(140)
+    })
+
+    it('購買單價為 0 但有追加金額時仍算得出毛利', () => {
+      const { getProfit } = useProfit()
+      expect(getProfit(createPurchaseInfo({ price: 0, extraCosts: [{ name: '配件', price: 40, currency: Currency.TW }] }))).toBe(110)
+    })
+  })
+
   describe('getModelSoldProfit', () => {
     it('should sum profits of sold purchase infos multiplied by amount', () => {
       const { getModelSoldProfit } = useProfit()
