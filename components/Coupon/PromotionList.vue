@@ -1,12 +1,12 @@
 <template>
     <section v-if="promotions?.length" :aria-label="title" class="space-y-2">
-        <h2 class="flex items-center gap-1 text-sm font-bold text-steel-100">
-            <UIcon name="i-heroicons-gift" class="h-5 w-5 text-acent-300" aria-hidden="true" />{{ title }}
+        <h2 class="flex items-center gap-1.5 text-base font-bold text-ochre-200">
+            <UIcon name="i-heroicons-gift" class="h-6 w-6 text-ochre-300" aria-hidden="true" />{{ title }}
         </h2>
         <ul class="grid grid-cols-1 gap-2 md:grid-cols-2">
             <li v-for="promotion in promotions" :key="promotion.id">
                 <CouponSummaryCard :summary="promotion" :code="promotion.code">
-                    <span v-if="!promotion.code" class="text-xs text-steel-200">結帳時符合條件自動列出</span>
+                    <span v-if="!promotion.code" class="text-xs text-earth-200">結帳時符合條件自動列出</span>
                 </CouponSummaryCard>
             </li>
         </ul>

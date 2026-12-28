@@ -1,36 +1,40 @@
 <template>
-    <article class="flex gap-3 rounded-xl p-3 ring-1" :class="muted ? 'bg-steel-900/40 ring-steel-600/40' : 'bg-olive-900/50 ring-olive-500/50'">
-        <UIcon name="i-heroicons-ticket" class="mt-0.5 h-6 w-6 shrink-0" :class="muted ? 'text-steel-400' : 'text-olive-200'" aria-hidden="true" />
-        <div class="min-w-0 flex-1 space-y-1">
-            <div class="flex flex-wrap items-baseline justify-between gap-x-2">
-                <h3 class="font-bold" :class="muted ? 'text-steel-300' : 'text-steel-50'">{{ summary.title }}</h3>
-                <span class="text-sm font-bold" :class="muted ? 'text-steel-300' : 'text-acent-300'">{{ summary.ruleText }}</span>
+    <component :is="muted ? 'div' : GlowBorder" v-bind="muted ? {} : { tone: 'gold' }" class="h-full" :class="muted ? '' : 'rounded-2xl'">
+        <article class="coupon-ticket flex h-full overflow-hidden [--stub:6.5rem] sm:[--stub:7.5rem]" :class="muted ? 'rounded-2xl' : 'rounded-[13px]'">
+            <div class="flex w-[var(--stub)] shrink-0 flex-col items-center justify-center gap-1 px-2 py-3 text-center" :class="muted ? 'bg-steel-700 text-steel-200' : 'bg-gradient-to-br from-ochre-300 to-ochre-500 text-earth-950'">
+                <UIcon name="i-heroicons-ticket" class="h-6 w-6" aria-hidden="true" />
+                <span class="break-words text-lg font-black leading-tight sm:text-xl">{{ summary.ruleText }}</span>
             </div>
-            <p v-if="summary.description" class="whitespace-pre-line text-sm text-steel-200">{{ summary.description }}</p>
-            <ul v-if="details.length" class="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-steel-300">
-                <li v-for="detail in details" :key="detail">{{ detail }}</li>
-            </ul>
-            <div v-if="code || $slots.default" class="flex flex-wrap items-center gap-2 pt-1">
-                <template v-if="code">
-                    <code class="rounded border border-dashed border-olive-300/70 px-2 py-0.5 font-mono text-sm tracking-wider text-steel-50">{{ code }}</code>
-                    <UButton size="xs" color="gray" icon="i-heroicons-clipboard-document" label="複製" :aria-label="`複製優惠碼 ${code}`" @click="copyText(code, code)" />
-                </template>
-                <slot />
+            <div class="min-w-0 flex-1 space-y-1 border-l-2 border-dashed p-3" :class="muted ? 'border-steel-600 bg-steel-900/60' : 'border-ochre-300/60 bg-earth-950'">
+                <h3 class="text-base font-bold" :class="muted ? 'text-steel-300' : 'text-ochre-50'">{{ summary.title }}</h3>
+                <p v-if="summary.description" class="whitespace-pre-line text-sm" :class="muted ? 'text-steel-300' : 'text-earth-100'">{{ summary.description }}</p>
+                <ul v-if="details.length" class="flex flex-wrap gap-1.5 pt-0.5 text-xs">
+                    <li v-for="detail in details" :key="detail" class="rounded-full px-2 py-0.5" :class="muted ? 'bg-steel-800 text-steel-300' : 'bg-earth-800 text-ochre-100'">{{ detail }}</li>
+                </ul>
+                <div v-if="code || $slots.default" class="flex flex-wrap items-center gap-2 pt-1">
+                    <template v-if="code">
+                        <code class="rounded border border-dashed border-ochre-300/70 px-2 py-0.5 font-mono text-sm tracking-wider text-ochre-50">{{ code }}</code>
+                        <UButton size="xs" color="gray" icon="i-heroicons-clipboard-document" label="複製" :aria-label="`複製優惠碼 ${code}`" @click="copyText(code, code)" />
+                    </template>
+                    <slot />
+                </div>
             </div>
-        </div>
-    </article>
+        </article>
+    </component>
 </template>
 
 <script setup lang="ts">
 import type { CouponSummary } from "~/types/coupon"
 
-// 給買家看的優惠券卡片（我的優惠券、商店宣傳共用）：規則、條件、期間，有優惠碼時可一鍵複製；default slot 放狀態等補充
+// 給買家看的優惠券卡片（我的優惠券、商店宣傳共用）：票券造型，左側票根顯示優惠內容，右側規則、條件、期間，有優惠碼時可一鍵複製；default slot 放狀態等補充
+// 可用的券外面套 GlowBorder 吸睛，不能用的券（muted）灰色、不加光暈
 const props = withDefaults(defineProps<{
     summary: CouponSummary
     code?: string | null
     muted?: boolean //不能用的券（已過期、已用完）
 }>(), { code: null, muted: false })
 
+const GlowBorder = resolveComponent('GlowBorder')
 const { copyText } = useCopyText()
 const { formatDateYYYYMMDD } = useDate()
 const details = computed(() => {
@@ -41,3 +45,16 @@ const details = computed(() => {
     return [...props.summary.conditions, ...(period ? [period] : [])]
 })
 </script>
+
+<style scoped>
+/* 票根與內容交界的上下半圓缺口：用遮罩挖空，可用的券會透出 GlowBorder 的漸層 */
+.coupon-ticket {
+    --notch: 8px;
+    -webkit-mask:
+        radial-gradient(circle var(--notch) at var(--stub) 0, #0000 98%, #000) top / 100% 51% no-repeat,
+        radial-gradient(circle var(--notch) at var(--stub) 100%, #0000 98%, #000) bottom / 100% 51% no-repeat;
+    mask:
+        radial-gradient(circle var(--notch) at var(--stub) 0, #0000 98%, #000) top / 100% 51% no-repeat,
+        radial-gradient(circle var(--notch) at var(--stub) 100%, #0000 98%, #000) bottom / 100% 51% no-repeat;
+}
+</style>

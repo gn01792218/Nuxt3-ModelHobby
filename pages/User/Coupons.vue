@@ -10,7 +10,7 @@
         <ul v-else class="space-y-3">
             <li v-for="coupon in coupons" :key="coupon.id">
                 <CouponSummaryCard :summary="coupon" :muted="!coupon.usable">
-                    <span class="rounded px-2 py-0.5 text-xs font-bold" :class="coupon.usable ? 'bg-olive-700 text-olive-50' : 'bg-steel-700 text-steel-200'">{{ coupon.statusText }}</span>
+                    <span class="rounded px-2 py-0.5 text-xs font-bold" :class="coupon.usable ? 'bg-ochre-400 text-earth-950' : 'bg-steel-700 text-steel-200'">{{ coupon.statusText }}</span>
                     <span v-if="coupon.usable && coupon.remainingUses !== null" class="text-xs text-steel-300">還可使用 {{ coupon.remainingUses }} 次</span>
                 </CouponSummaryCard>
             </li>
