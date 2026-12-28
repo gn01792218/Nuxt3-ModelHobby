@@ -1,14 +1,27 @@
 import useShopAPI from "~/composables/api/useShopAPI"
 import type { AddOnOffer, AddOnOfferItem } from "~/types/addOn"
 import type { PublicListing } from "~/types/shop"
-import { describeAddOnOffer, getAddOnOffersForMain } from "~/utils/addOn"
+import { describeAddOnOffer, getAddOnEndingHint, getAddOnOffersForMain } from "~/utils/addOn"
 import { getListingAvailable, isListingPurchasable } from "~/utils/shopListing"
 
-export type AddOnGroupItem = { item: AddOnOfferItem, listing: PublicListing }
-export type AddOnGroup = { offer: AddOnOffer, conditions: string[], items: AddOnGroupItem[] }
+// remaining：購物車／結帳頁的加購推薦用，還能用加購價再加幾件（沒有時顯示每件活動商品可加購幾件）
+export type AddOnGroupItem = { item: AddOnOfferItem, listing: PublicListing, remaining?: number }
+// progress：購物車裡的活動商品還沒達最低金額時的解鎖進度
+export type AddOnGroupProgress = { mainAmount: number, minMainAmount: number, shortfall: number }
+export type AddOnGroup = { offer: AddOnOffer, conditions: string[], endingHint: string | null, items: AddOnGroupItem[], progress?: AddOnGroupProgress }
 
-// 商品頁加購區、加入購物車後的加購彈窗共用：這個商品是活動商品的進行中活動，加購品對上最新的公開商品資料
-// 只列買得到、加購價低於目前售價的加購品；活動或商品資料載入失敗時回傳空陣列（不顯示加購區）
+// 加購品對上最新的公開商品資料：只留買得到、加購價低於目前售價的（加購區、加購推薦、加購專區共用）
+export function pickAddOnGroupItems<T extends { item: AddOnOfferItem }>(entries: T[], byId: Map<number, PublicListing>, excludeId?: number): (T & { listing: PublicListing })[] {
+  return entries.flatMap((entry) => {
+    const listing = byId.get(entry.item.listingId)
+    return listing && listing.id !== excludeId && isListingPurchasable(listing) && getListingAvailable(listing) > 0 && entry.item.price < listing.price
+      ? [{ ...entry, listing }]
+      : []
+  })
+}
+
+// 商品頁加購區、加入購物車後的加購彈窗共用：這個商品是活動商品的進行中活動
+// 活動或商品資料載入失敗時回傳空陣列（不顯示加購區）
 export default function useAddOnGroups(mainListing: Ref<PublicListing | null | undefined>, listings: Ref<PublicListing[] | null | undefined>) {
   const { useAddOnOffers } = useShopAPI()
   const { data: offers } = useAddOnOffers()
@@ -20,12 +33,8 @@ export default function useAddOnGroups(mainListing: Ref<PublicListing | null | u
       .map(offer => ({
         offer,
         conditions: describeAddOnOffer(offer),
-        items: offer.items.flatMap((item) => {
-          const listing = byId.get(item.listingId)
-          return listing && listing.id !== main.id && isListingPurchasable(listing) && getListingAvailable(listing) > 0 && item.price < listing.price
-            ? [{ item, listing }]
-            : []
-        }),
+        endingHint: getAddOnEndingHint(offer.endsAt),
+        items: pickAddOnGroupItems(offer.items.map(item => ({ item })), byId, main.id),
       }))
       .filter(group => group.items.length)
   })

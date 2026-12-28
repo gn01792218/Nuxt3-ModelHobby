@@ -13,29 +13,32 @@
             <UButton to="/shop" color="primary" label="去逛逛商品" />
         </div>
         <div v-else class="mt-4 grid grid-cols-1 items-start gap-6 md:grid-cols-[1fr_18rem]">
-            <PanelCard class="min-w-0">
-                <ul class="divide-y divide-steel-500/30">
-                    <li v-for="line in lines" :key="line.listing.id" class="flex items-center gap-3 py-3">
-                        <NuxtLink :to="`/shop/${line.listing.id}`" class="relative h-20 w-20 shrink-0 overflow-hidden rounded-md bg-olive-950">
-                            <ModelCoverImage :model="line.listing.model" :src="getListingImages(line.listing)[0]" :finish-fallback="false" :alt="getListingTitle(line.listing)" sizes="80px" />
-                        </NuxtLink>
-                        <div class="min-w-0 flex-1 space-y-1">
-                            <NuxtLink :to="`/shop/${line.listing.id}`" class="hover:underline">
-                                <TruncateText :text="getListingTitle(line.listing)" class="text-sm font-bold text-steel-50" />
+            <div class="min-w-0 space-y-4">
+                <PanelCard>
+                    <ul class="divide-y divide-steel-500/30">
+                        <li v-for="line in lines" :key="line.listing.id" class="flex items-center gap-3 py-3">
+                            <NuxtLink :to="`/shop/${line.listing.id}`" class="relative h-20 w-20 shrink-0 overflow-hidden rounded-md bg-olive-950">
+                                <ModelCoverImage :model="line.listing.model" :src="getListingImages(line.listing)[0]" :finish-fallback="false" :alt="getListingTitle(line.listing)" sizes="80px" />
                             </NuxtLink>
-                            <p class="text-sm text-steel-200">NT$ {{ line.listing.price.toLocaleString('en-US') }}</p>
-                            <ShopAddOnLineNote :quantity="line.quantity" v-bind="pricingOf(line.listing.id)" :add-on-title="titleOf(line.listing.id)" />
-                            <p v-if="line.listing.meetupOnly" class="text-xs text-earth-200">僅限面交（{{ SHOP_RULES.meetupCity }}）</p>
-                            <div class="flex items-center gap-2">
-                                <MySelect :model-value="line.quantity" :options="quantityOptions(line.available)" size="xs" class="w-24" :aria-label="`${getListingTitle(line.listing)}的數量`"
-                                    @update:model-value="(value: number) => changeCart(() => setQuantity(line.listing.id, value))" />
-                                <UButton size="xs" color="gray" variant="ghost" class="text-steel-200 hover:bg-steel-700/50 hover:text-steel-50 dark:text-steel-200 dark:hover:bg-steel-700/50" icon="i-heroicons-trash" label="移除" @click="changeCart(() => remove(line.listing.id))" />
+                            <div class="min-w-0 flex-1 space-y-1">
+                                <NuxtLink :to="`/shop/${line.listing.id}`" class="hover:underline">
+                                    <TruncateText :text="getListingTitle(line.listing)" class="text-sm font-bold text-steel-50" />
+                                </NuxtLink>
+                                <p class="text-sm text-steel-200">NT$ {{ line.listing.price.toLocaleString('en-US') }}</p>
+                                <ShopAddOnLineNote :quantity="line.quantity" v-bind="pricingOf(line.listing.id)" :add-on-title="titleOf(line.listing.id)" />
+                                <p v-if="line.listing.meetupOnly" class="text-xs text-earth-200">僅限面交（{{ SHOP_RULES.meetupCity }}）</p>
+                                <div class="flex items-center gap-2">
+                                    <MySelect :model-value="line.quantity" :options="quantityOptions(line.available)" size="xs" class="w-24" :aria-label="`${getListingTitle(line.listing)}的數量`"
+                                        @update:model-value="(value: number) => changeCart(() => setQuantity(line.listing.id, value))" />
+                                    <UButton size="xs" color="gray" variant="ghost" class="text-steel-200 hover:bg-steel-700/50 hover:text-steel-50 dark:text-steel-200 dark:hover:bg-steel-700/50" icon="i-heroicons-trash" label="移除" @click="changeCart(() => remove(line.listing.id))" />
+                                </div>
                             </div>
-                        </div>
-                        <ShopAddOnLineSubtotal :unit-price="line.listing.price" :quantity="line.quantity" :add-on-discount="pricingOf(line.listing.id).addOnDiscount" />
-                    </li>
-                </ul>
-            </PanelCard>
+                            <ShopAddOnLineSubtotal :unit-price="line.listing.price" :quantity="line.quantity" :add-on-discount="pricingOf(line.listing.id).addOnDiscount" />
+                        </li>
+                    </ul>
+                </PanelCard>
+                <ShopAddOnSuggestions :groups="addOnGroups" title="加購推薦" />
+            </div>
             <PanelCard class="space-y-3">
                 <div class="flex justify-between text-sm"><span class="text-steel-300">商品總額</span><span class="font-bold text-steel-50">NT$ {{ itemsTotal.toLocaleString('en-US') }}</span></div>
                 <div v-if="pricing.totalDiscount" class="flex flex-wrap items-center justify-between gap-x-3 text-sm">
@@ -74,6 +77,8 @@ const lines = computed(() => reconciled.value.lines)
 //加購價：購物車同時有活動商品與加購品時自動套用；載入失敗時照原價（結帳頁會重抓並以 server 計算為準）
 const { data: addOnOffers, status: addOnStatus } = useAddOnOffers()
 const { pricing, pricingOf, titleOf, itemsTotal } = useAddOnPricing(lines, computed(() => addOnOffers.value ?? []))
+//加購推薦與解鎖進度：購物車裡的活動商品還能用加購價帶走的商品
+const { groups: addOnGroups } = useCartAddOnGroups(pricing, computed(() => addOnOffers.value ?? []), computed(() => listings.value ?? []))
 // 改數量或移除後，失去加購價的商品（例如移除了活動商品）在上方提示恢復原價
 function changeCart(action: () => void) {
     const before = pricing.value

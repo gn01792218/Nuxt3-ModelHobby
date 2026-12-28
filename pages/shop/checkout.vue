@@ -66,6 +66,8 @@
                     <p class="text-xs text-steel-300">通知信會寄到您登入帳號的 Email。</p>
                 </PanelCard>
 
+                <ShopAddOnSuggestions :groups="addOnGroups" title="結帳前加購" />
+
                 <ShopOrderCouponPicker v-model="coupon" v-model:pending="couponPending" :items="cartItems" :shipping-method="form.shippingMethod" />
 
                 <PanelCard class="space-y-3">
@@ -169,6 +171,8 @@ onMounted(loadData)
 const { reconciled, notices: adjustedNotices, allUnavailable, checking } = useCartReconcile(listings, computed(() => ready.value && !loadFailed.value))
 const lines = computed(() => reconciled.value.lines)
 const { pricing, pricingOf, titleOf, itemsTotal } = useAddOnPricing(lines, addOnOffers)
+//最後加購區：加入後購物車、金額與優惠券試算跟著更新
+const { groups: addOnGroups } = useCartAddOnGroups(pricing, addOnOffers, listings)
 
 const hasMeetupOnly = computed(() => lines.value.some(line => line.listing.meetupOnly))
 const allowedMethods = computed(() => getAllowedShippingMethods(lines.value.map(line => line.listing)))

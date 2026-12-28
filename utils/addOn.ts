@@ -282,3 +282,64 @@ export function parseAddOnPromotionInput(body: unknown): InputResult<AddOnPromot
         },
     }
 }
+
+// 稀缺提示只用真實資料：商品剩餘件數不超過這個數字時顯示「僅剩 N 件」，活動剩不到這麼多天時顯示倒數
+export const ADD_ON_LOW_STOCK = 3
+export const ADD_ON_ENDING_DAYS = 7
+
+// 商品剩餘件數的稀缺提示；不夠少時回傳 null
+export function getAddOnStockHint(available: number): string | null {
+    return available > 0 && available <= ADD_ON_LOW_STOCK ? `僅剩 ${available} 件` : null
+}
+
+// 活動快結束的倒數提示（以剩餘時間無條件進位算天數）；沒有結束日或還很久時回傳 null
+export function getAddOnEndingHint(endsAt: string | Date | null, now = new Date()): string | null {
+    if (!endsAt) return null
+    const left = new Date(endsAt).getTime() - now.getTime()
+    if (left <= 0) return null
+    const days = Math.ceil(left / (24 * 60 * 60 * 1000))
+    if (days > ADD_ON_ENDING_DAYS) return null
+    return days <= 1 ? '今天最後一天' : `活動剩 ${days} 天`
+}
+
+// 這個商品是加購品的進行中活動與加購價（加購品商品頁提示、商品卡片標籤用）
+export function getAddOnOffersForItem(offers: AddOnOffer[], listingId: number, now = new Date()): { offer: AddOnOffer, item: AddOnOfferItem }[] {
+    return offers.flatMap((offer) => {
+        if (!isAddOnOfferActive(offer, now) || offer.mainListingIds.includes(listingId)) return []
+        const item = offer.items.find(entry => entry.listingId === listingId)
+        return item ? [{ offer, item }] : []
+    })
+}
+
+// 商品卡片的加購標籤：是活動商品（買了可加購）、是加購品時最低的加購價；price 為商品目前售價，加購價不低於售價的不算
+export function getListingAddOnBadge(offers: AddOnOffer[], listing: { id: number, price: number }, now = new Date()): { isMain: boolean, minAddOnPrice: number | null } {
+    const isMain = getAddOnOffersForMain(offers, listing.id, now).some(offer => offer.items.some(item => item.listingId !== listing.id))
+    const prices = getAddOnOffersForItem(offers, listing.id, now).map(({ item }) => item.price).filter(price => price < listing.price)
+    return { isMain, minAddOnPrice: prices.length ? Math.min(...prices) : null }
+}
+
+export type CartAddOnSuggestion = {
+    offerId: number
+    unlocked: boolean
+    mainAmount: number //活動商品原價小計（不含以加購價購買的件數）
+    shortfall: number //還差多少解鎖，已解鎖為 0
+    items: { item: AddOnOfferItem, remaining: number }[] //remaining：已解鎖時還能用加購價再加幾件；未解鎖時為解鎖後可加購的件數
+}
+
+// 購物車／結帳頁的加購推薦與解鎖進度：購物車裡有活動商品的活動，列出還能用加購價再加的加購品
+// 已解鎖：每個加購品的件數上限（limitPerMain × 活動商品件數）扣掉這個活動已套用的件數，用完的不列；未解鎖：列出解鎖後可加購的件數並帶還差多少
+export function getCartAddOnSuggestions(pricing: AddOnPricing, offers: AddOnOffer[], now = new Date()): CartAddOnSuggestion[] {
+    const used = new Map<string, number>()
+    for (const line of pricing.lines) {
+        for (const part of line.parts) used.set(`${part.promotionId}:${line.listingId}`, (used.get(`${part.promotionId}:${line.listingId}`) ?? 0) + part.quantity)
+    }
+    return pricing.offers.flatMap((status) => {
+        const offer = offers.find(entry => entry.id === status.id)
+        if (!offer || !isAddOnOfferActive(offer, now) || status.mainCount <= 0) return []
+        const items = offer.items
+            .filter(item => !offer.mainListingIds.includes(item.listingId))
+            .map(item => ({ item, remaining: item.limitPerMain * status.mainCount - (used.get(`${offer.id}:${item.listingId}`) ?? 0) }))
+            .filter(entry => entry.remaining > 0)
+        return items.length ? [{ offerId: offer.id, unlocked: status.unlocked, mainAmount: status.mainAmount, shortfall: status.shortfall, items }] : []
+    })
+}

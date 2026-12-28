@@ -24,7 +24,14 @@
 
 ## 頁面與元件
 - 站長：`/User/MyModel/AddOns` 加購活動管理（後台「商店」分組），新增/編輯 [components/AddOn/EditModal.vue](../components/AddOn/EditModal.vue)；列表期間文字用 `formatPeriodText`（與優惠券共用）。
-- 商品頁：活動商品的購買按鈕下方有加購區，加入購物車後改跳加購彈窗 [components/Shop/AddOn/CartAddedModal.vue](../components/Shop/AddOn/CartAddedModal.vue)；兩者的活動資料都來自 [composables/useAddOnGroups.ts](../composables/useAddOnGroups.ts)，清單用 [components/Shop/AddOn/OfferList.vue](../components/Shop/AddOn/OfferList.vue)（「一起買」在活動商品還不在購物車時一併加入）。活動條件文字用 `describeAddOnOffer`。
+- 活動商品的商品頁：購買按鈕下方有加購區，加入購物車後改跳加購彈窗 [components/Shop/AddOn/CartAddedModal.vue](../components/Shop/AddOn/CartAddedModal.vue)；兩者的活動資料都來自 [composables/useAddOnGroups.ts](../composables/useAddOnGroups.ts)，清單用 [components/Shop/AddOn/OfferList.vue](../components/Shop/AddOn/OfferList.vue)（有傳活動商品時「一起買」會在它還不在購物車時一併加入；購物車與結帳頁的加購推薦也用這個清單）。活動條件文字用 `describeAddOnOffer`。
+- 加購品的商品頁：提示要搭配哪些活動商品才有加購價（[components/Shop/AddOn/ItemHint.vue](../components/Shop/AddOn/ItemHint.vue)，資料來自 [composables/useAddOnItemHints.ts](../composables/useAddOnItemHints.ts)）。
+- 商品卡片（[components/Shop/ListingCard.vue](../components/Shop/ListingCard.vue)）：活動商品標「有加購優惠」、加購品標最低加購價（`getListingAddOnBadge`，[composables/useListingAddOnBadge.ts](../composables/useListingAddOnBadge.ts)）。
+- 商店頁加購專區：所有進行中活動的活動商品與加購品（[components/Shop/AddOn/Zone.vue](../components/Shop/AddOn/Zone.vue)，資料來自 [composables/useAddOnShowcase.ts](../composables/useAddOnShowcase.ts)）。
+- 購物車「加購推薦」與結帳頁「結帳前加購」：購物車裡的活動商品還能用加購價再加的件數，未達最低金額時顯示解鎖進度（[components/Shop/AddOn/Suggestions.vue](../components/Shop/AddOn/Suggestions.vue)、[UnlockProgress.vue](../components/Shop/AddOn/UnlockProgress.vue)；計算在 `getCartAddOnSuggestions`，[composables/useCartAddOnGroups.ts](../composables/useCartAddOnGroups.ts) 再濾掉已加滿的商品）。
+- 加購品的列共用 [components/Shop/AddOn/ItemRow.vue](../components/Shop/AddOn/ItemRow.vue)；頁面固定深色、彈窗跟著淺色/深色模式的文字顏色在 [utils/addOnTone.ts](../utils/addOnTone.ts)。
+- 稀缺提示只用真實資料：剩餘件數不超過 `ADD_ON_LOW_STOCK` 顯示「僅剩 N 件」（`getAddOnStockHint`）、活動剩不到 `ADD_ON_ENDING_DAYS` 天顯示倒數（`getAddOnEndingHint`），不做假的倒數或搶購人數。
+- 以上前台加購資訊都只在瀏覽器端載入，SSR 不輸出，活動載入失敗時不顯示。
 - 購物車、結帳、訂單明細的每列加購說明用 [components/Shop/AddOn/LineNote.vue](../components/Shop/AddOn/LineNote.vue)、小計用 [LineSubtotal.vue](../components/Shop/AddOn/LineSubtotal.vue)；金額明細 `AmountSummary` 帶 `addOnSaving` 顯示共省多少（訂單用 `getOrderAddOnSaving`）。通知信與賣貨便開賣場資料也列出每列的加購優惠。
 
 ## 給買家看的規則文案

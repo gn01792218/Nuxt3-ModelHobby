@@ -3,6 +3,7 @@ import type { AddOnOffer } from '~/types/addOn'
 import {
   ADD_ON_RULES, calculateAddOnPricing, describeAddOnOffer, formatAddOnEndDate, getAddOnLineAmount, getAddOnLostNotices, getAddOnOffersForMain,
   getAdminAddOnStatus, isAddOnOfferActive, parseAddOnPromotionInput,
+  ADD_ON_ENDING_DAYS, ADD_ON_LOW_STOCK, getAddOnEndingHint, getAddOnOffersForItem, getAddOnStockHint, getCartAddOnSuggestions, getListingAddOnBadge,
 } from '~/utils/addOn'
 import { formatNtd } from '~/utils/coupon'
 
@@ -169,5 +170,68 @@ describe('parseAddOnPromotionInput', () => {
     expect(parseAddOnPromotionInput({ ...valid, items: [{ listingId: 3, price: 0, limitPerMain: 1 }] }).error).toContain('加購價')
     expect(parseAddOnPromotionInput({ ...valid, items: [{ listingId: 3, price: 500, limitPerMain: '' }] }).error).toContain('可加購件數')
     expect(parseAddOnPromotionInput({ ...valid, startsAt: '2027-02-01T00:00:00.000Z', endsAt: '2027-01-01T00:00:00.000Z' }).error).toBe('結束日不能早於開始日')
+  })
+})
+
+describe('getAddOnStockHint / getAddOnEndingHint', () => {
+  it('剩餘件數不超過門檻才提示', () => {
+    expect(getAddOnStockHint(ADD_ON_LOW_STOCK)).toBe(`僅剩 ${ADD_ON_LOW_STOCK} 件`)
+    expect(getAddOnStockHint(1)).toBe('僅剩 1 件')
+    expect(getAddOnStockHint(ADD_ON_LOW_STOCK + 1)).toBeNull()
+    expect(getAddOnStockHint(0)).toBeNull()
+  })
+  it('活動剩不到門檻天數才倒數，剩一天內顯示最後一天', () => {
+    const day = 24 * 60 * 60 * 1000
+    expect(getAddOnEndingHint(null, NOW)).toBeNull()
+    expect(getAddOnEndingHint(new Date(NOW.getTime() + 3 * day), NOW)).toBe('活動剩 3 天')
+    expect(getAddOnEndingHint(new Date(NOW.getTime() + 2.5 * day), NOW)).toBe('活動剩 3 天')
+    expect(getAddOnEndingHint(new Date(NOW.getTime() + 5 * 60 * 60 * 1000), NOW)).toBe('今天最後一天')
+    expect(getAddOnEndingHint(new Date(NOW.getTime() + (ADD_ON_ENDING_DAYS + 1) * day), NOW)).toBeNull()
+    expect(getAddOnEndingHint(NOW, NOW)).toBeNull()
+  })
+})
+
+describe('getAddOnOffersForItem / getListingAddOnBadge', () => {
+  const offers = [
+    offer({ id: 1, items: [{ listingId: 2, price: 500, limitPerMain: 1 }] }),
+    offer({ id: 2, mainListingIds: [3], items: [{ listingId: 2, price: 400, limitPerMain: 1 }] }),
+    offer({ id: 3, isActive: false, mainListingIds: [4], items: [{ listingId: 2, price: 100, limitPerMain: 1 }] } as Partial<AddOnOffer>),
+    offer({ id: 4, endsAt: '2027-01-01T00:00:00.000Z', mainListingIds: [5], items: [{ listingId: 2, price: 100, limitPerMain: 1 }] }),
+  ]
+  it('只列進行中活動的加購價', () => {
+    expect(getAddOnOffersForItem(offers, 2, NOW).map(entry => entry.offer.id)).toEqual([1, 2])
+    expect(getAddOnOffersForItem(offers, 9, NOW)).toEqual([])
+  })
+  it('活動商品標示可加購，加購品取最低且低於售價的加購價', () => {
+    expect(getListingAddOnBadge(offers, { id: 1, price: 1000 }, NOW)).toEqual({ isMain: true, minAddOnPrice: null })
+    expect(getListingAddOnBadge(offers, { id: 2, price: 800 }, NOW)).toEqual({ isMain: false, minAddOnPrice: 400 })
+    expect(getListingAddOnBadge(offers, { id: 2, price: 450 }, NOW)).toEqual({ isMain: false, minAddOnPrice: 400 })
+    expect(getListingAddOnBadge(offers, { id: 2, price: 400 }, NOW)).toEqual({ isMain: false, minAddOnPrice: null })
+  })
+})
+
+describe('getCartAddOnSuggestions', () => {
+  it('已解鎖時列出還能用加購價再加的件數，用完的不列', () => {
+    const offers = [offer({ items: [{ listingId: 2, price: 500, limitPerMain: 2 }, { listingId: 3, price: 100, limitPerMain: 1 }] })]
+    const pricing = calculateAddOnPricing([line(1, 1000), line(2, 800), line(3, 300)], offers, NOW)
+    expect(getCartAddOnSuggestions(pricing, offers, NOW)).toEqual([
+      { offerId: 1, unlocked: true, mainAmount: 1000, shortfall: 0, items: [{ item: offers[0].items[0], remaining: 1 }] },
+    ])
+  })
+  it('活動商品件數越多可加購越多', () => {
+    const offers = [offer()]
+    const pricing = calculateAddOnPricing([line(1, 1000, 3), line(2, 800)], offers, NOW)
+    expect(getCartAddOnSuggestions(pricing, offers, NOW)[0].items[0].remaining).toBe(2)
+  })
+  it('未達最低金額時帶還差多少', () => {
+    const offers = [offer({ minMainAmount: 1500 })]
+    const pricing = calculateAddOnPricing([line(1, 1000)], offers, NOW)
+    expect(getCartAddOnSuggestions(pricing, offers, NOW)).toEqual([
+      { offerId: 1, unlocked: false, mainAmount: 1000, shortfall: 500, items: [{ item: offers[0].items[0], remaining: 1 }] },
+    ])
+  })
+  it('購物車沒有活動商品的活動不列', () => {
+    const offers = [offer()]
+    expect(getCartAddOnSuggestions(calculateAddOnPricing([line(2, 800)], offers, NOW), offers, NOW)).toEqual([])
   })
 })
