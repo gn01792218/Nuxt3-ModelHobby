@@ -45,7 +45,7 @@
             <PanelCard class="space-y-3">
                 <h2 class="font-bold text-steel-50">訂購商品</h2>
                 <ShopOrderItemList :items="order!.items" />
-                <ShopOrderAmountSummary :items-total="order!.itemsTotal" :shipping-fee="order!.shippingFee" :shipping-method="order!.shippingMethod"
+                <ShopOrderAmountSummary :items-total="order!.itemsTotal" :add-on-saving="getOrderAddOnSaving(order!.items)" :shipping-fee="order!.shippingFee" :shipping-method="order!.shippingMethod"
                     :discount="order!.discount" :coupon-title="order!.couponTitle" :extra-shipping-fee="order!.extraShippingFee" :extra-fee-note="order!.extraFeeNote" :total="order!.total" />
             </PanelCard>
 

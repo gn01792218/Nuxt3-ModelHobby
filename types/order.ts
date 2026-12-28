@@ -56,6 +56,9 @@ export declare interface OrderItem {
     image: string | null
     imageType: OrderItemImageType | null
     meetupOnly: boolean
+    addOnQuantity: number //以加購價計算的件數（其餘照 unitPrice 原價）
+    addOnDiscount: number //加購價比原價少收的金額（整列合計）；這一列實收 = unitPrice × quantity − addOnDiscount
+    addOnTitle: string | null //套用的加購活動名稱（下單當下的快照）
 }
 export type OrderItemImageType = 'finish' | 'main'
 

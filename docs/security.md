@@ -19,6 +19,7 @@
 - 收款帳號是被盜帳號後最可能被改的欄位：使用中帳號的匯款欄位有變更（含新增並啟用、切換、停用收款）時一律寄通知信到 `OWNER_EMAIL`（只寫帳號末四碼，不寫完整帳號），讓站長能馬上發現；銀行名稱由 server 依代碼從清單帶入，不信任前端傳的名稱。寄給買家的「收款帳號已更新」通知只寄到待匯款訂單的下單者 Email，信中提醒以訂單頁顯示的帳號為準。
 - 通知信用 Gmail SMTP 寄出，帳號與應用程式密碼只放 server 端 `runtimeConfig`（環境變數 `GMAIL_USER`、`GMAIL_APP_PASSWORD`）；買家通知只寄到下單時登入 token 的 Email，信件只用純文字、主旨去除換行，避免標頭注入。
 - 優惠券：公開宣傳 API 只回給買家看的欄位與公開優惠碼（不含站長名稱、使用次數、會員專屬券與發放對象）；會員專屬券的發放名單、使用紀錄與「下過單的會員」清單含 Email，只在限站長的 API 回傳；依 Email 找帳號只在 server 端查 Supabase `auth.users`，找不到的 Email 只回給站長。折抵金額與能不能用一律由 server 重算，下單時鎖住券的資料列檢查次數，優惠碼類型要帶相符的代碼、會員專屬要有發給本人，不能只帶 id 使用別人的券（見 [coupon.md](coupon.md)）。
+- 加購活動：公開 API 只回買家看的欄位，只帶上架中的商品 id（已下架、刪除的不公開），不含站長名稱與使用次數；訂單明細的活動 id 快照不回給買家。加購價一律由 server 依資料庫重算，前端只送商品 id 與數量，不能自己宣稱用加購價（見 [add-on.md](add-on.md)）。
 - 第三方平台的範本或匯出檔（例如蝦皮批次上架範本，含賣場 ID）不放 R2（公開 bucket）、不 commit 進 repo；需要保存時存資料庫、讀寫限 owner、回應帶 `Cache-Control: no-store`（見 [shop.md](shop.md)）；匯出內容只用售價與公開圖片網址，不帶進價、購買商家。
 - 資料庫 `public` schema 的資料表一律開啟 RLS 且不建 policy：資料只經 server API 以 Prisma（資料表擁有者連線，不受 RLS 影響）存取，前端不直接用 Supabase client 查表，避免 anon key 透過 Supabase REST 繞過 `requireOwner`。新增資料表時在建表 SQL 加 `ENABLE ROW LEVEL SECURITY`，或執行 [prisma/sql/enable-rls-all-tables.sql](../prisma/sql/enable-rls-all-tables.sql)。
 

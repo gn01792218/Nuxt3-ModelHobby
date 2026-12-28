@@ -57,7 +57,7 @@
 <script setup lang="ts">
 import useCouponAPI from "~/composables/api/useCouponAPI"
 import { CouponDistribution, type AdminCoupon, type AdminCouponDetail } from "~/types/coupon"
-import { describeCouponConditions, describeCouponRule, fromCouponPeriod, getAdminCouponStatus, getCouponDistributionLabel } from "~/utils/coupon"
+import { describeCouponConditions, describeCouponRule, formatPeriodText, getAdminCouponStatus, getCouponDistributionLabel } from "~/utils/coupon"
 import { tabQueryField } from "~/utils/queryState"
 import { replaceItemById } from "~/utils/replaceItemById"
 
@@ -85,9 +85,7 @@ const tabItems = computed(() => TABS.map(tab => ({ label: tab.label, count: coup
 const visibleCoupons = computed(() => (coupons.value ?? []).filter(TABS[tabIndex.value]?.match ?? (() => true)))
 
 function formatPeriod(coupon: AdminCoupon) {
-    const { startDate, endDate } = fromCouponPeriod(coupon.startsAt, coupon.endsAt)
-    if (!startDate && !endDate) return '不限'
-    return `${startDate ? formatDateYYYYMMDD(startDate) : '即日起'} ～ ${endDate ? formatDateYYYYMMDD(endDate) : '不限'}`
+    return formatPeriodText(coupon.startsAt, coupon.endsAt, formatDateYYYYMMDD)
 }
 
 const showEditor = ref(false)

@@ -9,6 +9,8 @@ import { sendOrderMails } from '@/server/utils/orderMail'
 import { findActivePaymentInfo, lockPaymentAccountsShared } from '@/server/utils/paymentAccount'
 import { applyCouponInOrder, couponListingSelect, recordCouponRedemption } from '@/server/utils/coupon'
 import { loadShippingFeeTable } from '@/server/utils/shippingFee'
+import { loadAddOnOffers } from '@/server/utils/addOn'
+import { calculateAddOnPricing } from '~/utils/addOn'
 import { getDiscountedUnitPrice, toCouponLine } from '~/utils/coupon'
 import { ModelStatus, Currency } from '~/types/model'
 import { SellingChannel } from '~/types/purchaseInfo'
@@ -29,6 +31,7 @@ import { isPaymentInfoConfigured, normalizePaymentInfo } from '~/utils/shopPayme
 
 const orderItemSelect = {
     id: true, listingId: true, modelId: true, title: true, unitPrice: true, quantity: true, image: true, imageType: true, meetupOnly: true,
+    addOnQuantity: true, addOnDiscount: true, addOnTitle: true,
 } as const
 
 // 下單者看得到的欄位：不含站長備註、下單者 id 與庫存來源
@@ -101,7 +104,10 @@ async function releaseReservations(tx: Prisma.TransactionClient, items: { listin
     }
 }
 
-const mailOrderSelect = { ...orderSelect, items: { select: { title: true, unitPrice: true, quantity: true, listingId: true } } } as const
+const mailOrderSelect = {
+    ...orderSelect,
+    items: { select: { title: true, unitPrice: true, quantity: true, listingId: true, addOnQuantity: true, addOnDiscount: true, addOnTitle: true } },
+} as const
 
 // 逾期的待付款訂單自動取消並釋放保留數量（條件同 isOrderExpired）：匯款訂單超過匯款期限、賣貨便訂單站長逾時沒提供賣場連結；已提供連結的賣貨便訂單不自動取消，由站長核對賣貨便後手動取消（不依賴排程，在讀取商品/訂單時順便處理）
 // throttle：公開商品 API 每次請求都會呼叫，同一個伺服器實例 1 分鐘內只查一次，失敗只記錄錯誤、不擋住商品頁
@@ -165,7 +171,8 @@ function getOrderItemImage(listing: Parameters<typeof getListingImages>[0] & { m
     return { image: null, imageType: null }
 }
 
-// 建立訂單：檢查庫存、重新計算金額與優惠折抵（不採用前端傳來的價格），條件式加上保留數量；任一件不足整筆失敗
+// 建立訂單：檢查庫存、重新計算加購價、金額與優惠折抵（不採用前端傳來的價格），條件式加上保留數量；任一件不足整筆失敗
+// 加購價依資料庫裡進行中的加購活動重算，同一筆訂單有活動商品才給加購價；明細存下加購件數、少收金額與活動名稱快照
 // 有選優惠券時在同一個交易內鎖住該券檢查並記下使用紀錄：下單就算使用，之後取消或退款都不退還
 export async function createOrder(user: { id: string, email?: string | null }, input: CheckoutInput) {
     if (!user.email) throw createError({ statusCode: 400, message: '帳號沒有 Email，無法下單' })
@@ -193,7 +200,7 @@ export async function createOrder(user: { id: string, email?: string | null }, i
                 purchaseInfo: { select: { id: true, status: true, amount: true, finishInfo: { select: { id: true, gallery: true } } } },
             },
         })
-        const lines = input.items.map((item) => {
+        const baseLines = input.items.map((item) => {
             const listing = listings.find(row => row.id === item.listingId)
             if (!listing || !isListingPurchasable(listing)) {
                 throw createError({ statusCode: 409, message: `${listing ? `「${getListingTitle(listing as never)}」` : '有商品'}已售完或下架，請回購物車確認` })
@@ -202,6 +209,13 @@ export async function createOrder(user: { id: string, email?: string | null }, i
             if (item.quantity > available) throw createError({ statusCode: 409, message: `「${getListingTitle(listing as never)}」只剩 ${available} 件，請回購物車調整數量` })
             return { listing, quantity: item.quantity, unitPrice: listing.price, meetupOnly: listing.meetupOnly }
         })
+        const now = new Date()
+        const addOnPricing = calculateAddOnPricing(
+            baseLines.map(({ listing, quantity }) => ({ listingId: listing.id, price: listing.price, quantity })),
+            await loadAddOnOffers(tx, now),
+            now,
+        )
+        const lines = baseLines.map((line, index) => ({ ...line, addOn: addOnPricing.lines[index], addOnDiscount: addOnPricing.lines[index].addOnDiscount }))
         const allowedMethods = getAllowedShippingMethods(lines)
         if (!allowedMethods.includes(input.shippingMethod)) {
             throw createError({ statusCode: 400, message: '購物車裡有僅限面交的商品，只能選擇面交' })
@@ -213,11 +227,11 @@ export async function createOrder(user: { id: string, email?: string | null }, i
         }
         const feeTable = await loadShippingFeeTable(tx)
         const { shippingFee } = calculateOrderAmounts(lines, input.shippingMethod, feeTable)
-        const couponLines = lines.map(({ listing, quantity }) => toCouponLine(listing, quantity))
+        const couponLines = lines.map(({ listing, quantity, addOnDiscount }) => toCouponLine(listing, quantity, addOnDiscount))
         const applied = input.coupon ? await applyCouponInOrder(tx, user.id, input.coupon, couponLines, shippingFee) : null
         const amounts = calculateOrderAmounts(lines, input.shippingMethod, feeTable, applied?.discount ?? 0)
         if (amounts.total !== input.expectedTotal) {
-            throw createError({ statusCode: 409, message: '商品價格、運費或優惠折抵有變動，請回結帳頁重新確認金額' })
+            throw createError({ statusCode: 409, message: '商品價格、加購優惠、運費或優惠折抵有變動，請回結帳頁重新確認金額' })
         }
 
         for (const { listing, quantity } of lines) {
@@ -234,7 +248,6 @@ export async function createOrder(user: { id: string, email?: string | null }, i
             if (!count) throw createError({ statusCode: 409, message: `「${getListingTitle(listing as never)}」剛被其他人購買或修改，請回購物車確認` })
         }
 
-        const now = new Date()
         const order = await tx.order.create({
             data: {
                 orderNo: formatOrderNo(now, new Uint8Array(randomBytes(8))),
@@ -255,7 +268,7 @@ export async function createOrder(user: { id: string, email?: string | null }, i
                 //賣貨便：先給站長提供賣場連結的期限（逾時自動取消），貼上連結後改成付款期限
                 expiresAt: paymentMethod === PaymentMethod.匯款 ? getPaymentDeadline(now) : getMyshipLinkDeadline(now),
                 items: {
-                    create: lines.map(({ listing, quantity, unitPrice, meetupOnly }, index) => ({
+                    create: lines.map(({ listing, quantity, unitPrice, meetupOnly, addOn }, index) => ({
                         listingId: listing.id,
                         modelId: listing.modelId,
                         sourcePurchaseInfoId: listing.purchaseInfoId,
@@ -264,6 +277,10 @@ export async function createOrder(user: { id: string, email?: string | null }, i
                         quantity,
                         meetupOnly,
                         discountShare: applied?.shares[index] ?? 0,
+                        addOnQuantity: addOn.addOnQuantity,
+                        addOnDiscount: addOn.addOnDiscount,
+                        addOnTitle: addOn.parts.length ? [...new Set(addOn.parts.map(part => part.title))].join('、') : null,
+                        addOnPromotionIds: [...new Set(addOn.parts.map(part => part.promotionId))],
                         ...getOrderItemImage(listing as never),
                     })),
                 },
@@ -277,7 +294,7 @@ export async function createOrder(user: { id: string, email?: string | null }, i
     return created.orderNo
 }
 
-// 確認入帳：每件商品從購買紀錄記一筆本站賣出（賣價為下單單價扣掉分攤的優惠折抵），同時釋放保留數量；記下拆出的紀錄與原狀態供退款還原
+// 確認入帳：每件商品從購買紀錄記一筆本站賣出（賣價為下單單價扣掉加購少收的金額與分攤的優惠折抵），同時釋放保留數量；記下拆出的紀錄與原狀態供退款還原
 async function confirmOrderPayment(tx: Prisma.TransactionClient, items: Prisma.OrderItemGetPayload<object>[], now: Date) {
     for (const item of items) {
         const listing = item.listingId ? await tx.listing.findUnique({ where: { id: item.listingId }, include: { purchaseInfo: true } }) : null
@@ -289,7 +306,7 @@ async function confirmOrderPayment(tx: Prisma.TransactionClient, items: Prisma.O
         }
         const soldData = {
             status: ModelStatus.已賣出,
-            sellingPrice: getDiscountedUnitPrice(item.unitPrice, item.quantity, item.discountShare),
+            sellingPrice: getDiscountedUnitPrice(item.unitPrice, item.quantity, item.discountShare + item.addOnDiscount),
             sellingCurrency: Currency.TW,
             sellingExchangeRate: null,
             sellingDate: now,

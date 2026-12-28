@@ -8,17 +8,23 @@
         <p v-if="inCart" class="text-center text-sm text-steel-300">
             購物車已有 {{ inCart }} 件，<NuxtLink to="/shop/cart" class="text-main-300 underline">前往購物車結帳</NuxtLink>
         </p>
+        <ShopAddOnCartAddedModal v-if="addOnGroups.length" v-model="showAddOn" :main-listing="listing" :groups="addOnGroups" :cart-quantity="addedQuantity" />
     </div>
 </template>
 
 <script setup lang="ts">
 import type { PublicListing } from "~/types/shop"
+import type { AddOnGroup } from "~/composables/useAddOnGroups"
 import { MAX_ITEM_QUANTITY } from "~/utils/order"
 
 // 商品頁的加入購物車：數量最多到剩餘可買數量（扣掉購物車裡已有的件數）
-const props = defineProps<{
+// 這個商品有加購活動（addOnGroups）時，加入後改跳加購彈窗，不跳一般的已加入提示
+const props = withDefaults(defineProps<{
     listing: PublicListing
-}>()
+    addOnGroups?: AddOnGroup[]
+}>(), { addOnGroups: () => [] })
+const showAddOn = ref(false)
+const addedQuantity = ref(0)
 
 const { add, getQuantity, loaded } = useCart()
 const { sendToast } = useMyToast()
@@ -37,6 +43,12 @@ function addToCart() {
     const result = add(props.listing, Number(quantity.value))
     if (result.full) {
         sendToast({ title: '購物車已滿', description: '購物車最多放 20 種商品，請先結帳或移除部分商品', color: 'ochre', icon: 'i-heroicons-exclamation-triangle' })
+        return
+    }
+    if (props.addOnGroups.length) {
+        addedQuantity.value = result.quantity
+        showAddOn.value = true
+        quantity.value = 1
         return
     }
     sendToast({

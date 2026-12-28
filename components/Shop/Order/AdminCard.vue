@@ -16,7 +16,7 @@
                 <p v-if="item.alsoOnShopee" class="text-xs text-acent-300">同時掛蝦皮</p>
             </template>
         </ShopOrderItemList>
-        <ShopOrderAmountSummary :items-total="order.itemsTotal" :shipping-fee="order.shippingFee" :shipping-method="order.shippingMethod"
+        <ShopOrderAmountSummary :items-total="order.itemsTotal" :add-on-saving="getOrderAddOnSaving(order.items)" :shipping-fee="order.shippingFee" :shipping-method="order.shippingMethod"
             :discount="order.discount" :coupon-title="order.couponTitle" :extra-shipping-fee="order.extraShippingFee" :extra-fee-note="order.extraFeeNote" :total="order.total" />
 
         <div class="space-y-2 rounded-xl bg-steel-950/40 p-3">

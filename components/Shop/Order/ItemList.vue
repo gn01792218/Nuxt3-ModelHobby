@@ -10,9 +10,10 @@
                 </NuxtLink>
                 <TruncateText v-else :text="item.title" class="text-sm font-bold text-steel-50" />
                 <p class="text-xs text-steel-300">NT$ {{ item.unitPrice.toLocaleString('en-US') }} × {{ item.quantity }}</p>
+                <ShopAddOnLineNote :quantity="item.quantity" :add-on-quantity="item.addOnQuantity" :add-on-discount="item.addOnDiscount" :add-on-title="item.addOnTitle" />
                 <slot name="item-extra" :item="item" />
             </div>
-            <p class="shrink-0 text-sm font-bold text-steel-50">NT$ {{ (item.unitPrice * item.quantity).toLocaleString('en-US') }}</p>
+            <ShopAddOnLineSubtotal :unit-price="item.unitPrice" :quantity="item.quantity" :add-on-discount="item.addOnDiscount" />
         </li>
     </ul>
 </template>

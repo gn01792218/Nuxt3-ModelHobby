@@ -3,6 +3,7 @@ import useApiBase from "./useApiBase";
 import { pickFreshCache } from "~/utils/freshCache";
 import type { CartListingStatus } from "~/utils/cart";
 import type { ShippingFeeTable } from "~/data/shop";
+import type { AddOnOffer } from "~/types/addOn";
 
 //公開商品列表（/api/shop/listings）的各個 key，「更多商品」可沿用其中任一份
 const LISTINGS_KEYS = ['shop-listings', 'sale-listings', 'shop-related-listings'] as const
@@ -189,7 +190,26 @@ export default () => {
     return table as ShippingFeeTable | null
   }
 
+  //公開：進行中的加購活動（商品頁、購物車用）；只在瀏覽器端抓，同 key 共用、抓過就沿用；失敗回傳 error，不跳通知（畫面照原價顯示）
+  function useAddOnOffers() {
+    return useFetchApi<AddOnOffer[]>(`/api/shop/add-on-offers`, "get", undefined, {
+      key: 'shop-add-on-offers',
+      server: false,
+      lazy: true,
+      silentError: true,
+      dedupe: 'defer',
+      getCachedData: (key: string, nuxtApp: any) => nuxtApp.payload.data[key] ?? nuxtApp.static.data[key],
+    })
+  }
+  //結帳頁用：每次載入都重抓最新的加購活動（失敗回傳 null，跟商品資料一起顯示載入失敗，避免金額跟 server 算的不一樣）
+  async function getAddOnOffers() {
+    const offers = await fetchApiBase(`/api/shop/add-on-offers`, "get")
+    return offers as AddOnOffer[] | null
+  }
+
   return {
+    useAddOnOffers,
+    getAddOnOffers,
     useShippingFeeTable,
     getShippingFeeTable,
     updateShippingFeeTable,

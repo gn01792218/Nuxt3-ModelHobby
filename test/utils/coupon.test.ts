@@ -4,7 +4,7 @@ import { ModelStatus } from '~/types/model'
 import { ListingStatus } from '~/types/shop'
 import {
   COUPON_GRANT_EMAILS_MAX, EMPTY_COUPON_SCOPE, allocateDiscount, calculateCouponDiscount, describeCouponConditions, describeCouponRule,
-  formatNtd, formatPercentOff, fromCouponPeriod, getAdminCouponStatus, getCouponLimitError, getPurchasableCouponLines, toCouponPeriod, getCouponLineShares, getDiscountedUnitPrice, isLineInCouponScope, normalizeCouponCode,
+  formatNtd, formatPercentOff, formatPeriodText, fromCouponPeriod, getAdminCouponStatus, getCouponLimitError, getPurchasableCouponLines, toCouponPeriod, getCouponLineShares, getDiscountedUnitPrice, isLineInCouponScope, normalizeCouponCode,
   parseCouponInput, parseGrantEmails, type CouponLine, type CouponListingRow,
 } from '~/utils/coupon'
 
@@ -67,6 +67,12 @@ describe('折扣計算', () => {
     expect(calculateCouponDiscount(scoped, lines, 0).error).toBe(`適用商品需滿 ${formatNtd(1500)}（目前 ${formatNtd(1000)}）`)
     expect(calculateCouponDiscount(rule({ minSpend: 1500 }), lines, 0).data?.eligibleSubtotal).toBe(1800)
     expect(calculateCouponDiscount(rule({ scope: { ...EMPTY_COUPON_SCOPE, themes: ['艦艇'] } }), lines, 0).error).toBe('購物車沒有適用這張優惠券的商品')
+  })
+  it('有加購價時最低消費、百分比折扣與分攤都以加購後的金額計算', () => {
+    const lines = [line({ unitPrice: 1000 }), line({ listingId: 2, unitPrice: 800, addOnDiscount: 300 })]
+    expect(calculateCouponDiscount(rule({ minSpend: 1600 }), lines, 0).error).toBe(`商品需滿 ${formatNtd(1600)}（目前 ${formatNtd(1500)}）`)
+    expect(calculateCouponDiscount(rule({ discountType: CouponDiscountType.百分比折扣, discountValue: 10 }), lines, 0).data?.discount).toBe(150)
+    expect(getCouponLineShares(rule({ discountValue: 150 }), lines, 150)).toEqual([100, 50])
   })
 })
 
@@ -175,6 +181,14 @@ describe('站長表單的期間', () => {
     expect(toCouponPeriod(null, null)).toEqual({ startsAt: null, endsAt: null })
     expect(fromCouponPeriod(null, null)).toEqual({ startDate: null, endDate: null })
   })
+  it('後台列表的期間文字：沒填的一端顯示即日起或不限', () => {
+    const { startsAt, endsAt } = toCouponPeriod(new Date(2026, 0, 5), new Date(2026, 0, 10))
+    const format = (date: Date) => `${date.getMonth() + 1}/${date.getDate()}`
+    expect(formatPeriodText(startsAt, endsAt, format)).toBe('1/5 ～ 1/10')
+    expect(formatPeriodText(null, endsAt, format)).toBe('即日起 ～ 1/10')
+    expect(formatPeriodText(startsAt, null, format)).toBe('1/5 ～ 不限')
+    expect(formatPeriodText(null, null, format)).toBe('不限')
+  })
 })
 
 describe('站長後台狀態', () => {
@@ -201,7 +215,7 @@ describe('結帳試算的商品明細', () => {
 
   it('買得到的商品轉成折扣明細', () => {
     expect(getPurchasableCouponLines([{ listingId: 1, quantity: 2 }], [row()])).toEqual([
-      { listingId: 1, unitPrice: 1000, quantity: 2, brand: '萬代_BANDAI', type: '科幻', scale: '1:144', theme: '鋼彈', status: ModelStatus.未組裝 },
+      { listingId: 1, unitPrice: 1000, quantity: 2, addOnDiscount: 0, brand: '萬代_BANDAI', type: '科幻', scale: '1:144', theme: '鋼彈', status: ModelStatus.未組裝 },
     ])
   })
 

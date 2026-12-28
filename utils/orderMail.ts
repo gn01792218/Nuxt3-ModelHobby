@@ -25,7 +25,8 @@ export enum OrderMailEvent {
 
 type MailOrder = Pick<Order, 'orderNo' | 'status' | 'itemsTotal' | 'shippingFee' | 'extraShippingFee' | 'extraFeeNote' | 'total' | 'receiverName'
   | 'shippingMethod' | 'cvsStoreId' | 'cvsStoreName' | 'meetupNote' | 'meetupDate' | 'meetupPlace' | 'trackingNo' | 'transferLast5' | 'transferAt'
-  | 'expiresAt' | 'cancelReason' | 'note'> & Partial<Pick<Order, 'discount' | 'couponTitle' | 'myshipUrl'>> & { items: Pick<Order['items'][number], 'title' | 'unitPrice' | 'quantity'>[] }
+  | 'expiresAt' | 'cancelReason' | 'note'> & Partial<Pick<Order, 'discount' | 'couponTitle' | 'myshipUrl'>>
+  & { items: (Pick<Order['items'][number], 'title' | 'unitPrice' | 'quantity'> & Partial<Pick<Order['items'][number], 'addOnQuantity' | 'addOnDiscount' | 'addOnTitle'>>)[] }
 
 export type OrderMailContext = {
   orderUrl: string //買家訂單頁或站長訂單管理頁網址
@@ -44,7 +45,9 @@ function oneLine(text: string): string {
 function itemsBlock(order: MailOrder): string[] {
   return [
     '【訂購商品】',
-    ...order.items.map(item => `・${oneLine(item.title)} × ${item.quantity}（${money(item.unitPrice)} / 件）`),
+    ...order.items.map(item => `・${oneLine(item.title)} × ${item.quantity}（${money(item.unitPrice)} / 件）${item.addOnDiscount
+      ? `，加購優惠${item.addOnTitle ? `「${oneLine(item.addOnTitle)}」` : ''} ${item.addOnQuantity} 件 -${money(item.addOnDiscount)}`
+      : ''}`),
     `商品總額：${money(order.itemsTotal)}`,
     `運費：${money(order.shippingFee)}`,
     ...(order.discount ? [`優惠折抵${order.couponTitle ? `（${oneLine(order.couponTitle)}）` : ''}：-${money(order.discount)}`] : []),

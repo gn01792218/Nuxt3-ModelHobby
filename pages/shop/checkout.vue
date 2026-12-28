@@ -89,11 +89,18 @@
                 <h2 class="font-bold text-steel-50">訂單內容</h2>
                 <ul class="space-y-2 text-sm">
                     <li v-for="line in lines" :key="line.listing.id" class="flex justify-between gap-3">
-                        <TruncateText :text="`${getListingTitle(line.listing)} × ${line.quantity}`" class="min-w-0 text-steel-200" />
-                        <span class="shrink-0 text-steel-50">NT$ {{ (line.listing.price * line.quantity).toLocaleString('en-US') }}</span>
+                        <div class="min-w-0">
+                            <TruncateText :text="`${getListingTitle(line.listing)} × ${line.quantity}`" class="text-steel-200" />
+                            <ShopAddOnLineNote :quantity="line.quantity" v-bind="pricingOf(line.listing.id)" :add-on-title="titleOf(line.listing.id)" />
+                        </div>
+                        <ShopAddOnLineSubtotal :unit-price="line.listing.price" :quantity="line.quantity" :add-on-discount="pricingOf(line.listing.id).addOnDiscount" class="font-normal" />
                     </li>
                 </ul>
-                <ShopOrderAmountSummary :items-total="amounts.itemsTotal" :shipping-fee="amounts.shippingFee" :shipping-method="form.shippingMethod" :discount="amounts.discount" :coupon-title="coupon?.title" :total="amounts.total" />
+                <ShopOrderAmountSummary :items-total="amounts.itemsTotal" :add-on-saving="pricing.totalDiscount" :shipping-fee="amounts.shippingFee" :shipping-method="form.shippingMethod" :discount="amounts.discount" :coupon-title="coupon?.title" :total="amounts.total" />
+                <div v-if="pricing.totalDiscount" class="space-y-1">
+                    <p class="text-xs text-earth-200">{{ ADD_ON_CHECKOUT_NOTICE }}</p>
+                    <ShopAddOnRulesButton />
+                </div>
                 <p v-if="coupon" class="text-xs text-earth-200">使用優惠券下單後，取消訂單或逾期未匯款都不會退還優惠券。</p>
                 <UCheckbox v-model="form.agreeTerms">
                     <template #label>
@@ -118,6 +125,8 @@ import useApiBase from "~/composables/api/useApiBase"
 import useShopAPI from "~/composables/api/useShopAPI"
 import { CVS_STORE_SEARCH_LINKS, DEFAULT_SHIPPING_FEE_TABLE, SHOP_RULES, ShippingMethod, type ShippingFeeTable } from "~/data/shop"
 import type { CouponOption } from "~/types/coupon"
+import type { AddOnOffer } from "~/types/addOn"
+import { ADD_ON_CHECKOUT_NOTICE } from "~/utils/addOn"
 import type { CheckoutRequest } from "~/types/order"
 import type { PublicListing } from "~/types/shop"
 import { COUPON_NO_REFUND_NOTICE } from "~/utils/coupon"
@@ -131,10 +140,11 @@ import {
 const { loaded, removeMany } = useCart()
 const { getCheckoutStatus, createOrder } = useOrderAPI()
 const { fetchApiBase } = useApiBase()
-const { getShippingFeeTable } = useShopAPI()
+const { getShippingFeeTable, getAddOnOffers } = useShopAPI()
 const router = useRouter()
 
 const listings = ref<PublicListing[]>([])
+const addOnOffers = ref<AddOnOffer[]>([])
 const feeTable = ref<ShippingFeeTable | null>(null)
 const checkoutStatus = ref<Awaited<ReturnType<typeof getCheckoutStatus>>>(null)
 const dataLoaded = ref(false)
@@ -144,9 +154,11 @@ const ready = computed(() => loaded.value && dataLoaded.value)
 async function loadData() {
     dataLoaded.value = false
     loadFailed.value = false
-    const [result, status, fees] = await Promise.all([fetchApiBase(`/api/shop/listings`, 'get'), getCheckoutStatus(), getShippingFeeTable()])
-    loadFailed.value = !result || !fees
+    const [result, status, fees, offers] = await Promise.all([fetchApiBase(`/api/shop/listings`, 'get'), getCheckoutStatus(), getShippingFeeTable(), getAddOnOffers()])
+    //加購活動載入失敗也不顯示表單：照原價送出會跟 server 算的金額不同
+    loadFailed.value = !result || !fees || !offers
     listings.value = (result ?? []) as PublicListing[]
+    addOnOffers.value = offers ?? []
     checkoutStatus.value = status
     feeTable.value = fees
     dataLoaded.value = true
@@ -156,6 +168,7 @@ onMounted(loadData)
 //買不到或數量不足的商品從購物車移除或調降並提示是哪一件，結帳頁只結可買的部分（送出失敗重抓資料後也會再核對一次）
 const { reconciled, notices: adjustedNotices, allUnavailable, checking } = useCartReconcile(listings, computed(() => ready.value && !loadFailed.value))
 const lines = computed(() => reconciled.value.lines)
+const { pricing, pricingOf, titleOf, itemsTotal } = useAddOnPricing(lines, addOnOffers)
 
 const hasMeetupOnly = computed(() => lines.value.some(line => line.listing.meetupOnly))
 const allowedMethods = computed(() => getAllowedShippingMethods(lines.value.map(line => line.listing)))
@@ -163,7 +176,7 @@ const allowedMethods = computed(() => getAllowedShippingMethods(lines.value.map(
 function getShippingOptionFeeText(method: ShippingMethod): string {
     if (method === ShippingMethod.面交) return '免運'
     if (!feeTable.value) return ''
-    const fee = getShippingFee(method, lines.value.reduce((sum, line) => sum + line.listing.price * line.quantity, 0), feeTable.value)
+    const fee = getShippingFee(method, itemsTotal.value, feeTable.value)
     return fee === 0 ? '免運' : `運費 NT$ ${fee.toLocaleString('en-US')}`
 }
 const shippingOptions = computed(() => allowedMethods.value.map(method => ({
@@ -191,7 +204,8 @@ const coupon = ref<CouponOption | null>(null)
 const couponPending = ref(false)
 //運費表載入失敗時整個表單不顯示（loadFailed），預設表只是讓型別不為 null，不會顯示給買家
 const amounts = computed(() => calculateOrderAmounts(
-    lines.value.map(line => ({ unitPrice: line.listing.price, quantity: line.quantity })), form.value.shippingMethod, feeTable.value ?? DEFAULT_SHIPPING_FEE_TABLE, coupon.value?.discount ?? 0,
+    lines.value.map(line => ({ unitPrice: line.listing.price, quantity: line.quantity, addOnDiscount: pricingOf(line.listing.id).addOnDiscount })),
+    form.value.shippingMethod, feeTable.value ?? DEFAULT_SHIPPING_FEE_TABLE, coupon.value?.discount ?? 0,
 ))
 
 const showNotice = ref(false)

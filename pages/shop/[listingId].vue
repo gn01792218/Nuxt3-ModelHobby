@@ -44,8 +44,16 @@
                 </dl>
                 <UButton v-if="available <= 0" block size="lg" color="gray" disabled label="已售完" />
                 <template v-else>
-                    <ShopAddToCartButton :listing="listing" />
+                    <ShopAddToCartButton :listing="listing" :add-on-groups="addOnGroups" />
                     <ShopContactBuyButton v-if="listing.hasContactInfo" :listing="listing" />
+                    <!-- 加購活動只在瀏覽器端載入，SSR 不輸出 -->
+                    <section v-if="addOnGroups.length" class="space-y-3 rounded-xl bg-acent-950/40 p-4 ring-1 ring-acent-700/60" aria-label="加購優惠">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <h2 class="flex items-center gap-1.5 font-black text-acent-200"><UIcon name="i-heroicons-gift" class="h-5 w-5" aria-hidden="true" />加購優惠</h2>
+                            <ShopAddOnRulesButton />
+                        </div>
+                        <ShopAddOnOfferList :main-listing="listing" :groups="addOnGroups" />
+                    </section>
                 </template>
                 <NuxtLink v-if="galleryLink" :to="galleryLink.to" class="inline-flex items-center gap-1 text-sm text-main-300 underline">
                     <UIcon name="i-heroicons-photo" /> {{ galleryLink.label }}
@@ -118,6 +126,8 @@ if (import.meta.server) {
     if (error.value?.statusCode === 404) setResponseStatus(useRequestEvent()!, 404)
 }
 const { data: allListings } = useRelatedListings()
+//加購優惠：這個商品是活動商品時，列出可用加購價帶走的商品（加購品對上公開商品列表，買不到的不列）
+const { groups: addOnGroups } = useAddOnGroups(listing, allListings)
 
 const title = computed(() => listing.value ? getListingTitle(listing.value) : '')
 const available = computed(() => listing.value ? getListingAvailable(listing.value) : 0)

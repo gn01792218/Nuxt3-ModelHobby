@@ -18,7 +18,7 @@
 - 範圍裡的選項改名時，券的範圍跟著改成新名稱（`renameCouponScopeOption`）；指定的商品或選項被刪除時不自動移除（清空會變成全店適用），編輯視窗把失效的值標成「已刪除」讓站長取消，儲存時只檢查這次新加入的值，失效的舊值不會擋住停用等修改；新增、編輯券在交易內先取選項共用鎖（`lockModelOptions` 的 shared）再檢查與寫入，改名取獨占鎖，兩者依序執行，改名同步不會被同時送出的編輯蓋回舊名稱。
 - 每筆訂單限用一張：結帳頁列出所有可用的券（折抵多到少），預設選最多的，買家可改選或不使用（[components/Shop/Order/CouponPicker.vue](../components/Shop/Order/CouponPicker.vue)）；換取貨方式等重新試算期間不能送出訂單，試算失敗時不再帶著輸入的代碼重算。
 - 下單即算使用，取消、逾期未匯款、退款都不退還：結帳頁選了券就顯示 `COUPON_NO_REFUND_NOTICE`，送出前再跳確認視窗；我的優惠券頁與發券通知信也寫同一段文字。
-- 金額：運費級距以折扣前的商品總額計算；折抵後整筆至少留 `COUPON_MIN_PAYABLE`（1 元）要付，0 元訂單沒辦法走匯款流程（`calculateCouponDiscount`、`calculateOrderAmounts` 都會套用）；商品折扣依各列金額比例分攤到 `discountShare`（最大餘數法，`allocateDiscount`），免運費不分攤；確認入帳時賣出價記成折扣後單價（`getDiscountedUnitPrice`，取到小數 2 位，除不盡時跟實收差幾分錢屬允許誤差），毛利跟著反映。
+- 金額：有加購價時一律以加購後的金額計算（最低消費、百分比折扣、分攤，見 [add-on.md](add-on.md)）；運費級距以折扣前的商品總額計算；折抵後整筆至少留 `COUPON_MIN_PAYABLE`（1 元）要付，0 元訂單沒辦法走匯款流程（`calculateCouponDiscount`、`calculateOrderAmounts` 都會套用）；商品折扣依各列金額比例分攤到 `discountShare`（最大餘數法，`allocateDiscount`），免運費不分攤；確認入帳時賣出價記成折扣後單價（`getDiscountedUnitPrice`，取到小數 2 位，除不盡時跟實收差幾分錢屬允許誤差），毛利跟著反映。
 - 已有訂單用過的券不能刪除，只能停用；已發放或已有人使用的券不能改發放方式。
 - 會讀券的狀態再寫入的流程（下單、刪除、編輯、發放、收回）一律先在交易內用 `lockCoupon` 鎖住券的資料列再檢查，避免檢查後才被同時進行的另一個流程改掉（例如刪券時剛好有人下單）。
 

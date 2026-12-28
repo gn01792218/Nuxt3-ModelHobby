@@ -8,13 +8,13 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
   directUrl = env("DIRECT_URL")
 }
 
 model MyModel {
-  id             Int              @id @unique @default(autoincrement())
+  id             Int               @id @unique @default(autoincrement())
   name_zh        String
   name_en        String?
   display_name   String?
@@ -22,18 +22,18 @@ model MyModel {
   brand          String?
   scale          String?
   type           String?
-  theme          String           @default("其他")
+  theme          String            @default("其他")
   size           ModelSize?
   main_img       String?
-  panting_guide  String[]         @default([])
-  imgs           String[]         @default([])
-  videos         String[]         @default([]) // YouTube 影片 ID
+  panting_guide  String[]          @default([])
+  imgs           String[]          @default([])
+  videos         String[]          @default([]) // YouTube 影片 ID
   PD             DateTime?
   purchase_infos PurchaseInfo[]
-  finish_infos    ModelFinishInfo[]
+  finish_infos   ModelFinishInfo[]
   favorites      Favorite[]
   listings       Listing[]
-  userId String?  @db.Uuid
+  userId         String?           @db.Uuid
 }
 
 model ModelSize {
@@ -47,43 +47,44 @@ model ModelSize {
 }
 
 model PurchaseInfo {
-  id              Int       @id @unique @default(autoincrement())
-  status          Int       @default(0)
-  e_commerce_name String
-  currency        String
-  price           Float
-  exchangeRate    Float?
-  sellingPrice    Float     @default(0)
-  sellingCurrency String    @default("tw")
+  id                  Int              @id @unique @default(autoincrement())
+  status              Int              @default(0)
+  e_commerce_name     String
+  currency            String
+  price               Float
+  exchangeRate        Float?
+  sellingPrice        Float            @default(0)
+  sellingCurrency     String           @default("tw")
   sellingExchangeRate Float?
-  amount          Int       @default(1)
-  shop_name       String?
-  purchase_date   DateTime?
-  sellingDate     DateTime?
-  sellingChannel  String? // 賣出通路代碼（types/purchaseInfo.ts 的 SellingChannel），null 代表未記錄；內部資料不公開
-  sellingChannelNote String? // 通路為「其他」時的說明（例如露天、朋友轉讓）
-  modelId         Int
-  model           MyModel   @relation(fields: [modelId], references: [id], onDelete: Cascade)
-  listing         Listing?
+  amount              Int              @default(1)
+  shop_name           String?
+  purchase_date       DateTime?
+  sellingDate         DateTime?
+  sellingChannel      String? // 賣出通路代碼（types/purchaseInfo.ts 的 SellingChannel），null 代表未記錄；內部資料不公開
+  sellingChannelNote  String? // 通路為「其他」時的說明（例如露天、朋友轉讓）
+  modelId             Int
+  model               MyModel          @relation(fields: [modelId], references: [id], onDelete: Cascade)
+  listing             Listing?
   // 這筆購買紀錄做出的是哪一筆完成作品（多對一、可不填）：同一件完成作品的多件拆成多筆購買紀錄各自記賣價時，仍對應同一筆完成資訊；上架時用來取對應的完成照，完成資訊刪除時自動清空
-  finishInfoId    Int?
-  finishInfo      ModelFinishInfo? @relation(fields: [finishInfoId], references: [id], onDelete: SetNull)
+  finishInfoId        Int?
+  finishInfo          ModelFinishInfo? @relation(fields: [finishInfoId], references: [id], onDelete: SetNull)
 
   @@index([finishInfoId])
 }
 
 model ModelFinishInfo {
-  id            Int       @id @unique @default(autoincrement())
+  id            Int            @id @unique @default(autoincrement())
   title         String?
   finished_date DateTime?
   description   String?
-  process_imgs  String[]  @default([])
-  gallery       String[]  @default([])
-  videos        String[]  @default([]) // YouTube 影片 ID
+  process_imgs  String[]       @default([])
+  gallery       String[]       @default([])
+  videos        String[]       @default([]) // YouTube 影片 ID
   modelId       Int
-  model         MyModel   @relation(fields: [modelId], references: [id], onDelete: Cascade)
+  model         MyModel        @relation(fields: [modelId], references: [id], onDelete: Cascade)
   purchaseInfos PurchaseInfo[]
 }
+
 model Favorite {
   id        Int      @id @unique @default(autoincrement())
   userId    String   @db.Uuid
@@ -93,6 +94,7 @@ model Favorite {
 
   @@unique([userId, modelId])
 }
+
 // 自營購物上架商品：綁定一筆「未組裝」購買紀錄當庫存來源，一筆購買紀錄只能有一個商品
 model Listing {
   id             Int          @id @default(autoincrement())
@@ -118,18 +120,19 @@ model Listing {
   @@index([modelId])
   @@index([status])
 }
+
 // 訂單：買家結帳時建立並保留商品數量（Listing.reserved），站長確認入帳後才把購買紀錄改成已賣出；狀態代碼見 types/order.ts 的 OrderStatus
 // 收件人姓名、電話、門市屬於個資：只回給下單者本人與站長，不進公開 API 與公開快取
 model Order {
-  id                 Int         @id @default(autoincrement())
-  orderNo            String      @unique // 對外顯示的訂單編號（隨機、不可猜）
-  userId             String      @db.Uuid // 下單者（取自登入 token）
+  id                 Int               @id @default(autoincrement())
+  orderNo            String            @unique // 對外顯示的訂單編號（隨機、不可猜）
+  userId             String            @db.Uuid // 下單者（取自登入 token）
   status             Int
   itemsTotal         Int
   shippingFee        Int
-  extraShippingFee   Int         @default(0) // 分箱等原因由站長追加的運費
+  extraShippingFee   Int               @default(0) // 分箱等原因由站長追加的運費
   extraFeeNote       String?
-  extraFeePaid       Boolean     @default(true) // 已匯款後才追加運費時為 false，買家補匯、站長確認後改回 true；false 時不能出貨
+  extraFeePaid       Boolean           @default(true) // 已匯款後才追加運費時為 false，買家補匯、站長確認後改回 true；false 時不能出貨
   extraTransferLast5 String? // 買家回報的補匯帳號末五碼
   extraTransferAt    DateTime?
   total              Int // itemsTotal + shippingFee + extraShippingFee
@@ -137,7 +140,7 @@ model Order {
   receiverPhone      String
   receiverEmail      String // 下單者登入帳號的 Email，通知信只寄到這裡
   shippingMethod     String // data/shop.ts 的 ShippingMethod
-  paymentMethod      String      @default("transfer") // types/order.ts 的 PaymentMethod：銀行轉帳，或取貨方式為賣貨便時在賣貨便付款
+  paymentMethod      String            @default("transfer") // types/order.ts 的 PaymentMethod：銀行轉帳，或取貨方式為賣貨便時在賣貨便付款
   cvsStoreId         String?
   cvsStoreName       String?
   meetupNote         String? // 買家希望的面交區域/時段
@@ -156,17 +159,18 @@ model Order {
   note               String? // 買家備註
   adminNote          String? // 站長備註，不給買家看
   couponId           Int? // 使用的優惠券（一筆最多一張），券被刪除時清空，名稱與折抵金額另存快照
-  coupon             Coupon?     @relation(fields: [couponId], references: [id], onDelete: SetNull)
+  coupon             Coupon?           @relation(fields: [couponId], references: [id], onDelete: SetNull)
   couponTitle        String? // 下單當下的優惠券名稱（買家看到的名稱）
-  discount           Int         @default(0) // 優惠折抵金額；total = itemsTotal + shippingFee - discount + extraShippingFee
+  discount           Int               @default(0) // 優惠折抵金額；total = itemsTotal + shippingFee - discount + extraShippingFee
   items              OrderItem[]
   couponRedemption   CouponRedemption?
-  createdAt          DateTime    @default(now())
-  updatedAt          DateTime    @updatedAt
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
 
   @@index([userId])
   @@index([status])
 }
+
 // 訂單明細：下單當下的快照（標題、單價、圖片），之後商品改價或刪除不影響訂單
 // 確認入帳時記下拆出的已賣出購買紀錄與商品數量變化，退款時用來還原
 model OrderItem {
@@ -187,10 +191,15 @@ model OrderItem {
   imageType            String? // finish（完成照/實拍照 bucket）或 main（模型主圖）
   meetupOnly           Boolean  @default(false)
   discountShare        Int      @default(0) // 優惠折抵依金額比例分攤到這一列的金額（整列合計，免運不分攤）；確認入帳時賣出價扣掉這部分
+  addOnQuantity        Int      @default(0) // 以加購價計算的件數（其餘件數照 unitPrice 原價）
+  addOnDiscount        Int      @default(0) // 加購價比原價少收的金額（整列合計）；這一列實收商品金額 = unitPrice × quantity − addOnDiscount，確認入帳時賣出價也扣掉
+  addOnTitle           String? // 下單當下套用的加購活動名稱（買家看到的名稱，多個以「、」連接）
+  addOnPromotionIds    Int[]    @default([]) // 套用的加購活動 id（不設外鍵，活動刪除後仍保留快照；用來判斷活動是否被訂單用過）
 
   @@index([orderId])
   @@index([listingId])
 }
+
 // 收款帳號：可存多組，同時最多一組使用中（isActive），沒有使用中的帳號時暫停下單
 // 只有使用中那組會顯示給待匯款訂單的下單者本人；label 是站長自己辨識用的名稱，不給買家看
 model ShopPaymentAccount {
@@ -204,6 +213,7 @@ model ShopPaymentAccount {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 }
+
 // 上架時可插入商品描述的常用訊息範本
 model ListingTemplate {
   id        Int      @id @default(autoincrement())
@@ -212,12 +222,14 @@ model ListingTemplate {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }
+
 // 商品狀況文字：依購買紀錄狀態各一段，同狀態的商品共用；沒設定的狀態不顯示商品狀況
 model ListingConditionText {
   status    Int      @id
   content   String
   updatedAt DateTime @updatedAt
 }
+
 // 賣家聯絡資訊：全站只有一筆（id 固定為 1），購物車開放前買家聯絡賣家後由賣家私下提供匯款帳號
 // buyMessage 為聯絡購買訊息的開頭，空字串代表用預設開頭
 model ShopContactInfo {
@@ -228,6 +240,7 @@ model ShopContactInfo {
   buyMessage String   @default("")
   updatedAt  DateTime @updatedAt
 }
+
 // 蝦皮批次上架 Excel 匯出設定：全站只有一筆（id 固定為 1）；categoryId 空字串代表不填、讓蝦皮推薦分類，channels 為預設開啟的物流名稱
 // priceRuleMode/priceRuleValue 為蝦皮售價的加價規則（multiply 倍率、add 加固定金額），mode 空字串代表不加價
 model ShopeeExportSetting {
@@ -238,6 +251,7 @@ model ShopeeExportSetting {
   priceRuleValue Float    @default(0)
   updatedAt      DateTime @updatedAt
 }
+
 // 超商運費級距表：全站只有一筆（id 固定為 1），tiers 存各超商的級距（格式與檢查見 utils/shippingFee.ts 的 parseShippingFeeTable）；沒有資料時用 data/shop.ts 的預設表
 // 公開讀取經 /api/shop/shipping-fees，寫入限 owner；資料表開啟 RLS 且不建 policy（建表 SQL：prisma/sql/shipping-fees.sql）
 model ShippingFeeSetting {
@@ -245,6 +259,7 @@ model ShippingFeeSetting {
   tiers     Json
   updatedAt DateTime @updatedAt
 }
+
 // 蝦皮批次上架範本檔（從賣家中心下載的空白 .xlsx，含賣場 ID）：全站只有一筆（id 固定為 1），讀寫限 owner
 // 資料表需開啟 RLS 且不建 policy，避免被 Supabase REST 以 anon key 讀取（新增資料表後執行 prisma/sql/enable-rls-all-tables.sql）
 model ShopeeExportTemplate {
@@ -253,13 +268,14 @@ model ShopeeExportTemplate {
   data      Bytes
   updatedAt DateTime @updatedAt
 }
+
 // 圖片浮水印：可存多組，isDefault 為 true 的那組是預設（由 API 維持恰好一組），讀寫限 owner；欄位意義與範圍見 utils/watermark.ts
 // 資料表需開啟 RLS 且不建 policy（建表 SQL：prisma/sql/watermarks.sql）
 model Watermark {
   id         Int      @id @default(autoincrement())
   name       String   @unique
   isDefault  Boolean  @default(false)
-  mode      String   @default("text")
+  mode       String   @default("text")
   text       String   @default("")
   textColor  String   @default("#ffffff")
   fontFamily String   @default("sans-serif")
@@ -275,6 +291,7 @@ model Watermark {
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 }
+
 // R2 圖片清理的上次掃描結果：全站只有一筆（id 固定為 1），每次掃描覆寫，讀寫限 owner；result 內容為 utils/r2Cleanup.ts 的 R2CleanupSnapshot
 // 資料表需開啟 RLS 且不建 policy（建表 SQL：prisma/sql/r2-cleanup-scan.sql）
 model R2CleanupScan {
@@ -282,6 +299,7 @@ model R2CleanupScan {
   result    Json
   scannedAt DateTime
 }
+
 // 模型的品牌、比例、題材選項（kind 為 brand/scale/theme），後台可新增、改名、刪除、排序，讀取公開、寫入限 owner；規則見 utils/modelOption.ts
 // 模型存的是選項名稱字串，不是外鍵；系統保留選項（無比例、其他）不存在這裡
 // 資料表需開啟 RLS 且不建 policy（建表 SQL：prisma/sql/model-options.sql）
@@ -296,11 +314,12 @@ model ModelOption {
   @@unique([kind, name])
   @@index([kind, sortOrder])
 }
+
 // 定義 Profiles 表
 model Profile {
-  id   String @id @default(uuid()) @map("id") @db.Uuid
-  name String
-  userId String @unique@default(uuid()) @db.Uuid
+  id     String @id @default(uuid()) @map("id") @db.Uuid
+  name   String
+  userId String @unique @default(uuid()) @db.Uuid
 }
 
 // 優惠券：distribution 為 code（公開優惠碼，結帳輸入）、member（指定會員專屬，CouponGrant）、auto（自動套用活動）；規則與計算見 utils/coupon.ts
@@ -337,6 +356,7 @@ model Coupon {
   redemptions     CouponRedemption[]
   orders          Order[]
 }
+
 // 會員專屬券發給了誰：email 是發放當下的登入帳號 Email（寄通知信用），只給站長看
 model CouponGrant {
   id        Int      @id @default(autoincrement())
@@ -349,6 +369,7 @@ model CouponGrant {
   @@unique([couponId, userId])
   @@index([userId])
 }
+
 // 優惠券使用紀錄：每筆訂單最多一筆，下單時建立，之後訂單取消或退款也不刪除（不退還使用次數）
 model CouponRedemption {
   id        Int      @id @default(autoincrement())
@@ -361,4 +382,34 @@ model CouponRedemption {
   createdAt DateTime @default(now())
 
   @@index([couponId, userId])
+}
+
+// 加購活動：購物車裡有活動商品（mainListingIds）時，加購品（AddOnItem）可用加購價購買；規則見 docs/add-on.md
+// 商品 id 不設外鍵：商品刪除後仍留在活動裡，由後台編輯視窗標示失效，前台與計價自動略過
+model AddOnPromotion {
+  id             Int         @id @default(autoincrement())
+  name           String // 站長辨識用的名稱，不給買家看
+  title          String // 買家看到的名稱
+  description    String      @default("") // 給買家看的補充說明
+  isActive       Boolean     @default(true)
+  startsAt       DateTime?
+  endsAt         DateTime? // 結束日隔天 00:00（不含）
+  minMainAmount  Int         @default(0) // 購物車裡這個活動的活動商品（原價）小計至少多少元才能加購
+  mainListingIds Int[]       @default([])
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+  items          AddOnItem[]
+}
+
+// 加購品：每件活動商品可用 price 加購 limitPerMain 件
+model AddOnItem {
+  id           Int            @id @default(autoincrement())
+  promotionId  Int
+  promotion    AddOnPromotion @relation(fields: [promotionId], references: [id], onDelete: Cascade)
+  listingId    Int
+  price        Int
+  limitPerMain Int            @default(1)
+
+  @@unique([promotionId, listingId])
+  @@index([listingId])
 }

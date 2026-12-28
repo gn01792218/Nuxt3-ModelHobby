@@ -161,9 +161,9 @@ export function releasesReservation(action: OrderAction): boolean {
 }
 
 // 訂單金額：商品總額＋運費（面交免運、超商依商品總額級距整筆收一次）−優惠折抵（由 utils/coupon.ts 的 calculateCouponDiscount 算出）
-// 運費級距依折抵前的商品總額計算（超商依申報價值收費）
-export function calculateOrderAmounts(lines: { unitPrice: number, quantity: number }[], shippingMethod: ShippingMethod, feeTable: ShippingFeeTable, discount = 0) {
-  const itemsTotal = lines.reduce((sum, line) => sum + line.unitPrice * line.quantity, 0)
+// 商品總額已扣掉加購少收的金額（addOnDiscount，見 utils/addOn.ts）；運費級距依加購後、優惠折抵前的商品總額計算（超商依申報價值收費）
+export function calculateOrderAmounts(lines: { unitPrice: number, quantity: number, addOnDiscount?: number }[], shippingMethod: ShippingMethod, feeTable: ShippingFeeTable, discount = 0) {
+  const itemsTotal = lines.reduce((sum, line) => sum + line.unitPrice * line.quantity - (line.addOnDiscount ?? 0), 0)
   const shippingFee = getShippingFee(shippingMethod, itemsTotal, feeTable)
   //折抵後至少留 COUPON_MIN_PAYABLE 元（0 元訂單無法走匯款流程）
   const applied = Math.max(Math.min(discount, itemsTotal + shippingFee - COUPON_MIN_PAYABLE), 0)
@@ -464,11 +464,11 @@ export function getOwnerActionLabel(order: Pick<Order, 'shippingMethod'>, action
 }
 
 // 站長開賣貨便賣場時要填的資料（一鍵複製）：商品、數量、應付金額與訂單編號，賣場金額照應付總額開
-export function buildMyshipListingText(order: Pick<Order, 'orderNo' | 'itemsTotal' | 'shippingFee' | 'discount' | 'total'> & { items: Pick<Order['items'][number], 'title' | 'quantity' | 'unitPrice'>[] }): string {
+export function buildMyshipListingText(order: Pick<Order, 'orderNo' | 'itemsTotal' | 'shippingFee' | 'discount' | 'total'> & { items: (Pick<Order['items'][number], 'title' | 'quantity' | 'unitPrice'> & { addOnDiscount?: number })[] }): string {
   const money = (value: number) => `NT$ ${value.toLocaleString('en-US')}`
   return [
     `訂單編號：${order.orderNo}`,
-    ...order.items.map(item => `${item.title} × ${item.quantity}（${money(item.unitPrice)} / 件）`),
+    ...order.items.map(item => `${item.title} × ${item.quantity}（${money(item.unitPrice)} / 件${item.addOnDiscount ? `，加購優惠 -${money(item.addOnDiscount)}` : ''}）`),
     `商品總額：${money(order.itemsTotal)}`,
     `運費：${money(order.shippingFee)}`,
     ...(order.discount ? [`優惠折抵：-${money(order.discount)}`] : []),

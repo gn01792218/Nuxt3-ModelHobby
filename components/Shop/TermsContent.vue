@@ -21,6 +21,10 @@
             <h2 class="mb-3 text-lg font-bold">運費</h2>
             <ShopShippingFeeTable />
         </section>
+        <section id="add-on">
+            <h2 class="mb-3 text-lg font-bold">加購優惠</h2>
+            <ShopAddOnRules />
+        </section>
         <section>
             <h2 class="mb-3 text-lg font-bold">交易安全與防詐</h2>
             <ShopAntiFraudNotice />

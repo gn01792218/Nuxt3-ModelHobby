@@ -13,6 +13,8 @@ import {
 import { MODEL_OPTION_KINDS, MODEL_OPTION_LABELS, isReservedModelOption, type ModelOptionKind } from '~/utils/modelOption'
 import { calculateOrderAmounts } from '~/utils/order'
 import { findShippingFeeSetting, toShippingFeeTable } from '@/server/utils/shippingFee'
+import { findActiveAddOnPromotions, toAddOnOffer } from '@/server/utils/addOn'
+import { withAddOnDiscounts } from '~/utils/addOn'
 
 // 優惠券的 server 端流程：試算、下單時套用（鎖住該券檢查次數）、我的優惠券、前台宣傳；站長管理用的在 couponAdmin.ts
 // 規則與計算都在 utils/coupon.ts（前端共用），這裡只負責讀資料庫；流程見 docs/coupon.md
@@ -77,12 +79,14 @@ export async function quoteCoupons(userId: string, items: CartItem[], shippingMe
     const now = new Date()
     const enteredCode = typeof rawCode === 'string' && rawCode.trim() ? rawCode : null
     const code = enteredCode ? normalizeCouponCode(enteredCode) : null
-    const [listings, coupons, feeSetting] = await prisma.$transaction([
+    const [listings, coupons, feeSetting, addOnRows] = await prisma.$transaction([
         prisma.listing.findMany({ where: { id: { in: items.map(item => item.listingId) } }, include: { ...couponListingSelect } }),
         prisma.coupon.findMany({ where: candidateWhere(userId, code, now), orderBy: { id: 'asc' } }),
         findShippingFeeSetting(),
+        findActiveAddOnPromotions(prisma, now),
     ])
-    const lines = getPurchasableCouponLines(items, listings)
+    //加購價跟下單一樣依資料庫重算，最低消費與折扣都以加購後的金額計算
+    const lines = withAddOnDiscounts(getPurchasableCouponLines(items, listings), addOnRows.map(toAddOnOffer), now)
     const { shippingFee } = calculateOrderAmounts(lines, shippingMethod, toShippingFeeTable(feeSetting))
     const used = await countUserRedemptions(prisma, userId, coupons.map(coupon => coupon.id))
 

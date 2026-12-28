@@ -55,11 +55,12 @@ export function getCouponDistributionLabel(distribution: CouponDistribution | st
     return COUPON_DISTRIBUTION_OPTIONS.find(option => option.value === distribution)?.label ?? ''
 }
 
-// 計算折扣用的購物車明細：單價、數量與判斷適用範圍要用的商品欄位
+// 計算折扣用的購物車明細：單價、數量、加購少收的金額與判斷適用範圍要用的商品欄位
 export type CouponLine = {
     listingId: number
     unitPrice: number
     quantity: number
+    addOnDiscount?: number //以加購價計算時比原價少收的金額（整列合計），見 utils/addOn.ts
     brand: string | null
     type: string | null
     scale: string | null
@@ -78,11 +79,12 @@ export type CouponListingRow = {
     purchaseInfo: { status: number, amount: number }
 }
 
-export function toCouponLine(listing: CouponListingRow, quantity: number): CouponLine {
+export function toCouponLine(listing: CouponListingRow, quantity: number, addOnDiscount = 0): CouponLine {
     return {
         listingId: listing.id,
         unitPrice: listing.price,
         quantity,
+        addOnDiscount,
         brand: listing.model.brand,
         type: listing.model.type,
         scale: listing.model.scale,
@@ -97,6 +99,11 @@ export function getPurchasableCouponLines(items: { listingId: number, quantity: 
         const listing = listings.find(row => row.id === item.listingId)
         return listing && isListingPurchasable(listing) ? [toCouponLine(listing, item.quantity)] : []
     })
+}
+
+// 一列的實收金額（扣掉加購少收的部分）：最低消費、百分比折扣與分攤都以這個金額計算
+function getLineAmount(line: CouponLine): number {
+    return line.unitPrice * line.quantity - (line.addOnDiscount ?? 0)
 }
 
 function matches<T>(list: T[], value: T | null): boolean {
@@ -162,7 +169,7 @@ export function getCouponLimitError(coupon: CouponLimits, userUsed: number, now 
 export function calculateCouponDiscount(rule: CouponRule, lines: CouponLine[], shippingFee: number): InputResult<{ discount: number, eligibleSubtotal: number }> {
     const eligible = lines.filter(line => isLineInCouponScope(line, rule.scope))
     if (!eligible.length) return { error: '購物車沒有適用這張優惠券的商品' }
-    const eligibleSubtotal = eligible.reduce((sum, line) => sum + line.unitPrice * line.quantity, 0)
+    const eligibleSubtotal = eligible.reduce((sum, line) => sum + getLineAmount(line), 0)
     if (eligibleSubtotal < rule.minSpend) {
         return { error: `${isCouponScopeAll(rule.scope) ? '商品' : '適用商品'}需滿 ${formatNtd(rule.minSpend)}（目前 ${formatNtd(eligibleSubtotal)}）` }
     }
@@ -181,7 +188,7 @@ export function calculateCouponDiscount(rule: CouponRule, lines: CouponLine[], s
             break
     }
     //整筆（全部商品＋運費）至少留 COUPON_MIN_PAYABLE 元要付
-    const orderTotal = lines.reduce((sum, line) => sum + line.unitPrice * line.quantity, 0) + shippingFee
+    const orderTotal = lines.reduce((sum, line) => sum + getLineAmount(line), 0) + shippingFee
     discount = Math.min(discount, orderTotal - COUPON_MIN_PAYABLE)
     if (discount <= 0) return { error: '這張優惠券在目前的購物車折抵金額為 0' }
     return { data: { discount, eligibleSubtotal } }
@@ -209,11 +216,11 @@ export function allocateDiscount(amounts: number[], discount: number): number[] 
 // 每列分攤的折抵金額：只有金額類（固定金額、百分比）分攤到適用範圍內的商品，免運不分攤
 export function getCouponLineShares(rule: CouponRule, lines: CouponLine[], discount: number): number[] {
     if (rule.discountType === CouponDiscountType.免運費) return lines.map(() => 0)
-    const amounts = lines.map(line => isLineInCouponScope(line, rule.scope) ? line.unitPrice * line.quantity : 0)
+    const amounts = lines.map(line => isLineInCouponScope(line, rule.scope) ? getLineAmount(line) : 0)
     return allocateDiscount(amounts, discount)
 }
 
-// 確認入帳時記的每件賣出價：(單價 × 數量 − 分攤的折抵) ÷ 數量，取到小數 2 位
+// 確認入帳時記的每件賣出價：(單價 × 數量 − 分攤的折抵) ÷ 數量，取到小數 2 位；有加購價時 discountShare 傳優惠折抵與加購少收的合計
 // 除不盡時賣價 × 數量跟實收會差幾分錢（每列最多 數量 × 0.005 元），屬於允許的誤差；不拆成多筆購買紀錄，退款才能整筆還原
 export function getDiscountedUnitPrice(unitPrice: number, quantity: number, discountShare: number): number {
     if (!discountShare || quantity <= 0) return unitPrice
@@ -409,6 +416,13 @@ export function fromCouponPeriod(startsAt: string | null, endsAt: string | null)
         startDate: startsAt ? new Date(startsAt) : null,
         endDate: endsAt ? new Date(new Date(endsAt).getTime() - 1) : null,
     }
+}
+
+// 站長後台列表顯示的期間文字（優惠券、加購活動共用）；formatDate 由呼叫端傳入日期格式
+export function formatPeriodText(startsAt: string | null, endsAt: string | null, formatDate: (date: Date) => string): string {
+    const { startDate, endDate } = fromCouponPeriod(startsAt, endsAt)
+    if (!startDate && !endDate) return '不限'
+    return `${startDate ? formatDate(startDate) : '即日起'} ～ ${endDate ? formatDate(endDate) : '不限'}`
 }
 
 // 站長後台列表顯示的狀態

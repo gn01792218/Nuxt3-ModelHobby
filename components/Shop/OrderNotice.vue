@@ -5,6 +5,7 @@
         <li><b>轉帳手續費</b>：由買家負擔。</li>
         <li><b>出貨時機</b>：賣家確認實際入帳（賣貨便為確認付款）後才出貨，匯款截圖不視為付款完成。</li>
         <li><b>照標價販售</b>：不議價。</li>
+        <li><b>加購優惠</b>：{{ ADD_ON_ORDER_NOTICE }}</li>
         <template v-if="!meetupOnly">
             <li><b>運費與分箱</b>：運費依商品總額計算，一筆訂單以一箱計；多件商品裝不進一箱時需分箱寄送，賣家會主動聯繫並追加運費，補足後才出貨；不同意追加可取消訂單、已付款全額退款，不支援只取消其中幾件。</li>
             <li><b>超商理賠</b>：超商運送理賠上限約 {{ SHOP_RULES.cvsCompensationLimit.toLocaleString('en-US') }} 元，高單價商品建議面交。</li>
@@ -21,6 +22,7 @@
 
 <script setup lang="ts">
 import { SHOP_RULES } from "~/data/shop"
+import { ADD_ON_ORDER_NOTICE } from "~/utils/addOn"
 // 下單須知：結帳頁、條款頁、商品明細頁共用同一份內容
 // meetupOnly：僅限面交的商品頁只列跟面交有關的條目，隱藏超商寄送專用的條目
 defineProps<{ meetupOnly?: boolean }>()

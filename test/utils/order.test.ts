@@ -77,6 +77,12 @@ describe('訂單金額與取貨方式', () => {
     expect(calculateOrderAmounts(lines, ShippingMethod.SEVEN_ELEVEN, DEFAULT_SHIPPING_FEE_TABLE, 600)).toEqual({ itemsTotal: 1500, shippingFee: 70, discount: 600, total: 970 })
     expect(calculateOrderAmounts(lines, ShippingMethod.面交, DEFAULT_SHIPPING_FEE_TABLE, 9999)).toEqual({ itemsTotal: 1500, shippingFee: 0, discount: 1499, total: 1 })
   })
+  it('商品總額扣掉加購少收的金額，運費級距依加購後的商品總額', () => {
+    const withAddOn = [{ unitPrice: 600, quantity: 2 }, { unitPrice: 300, quantity: 1, addOnDiscount: 100 }]
+    expect(calculateOrderAmounts(withAddOn, ShippingMethod.面交, DEFAULT_SHIPPING_FEE_TABLE)).toEqual({ itemsTotal: 1400, shippingFee: 0, discount: 0, total: 1400 })
+    const expected = calculateOrderAmounts([{ unitPrice: 1400, quantity: 1 }], ShippingMethod.SEVEN_ELEVEN, DEFAULT_SHIPPING_FEE_TABLE)
+    expect(calculateOrderAmounts(withAddOn, ShippingMethod.SEVEN_ELEVEN, DEFAULT_SHIPPING_FEE_TABLE)).toEqual(expected)
+  })
   it('結帳的優惠券：沒選為 null，id 要是正整數，代碼轉大寫', () => {
     expect(parseCheckoutInput(validCheckout).data?.coupon).toBeNull()
     expect(parseCheckoutInput({ ...validCheckout, coupon: { id: 3, code: ' spring-2027 ' } }).data?.coupon).toEqual({ id: 3, code: 'SPRING-2027' })

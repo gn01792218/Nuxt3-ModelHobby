@@ -1,6 +1,7 @@
 <template>
     <dl class="space-y-1 text-sm">
         <div class="flex justify-between"><dt class="text-steel-300">商品總額</dt><dd class="text-steel-50">NT$ {{ itemsTotal.toLocaleString('en-US') }}</dd></div>
+        <p v-if="addOnSaving" class="text-right text-xs text-olive-200">已含加購優惠，共省 NT$ {{ addOnSaving.toLocaleString('en-US') }}</p>
         <div class="flex justify-between">
             <dt class="text-steel-300">運費（{{ shippingMethod }}）</dt>
             <dd class="text-steel-50">{{ shippingFee ? `NT$ ${shippingFee.toLocaleString('en-US')}` : '免運' }}</dd>
@@ -21,9 +22,10 @@
 </template>
 
 <script setup lang="ts">
-// 訂單金額明細（購物車、結帳頁、訂單頁、站長訂單管理共用）
+// 訂單金額明細（購物車、結帳頁、訂單頁、站長訂單管理共用）；商品總額已扣掉加購少收的金額，addOnSaving 只是說明省了多少
 withDefaults(defineProps<{
     itemsTotal: number
+    addOnSaving?: number
     shippingFee: number
     shippingMethod: string
     discount?: number //優惠折抵金額
@@ -31,5 +33,5 @@ withDefaults(defineProps<{
     extraShippingFee?: number
     extraFeeNote?: string | null
     total: number
-}>(), { discount: 0, couponTitle: null, extraShippingFee: 0, extraFeeNote: null })
+}>(), { addOnSaving: 0, discount: 0, couponTitle: null, extraShippingFee: 0, extraFeeNote: null })
 </script>
