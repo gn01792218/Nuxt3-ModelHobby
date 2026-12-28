@@ -20,19 +20,32 @@
                 </a>
             </InfoItem>
         </template>
-        <InfoItem v-if="order.trackingNo" label="寄件單號" :value="order.trackingNo" />
+        <InfoItem v-if="order.trackingNo" label="寄件單號">
+            <span class="font-mono">{{ order.trackingNo }}</span>
+            <span class="mt-1 flex flex-wrap items-center gap-2">
+                <UButton size="xs" color="gray" icon="i-heroicons-clipboard-document" label="複製" :aria-label="`複製寄件單號 ${order.trackingNo}`" @click="copyText(order.trackingNo, order.trackingNo)" />
+                <a v-if="trackingLink" :href="trackingLink.url" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-0.5 text-main-300 underline hover:text-main-200">
+                    <UIcon name="i-heroicons-magnifying-glass" />{{ trackingLink.label }}
+                </a>
+            </span>
+        </InfoItem>
+        <InfoItem v-if="isMyshipShipping(order.shippingMethod) && order.shippedAt" label="配送進度" value="請到賣貨便的訂單查詢，到店時賣貨便也會通知您" />
         <InfoItem v-if="order.note" label="買家備註" :value="order.note" class="sm:col-span-full" />
     </dl>
 </template>
 
 <script setup lang="ts">
-import { getMapSearchUrl, getShippingMethodLabel, isMyshipShipping } from "~/utils/order"
+import { getMapSearchUrl, getShippingMethodLabel, isCvsShipping, isMyshipShipping } from "~/utils/order"
+import { CVS_TRACKING_LINKS, type CvsShippingMethod } from "~/data/shop"
 import type { Order } from "~/types/order"
 
 // 訂單的收件與取貨資訊（買家訂單頁、站長訂單管理共用）；masked 時姓名與手機只顯示部分（站長列表用）
-defineProps<{
+// 交貨便／店到店的寄件單號附複製按鈕與官方貨態查詢頁連結；賣貨便提示到賣貨便查詢
+const props = defineProps<{
     order: Pick<Order, 'receiverName' | 'receiverPhone' | 'shippingMethod' | 'cvsStoreId' | 'cvsStoreName' | 'meetupNote' | 'meetupDate' | 'meetupPlace' | 'trackingNo' | 'note'>
-        & Partial<Pick<Order, 'myshipUrl'>>
+        & Partial<Pick<Order, 'myshipUrl' | 'shippedAt'>>
     masked?: boolean
 }>()
+const { copyText } = useCopyText()
+const trackingLink = computed(() => isCvsShipping(props.order.shippingMethod) ? CVS_TRACKING_LINKS[props.order.shippingMethod as CvsShippingMethod] : null)
 </script>

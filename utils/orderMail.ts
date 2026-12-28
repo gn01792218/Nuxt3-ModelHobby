@@ -1,4 +1,4 @@
-import { MYSHIP_HOST, SHOP_RULES, ShippingMethod } from "~/data/shop"
+import { CVS_TRACKING_LINKS, MYSHIP_HOST, SHOP_RULES, ShippingMethod, type CvsShippingMethod } from "~/data/shop"
 import { OrderStatus, type Order, type ShopPaymentInfo } from "~/types/order"
 import { formatOrderTime, getMapSearchUrl, getOrderStatusLabel, getShippingMethodLabel, isCvsShipping, isMyshipShipping } from "./order"
 import { isPaymentInfoConfigured, maskAccountNo } from "./shopPaymentInfo"
@@ -10,6 +10,7 @@ export enum OrderMailEvent {
   站長收到匯款回報 = 'owner-transfer-reported',
   確認入帳 = 'payment-confirmed',
   已出貨 = 'shipped',
+  已到店 = 'arrived',
   約定面交 = 'meetup-set',
   面交已更新 = 'meetup-updated',
   已取消 = 'cancelled',
@@ -167,7 +168,18 @@ export function buildOrderMail(event: OrderMailEvent, order: MailOrder, context:
     case OrderMailEvent.已出貨:
       return body('商品已出貨', [
         order.trackingNo ? `商品已寄出，寄件單號：${order.trackingNo}` : '商品已透過賣貨便寄出，配送進度可在賣貨便查詢。',
+        ...(isCvsShipping(order.shippingMethod)
+          ? [`配送進度可用寄件單號在 ${CVS_TRACKING_LINKS[order.shippingMethod as CvsShippingMethod].label} 查詢：${CVS_TRACKING_LINKS[order.shippingMethod as CvsShippingMethod].url}`, '商品到店後賣家會再寄信通知您。']
+          : []),
         `請於到店後 ${SHOP_RULES.cvsPickupDays} 天內取貨，取貨後請到訂單頁按「確認收貨」。`,
+        '',
+        ...shippingBlock(order),
+      ])
+    case OrderMailEvent.已到店:
+      return body('商品已到店，請盡快取貨', [
+        `商品已送達取件門市，請於 ${SHOP_RULES.cvsPickupDays} 天內攜帶證件取貨（實際期限以超商簡訊為準），逾期未取會退回。`,
+        ...(order.trackingNo ? [`寄件單號：${order.trackingNo}`] : []),
+        '取貨後請到訂單頁按「確認收貨」。',
         '',
         ...shippingBlock(order),
       ])

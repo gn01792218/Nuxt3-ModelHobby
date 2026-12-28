@@ -35,7 +35,7 @@ const isTodo = (order: AdminOrder) => isOwnerTodoOrder(order)
 const TABS: { label: string, match: (order: AdminOrder) => boolean }[] = [
     { label: '待處理', match: isTodo },
     { label: '待付款', match: order => order.status === OrderStatus.待付款 },
-    { label: '已出貨', match: order => order.status === OrderStatus.已出貨 },
+    { label: '已出貨', match: order => order.status === OrderStatus.已出貨 || order.status === OrderStatus.已到店 },
     { label: '已完成', match: order => order.status === OrderStatus.已完成 },
     { label: '取消／退款', match: order => order.status === OrderStatus.已取消 || order.status === OrderStatus.已退款 },
     { label: '全部', match: () => true },

@@ -34,6 +34,7 @@ export function buildOrder(overrides: Partial<Order> = {}): Order {
     paidAt: null,
     expiresAt: '2026-12-27T00:00:00.000Z',
     shippedAt: null,
+    arrivedAt: null,
     completedAt: null,
     cancelledAt: null,
     cancelReason: null,

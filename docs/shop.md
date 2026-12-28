@@ -116,11 +116,12 @@
   - 金額用 `calculateOrderAmounts`（商品總額扣掉加購少收的金額，見 [add-on.md](add-on.md)；運費沿用 `getShippingFee`，以加購後、優惠折抵前的商品總額計算；優惠折抵另外扣，規則見 [coupon.md](coupon.md)），購物車有僅限面交的商品時 `getAllowedShippingMethods` 只回面交。
   - 結帳欄位白名單用 `parseCheckoutInput`：超商必填門市店號與名稱，面交必填希望的區域／時段，手機只收台灣手機（`normalizeMobilePhone`），一律要勾同意條款；一筆最多 `MAX_ORDER_ITEMS` 種、單一商品最多 `MAX_ITEM_QUANTITY` 件。
   - 狀態流程與誰能做什麼集中在 `ORDER_ACTION_RULES`，判斷一律用 `resolveOrderAction`／`getAvailableOrderActions`，畫面依它決定顯示哪些按鈕，不要各自寫狀態判斷。
-    - 超商：待付款 →（買家回報匯款）待確認入帳 →（站長確認入帳）待出貨 →（填寄件單號）已出貨 →（買家確認收貨或站長標記）已完成。
+    - 超商：待付款 →（買家回報匯款）待確認入帳 →（站長確認入帳）待出貨 →（填寄件單號）已出貨 →（站長看到到店通知後按標記到店，可略過）已到店 →（買家確認收貨或站長標記）已完成。
+    - 已到店（`OrderStatus.已到店`、時間 `Order.arrivedAt`）只給交貨便／店到店：本站收不到超商貨態，由站長手動標記並寄信提醒買家取貨（`OrderMailEvent.已到店`）；賣貨便由賣貨便自己通知，不提供這個動作。`OrderStatus` 的數字存在資料庫，新增狀態一律加在最後。
     - 面交：待付款 → 待確認入帳 → 待面交（可約定面交時間與地點）→（站長按面交完成）已完成。
     - 賣貨便：待付款 →（站長提供賣場連結）仍是待付款 →（站長在賣貨便確認付款後按確認入帳）待出貨 →（寄件編號選填）已出貨 → 已完成。
     - 約定面交時時間與地點（`Order.meetupPlace`，自由文字限 `MEETUP_PLACE_MAX_LENGTH` 字）都必填，訂單頁與通知信附用地點文字搜尋的 Google 地圖連結（`getMapSearchUrl`）；已約定過再修改時改寄「面交時間地點已更新」（`OrderMailEvent.面交已更新`）。地點只出現在買家本人訂單頁、站長訂單管理與寄給買家的信。
-    - 取消：買家只能取消待付款；站長可取消待付款、待確認入帳（買家已匯款時要另外退匯）。退款：待出貨、待面交、已出貨可退款，已完成不能退。
+    - 取消：買家只能取消待付款；站長可取消待付款、待確認入帳（買家已匯款時要另外退匯）。退款：待出貨、待面交、已出貨、已到店可退款，已完成不能退。
     - 追加運費（只限交貨便／店到店、一筆一次，賣貨便不能追加）：待付款時併入應付總額並重算匯款期限；已匯款後標記 `extraFeePaid = false`，買家回報補匯、站長確認補匯前不能出貨。
   - 付款期限 `SHOP_RULES.paymentDeadlineHours`（`getPaymentDeadline`）：匯款從下單起算，賣貨便從站長提供賣場連結起算（之前 `expiresAt` 為 null）；逾期自動取消只套用匯款訂單（`isOrderExpired`），賣貨便訂單逾期只在後台標示（`isPaymentOverdue`），由站長核對賣貨便後手動取消；待匯款（含待補運費）時才顯示收款帳號（`needsTransfer`，賣貨便訂單一律不顯示，通知信也不附）。
   - 站長訂單管理的「待處理」用 `isOwnerTodoOrder`（含待付款的賣貨便訂單）。
@@ -133,7 +134,9 @@
   - 已上架的購買紀錄被修改或拆分時，用 `assertReservationKept` 擋掉會動到保留件數的修改（低於保留數量或改成不可上架），寫入後 `syncListingQuantity` 把商品數量調降到不超過件數；判斷用 [utils/shopListing.ts](../utils/shopListing.ts) 的 `getReservationConflict`、`getSyncedListingQuantity`。
 - 訂單明細 `OrderItem` 是下單當下的快照（標題、單價、圖片路徑與種類），商品之後改價或刪除不影響訂單；顯示用共用元件 [components/Shop/Order/ItemList.vue](../components/Shop/Order/ItemList.vue)、金額 [AmountSummary.vue](../components/Shop/Order/AmountSummary.vue)、收件與取貨 [DeliveryInfo.vue](../components/Shop/Order/DeliveryInfo.vue)（`masked` 遮罩姓名與手機）、狀態標籤 [StatusBadge.vue](../components/Shop/Order/StatusBadge.vue)，買家與站長頁面共用；時間顯示一律用 `formatOrderTime`（台灣時間）。
 - 買家訂單頁顯示收款帳號 [PaymentInfoCard.vue](../components/Shop/Order/PaymentInfoCard.vue)，回報匯款／補匯用 [TransferReportModal.vue](../components/Shop/Order/TransferReportModal.vue)（檢查用 `parseTransferReport`）；狀態說明用 `getBuyerOrderHint`。
-- 站長訂單管理依「待處理／待付款／已出貨／已完成／取消／退款／全部」分頁（分頁與搜尋關鍵字同步到網址 `tab`、`q`），卡片 [AdminCard.vue](../components/Shop/Order/AdminCard.vue) 個資預設遮罩；所有站長動作共用 [AdminActionModal.vue](../components/Shop/Order/AdminActionModal.vue)（依動作顯示說明與欄位），商品同時掛蝦皮時在確認入帳與退款提醒調整蝦皮庫存。
+- 買家訂單頁的進度時間軸用 [Timeline.vue](../components/Shop/Order/Timeline.vue)，步驟與時間由 [utils/orderTimeline.ts](../utils/orderTimeline.ts) 的 `getOrderTimeline` 依取貨方式產生（有測試）；新增訂單時間欄位或流程步驟時一併更新。
+- 貨態查詢：交貨便／店到店的寄件單號在 `DeliveryInfo` 附複製按鈕與官方查詢頁連結（[data/shop.ts](../data/shop.ts) 的 `CVS_TRACKING_LINKS`，固定網址，買家自己輸入單號查），出貨通知信也附同一個網址；賣貨便提示到賣貨便查詢。
+- 站長訂單管理依「待處理／待付款／已出貨（含已到店）／已完成／取消／退款／全部」分頁（分頁與搜尋關鍵字同步到網址 `tab`、`q`），卡片 [AdminCard.vue](../components/Shop/Order/AdminCard.vue) 個資預設遮罩；所有站長動作共用 [AdminActionModal.vue](../components/Shop/Order/AdminActionModal.vue)（依動作顯示說明與欄位），商品同時掛蝦皮時在確認入帳與退款提醒調整蝦皮庫存。
 - 收款帳號存 `ShopPaymentAccount`，可存多組（上限 `PAYMENT_ACCOUNT_LIMIT`），同時最多一組使用中（`isActive`）；在上架管理「上架基礎設置 → 收款帳號」管理（清單 [components/Shop/PaymentAccount/ListModal.vue](../components/Shop/PaymentAccount/ListModal.vue)、新增/編輯 [EditModal.vue](../components/Shop/PaymentAccount/EditModal.vue)），整理與檢查用 [utils/shopPaymentInfo.ts](../utils/shopPaymentInfo.ts)；有使用中的帳號（`isPaymentInfoConfigured`）才能用匯款下單，沒有時結帳頁只能選賣貨便。
   - 買家端（結帳狀態、訂單明細、通知信、建立訂單）一律用 [server/utils/paymentAccount.ts](../server/utils/paymentAccount.ts) 的 `findActivePaymentInfo`／`getActivePaymentInfo` 讀使用中那組，只取匯款欄位；待匯款訂單永遠顯示目前使用中的帳號，不鎖定下單當時的帳號。
   - 每組可填站長自己辨識用的名稱（`label`，選填，不給買家看）；清單沒填名稱時顯示「銀行名稱＋末四碼」（`getPaymentAccountTitle`）。

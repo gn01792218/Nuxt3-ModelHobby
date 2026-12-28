@@ -25,6 +25,11 @@
                 </div>
             </PanelCard>
 
+            <PanelCard class="space-y-3">
+                <h2 class="font-bold text-steel-50">訂單進度</h2>
+                <ShopOrderTimeline :order="order!" />
+            </PanelCard>
+
             <ShopOrderPaymentInfoCard v-if="detail.paymentInfo" :info="detail.paymentInfo"
                 :amount="order!.status === OrderStatus.待付款 ? order!.total : order!.extraShippingFee"
                 :deadline="order!.status === OrderStatus.待付款 ? order!.expiresAt : null" />
@@ -37,7 +42,6 @@
                 <dl class="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <InfoItem label="帳號末五碼" :value="order!.transferLast5" />
                     <InfoItem label="匯款時間" :value="formatOrderTime(order!.transferAt)" />
-                    <InfoItem v-if="order!.paidAt" label="賣家確認入帳" :value="formatOrderTime(order!.paidAt)" />
                     <InfoItem v-if="order!.extraTransferLast5" label="補匯運費末五碼" :value="`${order!.extraTransferLast5}（${formatOrderTime(order!.extraTransferAt)}）`" />
                 </dl>
             </PanelCard>

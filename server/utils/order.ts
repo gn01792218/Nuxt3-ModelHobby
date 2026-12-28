@@ -39,7 +39,7 @@ export const orderSelect = {
     id: true, orderNo: true, status: true, itemsTotal: true, shippingFee: true, extraShippingFee: true, extraFeeNote: true, extraFeePaid: true,
     extraTransferLast5: true, extraTransferAt: true, total: true, receiverName: true, receiverPhone: true, receiverEmail: true, shippingMethod: true,
     paymentMethod: true, cvsStoreId: true, cvsStoreName: true, meetupNote: true, meetupDate: true, meetupPlace: true, trackingNo: true, myshipUrl: true, transferLast5: true, transferAt: true,
-    paidAt: true, expiresAt: true, shippedAt: true, completedAt: true, cancelledAt: true, cancelReason: true, note: true, couponTitle: true, discount: true,
+    paidAt: true, expiresAt: true, shippedAt: true, arrivedAt: true, completedAt: true, cancelledAt: true, cancelReason: true, note: true, couponTitle: true, discount: true,
     createdAt: true,
     items: { select: orderItemSelect, orderBy: { id: 'asc' } },
 } as const
@@ -365,6 +365,7 @@ const ACTION_MAILS: Partial<Record<OrderAction, OrderMailEvent[]>> = {
     [OrderAction.回報補匯]: [OrderMailEvent.站長收到補匯回報],
     [OrderAction.確認入帳]: [OrderMailEvent.確認入帳],
     [OrderAction.出貨]: [OrderMailEvent.已出貨],
+    [OrderAction.標記到店]: [OrderMailEvent.已到店],
     [OrderAction.站長取消]: [OrderMailEvent.已取消],
     [OrderAction.退款]: [OrderMailEvent.已退款],
     [OrderAction.追加運費]: [OrderMailEvent.追加運費],
@@ -425,6 +426,9 @@ export async function runOrderAction(orderNo: string, userId: string, actor: Ord
                 Object.assign(data, { trackingNo, shippedAt: now })
                 break
             }
+            case OrderAction.標記到店:
+                data.arrivedAt = now
+                break
             case OrderAction.提供賣場連結:
                 //每次提供（含重新提供）都從現在重新計算付款期限
                 Object.assign(data, { myshipUrl: requireValid(parseMyshipUrl(body?.myshipUrl)), expiresAt: getPaymentDeadline(now) })

@@ -2,6 +2,7 @@ import type { ShippingMethod } from "~/data/shop"
 import type { CheckoutCoupon } from "./coupon"
 
 // 訂單狀態（資料庫存數字）：流程與可執行的動作見 utils/order.ts 的 ORDER_ACTION_RULES
+// 數字已存進資料庫，新增狀態一律加在最後，不要插在中間或調整順序
 export enum OrderStatus {
     待付款,
     待確認入帳,
@@ -11,6 +12,7 @@ export enum OrderStatus {
     已完成,
     已取消,
     已退款,
+    已到店, //交貨便／店到店：站長看到到店通知後手動標記，提醒買家取貨
 }
 
 // 付款方式：銀行轉帳（面交、交貨便、店到店都先匯款），或取貨方式選 7-11 賣貨便時在賣貨便線上付款（由取貨方式決定，見 getPaymentMethod）
@@ -36,6 +38,7 @@ export enum OrderAction {
     約定面交 = 'set-meetup',
     站長備註 = 'admin-note',
     提供賣場連結 = 'set-myship-url',
+    標記到店 = 'mark-arrived',
 }
 
 export type OrderActor = 'buyer' | 'owner'
@@ -92,6 +95,7 @@ export declare interface Order {
     paidAt: string | null
     expiresAt: string | null
     shippedAt: string | null
+    arrivedAt: string | null //站長標記商品已到取件門市的時間（交貨便／店到店）
     completedAt: string | null
     cancelledAt: string | null
     cancelReason: string | null

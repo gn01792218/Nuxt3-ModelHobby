@@ -43,7 +43,7 @@ export function getOrderStatusLabel(status: OrderStatus): string {
 
 // 訂單狀態標籤（UBadge）顏色：等買家動作琥珀、等站長動作藍、進行中綠、結束灰、取消/退款紅
 export function getOrderStatusBadgeColor(status: OrderStatus): 'ochre' | 'blue' | 'green' | 'gray' | 'red' {
-  if (status === OrderStatus.待付款) return 'ochre'
+  if (status === OrderStatus.待付款 || status === OrderStatus.已到店) return 'ochre'
   if (status === OrderStatus.待確認入帳 || status === OrderStatus.待出貨 || status === OrderStatus.待面交) return 'blue'
   if (status === OrderStatus.已出貨) return 'green'
   if (status === OrderStatus.已完成) return 'gray'
@@ -77,7 +77,7 @@ export const ORDER_ACTION_RULES: Record<OrderAction, ActionRule> = {
     to: () => OrderStatus.已取消,
     check: order => isMyshipShipping(order.shippingMethod) && order.myshipUrl ? '已提供賣貨便賣場，如需取消請聯絡賣家' : null,
   },
-  [OrderAction.確認收貨]: { actor: 'buyer', from: [OrderStatus.已出貨], to: () => OrderStatus.已完成 },
+  [OrderAction.確認收貨]: { actor: 'buyer', from: [OrderStatus.已出貨, OrderStatus.已到店], to: () => OrderStatus.已完成 },
   [OrderAction.回報補匯]: {
     actor: 'buyer',
     from: [OrderStatus.待確認入帳, OrderStatus.待出貨],
@@ -101,9 +101,16 @@ export const ORDER_ACTION_RULES: Record<OrderAction, ActionRule> = {
     check: order => order.extraFeePaid ? null : '追加運費尚未補匯，不能出貨',
   },
   [OrderAction.面交完成]: { actor: 'owner', from: [OrderStatus.待面交], to: () => OrderStatus.已完成 },
-  [OrderAction.標記完成]: { actor: 'owner', from: [OrderStatus.已出貨], to: () => OrderStatus.已完成 },
+  //交貨便／店到店本站收不到貨態，站長看到到店通知（或查詢貨態）後手動標記並寄信提醒買家取貨；賣貨便由賣貨便自己通知
+  [OrderAction.標記到店]: {
+    actor: 'owner',
+    from: [OrderStatus.已出貨],
+    to: () => OrderStatus.已到店,
+    check: order => isCvsShipping(order.shippingMethod) ? null : '只有交貨便、店到店訂單需要標記已到店',
+  },
+  [OrderAction.標記完成]: { actor: 'owner', from: [OrderStatus.已出貨, OrderStatus.已到店], to: () => OrderStatus.已完成 },
   [OrderAction.站長取消]: { actor: 'owner', from: [OrderStatus.待付款, OrderStatus.待確認入帳], to: () => OrderStatus.已取消 },
-  [OrderAction.退款]: { actor: 'owner', from: [OrderStatus.待出貨, OrderStatus.待面交, OrderStatus.已出貨], to: () => OrderStatus.已退款 },
+  [OrderAction.退款]: { actor: 'owner', from: [OrderStatus.待出貨, OrderStatus.待面交, OrderStatus.已出貨, OrderStatus.已到店], to: () => OrderStatus.已退款 },
   [OrderAction.追加運費]: {
     actor: 'owner',
     from: [OrderStatus.待付款, OrderStatus.待確認入帳, OrderStatus.待出貨],
@@ -448,7 +455,10 @@ export function getBuyerOrderHint(order: Pick<Order, 'status' | 'shippingMethod'
         : '賣家正在為您開立賣貨便賣場，連結會寄到您的 Email 並顯示在這裡。'
     case OrderStatus.待確認入帳: return '已收到您的匯款回報，賣家確認入帳後會通知您。'
     case OrderStatus.待出貨: return myship ? '已確認付款，賣家正在準備出貨。' : '已確認入帳，賣家正在準備出貨。'
-    case OrderStatus.已出貨: return '商品已寄出，取貨後請按「確認收貨」。'
+    case OrderStatus.已出貨: return myship
+      ? '商品已透過賣貨便寄出，配送進度與到店通知請到賣貨便查詢；取貨後請按「確認收貨」。'
+      : '商品已寄出，可用下方寄件單號查詢配送進度；到店後賣家會再通知您，取貨後請按「確認收貨」。'
+    case OrderStatus.已到店: return `商品已送達取件門市，請於 ${SHOP_RULES.cvsPickupDays} 天內取貨（實際期限以超商簡訊為準），取貨後請按「確認收貨」。`
     case OrderStatus.待面交: return '已確認入帳，賣家會與您聯繫約定面交時間地點。'
     case OrderStatus.已完成: return '訂單已完成，感謝您的購買。'
     case OrderStatus.已取消: return '訂單已取消。'

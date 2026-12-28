@@ -89,6 +89,10 @@ const ACTION_CONFIG: Partial<Record<OrderAction, { icon: string, fields: Field[]
             ? '請依賣貨便的出貨流程寄出（門市以買家在賣貨便選的為準），寄出後按確認會寄信通知買家。'
             : `寄件前請先在 ibon／FamiPort 輸入店號 ${order.cvsStoreId ?? '未填'}，確認顯示的門市是「${order.cvsStoreName ?? '未填'}」；對不上請先聯絡買家確認再寄出。填寫寄件單號後會寄信通知買家。`,
     },
+    [OrderAction.標記到店]: {
+        icon: 'i-heroicons-building-storefront', fields: [],
+        description: order => `收到到店通知或查到貨態顯示已到「${order.cvsStoreName ?? '取件門市'}」後再按確認，會寄信提醒買家於 ${SHOP_RULES.cvsPickupDays} 天內取貨。`,
+    },
     [OrderAction.面交完成]: { icon: 'i-heroicons-hand-raised', fields: [], description: () => '確認已完成面交交貨，訂單會標記為完成。' },
     [OrderAction.標記完成]: { icon: 'i-heroicons-check-circle', fields: [], description: () => '買家已取貨但沒有按「確認收貨」時，可手動把訂單標記為完成。' },
     [OrderAction.站長取消]: { icon: 'i-heroicons-x-circle', fields: ['cancelReason'], description: () => '取消後保留的商品會釋出，並寄信通知買家。' },

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { OrderStatus } from '~/types/order'
 import { buildOrderMail, buildPaymentInfoChangedMail, OrderMailEvent } from '~/utils/orderMail'
 import { formatOrderTime, getMapSearchUrl } from '~/utils/order'
-import { ShippingMethod } from '~/data/shop'
+import { CVS_TRACKING_LINKS, SHOP_RULES, ShippingMethod } from '~/data/shop'
 import { buildOrder } from '../fixtures/orders'
 
 const paymentInfo = { bankCode: '822', bankName: '中國信託', accountNo: '123456789012', accountName: '王大明' }
@@ -95,6 +95,24 @@ describe('約定面交通知', () => {
 describe('getMapSearchUrl', () => {
   it('地點文字經編碼放進固定的 Google 地圖搜尋網址', () => {
     expect(getMapSearchUrl(' 台中車站&x=1 ')).toBe(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent('台中車站&x=1')}`)
+  })
+})
+
+describe('超商貨態通知', () => {
+  const context = { orderUrl: 'https://example.com/shop/order/261226-ABCDEFGH', paymentInfo }
+
+  it('交貨便／店到店出貨通知附上對應的官方貨態查詢網址，賣貨便不附', () => {
+    const shipped = (shippingMethod: ShippingMethod) => buildOrderMail(OrderMailEvent.已出貨, buildOrder({ shippingMethod, trackingNo: 'A1234567' }), context).text
+    expect(shipped(ShippingMethod.SEVEN_ELEVEN)).toContain(CVS_TRACKING_LINKS[ShippingMethod.SEVEN_ELEVEN].url)
+    expect(shipped(ShippingMethod.全家)).toContain(CVS_TRACKING_LINKS[ShippingMethod.全家].url)
+    expect(shipped(ShippingMethod.賣貨便)).not.toContain('https://eservice')
+  })
+  it('已到店通知提醒取貨期限並附門市與寄件單號', () => {
+    const { subject, text } = buildOrderMail(OrderMailEvent.已到店, buildOrder({ status: OrderStatus.已到店, trackingNo: 'A1234567' }), context)
+    expect(subject).toContain('已到店')
+    expect(text).toContain(`${SHOP_RULES.cvsPickupDays} 天內`)
+    expect(text).toContain('A1234567')
+    expect(text).toContain('測試門市')
   })
 })
 

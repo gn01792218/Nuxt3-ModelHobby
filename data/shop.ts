@@ -45,5 +45,11 @@ export const CVS_STORE_SEARCH_LINKS = [
     { label: "全家門市查詢", url: "https://www.family.com.tw/Marketing/zh/Map" },
 ]
 
+// 交貨便／店到店的官方貨態查詢頁（買家自己輸入寄件單號查詢；7-11 有驗證碼，無法用網址帶入單號）
+export const CVS_TRACKING_LINKS: Record<CvsShippingMethod, { label: string, url: string }> = {
+    [ShippingMethod.SEVEN_ELEVEN]: { label: "7-11 貨態查詢", url: "https://eservice.7-11.com.tw/e-tracking/search.aspx" },
+    [ShippingMethod.全家]: { label: "全家包裹查詢", url: "https://fmec.famiport.com.tw/FP_Entrance/QueryBox" },
+}
+
 // 賣貨便賣場連結只接受這個網域（https），避免貼錯或帳號被盜時把釣魚連結寄給買家
 export const MYSHIP_HOST = "myship.7-11.com.tw"

@@ -153,6 +153,7 @@ model Order {
   paidAt             DateTime? // 站長確認入帳時間
   expiresAt          DateTime? // 付款期限，超過且尚未回報匯款（賣貨便：站長尚未確認付款）就自動取消；賣貨便訂單在站長貼上賣場連結前為 null
   shippedAt          DateTime?
+  arrivedAt          DateTime? // 站長標記商品已到取件門市的時間（交貨便／店到店）
   completedAt        DateTime?
   cancelledAt        DateTime?
   cancelReason       String?

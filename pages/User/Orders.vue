@@ -15,7 +15,7 @@
                     </div>
                     <TruncateText class="mt-1 text-sm text-steel-200" :text="order.items.map(item => `${item.title} × ${item.quantity}`).join('、')" />
                     <div class="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-steel-300">
-                        <span>{{ formatOrderTime(order.createdAt) }}・{{ order.shippingMethod }}</span>
+                        <span>{{ formatOrderTime(order.createdAt) }}・{{ getShippingMethodLabel(order.shippingMethod) }}</span>
                         <span class="text-sm font-bold text-steel-50">NT$ {{ order.total.toLocaleString('en-US') }}</span>
                     </div>
                     <p v-if="needsBuyerAction(order)" class="mt-2 text-xs font-bold text-acent-300">{{ getBuyerOrderHint(order) }}</p>
