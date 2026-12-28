@@ -24,3 +24,5 @@
 - [deployment.md](deployment.md)：部署規則（Node 版本以 .nvmrc 為準、環境變數清單以 .env.example 為準、資料庫異動 SQL 的寫法與部署前執行與檢查同步、部署前檢查、部署後設定）。
 - [plans/shop.md](plans/shop.md)：自營購物需求規劃中尚未實作的部分（現金面交、蝦皮 API 同步、綠界金流與物流、保持喚醒排程與訂單個資清除、營運成本、非技術面注意事項），已實作的規則見 shop.md。
 - [plans/shop-user-stories.md](plans/shop-user-stories.md)：自營購物的使用者故事與上架、購物、訂單狀態、庫存、蝦皮同步流程圖。
+- [plans/myship-batch-listing.md](plans/myship-batch-listing.md)：匯出賣貨便批次新增商品 Excel 的規劃（尚未實作）：賣貨便沒有 API 只能產生匯入檔、模型公仔店取禁運待確認、平台限制、比照蝦皮匯出的設計、需要站長提供的資料。
+- [plans/cvs-logistics-api.md](plans/cvs-logistics-api.md)：超商物流 API 串接規劃（尚未實作）：綠界與 PayNow 的資格、費用、驗證方式比較（建議綠界）、電子地圖選店、建立寄件單、貨態回傳的設計、資料異動、資安重點、待決定事項與站長要處理的事。
