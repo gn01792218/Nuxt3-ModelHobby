@@ -17,7 +17,7 @@
 import useMyModelsAPI from '~/composables/api/useMyModelsAPI'
 import type { PurchaseInfo, PurchaseInfoForm } from '~/types/purchaseInfo'
 import { useMyModelStore } from '~/store/useMyModelStore'
-import { createEmptyPurchaseInfoForm, toPurchaseInfoForm } from '~/utils/purchaseInfoForm'
+import { createEmptyPurchaseInfoForm, toPurchaseInfoForm, withoutEmptyExtraCosts } from '~/utils/purchaseInfoForm'
 
 // 新增／修改購買紀錄：source 有值為修改，null 為新增；編輯的是複本，取消不用還原，成功後由父層寫回本地資料
 const props = defineProps<{
@@ -43,9 +43,10 @@ watch(isOpen, (open) => {
 const { submitting, submit } = useSubmitting(save)
 async function save() {
     setLoadingState(true)
+    const payload = withoutEmptyExtraCosts(form.value)
     const saved = props.source
-        ? await updateMyModelPurchaseInfo(props.source.id, form.value)
-        : await addMyModelPurchaseInfo(props.modelId, form.value)
+        ? await updateMyModelPurchaseInfo(props.source.id, payload)
+        : await addMyModelPurchaseInfo(props.modelId, payload)
     setLoadingState(false)
     //失敗（例如欄位檢查不通過）時錯誤訊息由 API 層 toast，彈窗保持開啟可修正後重試
     if (!saved) return

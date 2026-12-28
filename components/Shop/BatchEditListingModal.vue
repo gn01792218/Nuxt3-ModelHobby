@@ -49,7 +49,7 @@
                         <p class="text-xs text-steel-600 dark:text-steel-300">
                             購買紀錄 #{{ listing.purchaseInfo.id }}・{{ getStatusLabel(listing.purchaseInfo.status) }} {{ listing.purchaseInfo.amount }} 件
                             <template v-if="listing.reserved">・保留 {{ listing.reserved }} 件</template>
-                            <template v-if="getUnitCost(listing.purchaseInfo.id) !== null">・購買成本約 NT$ {{ Math.round(getUnitCost(listing.purchaseInfo.id)!).toLocaleString('en-US') }} / 件</template>
+                            <template v-if="getUnitCost(listing.purchaseInfo.id) !== null">・購買成本約 {{ formatRoundedTWD(getUnitCost(listing.purchaseInfo.id)!) }} / 件</template>
                         </p>
                     </div>
                     <UButton icon="i-heroicons-x-mark" size="xs" color="gray" variant="ghost" :aria-label="`不編輯${getListingTitle(listing)}`" :disabled="submitting" @click="hide([listing.id])" />
@@ -81,6 +81,7 @@
 import useShopAPI from "~/composables/api/useShopAPI"
 import { ListingStatus, PriceRuleMode, SalesPlatform, type BatchEditListingItem, type Listing } from "~/types/shop"
 import { getStatusLabel } from "~/utils/modelStatus"
+import { formatRoundedTWD } from "~/utils/currency"
 
 // listings 由父層的勾選清單決定；儲存成功或按 X 的商品只從這個彈窗隱藏，不影響父層勾選（還能接著匯出蝦皮等）
 const props = defineProps<{

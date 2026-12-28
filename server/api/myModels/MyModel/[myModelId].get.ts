@@ -1,4 +1,5 @@
 import { prisma } from '@/server/utils/prisma'
+import { purchaseInfoExtraCostsInclude } from '@/server/utils/purchaseInfoExtraCost'
 import { parsePositiveInt } from '~/utils/parsePositiveInt'
 
 export default defineEventHandler(async (event)=>{
@@ -10,7 +11,7 @@ export default defineEventHandler(async (event)=>{
         include: {
             size: true,
             finish_infos: true,
-            purchase_infos: true,
+            purchase_infos: { include: purchaseInfoExtraCostsInclude },
         }
     }) : null
     if (!myModel) throw createError({ statusCode: 404, message: '找不到這個模型' })

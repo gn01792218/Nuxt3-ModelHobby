@@ -43,7 +43,7 @@
                         <TruncateText class="font-bold" :text="model.name_zh" />
                         <p class="text-xs text-steel-600 dark:text-steel-300">
                             購買紀錄 #{{ purchaseInfo.id }}・{{ getStatusLabel(purchaseInfo.status) }} {{ purchaseInfo.amount }} 件
-                            <template v-if="getUnitCost(purchaseInfo.id) !== null">・購買成本約 NT$ {{ Math.round(getUnitCost(purchaseInfo.id)!).toLocaleString('en-US') }} / 件</template>
+                            <template v-if="getUnitCost(purchaseInfo.id) !== null">・購買成本約 {{ formatRoundedTWD(getUnitCost(purchaseInfo.id)!) }} / 件</template>
                             <template v-else>・沒有購買成本，請手填售價</template>
                         </p>
                     </div>
@@ -74,6 +74,7 @@ import type { Model } from "~/types/model"
 import type { PurchaseInfo } from "~/types/purchaseInfo"
 import { ListingStatus, PriceRuleMode, SalesPlatform, type BatchListingItem, type Listing } from "~/types/shop"
 import { getStatusLabel } from "~/utils/modelStatus"
+import { formatRoundedTWD } from "~/utils/currency"
 
 // items 由父層的勾選清單決定：移除某筆或上架成功後父層會把它從勾選拿掉，這裡只保留各筆的輸入狀態
 const props = defineProps<{

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { createEmptyExtraCost, createEmptyPurchaseInfoForm, toPurchaseInfoForm } from '@/utils/purchaseInfoForm'
+import { createEmptyExtraCost, createEmptyPurchaseInfoForm, toPurchaseInfoForm, withoutEmptyExtraCosts } from '@/utils/purchaseInfoForm'
 import { Currency } from '~/types/model'
 import type { PurchaseInfo } from '~/types/purchaseInfo'
 import { parsePurchaseInfoInput } from '@/utils/modelInput'
@@ -28,5 +28,18 @@ describe('toPurchaseInfoForm', () => {
   it('沒有追加金額時給空陣列', () => {
     const source = { ...createEmptyPurchaseInfoForm(), id: 1, extraCosts: undefined } as unknown as PurchaseInfo
     expect(toPurchaseInfoForm(source).extraCosts).toEqual([])
+  })
+})
+
+describe('withoutEmptyExtraCosts', () => {
+  it('只略過名稱與金額都沒填的列，填了一半的保留給檢查擋下', () => {
+    const form = { ...createEmptyPurchaseInfoForm(), extraCosts: [
+      createEmptyExtraCost(),
+      { ...createEmptyExtraCost(), name: '  ', price: '' as unknown as null },
+      { ...createEmptyExtraCost(), name: '蝕刻片' },
+      { ...createEmptyExtraCost(), price: 0 },
+    ] }
+    expect(withoutEmptyExtraCosts(form).extraCosts).toEqual([form.extraCosts[2], form.extraCosts[3]])
+    expect(form.extraCosts).toHaveLength(4)
   })
 })

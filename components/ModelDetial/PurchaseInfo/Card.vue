@@ -8,8 +8,7 @@
 
         <dl class="grid grid-cols-2 gap-x-4 gap-y-3">
             <InfoItem label="購買單價">
-                <span class="font-bold">{{ formatPrice(purchaseInfo.price, purchaseInfo.currency) }}</span>
-                <span v-if="purchaseInfo.currency !== Currency.TW" class="block text-xs text-steel-300">約 NT$ {{ Math.round(toTWD(purchaseInfo.currency, purchaseInfo.price, 1, purchaseInfo.exchangeRate)).toLocaleString('en-US') }}</span>
+                <PurchasePriceText :price="purchaseInfo.price" :currency="purchaseInfo.currency" :exchange-rate="purchaseInfo.exchangeRate" />
             </InfoItem>
             <InfoItem label="購買日期" :value="formatDateYYYYMMDD(purchaseInfo.purchase_date ?? '')" />
             <InfoItem label="購買平台" :value="purchaseInfo.e_commerce_name" />
@@ -17,16 +16,16 @@
             <template v-if="purchaseInfo.extraCosts?.length">
                 <InfoItem label="追加金額（每件）" class="col-span-2">
                     <ul class="space-y-1">
-                        <li v-for="cost in purchaseInfo.extraCosts" :key="cost.id" class="flex flex-wrap items-baseline gap-x-2">
+                        <li v-for="cost in purchaseInfo.extraCosts" :key="cost.id" class="flex flex-wrap items-start gap-x-2">
                             <span>{{ cost.name }}</span>
-                            <span class="font-bold">{{ formatPrice(Number(cost.price) || 0, cost.currency) }}</span>
-                            <span v-if="cost.date" class="text-xs text-steel-300">{{ formatDateYYYYMMDD(cost.date) }}</span>
+                            <PurchasePriceText :price="Number(cost.price) || 0" :currency="cost.currency" :exchange-rate="cost.exchangeRate" />
+                            <span v-if="cost.date" class="text-xs leading-5 text-steel-300">{{ formatDateYYYYMMDD(cost.date) }}</span>
                         </li>
                     </ul>
                 </InfoItem>
                 <InfoItem label="購買成本（單價＋追加金額）" class="col-span-2">
-                    <span class="font-bold">約 NT$ {{ Math.round(unitCostTWD).toLocaleString('en-US') }} / 件</span>
-                    <span v-if="purchaseInfo.amount > 1" class="block text-xs text-steel-300">{{ purchaseInfo.amount }} 件共約 NT$ {{ Math.round(unitCostTWD * purchaseInfo.amount).toLocaleString('en-US') }}</span>
+                    <span class="font-bold">約 {{ formatRoundedTWD(unitCostTWD) }} / 件</span>
+                    <span v-if="purchaseInfo.amount > 1" class="block text-xs text-steel-300">{{ purchaseInfo.amount }} 件共約 {{ formatRoundedTWD(unitCostTWD * purchaseInfo.amount) }}</span>
                 </InfoItem>
             </template>
         </dl>
@@ -35,7 +34,7 @@
         <dl v-if="hasSellingInfo" class="grid grid-cols-2 gap-x-4 gap-y-3 border-t border-steel-500/30 pt-3">
             <InfoItem label="賣出單價">
                 <template v-if="purchaseInfo.sellingPrice">
-                    <span class="font-bold">{{ formatPrice(purchaseInfo.sellingPrice, purchaseInfo.sellingCurrency) }}</span>
+                    <span class="font-bold">{{ formatCurrencyPrice(purchaseInfo.sellingPrice, purchaseInfo.sellingCurrency) }}</span>
                     <span v-if="profit !== null" class="block text-xs text-steel-300">毛利 <span :class="profitClass(profit)">{{ profitText(profit) }}</span></span>
                 </template>
                 <template v-else>未填</template>
@@ -83,10 +82,11 @@
 
 <script setup lang="ts">
 import type { ModelFinishInfo } from '~/types/finishInfo'
-import { Currency, ModelStatus } from '~/types/model'
+import { ModelStatus } from '~/types/model'
 import type { PurchaseInfo } from '~/types/purchaseInfo'
 import { ListingStatus, type Listing } from '~/types/shop'
 import { getSellableQuantity, getSellingChannelLabel } from '~/utils/shopSale'
+import { formatCurrencyPrice, formatRoundedTWD } from '~/utils/currency'
 
 // 模型詳細頁的單筆購買紀錄卡片：只負責顯示與發出操作事件，資料異動由父層處理
 const props = defineProps<{
@@ -105,7 +105,6 @@ const emit = defineEmits<{
 
 const { isOwner } = useOwner()
 const { getProfit, getUnitCostTWD, profitText, profitClass } = useProfit()
-const { toTWD } = useExchange()
 const { formatDateYYYYMMDD } = useDate()
 
 const profit = computed(() => getProfit(props.purchaseInfo))
@@ -114,7 +113,4 @@ const hasSellingInfo = computed(() => {
     const { status, sellingPrice, sellingDate, sellingChannel } = props.purchaseInfo
     return status === ModelStatus.已賣出 || !!sellingPrice || !!sellingDate || !!sellingChannel
 })
-function formatPrice(price: number, currency: Currency) {
-    return `${currency === Currency.TW ? 'NT$' : '人民幣'} ${price.toLocaleString('en-US')}`
-}
 </script>

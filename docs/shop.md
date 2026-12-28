@@ -129,7 +129,7 @@
   - 會讀保留數量再寫入的流程（下單、修改商品、修改或拆分已上架的購買紀錄）先用 [server/utils/shopListing.ts](../server/utils/shopListing.ts) 的 `lockListings`（或 `assertReservationKept`）鎖住商品列，避免檢查後才被其他交易加上保留；同一位買家的下單另外用 advisory lock 排隊，平行送出也不會超過待付款筆數上限。批次編輯商品用條件式更新（保留數量與購買紀錄沒變才寫入），被改過的那筆回報失敗。
   - 建立訂單時金額（含加購價與優惠折抵）由 server 依資料庫重新計算，與結帳頁送來的 `expectedTotal` 不同就回 409；每件商品用條件式加上 `reserved`（保留數量），任一件不足整筆失敗。
   - 取消（買家、站長、逾期）釋放 `reserved`；確認入帳時用 `applyListingSale` 把每件記成本站賣出（賣價為下單單價扣掉該列加購少收的 `addOnDiscount` 與分到的優惠折抵 `discountShare`、賣出日期為確認時間），同時扣掉 `reserved`，並在 `OrderItem` 記下拆出的已賣出紀錄、原狀態與商品數量扣掉的件數。
-  - 退款還原：整筆賣出的原紀錄改回原狀態；拆出的紀錄在原紀錄狀態沒變時併回原紀錄，否則改回原狀態留在可上架清單；併回時商品數量加回、已售完改回上架中。
+  - 退款還原：整筆賣出的原紀錄改回原狀態；拆出的紀錄在原紀錄狀態沒變、兩筆的追加金額與備註相同（[utils/purchaseInfoMerge.ts](../utils/purchaseInfoMerge.ts) 的 `canMergePurchaseInfos`）時併回原紀錄，否則改回原狀態留在可上架清單，避免併回時刪掉拆出後才改的追加金額或備註；併回時商品數量加回、已售完改回上架中。
   - 逾期未匯款的訂單不靠排程，由 `releaseExpiredOrders` 在讀取訂單、建立訂單時處理；公開商品 API 與上架管理也會呼叫（`throttle`：同一伺服器實例 1 分鐘最多查一次，失敗只記錄錯誤），有釋放就清公開快取。
   - 已上架的購買紀錄被修改或拆分時，用 `assertReservationKept` 擋掉會動到保留件數的修改（低於保留數量或改成不可上架），寫入後 `syncListingQuantity` 把商品數量調降到不超過件數；判斷用 [utils/shopListing.ts](../utils/shopListing.ts) 的 `getReservationConflict`、`getSyncedListingQuantity`。
 - 訂單明細 `OrderItem` 是下單當下的快照（標題、單價、圖片路徑與種類），商品之後改價或刪除不影響訂單；顯示用共用元件 [components/Shop/Order/ItemList.vue](../components/Shop/Order/ItemList.vue)、金額 [AmountSummary.vue](../components/Shop/Order/AmountSummary.vue)、收件與取貨 [DeliveryInfo.vue](../components/Shop/Order/DeliveryInfo.vue)（`masked` 遮罩姓名與手機）、狀態標籤 [StatusBadge.vue](../components/Shop/Order/StatusBadge.vue)，買家與站長頁面共用；時間顯示一律用 `formatOrderTime`（台灣時間）。

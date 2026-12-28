@@ -26,3 +26,10 @@ export function createEmptyExtraCost(): PurchaseExtraCost {
 export function toPurchaseInfoForm(source: PurchaseInfo): PurchaseInfoForm {
   return { ...source, extraCosts: (source.extraCosts ?? []).map(cost => ({ ...cost })) }
 }
+
+// 送出前略過名稱與金額都沒填的追加金額列（例如按了新增一筆卻沒填），避免整份表單被 server 擋下
+export function withoutEmptyExtraCosts<T extends { extraCosts?: PurchaseExtraCost[] }>(form: T): T {
+  if (!form.extraCosts) return form
+  const isEmpty = (cost: PurchaseExtraCost) => !cost.name?.trim() && (cost.price === null || cost.price === undefined || String(cost.price).trim() === '')
+  return { ...form, extraCosts: form.extraCosts.filter(cost => !isEmpty(cost)) }
+}

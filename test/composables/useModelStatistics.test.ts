@@ -21,6 +21,25 @@ describe('useModelStatistics（以 fixtures/myModels 情境驗證統計區）', 
     expect(getTotalCost([carrier])).toBe(2800)
   })
 
+  it('本月花費：購買單價依購買日期、追加金額依各自日期（沒填跟購買日期）歸月，乘上數量', () => {
+    const { getMonthlyPurchaseCost } = useModelStatistics()
+    const carrier = { purchase_infos: [{ id: 1, status: ModelStatus.已組裝, currency: Currency.TW, price: 1000, amount: 2, purchase_date: '2026-11-05T00:00:00.000Z',
+      extraCosts: [
+        { name: '蝕刻片', price: 250, currency: Currency.TW },
+        { name: '木甲板', price: 150, currency: Currency.TW, date: '2026-12-10T00:00:00.000Z' },
+      ] }] } as unknown as Model
+    expect(getMonthlyPurchaseCost([carrier], '2026-11-20T00:00:00.000Z')).toBe(2500)
+    expect(getMonthlyPurchaseCost([carrier], '2026-12-20T00:00:00.000Z')).toBe(300)
+    expect(getMonthlyPurchaseCost([carrier], '2026-10-20T00:00:00.000Z')).toBe(0)
+  })
+
+  it('本月花費：沒有購買日期的紀錄不計，但有日期的追加金額照算', () => {
+    const { getMonthlyPurchaseCost } = useModelStatistics()
+    const model = { purchase_infos: [{ id: 1, status: ModelStatus.已組裝, currency: Currency.TW, price: 1000, amount: 1, purchase_date: null,
+      extraCosts: [{ name: '補土', price: 80, currency: Currency.TW, date: '2026-12-01T00:00:00.000Z' }, { name: '水貼', price: 50, currency: Currency.TW }] }] } as unknown as Model
+    expect(getMonthlyPurchaseCost([model], '2026-12-15T00:00:00.000Z')).toBe(80)
+  })
+
   it('已賣出金額只算已賣出紀錄的售價乘數量', () => {
     const { getSoldAmount } = useModelStatistics()
     // 零戰 1000 + 鋼彈 800 × 2 + 雪曼 0

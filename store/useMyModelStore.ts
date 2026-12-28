@@ -5,7 +5,7 @@ import { filterModelsByStatus, sumStatusAmount, sumTotalAmount, isAllInStatus } 
 // 使用composition API模式定义store
 export const useMyModelStore = defineStore("MyMOdelsStore", () => {
   const { isThisMoth, formateDateYYYYMM } = useDate();
-  const { toTWD } = useExchange();
+  const { getMonthlyPurchaseCost } = useModelStatistics();
   const { user } = useUser()
 
   // 初始状态
@@ -102,16 +102,8 @@ export const useMyModelStore = defineStore("MyMOdelsStore", () => {
     );
     return count;
   });
-  const thisMonthPurchaseCoast = computed(() => {
-    let coast = 0;
-    thisMonthPurchaseModels.value?.forEach((model) =>
-      model.purchase_infos?.forEach((info) => {
-        if (isThisMoth(info.purchase_date!, targetDate.value))
-          coast += toTWD(info.currency, info.price, info.amount, info.exchangeRate);
-      })
-    );
-    return coast;
-  });
+  //本月花費含追加金額（依各自日期歸月），計算見 useModelStatistics 的 getMonthlyPurchaseCost
+  const thisMonthPurchaseCoast = computed(() => getMonthlyPurchaseCost(myModelList.value ?? [], targetDate.value));
   //actions
   function setAllModelList(payload: Model[]) {
     allModelList.value = payload;

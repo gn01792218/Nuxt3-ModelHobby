@@ -2,10 +2,12 @@ import { ModelStatus, type Model } from "~/types/model";
 import { isInStatus, getPurchaseInfosByStatus } from "~/utils/modelStatus";
 import useExchange from "./useExchange";
 import useProfit from "./useProfit";
+import useDate from "./useDate";
 
 export default () => {
   const { toTWD } = useExchange();
   const { getModelSoldProfit, getUnitCostTWD } = useProfit();
+  const { isThisMoth } = useDate();
 
   // 總花費：只算尚未賣出的購買紀錄（單件成本含追加金額，乘上數量），四捨五入
   function getTotalCost(models: Model[]) {
@@ -28,9 +30,23 @@ export default () => {
     return Math.round(models.reduce((total, model) => total + (getModelSoldProfit(model) ?? 0), 0))
   }
 
+  // 某個月的購買花費（台幣、未取整，乘上數量）：購買單價依購買紀錄的購買日期歸月；追加金額依各自的日期歸月，沒填日期時跟著購買紀錄的購買日期
+  function getMonthlyPurchaseCost(models: Model[], targetDate: string | Date) {
+    const inMonth = (date: string | Date | null | undefined) => !!date && isThisMoth(date, targetDate)
+    let total = 0
+    models.forEach(model => model.purchase_infos?.forEach(info => {
+      if (inMonth(info.purchase_date)) total += toTWD(info.currency, Number(info.price) || 0, info.amount, info.exchangeRate)
+      info.extraCosts?.forEach(cost => {
+        if (inMonth(cost.date ?? info.purchase_date)) total += toTWD(cost.currency, Number(cost.price) || 0, info.amount, cost.exchangeRate)
+      })
+    }))
+    return total
+  }
+
   return {
     //methods
     getTotalCost,
+    getMonthlyPurchaseCost,
     getSoldAmount,
     getTotalSoldProfit,
   };

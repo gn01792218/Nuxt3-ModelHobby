@@ -58,7 +58,8 @@ import { type ModelFinishInfo } from "~/types/finishInfo"
 import { StorageBucket } from "~/types/storage"
 import useWatermarkImageList, { uploadWatermarkImageLists } from "~/composables/useWatermarkImageList"
 import { useMyModelStore } from '~/store/useMyModelStore'
-import { createEmptyPurchaseInfoForm } from '~/utils/purchaseInfoForm'
+import { createEmptyPurchaseInfoForm, withoutEmptyExtraCosts } from '~/utils/purchaseInfoForm'
+import { parsePurchaseInfoInput } from '~/utils/modelInput'
 import { getValidModelOptionValues } from '~/utils/modelOption'
 
 const { fetchALlModels } = useFetchMyModels()
@@ -82,7 +83,8 @@ const modelSize = ref<ModelSize>({
    length: 0,
    height: 0
 })
-const modelPurchaseInfo = ref<PurchaseInfoForm>(createEmptyPurchaseInfoForm())
+//購買日期預設今天（新增模型時通常是剛買的），可再改或清除
+const modelPurchaseInfo = ref<PurchaseInfoForm>({ ...createEmptyPurchaseInfoForm(), purchase_date: new Date() })
 const modelFinishInfo = ref<Partial<ModelFinishInfo>>({
    process_imgs: [],
    gallery: []
@@ -111,12 +113,18 @@ const { isDirty: isAddModelDirty, markClean: markAddModelClean } = useFormDirty(
 watch(showAddModelPanel, (open) => {
    if (!open) return
    Object.assign(model, getValidModelOptionValues(modelOptionLists.value, model))
+   //購買日期沒填時帶入今天（例如上次清除過、或頁面開著跨日）
+   if (!modelPurchaseInfo.value.purchase_date) modelPurchaseInfo.value.purchase_date = new Date()
    markAddModelClean()
 })
 
 const { submitting, submit } = useSubmitting(fetchAddMyModel)
 async function fetchAddMyModel() {
    if (!user.value) return sendToast({ title: '請先登入會員', color: 'red' })
+   //購買紀錄先用 server 同一套欄位檢查，有錯就不上傳圖片（失敗時會刪掉這次上傳的圖片，要重選）
+   const purchaseInfo = withoutEmptyExtraCosts(modelPurchaseInfo.value)
+   const purchaseInfoError = parsePurchaseInfoInput(purchaseInfo).error
+   if (purchaseInfoError) return sendToast({ title: '購買資訊有誤', description: purchaseInfoError, color: 'red' })
    setLoadingState(true)
    //先處理圖片
    let uploads: Awaited<ReturnType<typeof processGetUploadImages>>
@@ -130,7 +138,7 @@ async function fetchAddMyModel() {
    const discardFinishImgs = () => Promise.all([processList.discard(processResult), galleryList.discard(galleryResult)])
    model.userId = user.value?.id //紀錄userId
    //模型與購買明細一起建立，購買明細失敗時模型也不會被建立；fetchApiBase 失敗時回傳 null（錯誤訊息已由它跳出）
-   const myModel = await addMyModel(model, modelPurchaseInfo.value).catch(() => null)
+   const myModel = await addMyModel(model, purchaseInfo).catch(() => null)
    if(!myModel){
       //模型沒建立成功，刪除這次流程上傳的圖片，避免留下孤兒檔
       if (main_img) await removeImageFromS3Storage({bucketName: StorageBucket.images, url:main_img})

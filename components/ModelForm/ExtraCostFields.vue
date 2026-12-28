@@ -31,7 +31,7 @@
             <span v-if="costs.length >= MAX_EXTRA_COSTS" class="text-xs text-steel-600 dark:text-steel-300">最多 {{ MAX_EXTRA_COSTS }} 筆</span>
         </div>
         <p class="text-sm text-steel-700 dark:text-steel-200">
-            單件成本約 <span class="font-bold">NT$ {{ Math.round(unitCostTWD).toLocaleString('en-US') }}</span>
+            單件成本約 <span class="font-bold">{{ formatRoundedTWD(unitCostTWD) }}</span>
             <span class="text-xs text-steel-600 dark:text-steel-300">（購買單價＋追加金額）</span>
         </p>
     </FormSection>
@@ -40,7 +40,7 @@
 <script setup lang="ts">
 import { Currency } from '~/types/model'
 import type { PurchaseInfoForm } from '~/types/purchaseInfo'
-import { CURRENCY_OPTIONS } from '~/utils/currency'
+import { CURRENCY_OPTIONS, formatRoundedTWD } from '~/utils/currency'
 import { EXTRA_COST_NAME_MAX_LENGTH, MAX_EXTRA_COSTS } from '~/utils/modelInput'
 import { createEmptyExtraCost } from '~/utils/purchaseInfoForm'
 

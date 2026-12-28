@@ -5,3 +5,13 @@ export const CURRENCY_OPTIONS = [
   { value: Currency.TW, label: '台幣' },
   { value: Currency.RMB, label: '人民幣' },
 ]
+
+// 依幣種顯示原始金額（例如「NT$ 1,000」「人民幣 250」），不換算
+export function formatCurrencyPrice(price: number, currency: Currency) {
+  return `${currency === Currency.TW ? 'NT$' : '人民幣'} ${price.toLocaleString('en-US')}`
+}
+
+// 換算後的台幣金額（可能有小數，例如成本）四捨五入顯示，例如「NT$ 1,350」
+export function formatRoundedTWD(value: number) {
+  return `NT$ ${Math.round(value).toLocaleString('en-US')}`
+}
