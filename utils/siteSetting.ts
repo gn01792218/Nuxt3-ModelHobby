@@ -1,0 +1,227 @@
+import type { InputResult } from './modelInput'
+import { getR2FileName } from './watermark'
+
+// 網站設定（後台「網站設定」）：欄位、預設值與檢查集中在這裡，前端表單與 server 共用
+
+export enum AnnouncementTone {
+  Info = 'info',
+  Warning = 'warning',
+}
+
+export const SITE_IMAGE_KINDS = ['logo', 'favicon', 'og'] as const
+export type SiteImageKind = typeof SITE_IMAGE_KINDS[number]
+
+// 全部是公開資料（前台每一頁都會用到），不要在這裡加只給站長看的欄位
+export interface SiteSettings {
+  siteName: string //分頁標題、搜尋結果、分享預覽的網站名稱
+  headerTitle: string //頁首主標的前段
+  headerTitleAccent: string //頁首主標的重點段（粉紅色），接在前段後面
+  headerSubtitle: string //頁首主標下方的小字
+  description: string //搜尋引擎與分享預覽的全站預設描述
+  logoUrl: string //頁首圖示，空字串用預設的立方體圖示
+  faviconUrl: string //瀏覽器分頁圖示，空字串用 /favicon.ico
+  ogImageUrl: string //全站預設的分享預覽圖，空字串代表不提供
+  announcementEnabled: boolean
+  announcementText: string
+  announcementLink: string //站內路徑（/ 開頭）或 https 網址，空字串代表不可點
+  announcementTone: AnnouncementTone
+  announcementStartsAt: string | null //開始日 00:00（ISO），null 代表即日起
+  announcementEndsAt: string | null //結束日隔天 00:00（ISO，不含），null 代表不限
+}
+
+export const SITE_NAME_MAX_LENGTH = 40
+export const SITE_HEADER_TEXT_MAX_LENGTH = 12 //頁首在 320px 寬的手機上還要放得下會員按鈕
+export const SITE_DESCRIPTION_MAX_LENGTH = 200
+export const ANNOUNCEMENT_TEXT_MAX_LENGTH = 100
+export const ANNOUNCEMENT_LINK_MAX_LENGTH = 300
+const IMAGE_URL_MAX_LENGTH = 500
+
+// 上傳圖片的限制：只收點陣圖（SVG 可夾帶腳本），server 會依用途重新縮放、轉檔
+export const SITE_IMAGE_ACCEPT = 'image/png,image/jpeg,image/webp'
+export const SITE_IMAGE_MAX_BYTES = 2 * 1024 * 1024
+export const SITE_IMAGE_MIME_TYPES = ['image/png', 'image/jpeg', 'image/webp']
+
+// 各用途的圖片處理方式（server 用 sharp 重新輸出）與後台顯示的建議尺寸
+export const SITE_IMAGE_SPECS: Record<SiteImageKind, { label: string, hint: string, width: number, height: number, fit: 'inside' | 'contain' | 'cover', format: 'webp' | 'png' | 'jpeg' }> = {
+  logo: { label: '網站 Logo', hint: '顯示在頁首站名左邊，建議正方形、透明底，至少 256×256', width: 256, height: 256, fit: 'inside', format: 'webp' },
+  favicon: { label: '分頁圖示', hint: '瀏覽器分頁與手機主畫面捷徑的小圖示，建議正方形，至少 192×192', width: 192, height: 192, fit: 'contain', format: 'png' },
+  og: { label: '分享預覽圖', hint: '分享到 LINE、Facebook 時顯示，會裁成 1200×630（橫式 1.91:1）', width: 1200, height: 630, fit: 'cover', format: 'jpeg' },
+}
+
+export const DEFAULT_SITE_SETTINGS: SiteSettings = {
+  siteName: 'Hobby 模時間 Time',
+  headerTitle: 'Hobby',
+  headerTitleAccent: '模時間',
+  headerSubtitle: 'TIME',
+  description: '模型山積越來越多?!同樣的模型不小心買了幾百個?!作品沒有展示的空間?!喜愛動手的膠佬們有福啦!這個網站可以幫助你控管你的模型庫存、購買資訊等等!還在等什麼，快點加入或看看其他作者的作品吧!',
+  logoUrl: '',
+  faviconUrl: '',
+  ogImageUrl: '',
+  announcementEnabled: false,
+  announcementText: '',
+  announcementLink: '',
+  announcementTone: AnnouncementTone.Info,
+  announcementStartsAt: null,
+  announcementEndsAt: null,
+}
+
+export const SITE_IMAGE_FILE_PREFIX = 'site'
+
+export function getSiteImageFilePrefix(kind: SiteImageKind): string {
+  return `${SITE_IMAGE_FILE_PREFIX}_${kind}_`
+}
+
+// 只接受網站設定自己上傳的圖（檔名前綴）；server 另外檢查網址開頭是本站的 R2
+export function isSiteImageUrl(kind: SiteImageKind, url: string): boolean {
+  return /^https:\/\//.test(url) && (getR2FileName(url) ?? '').startsWith(getSiteImageFilePrefix(kind))
+}
+
+// 公告連結：站內路徑（/ 開頭，不能是 // 或 /\ 這種會被當成其他網站的寫法）或 https 網址
+export function isSafeAnnouncementLink(link: string): boolean {
+  if (link.startsWith('/')) return !/^\/[/\\]/.test(link) && !/[\s\u0000-\u001F]/.test(link)
+  try {
+    const url = new URL(link)
+    return url.protocol === 'https:' && !!url.hostname
+  } catch {
+    return false
+  }
+}
+
+export function isExternalLink(link: string): boolean {
+  return /^https:\/\//.test(link)
+}
+
+// 公告目前是否該顯示：已啟用、有文字、在顯示期間內（結束時間不含）
+export function isAnnouncementVisible(settings: Pick<SiteSettings, 'announcementEnabled' | 'announcementText' | 'announcementStartsAt' | 'announcementEndsAt'>, now = new Date()): boolean {
+  return getAnnouncementStatus(settings, now).active
+}
+
+// 後台顯示的公告狀態
+export function getAnnouncementStatus(settings: Pick<SiteSettings, 'announcementEnabled' | 'announcementText' | 'announcementStartsAt' | 'announcementEndsAt'>, now = new Date()): { label: string, active: boolean } {
+  if (!settings.announcementEnabled) return { label: '未開啟', active: false }
+  if (!settings.announcementText) return { label: '沒有內容', active: false }
+  if (settings.announcementEndsAt && new Date(settings.announcementEndsAt).getTime() <= now.getTime()) return { label: '已結束', active: false }
+  if (settings.announcementStartsAt && new Date(settings.announcementStartsAt).getTime() > now.getTime()) return { label: '尚未開始', active: false }
+  return { label: '顯示中', active: true }
+}
+
+// 公告內容的識別碼：訪客關閉公告時記下，文字或連結改了就不同，會重新顯示
+export function getAnnouncementSignature(settings: Pick<SiteSettings, 'announcementText' | 'announcementLink'>): string {
+  const source = `${settings.announcementText}\n${settings.announcementLink}`
+  let hash = 5381
+  for (let i = 0; i < source.length; i++) hash = ((hash * 33) ^ source.charCodeAt(i)) >>> 0
+  return hash.toString(36)
+}
+
+// 單行文字：換行與控制字元換成空白、去掉頭尾空白
+function readLine(value: unknown, label: string, maxLength: number, required: boolean): InputResult<string> {
+  if (value !== undefined && value !== null && typeof value !== 'string') return { error: `${label}格式不正確` }
+  const text = (value ?? '').replace(/[\u0000-\u001F\u007F]+/g, ' ').trim()
+  if (required && !text) return { error: `請填寫${label}` }
+  if (text.length > maxLength) return { error: `${label}最多 ${maxLength} 個字` }
+  return { data: text }
+}
+
+function readImageUrl(value: unknown, kind: SiteImageKind): InputResult<string> {
+  if (value === undefined || value === null || value === '') return { data: '' }
+  if (typeof value !== 'string' || value.length > IMAGE_URL_MAX_LENGTH || !isSiteImageUrl(kind, value)) return { error: `${SITE_IMAGE_SPECS[kind].label}網址不正確` }
+  return { data: value }
+}
+
+function readDate(value: unknown, label: string): InputResult<string | null> {
+  if (value === null || value === undefined || value === '') return { data: null }
+  const date = new Date(typeof value === 'string' ? value : NaN)
+  if (Number.isNaN(date.getTime())) return { error: `${label}格式不正確` }
+  return { data: date.toISOString() }
+}
+
+// 站長儲存網站設定的欄位白名單檢查（前端送出前與 server 共用）
+export function parseSiteSettingsInput(body: unknown): InputResult<SiteSettings> {
+  const source = (body ?? {}) as Record<string, unknown>
+  const siteName = readLine(source.siteName, '網站名稱', SITE_NAME_MAX_LENGTH, true)
+  if (siteName.error !== undefined) return siteName
+  const headerTitle = readLine(source.headerTitle, '頁首主標', SITE_HEADER_TEXT_MAX_LENGTH, false)
+  if (headerTitle.error !== undefined) return headerTitle
+  const headerTitleAccent = readLine(source.headerTitleAccent, '頁首主標重點文字', SITE_HEADER_TEXT_MAX_LENGTH, false)
+  if (headerTitleAccent.error !== undefined) return headerTitleAccent
+  if (!headerTitle.data && !headerTitleAccent.data) return { error: '頁首主標與重點文字至少填一個' }
+  const headerSubtitle = readLine(source.headerSubtitle, '頁首副標', SITE_HEADER_TEXT_MAX_LENGTH, false)
+  if (headerSubtitle.error !== undefined) return headerSubtitle
+  const description = readLine(source.description, '網站描述', SITE_DESCRIPTION_MAX_LENGTH, true)
+  if (description.error !== undefined) return description
+
+  const logoUrl = readImageUrl(source.logoUrl, 'logo')
+  if (logoUrl.error !== undefined) return logoUrl
+  const faviconUrl = readImageUrl(source.faviconUrl, 'favicon')
+  if (faviconUrl.error !== undefined) return faviconUrl
+  const ogImageUrl = readImageUrl(source.ogImageUrl, 'og')
+  if (ogImageUrl.error !== undefined) return ogImageUrl
+
+  if (source.announcementEnabled !== undefined && typeof source.announcementEnabled !== 'boolean') return { error: '公告開關格式不正確' }
+  const announcementEnabled = source.announcementEnabled === true
+  const announcementText = readLine(source.announcementText, '公告文字', ANNOUNCEMENT_TEXT_MAX_LENGTH, announcementEnabled)
+  if (announcementText.error !== undefined) return announcementText
+  const announcementLink = readLine(source.announcementLink, '公告連結', ANNOUNCEMENT_LINK_MAX_LENGTH, false)
+  if (announcementLink.error !== undefined) return announcementLink
+  if (announcementLink.data && !isSafeAnnouncementLink(announcementLink.data)) return { error: '公告連結要是站內路徑（/ 開頭）或 https:// 開頭的網址' }
+  const tone = source.announcementTone ?? AnnouncementTone.Info
+  if (!Object.values(AnnouncementTone).includes(tone as AnnouncementTone)) return { error: '公告樣式不正確' }
+  const startsAt = readDate(source.announcementStartsAt, '公告開始日')
+  if (startsAt.error !== undefined) return startsAt
+  const endsAt = readDate(source.announcementEndsAt, '公告結束日')
+  if (endsAt.error !== undefined) return endsAt
+  if (startsAt.data && endsAt.data && new Date(endsAt.data) <= new Date(startsAt.data)) return { error: '公告結束日不能早於開始日' }
+
+  return {
+    data: {
+      siteName: siteName.data,
+      headerTitle: headerTitle.data,
+      headerTitleAccent: headerTitleAccent.data,
+      headerSubtitle: headerSubtitle.data,
+      description: description.data,
+      logoUrl: logoUrl.data,
+      faviconUrl: faviconUrl.data,
+      ogImageUrl: ogImageUrl.data,
+      announcementEnabled,
+      announcementText: announcementText.data,
+      announcementLink: announcementLink.data,
+      announcementTone: tone as AnnouncementTone,
+      announcementStartsAt: startsAt.data,
+      announcementEndsAt: endsAt.data,
+    },
+  }
+}
+
+// 資料庫的一筆轉成公開資料：明確挑欄位，資料不合法的值退回預設
+export function toSiteSettings(row: Record<string, unknown> | null): SiteSettings {
+  if (!row) return DEFAULT_SITE_SETTINGS
+  const text = (value: unknown, fallback: string) => typeof value === 'string' ? value : fallback
+  const date = (value: unknown) => value instanceof Date ? value.toISOString() : typeof value === 'string' ? value : null
+  const tone = Object.values(AnnouncementTone).includes(row.announcementTone as AnnouncementTone) ? row.announcementTone as AnnouncementTone : AnnouncementTone.Info
+  return {
+    siteName: text(row.siteName, '') || DEFAULT_SITE_SETTINGS.siteName,
+    headerTitle: text(row.headerTitle, ''),
+    headerTitleAccent: text(row.headerTitleAccent, ''),
+    headerSubtitle: text(row.headerSubtitle, ''),
+    description: text(row.description, '') || DEFAULT_SITE_SETTINGS.description,
+    logoUrl: text(row.logoUrl, ''),
+    faviconUrl: text(row.faviconUrl, ''),
+    ogImageUrl: text(row.ogImageUrl, ''),
+    announcementEnabled: row.announcementEnabled === true,
+    announcementText: text(row.announcementText, ''),
+    announcementLink: text(row.announcementLink, ''),
+    announcementTone: tone,
+    announcementStartsAt: date(row.announcementStartsAt),
+    announcementEndsAt: date(row.announcementEndsAt),
+  }
+}
+
+// 換掉或移除後不再使用的舊圖網址（只回傳網站設定自己上傳的圖），儲存成功後刪除
+export function getReplacedSiteImageUrls(before: SiteSettings, after: SiteSettings): string[] {
+  const pairs: [SiteImageKind, string, string][] = [
+    ['logo', before.logoUrl, after.logoUrl],
+    ['favicon', before.faviconUrl, after.faviconUrl],
+    ['og', before.ogImageUrl, after.ogImageUrl],
+  ]
+  return pairs.filter(([kind, oldUrl, newUrl]) => oldUrl && oldUrl !== newUrl && isSiteImageUrl(kind, oldUrl)).map(([, oldUrl]) => oldUrl)
+}

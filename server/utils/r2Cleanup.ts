@@ -41,13 +41,14 @@ async function listObjects(bucket: StorageBucket, prefix?: string): Promise<R2Ob
 
 // 資料庫所有可能引用 R2 圖片的欄位：圖片陣列與會內嵌圖片的描述/範本文字；新增存圖片的欄位時要加進來，否則會被當成廢圖
 async function loadReferenceMatcher() {
-    const [models, finishInfos, listings, templates, conditionTexts, watermarks] = await prisma.$transaction([
+    const [models, finishInfos, listings, templates, conditionTexts, watermarks, siteSettings] = await prisma.$transaction([
         prisma.myModel.findMany({ select: { main_img: true, panting_guide: true, imgs: true } }),
         prisma.modelFinishInfo.findMany({ select: { process_imgs: true, gallery: true, description: true } }),
         prisma.listing.findMany({ select: { imgs: true, description: true } }),
         prisma.listingTemplate.findMany({ select: { content: true } }),
         prisma.listingConditionText.findMany({ select: { content: true } }),
         prisma.watermark.findMany({ select: { logoUrl: true } }),
+        prisma.siteSetting.findMany({ select: { logoUrl: true, faviconUrl: true, ogImageUrl: true } }),
     ])
     return createReferenceMatcher([
         ...models.flatMap(model => [model.main_img, ...model.panting_guide, ...model.imgs]),
@@ -56,6 +57,7 @@ async function loadReferenceMatcher() {
         ...templates.map(template => template.content),
         ...conditionTexts.map(text => text.content),
         ...watermarks.map(watermark => watermark.logoUrl),
+        ...siteSettings.flatMap(setting => [setting.logoUrl, setting.faviconUrl, setting.ogImageUrl]),
     ])
 }
 

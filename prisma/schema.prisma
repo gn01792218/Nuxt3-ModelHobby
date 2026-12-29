@@ -444,3 +444,25 @@ model AddOnItem {
   @@unique([promotionId, listingId])
   @@index([listingId])
 }
+
+// 網站設定（後台「網站設定」）：全站一筆（id 固定為 1），沒有資料時用 utils/siteSetting.ts 的 DEFAULT_SITE_SETTINGS
+// 全部是公開資料，公開讀取經 /api/site-settings（走公開快取），寫入限 owner；資料表開啟 RLS 且不建 policy（建表 SQL：prisma/sql/site-settings.sql）
+// 圖片網址只接受網站設定自己上傳的 R2 檔案（檔名前綴 site_），換掉的舊圖在儲存成功後刪除
+model SiteSetting {
+  id                   Int       @id @default(1)
+  siteName             String
+  headerTitle          String    @default("")
+  headerTitleAccent    String    @default("")
+  headerSubtitle       String    @default("")
+  description          String
+  logoUrl              String    @default("")
+  faviconUrl           String    @default("")
+  ogImageUrl           String    @default("")
+  announcementEnabled  Boolean   @default(false)
+  announcementText     String    @default("")
+  announcementLink     String    @default("")
+  announcementTone     String    @default("info")
+  announcementStartsAt DateTime?
+  announcementEndsAt   DateTime?
+  updatedAt            DateTime  @updatedAt
+}

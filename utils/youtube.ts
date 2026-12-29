@@ -1,4 +1,4 @@
-// YouTube 影片：資料庫只存 11 碼影片 ID，不存網址或 iframe 語法；播放一律用隱私強化網域 youtube-nocookie.com
+// YouTube 影片：資料庫只存 11 碼影片 ID，不存網址或 iframe 語法；播放用 youtube.com/embed（nocookie 網域帶不到登入狀態，常被機器人驗證擋住無法播放）
 
 // 每筆資料最多可掛幾支影片
 export const MAX_VIDEOS = 10
@@ -47,7 +47,7 @@ export function getYouTubeThumbnailUrl(id: string) {
 
 // 點擊後才載入的播放器網址：自動播放、播完只推薦同頻道影片
 export function getYouTubeEmbedUrl(id: string) {
-    return `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0&playsinline=1`
+    return `https://www.youtube.com/embed/${id}?autoplay=1&rel=0&playsinline=1`
 }
 
 export function getYouTubeWatchUrl(id: string) {

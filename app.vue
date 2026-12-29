@@ -10,16 +10,24 @@
 </template>
 
 <script setup lang="ts">
-import { SITE_NAME, toAbsoluteUrl } from '~/utils/seo'
+import { toAbsoluteUrl } from '~/utils/seo'
 
 //canonical 與分享網址一律用不帶查詢字串的正式網址：篩選參數（?brand=...）不同的網址視為同一頁，避免搜尋引擎判成重複內容
 const route = useRoute()
 const { siteUrl } = useRuntimeConfig().public
 const canonicalUrl = computed(() => toAbsoluteUrl(siteUrl, route.path))
-useHead({ link: [{ rel: 'canonical', href: canonicalUrl }] })
+//網站設定（後台「網站設定」）：全站第一個抓，之後各元件沿用；分頁圖示沒設定時用 /favicon.ico
+const { siteSettings } = useSiteSettings()
+const faviconLinks = computed(() => siteSettings.value.faviconUrl
+    ? [
+        { key: 'favicon', rel: 'icon', type: 'image/png', href: siteSettings.value.faviconUrl },
+        { key: 'apple-touch-icon', rel: 'apple-touch-icon', href: siteSettings.value.faviconUrl },
+    ]
+    : [{ key: 'favicon', rel: 'icon', href: '/favicon.ico' }])
+useHead({ link: computed(() => [{ rel: 'canonical', href: canonicalUrl.value }, ...faviconLinks.value]) })
 useSeoMeta({
     ogUrl: canonicalUrl,
-    ogSiteName: SITE_NAME,
+    ogSiteName: () => siteSettings.value.siteName,
     ogType: 'website',
     ogLocale: 'zh_TW',
     twitterCard: 'summary_large_image',

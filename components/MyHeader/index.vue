@@ -6,15 +6,9 @@
             class="fixed z-[10] w-full text-main-50 transition-[background-color,box-shadow] duration-300 motion-reduce:transition-none">
             <!-- 手機兩列：第一列站名＋會員，第二列導覽＋搜尋；md 以上排成一列。站長第一列多一顆後台按鈕，320px 寬仍要放得下（手機版按鈕只留圖示、不顯示箭頭） -->
             <div class="flex flex-wrap items-center gap-x-2 gap-y-3 px-4 py-3 sm:gap-x-3 sm:px-10 md:flex-nowrap md:gap-x-6">
-                <NuxtLink to="/" aria-label="Hobby 模時間 Time 首頁"
-                    class="order-1 flex shrink-0 items-center gap-2.5 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-acent-300">
-                    <span class="grid h-9 w-9 place-items-center rounded-xl bg-gradient-to-br from-acent-600 to-acent-800 shadow-md shadow-acent-950/30">
-                        <UIcon name="i-heroicons-cube-transparent" class="h-5 w-5" aria-hidden="true" />
-                    </span>
-                    <span class="leading-tight" aria-hidden="true">
-                        <span class="block text-base font-bold tracking-wide">Hobby <span class="text-acent-300">模時間</span></span>
-                        <span class="block text-xs tracking-[0.3em] text-main-200">TIME</span>
-                    </span>
+                <NuxtLink to="/" :aria-label="`${siteSettings.siteName} 首頁`"
+                    class="order-1 flex shrink-0 items-center rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-acent-300">
+                    <SiteBrand :title="siteSettings.headerTitle" :accent="siteSettings.headerTitleAccent" :subtitle="siteSettings.headerSubtitle" :logo-src="siteSettings.logoUrl" />
                 </NuxtLink>
                 <div class="order-2 ml-auto flex items-center gap-1 md:order-5 md:ml-0">
                     <MyHeaderAdminMenu v-if="user" />
@@ -37,6 +31,8 @@
         <!-- header 是 fixed，用同高度的佔位把內容往下推；量到實際高度前先用預估值 -->
         <div v-if="headerHeight" class="w-full" :style="{ height: `${headerHeight}px` }"></div>
         <div v-else class="w-full h-[108px] md:h-[60px]"></div>
+        <!-- 全站公告：只在前台頁面顯示，排在首頁輪播上方；不跟著頁首固定，往下捲就離開畫面 -->
+        <SiteAnnouncement v-if="!isOwnerOnlyPath(route.path)" :announcement="siteSettings" />
         <div v-if="route.path === '/'" class="relative">
             <!-- 首頁出清跑馬燈：手機排在輪播圖上方，md 以上絕對定位疊在輪播圖上緣；左右間距對齊首頁內容。外層不要用 flex，Swiper 在 flex 容器內寬度會算錯 -->
             <HomeShopSection class="px-4 py-4 sm:px-10 md:absolute md:inset-x-0 md:top-0 md:z-[5] md:py-0" />
@@ -54,6 +50,7 @@ const route = useRoute()
 const isShopPage = computed(() => route.path === '/shop' || route.path.startsWith('/shop/'))
 //user相關
 const { user } = useUser()
+const { siteSettings } = useSiteSettings()
 
 //pinan資料取用
 const { allModelList, allfinishedModels } = storeToRefs(useMyModelStore())

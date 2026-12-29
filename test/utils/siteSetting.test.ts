@@ -1,0 +1,132 @@
+import { describe, expect, it } from 'vitest'
+import {
+  AnnouncementTone,
+  DEFAULT_SITE_SETTINGS,
+  getAnnouncementSignature,
+  getAnnouncementStatus,
+  getReplacedSiteImageUrls,
+  isAnnouncementVisible,
+  isSafeAnnouncementLink,
+  isSiteImageUrl,
+  parseSiteSettingsInput,
+  toSiteSettings,
+  type SiteSettings,
+} from '~/utils/siteSetting'
+
+const R2 = 'https://r2.example.com/images'
+const LOGO = `${R2}/site_logo_1700000000000_abcd1234.webp`
+const FAVICON = `${R2}/site_favicon_1700000000000_abcd1234.png`
+const OG = `${R2}/site_og_1700000000000_abcd1234.jpg`
+
+function settings(overrides: Partial<SiteSettings> = {}): SiteSettings {
+  return { ...DEFAULT_SITE_SETTINGS, ...overrides }
+}
+
+describe('parseSiteSettingsInput', () => {
+  it('預設值本身可以通過檢查', () => {
+    expect(parseSiteSettingsInput(DEFAULT_SITE_SETTINGS)).toEqual({ data: DEFAULT_SITE_SETTINGS })
+  })
+  it('單行文字去掉換行與頭尾空白', () => {
+    const result = parseSiteSettingsInput(settings({ siteName: '  我的\n網站  ' }))
+    expect(result.data?.siteName).toBe('我的 網站')
+  })
+  it('網站名稱、描述必填，頁首主標與重點文字至少一個', () => {
+    expect(parseSiteSettingsInput(settings({ siteName: ' ' })).error).toBe('請填寫網站名稱')
+    expect(parseSiteSettingsInput(settings({ description: '' })).error).toBe('請填寫網站描述')
+    expect(parseSiteSettingsInput(settings({ headerTitle: '', headerTitleAccent: '' })).error).toBe('頁首主標與重點文字至少填一個')
+    expect(parseSiteSettingsInput(settings({ headerTitle: '', headerTitleAccent: '模時間', headerSubtitle: '' })).error).toBeUndefined()
+  })
+  it('文字超過長度上限', () => {
+    expect(parseSiteSettingsInput(settings({ headerTitle: 'x'.repeat(13) })).error).toBe('頁首主標最多 12 個字')
+  })
+  it('圖片只接受網站設定自己上傳的 https 網址', () => {
+    expect(parseSiteSettingsInput(settings({ logoUrl: LOGO, faviconUrl: FAVICON, ogImageUrl: OG })).error).toBeUndefined()
+    expect(parseSiteSettingsInput(settings({ logoUrl: OG })).error).toBe('網站 Logo網址不正確')
+    expect(parseSiteSettingsInput(settings({ logoUrl: `${R2}/model_main_img_1.webp` })).error).toBe('網站 Logo網址不正確')
+    expect(parseSiteSettingsInput(settings({ ogImageUrl: OG.replace('https', 'http') })).error).toBe('分享預覽圖網址不正確')
+  })
+  it('公告開啟時要有文字，連結只接受站內路徑或 https', () => {
+    expect(parseSiteSettingsInput(settings({ announcementEnabled: true })).error).toBe('請填寫公告文字')
+    expect(parseSiteSettingsInput(settings({ announcementText: '暫停出貨', announcementLink: 'javascript:alert(1)' })).error).toContain('公告連結')
+    expect(parseSiteSettingsInput(settings({ announcementText: '暫停出貨', announcementLink: '/shop' })).error).toBeUndefined()
+  })
+  it('公告樣式與期間', () => {
+    expect(parseSiteSettingsInput({ ...settings(), announcementTone: 'red' }).error).toBe('公告樣式不正確')
+    expect(parseSiteSettingsInput(settings({ announcementStartsAt: '2026-02-02T00:00:00.000Z', announcementEndsAt: '2026-02-01T00:00:00.000Z' })).error).toBe('公告結束日不能早於開始日')
+    expect(parseSiteSettingsInput(settings({ announcementStartsAt: 'abc' })).error).toBe('公告開始日格式不正確')
+  })
+  it('開關不是布林值時拒絕', () => {
+    expect(parseSiteSettingsInput({ ...settings(), announcementEnabled: 'true' }).error).toBe('公告開關格式不正確')
+  })
+})
+
+describe('isSafeAnnouncementLink', () => {
+  it('站內路徑與 https 網址', () => {
+    expect(isSafeAnnouncementLink('/shop?tab=1')).toBe(true)
+    expect(isSafeAnnouncementLink('https://line.me/ti/p/abc')).toBe(true)
+  })
+  it('拒絕其他網站的簡寫、其他協定與含空白的路徑', () => {
+    expect(isSafeAnnouncementLink('//evil.com')).toBe(false)
+    expect(isSafeAnnouncementLink('/\\evil.com')).toBe(false)
+    expect(isSafeAnnouncementLink('http://example.com')).toBe(false)
+    expect(isSafeAnnouncementLink('javascript:alert(1)')).toBe(false)
+    expect(isSafeAnnouncementLink('/shop page')).toBe(false)
+  })
+})
+
+describe('isSiteImageUrl', () => {
+  it('依用途比對檔名前綴', () => {
+    expect(isSiteImageUrl('logo', LOGO)).toBe(true)
+    expect(isSiteImageUrl('favicon', LOGO)).toBe(false)
+  })
+})
+
+describe('公告顯示', () => {
+  const now = new Date('2026-01-10T12:00:00.000Z')
+  const base = settings({ announcementEnabled: true, announcementText: '年假暫停出貨' })
+  it('開啟且有文字、在期間內才顯示（結束時間不含）', () => {
+    expect(isAnnouncementVisible(base, now)).toBe(true)
+    expect(isAnnouncementVisible({ ...base, announcementEnabled: false }, now)).toBe(false)
+    expect(isAnnouncementVisible({ ...base, announcementText: '' }, now)).toBe(false)
+    expect(isAnnouncementVisible({ ...base, announcementStartsAt: '2026-01-11T00:00:00.000Z' }, now)).toBe(false)
+    expect(isAnnouncementVisible({ ...base, announcementEndsAt: now.toISOString() }, now)).toBe(false)
+  })
+  it('後台狀態文字', () => {
+    expect(getAnnouncementStatus({ ...base, announcementEnabled: false }, now).label).toBe('未開啟')
+    expect(getAnnouncementStatus({ ...base, announcementText: '' }, now).label).toBe('沒有內容')
+    expect(getAnnouncementStatus({ ...base, announcementEndsAt: '2026-01-01T00:00:00.000Z' }, now).label).toBe('已結束')
+    expect(getAnnouncementStatus({ ...base, announcementStartsAt: '2026-02-01T00:00:00.000Z' }, now).label).toBe('尚未開始')
+    expect(getAnnouncementStatus(base, now)).toEqual({ label: '顯示中', active: true })
+  })
+  it('文字或連結改了識別碼就不同', () => {
+    const signature = getAnnouncementSignature(base)
+    expect(getAnnouncementSignature({ ...base })).toBe(signature)
+    expect(getAnnouncementSignature({ ...base, announcementText: '年假暫停出貨！' })).not.toBe(signature)
+    expect(getAnnouncementSignature({ ...base, announcementLink: '/shop' })).not.toBe(signature)
+  })
+})
+
+describe('toSiteSettings', () => {
+  it('沒有資料用預設值', () => {
+    expect(toSiteSettings(null)).toEqual(DEFAULT_SITE_SETTINGS)
+  })
+  it('明確挑欄位、日期轉成字串、不合法的樣式退回一般', () => {
+    const result = toSiteSettings({ id: 1, updatedAt: new Date(), siteName: '站', announcementTone: 'x', announcementStartsAt: new Date('2026-01-01T00:00:00.000Z') })
+    expect(result).not.toHaveProperty('id')
+    expect(result).not.toHaveProperty('updatedAt')
+    expect(result.siteName).toBe('站')
+    expect(result.announcementTone).toBe(AnnouncementTone.Info)
+    expect(result.announcementStartsAt).toBe('2026-01-01T00:00:00.000Z')
+  })
+})
+
+describe('getReplacedSiteImageUrls', () => {
+  it('只回傳換掉或移除的網站設定圖片', () => {
+    const before = settings({ logoUrl: LOGO, faviconUrl: FAVICON, ogImageUrl: OG })
+    const after = settings({ logoUrl: LOGO.replace('abcd1234', 'ffff0000'), faviconUrl: FAVICON, ogImageUrl: '' })
+    expect(getReplacedSiteImageUrls(before, after)).toEqual([LOGO, OG])
+  })
+  it('不是網站設定上傳的網址不刪', () => {
+    expect(getReplacedSiteImageUrls(settings({ logoUrl: `${R2}/model_main_img_1.webp` }), settings())).toEqual([])
+  })
+})

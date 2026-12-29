@@ -9,6 +9,9 @@ const NON_PUBLIC_PATH_PREFIXES = ['/api/shop/shopee-export-template', '/api/shop
 const WRITE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
 // 收藏是一般會員就能寫入的 API：只清模型清單與該模型的快取，不清商品、優惠、運費等其他快取，避免會員連續按收藏就讓全站快取失效
 const FAVORITES_PATH_PATTERN = /^\/api\/favorites\/([^/]+)$/
+// 網站設定只影響自己的快取（key 與 server/utils/siteSetting.ts 的 SITE_SETTINGS_CACHE_KEY 相同）；上傳/刪除圖片本身不改公開資料，不清
+const SITE_SETTINGS_PATH = '/api/site-settings'
+const SITE_SETTINGS_IMAGE_PATH = '/api/site-settings/image'
 
 function matchesPrefix(path: string, prefix: string): boolean {
   return path === prefix || path.startsWith(`${prefix}/`)
@@ -18,6 +21,8 @@ function matchesPrefix(path: string, prefix: string): boolean {
 export function getPublicCacheKeysToClear(method: string, path: string): 'all' | string[] | null {
   if (!WRITE_METHODS.has(method.toUpperCase())) return null
   const cleanPath = path.split('?')[0]
+  if (cleanPath === SITE_SETTINGS_IMAGE_PATH) return null
+  if (cleanPath === SITE_SETTINGS_PATH) return ['site-settings']
   if (NON_PUBLIC_PATH_PREFIXES.some(prefix => matchesPrefix(cleanPath, prefix))) return null
   if (!INVALIDATING_PATH_PREFIXES.some(prefix => matchesPrefix(cleanPath, prefix))) return null
   const favorite = FAVORITES_PATH_PATTERN.exec(cleanPath)

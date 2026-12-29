@@ -32,23 +32,29 @@
                 </template>
                 <template v-else>
                     <p class="font-bold text-steel-100">這款模型目前沒有販售</p>
-                    <p class="mt-1 text-sm text-steel-400">可以先逛逛其他商品，或聯絡賣家詢問是否能販售。</p>
+                    <p class="mt-1 text-sm text-steel-400">{{ canInquire ? '可以先逛逛其他商品，或聯絡賣家詢問是否能販售。' : '可以先逛逛其他商品。' }}</p>
                     <div class="mt-4 flex flex-wrap justify-center gap-3">
                         <UButton to="/shop" icon="i-heroicons-shopping-bag" label="逛逛其他商品" color="primary" />
-                        <UButton icon="i-heroicons-chat-bubble-left-right" label="聯絡賣家詢問" color="primary" variant="outline" @click="showContactSeller = true" />
+                        <UButton v-if="canInquire" icon="i-heroicons-chat-bubble-left-right" label="聯絡賣家詢問" color="primary" variant="outline" @click="showContactSeller = true" />
                     </div>
-                    <ShopContactSellerModal
-                        v-model="showContactSeller"
-                        title="詢問是否能販售"
-                        :intro="`想購買「${getModelDisplayName(currentModel)}」，請複製下方訊息，透過以下方式傳給賣家詢問是否能販售。`"
-                        :build-message="(_info, url) => buildModelInquiryMessage(currentModel!, url)"
-                    />
                 </template>
             </div>
         </section>
         <div v-else-if="saleListing" class="mb-4 flex justify-center">
             <ShopSaleButton :to="`/shop/${saleListing.id}`" :label="`此模型販售中 NT$ ${saleListing.price.toLocaleString('en-US')}`" />
         </div>
+        <!-- 有完成照但沒有上架：在販售中按鈕的位置改放詢問按鈕 -->
+        <div v-else-if="canInquire" class="mb-4 flex flex-col items-center gap-2 text-center">
+            <p class="text-sm text-steel-300">這件作品目前沒有上架販售</p>
+            <UButton icon="i-heroicons-chat-bubble-left-right" label="聯絡賣家詢問是否能購買" color="primary" variant="outline" @click="showContactSeller = true" />
+        </div>
+        <ShopContactSellerModal
+            v-if="canInquire"
+            v-model="showContactSeller"
+            title="詢問是否能販售"
+            :intro="`想購買「${getModelDisplayName(currentModel)}」，請複製下方訊息，透過以下方式傳給賣家詢問是否能販售。`"
+            :build-message="(_info, url) => buildModelInquiryMessage(currentModel!, url)"
+        />
         <!-- 模型本身的影片（例如開箱、介紹），排在各塗裝前面 -->
         <section v-if="currentModel.videos?.length" class="mb-5 rounded-2xl bg-steel-900/60 p-3 ring-1 ring-steel-500/30 sm:p-5" aria-labelledby="model-videos-title">
             <h2 id="model-videos-title" class="mb-3 flex items-center gap-2 text-lg font-bold text-steel-50">
@@ -106,7 +112,8 @@
 import GallerySkeketon from '~/components/MyModel/GallerySkeketon.vue'
 import { useMyModelStore } from '~/store/useMyModelStore'
 import useMyModelsAPI from '~/composables/api/useMyModelsAPI'
-import type { Model } from '~/types/model'
+import { ModelStatus, type Model } from '~/types/model'
+import { isAllInStatus } from '~/utils/modelStatus'
 
 const NuxtLink = resolveComponent('NuxtLink')
 const { modelId, showcaseReadyModels } = useMyModel()
@@ -140,8 +147,12 @@ const sameBrandModels = computed(() => pickRelatedModels(showcaseReadyModels.val
 const sameScaleModels = computed(() => pickRelatedModels(showcaseReadyModels.value, currentModel.value, 'scale', 12))
 
 // 該模型有上架中的商品時顯示販售中按鈕，多筆時連到最低價那筆（與模型卡片共用 useSaleListings）
-const { getSaleListing } = useSaleListings()
+const { getSaleListing, saleListingsLoaded } = useSaleListings()
 const saleListing = computed(() => getSaleListing(modelId))
+// 可以詢問是否能購買：確定沒有上架中的商品，且不是所有購買紀錄都已賣出（手上沒有就不讓人問）；
+// 購買紀錄狀態只在展示頁單獨抓的公開詳細資料裡（全站清單沒有），抓到前不顯示
+const canInquire = computed(() => !!detailModel.value && saleListingsLoaded.value && !saleListing.value
+    && !isAllInStatus(detailModel.value, ModelStatus.已賣出))
 // 沒有任何完成照片時改顯示主圖與選購/詢問引導（跟首頁「有完成照才展示」用同一個判斷）
 const hasGallery = computed(() => !!currentModel.value && hasFinishedGallery(currentModel.value))
 const { getModelMainImagePublicUrl, getModelFinishImagePublicUrl } = useMyModelImg()

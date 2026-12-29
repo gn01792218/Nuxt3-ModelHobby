@@ -7,6 +7,10 @@ describe('toPageTitle', () => {
   it('頁面名稱接上網站名稱', () => {
     expect(toPageTitle('模型出清')).toBe(`模型出清 | ${SITE_NAME}`)
   })
+  it('可指定網站名稱（後台網站設定）', () => {
+    expect(toPageTitle('商店', '我的模型站')).toBe('商店 | 我的模型站')
+    expect(toPageTitle(undefined, '我的模型站')).toBe('我的模型站')
+  })
   it('沒有或空白的頁面名稱只用網站名稱', () => {
     expect(toPageTitle()).toBe(SITE_NAME)
     expect(toPageTitle('  ')).toBe(SITE_NAME)

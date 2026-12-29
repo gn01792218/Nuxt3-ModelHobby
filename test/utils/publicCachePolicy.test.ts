@@ -48,6 +48,12 @@ describe('getPublicCacheKeysToClear', () => {
     expect(getPublicCacheKeysToClear('POST', '/api/shop/orders')).toBe('all')
     expect(getPublicCacheKeysToClear('PUT', '/api/myModels/MyModel/3')).toBe('all')
   })
+  it('網站設定只清自己的快取，上傳/刪除圖片不清', () => {
+    expect(getPublicCacheKeysToClear('PUT', '/api/site-settings')).toEqual(['site-settings'])
+    expect(getPublicCacheKeysToClear('POST', '/api/site-settings/image')).toBeNull()
+    expect(getPublicCacheKeysToClear('DELETE', '/api/site-settings/image')).toBeNull()
+    expect(getPublicCacheKeysToClear('GET', '/api/site-settings')).toBeNull()
+  })
   it('讀取與無關的寫入不清', () => {
     expect(getPublicCacheKeysToClear('GET', '/api/favorites/7')).toBeNull()
     expect(getPublicCacheKeysToClear('POST', '/api/shop/coupon-quote')).toBeNull()

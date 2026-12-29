@@ -11,6 +11,19 @@
             referrerpolicy="strict-origin-when-cross-origin"
             sandbox="allow-scripts allow-same-origin allow-presentation allow-popups allow-popups-to-escape-sandbox"
         />
+        <!-- 備援：YouTube 要求登入驗證或內嵌被擋時，可以直接到 YouTube 觀看 -->
+        <a
+            v-if="playing"
+            :href="getYouTubeWatchUrl(videoId)"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="absolute right-2 top-2 z-[1] inline-flex items-center gap-1 rounded-full bg-black/75 px-3 py-1.5 text-xs font-medium text-white ring-1 ring-white/40 transition-colors hover:bg-black focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white motion-reduce:transition-none"
+            @click.stop
+        >
+            在 YouTube 觀看
+            <UIcon name="i-heroicons-arrow-top-right-on-square" class="h-3.5 w-3.5" aria-hidden="true" />
+            <span class="sr-only">（在新分頁開啟）</span>
+        </a>
         <button
             v-else
             type="button"

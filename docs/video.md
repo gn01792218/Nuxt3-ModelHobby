@@ -15,7 +15,7 @@
 
 ## 前台顯示
 - 輪播 [components/Swiper/Thumbs.vue](../components/Swiper/Thumbs.vue) 用 `videos` 傳影片，排在圖片前面（有影片時第一張就是影片，跟蝦皮一樣）；影片不進放大檢視（放大檢視的張數要扣掉影片張數對應），換到別張時停止播放。
-- 播放用 [components/YouTubeFacade.vue](../components/YouTubeFacade.vue)：先顯示縮圖，點了才載入 `youtube-nocookie.com` 播放器；不要直接放 YouTube iframe。
+- 播放用 [components/YouTubeFacade.vue](../components/YouTubeFacade.vue)：先顯示縮圖，點了才載入 `youtube.com/embed` 播放器（`youtube-nocookie.com` 帶不到訪客的 YouTube 登入狀態，常被「確認你不是機器人」擋住無法播放），播放時右上角附「在 YouTube 觀看」備援連結；不要直接放 YouTube iframe。CSP 的 `frame-src` 只允許 `www.youtube.com`（[nuxt.config.ts](../nuxt.config.ts)），換播放網域時要一起改。
 - 展示頁：模型本身的影片放在塗裝區塊上方的「影片」區，完成資訊的影片放在各自塗裝的輪播裡。
 - 商品頁：商品自己的影片優先，沒有時用購買紀錄對應的完成資訊影片（[utils/shopListing.ts](../utils/shopListing.ts) 的 `getListingVideos`，規則同 `getListingImages`）。
 - 卡片：模型卡（`hasModelVideo`，模型或任一完成資訊有影片）與商品卡（`getListingVideos`）在圖片右下角顯示 [components/VideoBadge.vue](../components/VideoBadge.vue)。

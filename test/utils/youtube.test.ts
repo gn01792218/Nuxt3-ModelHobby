@@ -37,8 +37,8 @@ describe('toYouTubeVideoIds', () => {
 })
 
 describe('isYouTubeVideoId / getYouTubeEmbedUrl', () => {
-  it('should build privacy-enhanced embed url', () => {
+  it('should build embed url', () => {
     expect(isYouTubeVideoId(ID)).toBe(true)
-    expect(getYouTubeEmbedUrl(ID)).toMatch(/^https:\/\/www\.youtube-nocookie\.com\/embed\/dQw4w9WgXcQ\?/)
+    expect(getYouTubeEmbedUrl(ID)).toMatch(/^https:\/\/www\.youtube\.com\/embed\/dQw4w9WgXcQ\?/)
   })
 })

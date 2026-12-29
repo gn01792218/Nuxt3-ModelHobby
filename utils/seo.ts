@@ -1,6 +1,8 @@
 // SEO 共用：網站名稱、絕對網址、sitemap 產生
+import { DEFAULT_SITE_SETTINGS } from './siteSetting'
 
-export const SITE_NAME = 'Hobby 模時間 Time'
+// 預設網站名稱；實際顯示用後台「網站設定」的站名（useSiteSettings）
+export const SITE_NAME = DEFAULT_SITE_SETTINGS.siteName
 
 // 結構化資料（WebSite）的網站名稱與別名：讓搜尋引擎把各種寫法的品牌名稱對應到本站
 export const SITE_SCHEMA_NAME = 'Hobby 模時間'
@@ -10,10 +12,10 @@ export const SITE_ALTERNATE_NAMES = ['Hobby 模時間 Time', '模時間', 'Hobby
 export const SITEMAP_STATIC_PATHS = ['/', '/shop', '/privacy', '/terms']
 export const ROBOTS_DISALLOW_PATHS = ['/User/', '/login', '/signUp', '/forgotPassword', '/resetPassword', '/shop/cart', '/shop/checkout', '/shop/order/']
 
-// 頁面標題：「頁面名稱 | 網站名稱」，沒有頁面名稱時只用網站名稱
-export function toPageTitle(pageTitle?: string): string {
+// 頁面標題：「頁面名稱 | 網站名稱」，沒有頁面名稱時只用網站名稱；siteName 沒給時用預設站名
+export function toPageTitle(pageTitle?: string, siteName = SITE_NAME): string {
   const title = pageTitle?.trim()
-  return title ? `${title} | ${SITE_NAME}` : SITE_NAME
+  return title ? `${title} | ${siteName}` : siteName
 }
 
 // 站內路徑轉成絕對網址；路徑不帶查詢字串與錨點（canonical 用），網站網址結尾的斜線會去掉

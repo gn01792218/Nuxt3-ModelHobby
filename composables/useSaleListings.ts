@@ -11,7 +11,11 @@ export default () => {
     return lowestByModel.value.get(modelId)
   }
 
+  // 上架清單是否已取得：還沒取得（或失敗）時不知道有沒有販售，要依「沒販售」顯示的內容（例如詢問按鈕）先不要出現
+  const saleListingsLoaded = computed(() => !!data.value)
+
   return {
     getSaleListing,
+    saleListingsLoaded,
   }
 }

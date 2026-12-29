@@ -27,7 +27,8 @@
 - 寫入 API 不准把 request body 整包丟給 Prisma，一律用欄位白名單轉換（例如 [server/utils/finishInfo.ts](../server/utils/finishInfo.ts) 的 `parseFinishInfoBody`、`parseListingBody`），避免前端改到 `modelId`、`id`、`userId` 等不該改的欄位。
   - 模型、尺寸、購買紀錄的白名單是 [utils/modelInput.ts](../utils/modelInput.ts) 的 `parseMyModelInput`、`parseModelSizeInput`、`parsePurchaseInfoInput`（純函式，有測試），API 用 [server/utils/requireValidInput.ts](../server/utils/requireValidInput.ts) 的 `requireValidInput` 把檢查失敗轉成 400；新增這類寫入 API 時比照處理。
   - 新增模型的擁有者（`userId`）取登入者，不信任前端傳的值。
-- YouTube 影片只存影片 ID（[utils/youtube.ts](../utils/youtube.ts) 驗證格式），不接受使用者貼的網址或 iframe 語法直接輸出；播放器一律用 `youtube-nocookie.com`、點擊後才載入，iframe 加 `sandbox`（見 [video.md](video.md)）。
+- YouTube 影片只存影片 ID（[utils/youtube.ts](../utils/youtube.ts) 驗證格式），不接受使用者貼的網址或 iframe 語法直接輸出；播放器用 `youtube.com/embed`、點擊後才載入（訪客按播放前不會載入任何 YouTube 內容），iframe 加 `sandbox`（見 [video.md](video.md)）。
+- 網站設定（[docs/site-settings.md](site-settings.md)）全部是公開資料，公開讀取只回 `toSiteSettings` 明確挑的欄位；寫入與上傳圖片限站長。圖片只收 PNG/JPG/WebP（不收 SVG，避免夾帶腳本），server 用 sharp 檢查實際格式並重新縮放轉檔、檔名由 server 產生；儲存時圖片網址必須是本站 R2 `images` bucket、網站設定前綴（`site_`）的檔案，不接受外部網址；公告連結只接受站內路徑（拒絕 `//`、`/\` 開頭）或 https 網址（`isSafeAnnouncementLink`），前台輸出前再檢查一次。
 - 富文本一律經 [utils/sanitizeDescriptionHtml.ts](../utils/sanitizeDescriptionHtml.ts) 前後端都清洗，`v-html` 只透過 `RichTextViewer` 輸出。
 - R2 相關 API 收到的 bucket 名稱一律經 [utils/r2Cleanup.ts](../utils/r2Cleanup.ts) 的 `resolveR2BucketName` 白名單轉換，只接受 `StorageBucket` 的兩個 bucket；不可逆的 R2 刪除只刪 server 自己判斷符合條件的檔案（見 [r2-cleanup.md](r2-cleanup.md)）。
 - 從 R2 取回檔案內容給瀏覽器的 API（`GET /api/S3/object`，浮水印補加用）限站長，只接受白名單 bucket、單層檔名（不含斜線與控制字元），只回傳圖片並禁止快取（見 [watermark.md](watermark.md)）；不要做成開放給訪客的代理。
@@ -37,7 +38,7 @@
 - 登入後跳回的 `redirect` 參數一律經 [utils/safeRedirect.ts](../utils/safeRedirect.ts) 的 `getSafeRedirectPath` 過濾，只接受站內相對路徑，避免開放式重新導向；任何地方要導向登入頁（`navigateTo` 或連結/按鈕的 `to`）一律用同檔的 `getLoginRoute` 帶上目前頁面，不要直接寫 `/login`。
 
 ## 濫用防護
-- 安全標頭設在 [nuxt.config.ts](../nuxt.config.ts) 的 `routeRules`（禁止被其他網站嵌入、站內 iframe 只允許本站與 `youtube-nocookie.com`（`frame-src`）、`nosniff`、Referrer/Permissions Policy）；新增第三方嵌入或需要相機等權限時要同步調整。
+- 安全標頭設在 [nuxt.config.ts](../nuxt.config.ts) 的 `routeRules`（禁止被其他網站嵌入、站內 iframe 只允許本站與 `www.youtube.com`（`frame-src`）、`nosniff`、Referrer/Permissions Policy）；新增第三方嵌入或需要相機等權限時要同步調整。
 - 註冊頁用前端蜂蜜罐（隱藏欄位＋太快送出）擋簡單機器人，判斷在 [utils/botTrap.ts](../utils/botTrap.ts)；疑似機器人時假裝註冊成功、不送出。
 - 一般會員能觸發的寫入只清相關的公開快取（收藏只清模型清單與該模型，[utils/publicCachePolicy.ts](../utils/publicCachePolicy.ts) 的 `getPublicCacheKeysToClear`），避免會員連續操作就讓全站快取失效。
 - 限量優惠券在確認入帳前取消（含逾期）會退回使用次數（見 [coupon.md](coupon.md)），避免被多個帳號「下單後取消」耗光；不公開的優惠碼建議至少 8 碼隨機，降低被多帳號猜中的機會。

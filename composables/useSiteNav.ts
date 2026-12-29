@@ -31,6 +31,12 @@ const MEMBER_LINKS: SiteNavItem[] = [
 // 站長後台頁面（分組）：頁首「後台」選單與後台頁面的側邊欄共用
 const OWNER_NAV_GROUPS: SiteNavGroup[] = [
   {
+    label: '網站',
+    items: [
+      { label: '網站設定', to: '/User/MyModel/SiteSettings', icon: 'i-heroicons-cog-6-tooth-solid', authority: Authority.SUPER },
+    ],
+  },
+  {
     label: '模型',
     items: [
       { label: '我的模型', to: '/User/MyModel', icon: 'i-heroicons-cube-solid', authority: Authority.SUPER },
