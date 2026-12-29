@@ -18,8 +18,11 @@ export enum ShippingMethod {
 
 export type CvsShippingMethod = ShippingMethod.SEVEN_ELEVEN | ShippingMethod.全家
 export const CVS_SHIPPING_METHODS: CvsShippingMethod[] = [ShippingMethod.SEVEN_ELEVEN, ShippingMethod.全家]
+// 全部取貨方式（後台啟用開關、條款頁的完整說明依這個順序列出）
+export const ALL_SHIPPING_METHODS: ShippingMethod[] = Object.values(ShippingMethod)
 // 運費表：超商（交貨便／店到店）依商品總額（申報價值）級距計算，賣貨便每筆固定運費；都是整筆訂單收一次
-export type ShippingFeeTable = Record<CvsShippingMethod, ShippingFeeTier[]> & { [ShippingMethod.賣貨便]: number }
+// disabledMethods：站長在後台關閉的取貨方式（結帳不提供，至少留一種啟用）；關閉的方式仍保留運費設定，重新啟用時照用
+export type ShippingFeeTable = Record<CvsShippingMethod, ShippingFeeTier[]> & { [ShippingMethod.賣貨便]: number, disabledMethods: ShippingMethod[] }
 
 // 站長還沒在後台「運費設定」存過費率時用的預設表；實際費率存在資料庫（server/utils/shippingFee.ts）
 export const DEFAULT_SHIPPING_FEE_TABLE: ShippingFeeTable = {
@@ -38,6 +41,7 @@ export const DEFAULT_SHIPPING_FEE_TABLE: ShippingFeeTable = {
         { maxAmount: null, fee: 80 },
     ],
     [ShippingMethod.賣貨便]: 60,
+    disabledMethods: [],
 }
 
 export const CVS_STORE_SEARCH_LINKS = [

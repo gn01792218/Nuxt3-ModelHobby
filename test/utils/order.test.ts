@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { DEFAULT_SHIPPING_FEE_TABLE, ShippingMethod } from '~/data/shop'
+import { ALL_SHIPPING_METHODS, DEFAULT_SHIPPING_FEE_TABLE, ShippingMethod } from '~/data/shop'
 import { OrderAction, OrderStatus, PaymentMethod } from '~/types/order'
 import {
-  MAX_ITEM_QUANTITY, MAX_ORDER_ITEMS, calculateOrderAmounts, formatOrderNo, formatOrderTime, getAllowedShippingMethods, getAvailableOrderActions, getBuyerOrderHint,
+  MAX_ITEM_QUANTITY, MAX_ORDER_ITEMS, MEETUP_PAUSED_MESSAGE, calculateOrderAmounts, formatOrderNo, formatOrderTime, getAllowedShippingMethods, getShippingMethodError, getAvailableOrderActions, getBuyerOrderHint,
   getOrderActionLabel, getPaymentDeadline, isOrderExpired, isValidOrderNo, maskName, maskPhone, needsTransfer, normalizeMobilePhone, parseCartItems,
   parseCheckoutInput, parseExtraShippingFee, parseTrackingNo, parseTransferReport, resolveOrderAction,
   getPaymentMethod, isOwnerTodoOrder, isPaymentOverdue, parseMyshipUrl,
@@ -108,8 +108,20 @@ describe('訂單金額與取貨方式', () => {
     expect(parseCheckoutInput({ ...validCheckout, coupon: { id: 'x' } }).error).toBeDefined()
   })
   it('有僅限面交的商品時只能選面交', () => {
-    expect(getAllowedShippingMethods([{ meetupOnly: false }, { meetupOnly: true }])).toEqual([ShippingMethod.面交])
-    expect(getAllowedShippingMethods([{ meetupOnly: false }])).toHaveLength(4)
+    expect(getAllowedShippingMethods([{ meetupOnly: false }, { meetupOnly: true }], ALL_SHIPPING_METHODS)).toEqual([ShippingMethod.面交])
+    expect(getAllowedShippingMethods([{ meetupOnly: false }], ALL_SHIPPING_METHODS)).toEqual(ALL_SHIPPING_METHODS)
+  })
+  it('只能選站長啟用的取貨方式，面交關閉時僅限面交的商品沒有可選的方式', () => {
+    const withoutMeetup = [ShippingMethod.SEVEN_ELEVEN, ShippingMethod.賣貨便]
+    expect(getAllowedShippingMethods([{ meetupOnly: false }], withoutMeetup)).toEqual(withoutMeetup)
+    expect(getAllowedShippingMethods([{ meetupOnly: true }], withoutMeetup)).toEqual([])
+  })
+  it('getShippingMethodError：不能選時說明原因', () => {
+    const enabled = [ShippingMethod.面交, ShippingMethod.SEVEN_ELEVEN]
+    expect(getShippingMethodError([{ meetupOnly: false }], ShippingMethod.SEVEN_ELEVEN, enabled)).toBeNull()
+    expect(getShippingMethodError([{ meetupOnly: false }], ShippingMethod.全家, enabled)).toContain('全家店到店目前暫停服務')
+    expect(getShippingMethodError([{ meetupOnly: true }], ShippingMethod.SEVEN_ELEVEN, enabled)).toContain('只能選擇面交')
+    expect(getShippingMethodError([{ meetupOnly: true }], ShippingMethod.面交, [ShippingMethod.SEVEN_ELEVEN])).toBe(MEETUP_PAUSED_MESSAGE)
   })
 })
 

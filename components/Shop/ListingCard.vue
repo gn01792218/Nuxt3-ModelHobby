@@ -5,7 +5,7 @@
                 <ModelCoverImage :model="listing.model" :src="getListingImages(listing)[0]" :finish-fallback="false" :alt="title" sizes="50vw sm:33vw lg:300px" />
                 <div class="absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-olive-950/95 to-transparent" />
                 <div v-if="listing.meetupOnly || badge.isMain || badge.minAddOnPrice !== null" class="absolute top-2 left-2 flex flex-col items-start gap-1">
-                    <span v-if="listing.meetupOnly" class="rounded-sm bg-earth-600/90 px-2 py-0.5 text-xs font-bold text-earth-50">僅限面交</span>
+                    <span v-if="listing.meetupOnly" class="rounded-sm px-2 py-0.5 text-xs font-bold" :class="meetupEnabled ? 'bg-earth-600/90 text-earth-50' : 'bg-steel-700/90 text-steel-50'">{{ meetupEnabled ? '僅限面交' : '僅限面交・面交暫停中' }}</span>
                     <!-- 加購標籤：活動只在瀏覽器端載入，SSR 不輸出 -->
                     <span v-if="badge.isMain" class="rounded-sm bg-acent-700/95 px-2 py-0.5 text-xs font-bold text-acent-50">有加購優惠</span>
                     <span v-if="badge.minAddOnPrice !== null" class="rounded-sm bg-acent-700/95 px-2 py-0.5 text-xs font-bold text-acent-50">加購價 NT$ {{ badge.minAddOnPrice.toLocaleString('en-US') }} 起</span>
@@ -38,5 +38,7 @@ const props = defineProps<{
 
 const title = computed(() => getListingTitle(props.listing))
 const available = computed(() => getListingAvailable(props.listing))
+//面交暫停時僅限面交的商品買不到，卡片上直接標出，不用點進商品頁才發現
+const { meetupEnabled } = useEnabledShippingMethods()
 const { badge } = useListingAddOnBadge(toRef(props, 'listing'))
 </script>

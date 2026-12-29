@@ -1,9 +1,12 @@
 import { describe, it, expect } from 'vitest'
-import { SHIPPING_FEE_LIMITS, getMinCvsShippingFee, getShippingFee, getShippingFeeRows, parseShippingFeeTable, parseStoredShippingFeeTable } from '@/utils/shippingFee'
+import { SHIPPING_FEE_LIMITS, getEnabledShippingMethods, getMinCvsShippingFee, getShippingFee, getShippingFeeRows, parseShippingFeeTable, parseStoredShippingFeeTable, pickCvsShippingMethods } from '@/utils/shippingFee'
 
 //級距標籤的金額用 toLocaleString 加千分位，期望值用同一個格式化算出，不寫死 ICU 輸出
 const n = (value: number) => value.toLocaleString('en-US')
-import { DEFAULT_SHIPPING_FEE_TABLE as table, ShippingMethod, type ShippingFeeTable } from '~/data/shop'
+import { ALL_SHIPPING_METHODS, DEFAULT_SHIPPING_FEE_TABLE as table, ShippingMethod, type ShippingFeeTable } from '~/data/shop'
+
+const S = ShippingMethod.SEVEN_ELEVEN
+const F = ShippingMethod.全家
 
 describe('shippingFee', () => {
   describe('getShippingFee', () => {
@@ -33,14 +36,19 @@ describe('shippingFee', () => {
     expect(getMinCvsShippingFee(table)).toBe(60)
     expect(getMinCvsShippingFee({ ...table, [ShippingMethod.全家]: [{ maxAmount: null, fee: 45 }] })).toBe(45)
   })
+  it('getMinCvsShippingFee 只看指定的超商，沒有超商時回傳 null', () => {
+    const cheapFamily = { ...table, [ShippingMethod.全家]: [{ maxAmount: null, fee: 45 }] }
+    expect(getMinCvsShippingFee(cheapFamily, [ShippingMethod.SEVEN_ELEVEN])).toBe(60)
+    expect(getMinCvsShippingFee(cheapFamily, [])).toBeNull()
+  })
 
   describe('getShippingFeeRows', () => {
     it('should merge both stores into labeled rows', () => {
       const rows = getShippingFeeRows(table)
       expect(rows).toHaveLength(5)
-      expect(rows[0]).toEqual({ label: `${n(1000)} 元以下`, sevenEleven: 60, family: 60 })
-      expect(rows[1]).toEqual({ label: `${n(1001)} ~ ${n(2000)} 元`, sevenEleven: 70, family: 70 })
-      expect(rows[4]).toEqual({ label: `${n(4001)} 元以上`, sevenEleven: 100, family: 80 })
+      expect(rows[0]).toEqual({ label: `${n(1000)} 元以下`, fees: { [S]: 60, [F]: 60 } })
+      expect(rows[1]).toEqual({ label: `${n(1001)} ~ ${n(2000)} 元`, fees: { [S]: 70, [F]: 70 } })
+      expect(rows[4]).toEqual({ label: `${n(4001)} 元以上`, fees: { [S]: 100, [F]: 80 } })
     })
 
     it('兩家級距上限不同時，依兩家所有上限切出區間', () => {
@@ -48,11 +56,17 @@ describe('shippingFee', () => {
         [ShippingMethod.SEVEN_ELEVEN]: [{ maxAmount: 1000, fee: 60 }, { maxAmount: null, fee: 80 }],
         [ShippingMethod.全家]: [{ maxAmount: 2000, fee: 65 }, { maxAmount: null, fee: 75 }],
         [ShippingMethod.賣貨便]: 38,
+        disabledMethods: [],
       }
       expect(getShippingFeeRows(custom)).toEqual([
-        { label: `${n(1000)} 元以下`, sevenEleven: 60, family: 65 },
-        { label: `${n(1001)} ~ ${n(2000)} 元`, sevenEleven: 80, family: 65 },
-        { label: `${n(2001)} 元以上`, sevenEleven: 80, family: 75 },
+        { label: `${n(1000)} 元以下`, fees: { [S]: 60, [F]: 65 } },
+        { label: `${n(1001)} ~ ${n(2000)} 元`, fees: { [S]: 80, [F]: 65 } },
+        { label: `${n(2001)} 元以上`, fees: { [S]: 80, [F]: 75 } },
+      ])
+      //只列一家時只依那一家的級距切區間
+      expect(getShippingFeeRows(custom, [F])).toEqual([
+        { label: `${n(2000)} 元以下`, fees: { [F]: 65 } },
+        { label: `${n(2001)} 元以上`, fees: { [F]: 75 } },
       ])
     })
 
@@ -61,8 +75,9 @@ describe('shippingFee', () => {
         [ShippingMethod.SEVEN_ELEVEN]: [{ maxAmount: null, fee: 60 }],
         [ShippingMethod.全家]: [{ maxAmount: null, fee: 55 }],
         [ShippingMethod.賣貨便]: 38,
+        disabledMethods: [],
       }
-      expect(getShippingFeeRows(flat)).toEqual([{ label: '不限金額', sevenEleven: 60, family: 55 }])
+      expect(getShippingFeeRows(flat)).toEqual([{ label: '不限金額', fees: { [S]: 60, [F]: 55 } }])
     })
   })
 
@@ -120,5 +135,27 @@ describe('賣貨便運費', () => {
     expect(result.data?.[ShippingMethod.賣貨便]).toBe(table[ShippingMethod.賣貨便])
     expect(parseStoredShippingFeeTable({ ...table, [ShippingMethod.賣貨便]: 45 }).data?.[ShippingMethod.賣貨便]).toBe(45)
     expect(parseStoredShippingFeeTable(null).error).toBeDefined()
+  })
+})
+
+describe('取貨方式的啟用', () => {
+  it('沒帶 disabledMethods（含資料庫舊資料）時全部啟用', () => {
+    const { disabledMethods: _disabled, ...old } = table
+    expect(parseShippingFeeTable(old).data?.disabledMethods).toEqual([])
+    expect(parseStoredShippingFeeTable(old).data?.disabledMethods).toEqual([])
+  })
+  it('關閉的方式依固定順序去重，只收既有的取貨方式', () => {
+    const parsed = parseShippingFeeTable({ ...table, disabledMethods: [ShippingMethod.賣貨便, ShippingMethod.面交, ShippingMethod.賣貨便] })
+    expect(parsed.data?.disabledMethods).toEqual([ShippingMethod.面交, ShippingMethod.賣貨便])
+    expect(parseShippingFeeTable({ ...table, disabledMethods: ['黑貓'] }).error).toContain('取貨方式')
+    expect(parseShippingFeeTable({ ...table, disabledMethods: '面交' }).error).toContain('取貨方式')
+  })
+  it('至少要啟用一種取貨方式', () => {
+    expect(parseShippingFeeTable({ ...table, disabledMethods: ALL_SHIPPING_METHODS }).error).toContain('至少要啟用一種')
+  })
+  it('getEnabledShippingMethods 排除關閉的方式，pickCvsShippingMethods 只留超商', () => {
+    const enabled = getEnabledShippingMethods({ ...table, disabledMethods: [ShippingMethod.全家] })
+    expect(enabled).toEqual([ShippingMethod.面交, ShippingMethod.SEVEN_ELEVEN, ShippingMethod.賣貨便])
+    expect(pickCvsShippingMethods(enabled)).toEqual([ShippingMethod.SEVEN_ELEVEN])
   })
 })

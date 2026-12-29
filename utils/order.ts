@@ -177,10 +177,18 @@ export function calculateOrderAmounts(lines: { unitPrice: number, quantity: numb
   return { itemsTotal, shippingFee, discount: applied, total: itemsTotal + shippingFee - applied }
 }
 
-// 購物車裡有僅限面交的商品時，整筆訂單只能選面交
-export function getAllowedShippingMethods(lines: { meetupOnly: boolean }[]): ShippingMethod[] {
-  if (lines.some(line => line.meetupOnly)) return [ShippingMethod.面交]
-  return Object.values(ShippingMethod)
+// 這筆訂單能選的取貨方式：只從站長啟用的方式（getEnabledShippingMethods）裡挑；購物車裡有僅限面交的商品時只能選面交，面交被關閉時回傳空陣列（無法結帳）
+export function getAllowedShippingMethods(lines: { meetupOnly: boolean }[], enabledMethods: ShippingMethod[]): ShippingMethod[] {
+  if (lines.some(line => line.meetupOnly)) return enabledMethods.filter(method => method === ShippingMethod.面交)
+  return enabledMethods
+}
+
+export const MEETUP_PAUSED_MESSAGE = '面交目前暫停，購物車裡僅限面交的商品暫時無法購買，請先移除後再結帳'
+// 下單時檢查選的取貨方式，不能選時回傳給買家看的原因
+export function getShippingMethodError(lines: { meetupOnly: boolean }[], method: ShippingMethod, enabledMethods: ShippingMethod[]): string | null {
+  if (getAllowedShippingMethods(lines, enabledMethods).includes(method)) return null
+  if (lines.some(line => line.meetupOnly)) return enabledMethods.includes(ShippingMethod.面交) ? '購物車裡有僅限面交的商品，只能選擇面交' : MEETUP_PAUSED_MESSAGE
+  return `${getShippingMethodLabel(method)}目前暫停服務，請回結帳頁改選其他取貨方式`
 }
 
 // 交貨便／店到店：買家在結帳填門市店號與名稱

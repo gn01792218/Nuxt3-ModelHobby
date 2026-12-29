@@ -14,6 +14,10 @@
             <p class="mb-4">{{ allUnavailable ? '購物車裡的商品目前都無法購買，看看其他商品吧。' : '購物車裡沒有可購買的商品。' }}</p>
             <UButton to="/shop" color="primary" label="去逛逛商品" />
         </div>
+        <div v-else-if="!allowedMethods.length" class="py-16 text-center text-steel-300">
+            <p class="mb-4">{{ MEETUP_PAUSED_MESSAGE }}。</p>
+            <UButton to="/shop/cart" color="primary" label="回購物車" />
+        </div>
         <form v-else class="mt-4 grid grid-cols-1 gap-6 md:grid-cols-[1fr_20rem]" novalidate @submit.prevent="submit">
             <div class="min-w-0 space-y-4">
                 <UAlert v-if="!checkoutStatus?.paymentReady && !isMyship" color="ochre" variant="subtle" icon="i-heroicons-exclamation-triangle" :description="allowedMethods.includes(ShippingMethod.賣貨便) ? '賣家尚未設定收款帳號，暫時無法匯款下單，可改選 7-11 賣貨便。' : '賣家尚未設定收款帳號，暫時無法下單，請稍後再試或聯絡賣家。'" />
@@ -82,7 +86,7 @@
                         <UIcon name="i-heroicons-chevron-down-20-solid" class="h-5 w-5 transition-transform motion-reduce:transition-none" :class="showNotice ? 'rotate-180' : ''" />
                     </button>
                     <CollapseSection :open="showNotice">
-                        <div class="pt-3 text-steel-200"><ShopOrderNotice :meetup-only="form.shippingMethod === ShippingMethod.面交" /></div>
+                        <div class="pt-3 text-steel-200"><ShopOrderNotice :methods="[form.shippingMethod]" /></div>
                     </CollapseSection>
                 </PanelCard>
             </div>
@@ -135,7 +139,7 @@ import { COUPON_NO_REFUND_NOTICE } from "~/utils/coupon"
 import { getShippingFee } from "~/utils/shippingFee"
 import {
     CVS_STORE_NAME_MAX_LENGTH, MEETUP_NOTE_MAX_LENGTH, ORDER_NOTE_MAX_LENGTH, RECEIVER_NAME_MAX_LENGTH,
-    calculateOrderAmounts, getAllowedShippingMethods, getMyshipPendingLimitMessage, getShippingMethodLabel, isCvsShipping, isMyshipShipping, isStorePickupShipping, parseCheckoutInput,
+    MEETUP_PAUSED_MESSAGE, calculateOrderAmounts, getAllowedShippingMethods, getMyshipPendingLimitMessage, getShippingMethodLabel, isCvsShipping, isMyshipShipping, isStorePickupShipping, parseCheckoutInput,
 } from "~/utils/order"
 
 // 結帳（限登入）：商品、價格與運費級距表每次進頁面都重抓最新資料，送出時 server 會再重新計算一次，金額不同就擋下
@@ -175,7 +179,8 @@ const { pricing, pricingOf, titleOf, itemsTotal } = useAddOnPricing(lines, addOn
 const { groups: addOnGroups } = useCartAddOnGroups(pricing, addOnOffers, listings)
 
 const hasMeetupOnly = computed(() => lines.value.some(line => line.listing.meetupOnly))
-const allowedMethods = computed(() => getAllowedShippingMethods(lines.value.map(line => line.listing)))
+//只提供站長啟用的取貨方式（每次進頁面重抓）；僅限面交的商品遇到面交暫停時沒有可選的方式，改顯示無法結帳
+const allowedMethods = computed(() => getAllowedShippingMethods(lines.value.map(line => line.listing), feeTable.value ? getEnabledShippingMethods(feeTable.value) : []))
 // 選項直接標出這筆訂單的運費（依目前商品金額算）與付款方式；運費表還沒載入時先不顯示金額
 function getShippingOptionFeeText(method: ShippingMethod): string {
     if (method === ShippingMethod.面交) return '免運'
@@ -199,7 +204,7 @@ const form = ref({
     agreeTerms: false,
 })
 watch(allowedMethods, (methods) => {
-    if (!methods.includes(form.value.shippingMethod)) form.value.shippingMethod = methods[0]
+    if (methods.length && !methods.includes(form.value.shippingMethod)) form.value.shippingMethod = methods[0]
 })
 const isCvs = computed(() => isCvsShipping(form.value.shippingMethod))
 const isMyship = computed(() => isMyshipShipping(form.value.shippingMethod))

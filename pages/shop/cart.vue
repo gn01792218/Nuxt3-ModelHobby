@@ -27,7 +27,7 @@
                                 </NuxtLink>
                                 <p class="text-sm text-steel-200">NT$ {{ line.listing.price.toLocaleString('en-US') }}</p>
                                 <ShopAddOnLineNote :quantity="line.quantity" :add-on-quantity="pricingOf(line.listing.id).addOnQuantity" :add-on-discount="pricingOf(line.listing.id).addOnDiscount" :add-on-title="titleOf(line.listing.id)" />
-                                <p v-if="line.listing.meetupOnly" class="text-xs text-earth-200">僅限面交（{{ SHOP_RULES.meetupCity }}）</p>
+                                <p v-if="line.listing.meetupOnly" class="text-xs" :class="meetupEnabled ? 'text-earth-200' : 'font-bold text-acent-300'">僅限面交（{{ SHOP_RULES.meetupCity }}）{{ meetupEnabled ? '' : '，面交暫停中，請先移除才能結帳' }}</p>
                                 <div class="flex items-center gap-2">
                                     <MySelect :model-value="line.quantity" :options="quantityOptions(line.available)" size="xs" class="w-24" :aria-label="`${getListingTitle(line.listing)}的數量`"
                                         @update:model-value="(value: number) => changeCart(() => setQuantity(line.listing.id, value))" />
@@ -47,10 +47,12 @@
                     <ShopAddOnRulesButton />
                 </div>
                 <p v-if="addOnStatus === 'error'" class="text-xs text-earth-200">加購優惠暫時無法載入，結帳時會重新計算。</p>
-                <p class="text-xs text-steel-300">運費於結帳時依取貨方式計算：面交免運；交貨便／店到店依商品總額{{ minCvsFeeText }}、7-11 賣貨便每筆固定{{ myshipFeeText }}，整筆訂單收一次。</p>
-                <p v-if="hasMeetupOnly" class="text-xs text-earth-200">購物車有僅限面交的商品，整筆訂單只能選面交（{{ SHOP_RULES.meetupCity }}）。</p>
-                <UButton block size="lg" color="primary" icon="i-heroicons-credit-card" :label="user ? '前往結帳' : '登入後結帳'" :to="user ? '/shop/checkout' : getLoginRoute('/shop/checkout')" />
-                <p class="text-xs text-steel-300">{{ hasMeetupOnly ? '以銀行轉帳付款' : '以銀行轉帳付款，或選 7-11 賣貨便在賣貨便線上付款' }}，賣家確認收款後才出貨或面交。</p>
+                <p class="text-xs text-steel-300">{{ shippingFeeText }}</p>
+                <p v-if="meetupBlocked" class="text-xs font-bold text-acent-300" role="alert">{{ MEETUP_PAUSED_MESSAGE }}。</p>
+                <p v-else-if="hasMeetupOnly" class="text-xs text-earth-200">購物車有僅限面交的商品，整筆訂單只能選面交（{{ SHOP_RULES.meetupCity }}）。</p>
+                <UButton v-if="meetupBlocked" block size="lg" color="gray" icon="i-heroicons-credit-card" label="前往結帳" disabled />
+                <UButton v-else block size="lg" color="primary" icon="i-heroicons-credit-card" :label="user ? '前往結帳' : '登入後結帳'" :to="user ? '/shop/checkout' : getLoginRoute('/shop/checkout')" />
+                <p v-if="!meetupBlocked" class="text-xs text-steel-300">{{ paymentText }}，賣家確認收款後才出貨或面交。</p>
             </PanelCard>
         </div>
     </main>
@@ -59,12 +61,12 @@
 <script setup lang="ts">
 import useShopAPI from "~/composables/api/useShopAPI"
 import { SHOP_RULES, ShippingMethod } from "~/data/shop"
-import { MAX_ITEM_QUANTITY } from "~/utils/order"
+import { MAX_ITEM_QUANTITY, MEETUP_PAUSED_MESSAGE } from "~/utils/order"
 import { getAddOnLostNotices } from "~/utils/addOn"
 
 const { user } = useUser()
 const { loaded, setQuantity, remove } = useCart()
-const { useListings, useShippingFeeTable, useAddOnOffers } = useShopAPI()
+const { useListings, useAddOnOffers } = useShopAPI()
 //公開商品列表（與商店頁共用同一份資料）：只含上架中且還有剩餘數量的商品，購物車裡不在列表的就是買不到了
 const { data: listings, status } = useListings()
 
@@ -91,10 +93,28 @@ function changeCart(action: () => void) {
     })
 }
 const hasMeetupOnly = computed(() => lines.value.some(line => line.listing.meetupOnly))
-const { data: feeTable } = useShippingFeeTable()
-//運費表載入失敗時只說依級距計算，不顯示起始金額
-const minCvsFeeText = computed(() => feeTable.value ? ` NT$ ${getMinCvsShippingFee(feeTable.value)} 起` : "級距")
-const myshipFeeText = computed(() => feeTable.value ? ` NT$ ${feeTable.value[ShippingMethod.賣貨便]}` : "")
+const { feeTable, enabledMethods, meetupEnabled } = useEnabledShippingMethods()
+//只列這筆訂單能選的取貨方式（站長啟用、且沒有僅限面交的商品擋住）；僅限面交的商品遇到面交暫停時無法結帳
+const allowedMethods = computed(() => getAllowedShippingMethods(lines.value.map(line => line.listing), enabledMethods.value))
+const meetupBlocked = computed(() => hasMeetupOnly.value && !meetupEnabled.value)
+//運費表載入失敗時只說依級距計算，不顯示金額
+const shippingFeeText = computed(() => {
+    const methods = allowedMethods.value
+    const cvsMethods = pickCvsShippingMethods(methods)
+    const minCvsFee = feeTable.value ? getMinCvsShippingFee(feeTable.value, cvsMethods) : null
+    const parts = [
+        methods.includes(ShippingMethod.面交) ? '面交免運' : '',
+        cvsMethods.length ? `${cvsMethods.map(method => getShippingMethodLabel(method)).join('／')}依商品總額${minCvsFee === null ? '級距' : ` NT$ ${minCvsFee} 起`}` : '',
+        methods.includes(ShippingMethod.賣貨便) ? `7-11 賣貨便每筆固定${feeTable.value ? ` NT$ ${feeTable.value[ShippingMethod.賣貨便]}` : ''}` : '',
+    ].filter(Boolean)
+    return `運費於結帳時依取貨方式計算：${parts.join('；')}${cvsMethods.length || methods.includes(ShippingMethod.賣貨便) ? '，整筆訂單收一次' : ''}。`
+})
+const paymentText = computed(() => {
+    const methods = allowedMethods.value
+    const hasMyship = methods.includes(ShippingMethod.賣貨便)
+    if (!methods.some(method => !isMyshipShipping(method))) return '在 7-11 賣貨便線上付款'
+    return hasMyship ? '以銀行轉帳付款，或選 7-11 賣貨便在賣貨便線上付款' : '以銀行轉帳付款'
+})
 
 function quantityOptions(available: number) {
     return Array.from({ length: Math.min(available, MAX_ITEM_QUANTITY) }, (_, index) => ({ label: `${index + 1} 件`, value: index + 1 }))

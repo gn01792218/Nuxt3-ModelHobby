@@ -90,7 +90,8 @@
 - 我的模型詳細頁的購買資訊卡片顯示對應的完成資訊（`getLinkedFinishInfo`、`getFinishInfoLabel`）；商品頁有對應完成照時「看這件商品的完成作品」連到展示頁的 `#finish-完成資訊id` 錨點，否則連到整個模型的完成作品。
 - 商品描述插圖的清檔沿用 `useDescriptionImageCleanup`（規則見 [finish-info-description.md](finish-info-description.md)），刪除商品時也只刪編輯器上傳的描述圖。
 - 商品沒上傳實拍照時，顯示的是模型既有的完成照/主圖（直接引用 DB 路徑），不會另外複製上傳；這些共用圖片在任何商品流程都不能刪。
-- 僅限面交（`meetupOnly`）的商品頁不顯示超商運費表，改顯示一句面交取貨說明；下單須知傳 `meetup-only` 隱藏超商寄送專用的條目（運費與分箱、超商理賠、超商取貨期限、門市資訊、運送損壞）。新增超商專用的下單須知條目時同樣加上這個判斷；條款頁維持完整內容。
+- 僅限面交（`meetupOnly`）的商品頁不顯示超商運費表，改顯示一句面交取貨說明。
+- 下單須知 `OrderNotice` 用 `methods` 傳要說明的取貨方式（商品頁傳這件商品能選的方式、結帳頁傳目前選的方式），只列這些方式相關的條目（超商寄送、賣貨便、面交、匯款各自的條目）；新增某種取貨方式專用的條目時同樣依 `methods` 判斷。條款頁不傳，維持完整內容。
 - 下單須知 [components/Shop/OrderNotice.vue](../components/Shop/OrderNotice.vue) 與運費表 [components/Shop/ShippingFeeTable.vue](../components/Shop/ShippingFeeTable.vue) 是明細頁、條款頁、結帳頁共用的唯一來源，文案裡的數字從 `SHOP_RULES` 帶入、運費表的費率取自後台運費設定（見「運費」）；運費表文字顏色沿用外層，深色頁面與彈窗都能用。
 - 服務條款內容 [components/Shop/TermsContent.vue](../components/Shop/TermsContent.vue) 由 `/terms` 與結帳頁的條款彈窗 [components/Shop/TermsModal.vue](../components/Shop/TermsModal.vue) 共用；結帳頁點「服務條款」開彈窗不離開頁面，按「我同意」會勾選同意框，彈窗裡的連結另開新分頁。
 
@@ -113,7 +114,7 @@
 - 頁首有購物車圖示（[components/MyHeader/CartButton.vue](../components/MyHeader/CartButton.vue)，件數用 `ClientOnly` 顯示），商品頁主按鈕 [components/Shop/AddToCartButton.vue](../components/Shop/AddToCartButton.vue)。
 - 頁面：`/shop/cart` 購物車（任何人）、`/shop/checkout` 結帳、`/shop/order/[orderNo]` 訂單明細、`/User/Orders` 我的訂單（限登入，見 [utils/restrictedRoutes.ts](../utils/restrictedRoutes.ts)）、`/User/MyModel/Orders` 站長訂單管理；這些頁面不給搜尋引擎收錄。訂單含個資，一律在瀏覽器端抓（[composables/api/useOrderAPI.ts](../composables/api/useOrderAPI.ts)），不走 SSR。
 - 共用計算與檢查在 [utils/order.ts](../utils/order.ts)（前端與 server 共用，有測試）：
-  - 金額用 `calculateOrderAmounts`（商品總額扣掉加購少收的金額，見 [add-on.md](add-on.md)；運費沿用 `getShippingFee`，以加購後、優惠折抵前的商品總額計算；優惠折抵另外扣，規則見 [coupon.md](coupon.md)），購物車有僅限面交的商品時 `getAllowedShippingMethods` 只回面交。
+  - 金額用 `calculateOrderAmounts`（商品總額扣掉加購少收的金額，見 [add-on.md](add-on.md)；運費沿用 `getShippingFee`，以加購後、優惠折抵前的商品總額計算；優惠折抵另外扣，規則見 [coupon.md](coupon.md)），能選的取貨方式見「取貨方式的啟用」。
   - 結帳欄位白名單用 `parseCheckoutInput`：超商必填門市店號與名稱，面交必填希望的區域／時段，手機只收台灣手機（`normalizeMobilePhone`），一律要勾同意條款；一筆最多 `MAX_ORDER_ITEMS` 種、單一商品最多 `MAX_ITEM_QUANTITY` 件。
   - 狀態流程與誰能做什麼集中在 `ORDER_ACTION_RULES`，判斷一律用 `resolveOrderAction`／`getAvailableOrderActions`，畫面依它決定顯示哪些按鈕，不要各自寫狀態判斷。
     - 超商：待付款 →（買家回報匯款）待確認入帳 →（站長確認入帳）待出貨 →（填寄件單號）已出貨 →（站長看到到店通知後按標記到店，可略過）已到店 →（買家確認收貨或站長標記）已完成。
@@ -170,9 +171,16 @@
 - 可用優惠券（開賣場時照折抵後的應付總額），不能追加運費；超商理賠、取貨期限等下單須知照常適用（`isStorePickupShipping`）。
 - 賣貨便的付款方式（只開線上付款、不開取貨付款）要站長在賣貨便開賣場時設定，本站只能提醒，無法強制。
 
+## 取貨方式的啟用
+- 站長在後台「取貨與運費設定」勾選啟用的取貨方式（至少留一種），關閉的方式存在運費表的 `disabledMethods`（跟運費級距同一筆、同一支 API），關閉後運費設定照樣保留；沒存過這個欄位時視為全部啟用，檢查用 `parseShippingFeeTable`。
+- 啟用的方式一律用 [utils/shippingFee.ts](../utils/shippingFee.ts) 的 `getEnabledShippingMethods` 取得；前台顯示（商品頁、購物車、運費表）用 [composables/useEnabledShippingMethods.ts](../composables/useEnabledShippingMethods.ts)，運費表載入失敗時當作全部啟用。
+- 一筆訂單能選的方式用 [utils/order.ts](../utils/order.ts) 的 `getAllowedShippingMethods`（從啟用的方式挑；有僅限面交的商品只能選面交，面交關閉時回空陣列）；server 下單用 `getShippingMethodError` 以最新設定再檢查一次，不能選就回 409。
+- 面交關閉時僅限面交的商品暫時不能購買：商品卡片標示「面交暫停中」、商品頁停用購買按鈕並隱藏聯絡賣家、購物車標示並停用結帳、結帳頁改顯示無法結帳（`MEETUP_PAUSED_MESSAGE`）。後台修改彈窗取消勾選面交時，顯示目前在架上（前台買得到）的僅限面交商品數，讓站長判斷影響範圍。
+- 商品頁的取貨方式、運費表、購物車的運費與付款說明只列啟用的方式；條款頁的運費表傳 `show-all` 列出全部（後台預覽同樣列出全部，並另外標示各方式的啟用狀態）。已成立的訂單不受關閉影響，照原本的流程走完。
+
 ## 運費
-- 運費表（交貨便／店到店級距、賣貨便每筆固定運費）由站長在後台「運費設定」（[pages/User/MyModel/ShippingFees.vue](../pages/User/MyModel/ShippingFees.vue)）維護，存在 `ShippingFeeSetting`（全站一筆，建表 SQL [prisma/sql/shipping-fees.sql](../prisma/sql/shipping-fees.sql)）；還沒存過時用 [data/shop.ts](../data/shop.ts) 的 `DEFAULT_SHIPPING_FEE_TABLE`，讀資料庫用 `parseStoredShippingFeeTable`（缺少的運費欄位補預設值，不讓已存的級距整份失效；之後新增運費欄位時同樣在這裡補預設）。
+- 運費表（交貨便／店到店級距、賣貨便每筆固定運費）由站長在後台「取貨與運費設定」（[pages/User/MyModel/ShippingFees.vue](../pages/User/MyModel/ShippingFees.vue)）維護，存在 `ShippingFeeSetting`（全站一筆，建表 SQL [prisma/sql/shipping-fees.sql](../prisma/sql/shipping-fees.sql)）；還沒存過時用 [data/shop.ts](../data/shop.ts) 的 `DEFAULT_SHIPPING_FEE_TABLE`，讀資料庫用 `parseStoredShippingFeeTable`（缺少的運費欄位補預設值，不讓已存的級距整份失效；之後新增運費欄位時同樣在這裡補預設）。
 - 交貨便／店到店每家 1～`SHIPPING_FEE_LIMITS.maxTiers` 個級距、最後一級以上不限，兩家級距可以不同，賣貨便為單一整數運費；檢查一律用 [utils/shippingFee.ts](../utils/shippingFee.ts) 的 `parseShippingFeeTable`（前端表單、owner API、讀資料庫共用）。
-- 計算用 `getShippingFee`（面交免運、賣貨便固定、超商依商品總額級距整筆收一次），級距表一律當參數傳入，不要在共用函式裡讀預設表；表格顯示用 `getShippingFeeRows`（兩家級距上限合併切區間），購物車的「起」用 `getMinCvsShippingFee`。
+- 計算用 `getShippingFee`（面交免運、賣貨便固定、超商依商品總額級距整筆收一次），級距表一律當參數傳入，不要在共用函式裡讀預設表；表格顯示用 `getShippingFeeRows`（指定超商的級距上限合併切區間，只傳啟用中的超商），購物車的「起」用 `getMinCvsShippingFee`（只算啟用中的超商）。
 - API：`GET /api/shop/shipping-fees` 公開、走公開快取；`PUT` 限 owner，成功後公開快取自動清除。讀取在 [server/utils/shippingFee.ts](../server/utils/shippingFee.ts)：下單與優惠試算用 `loadShippingFeeTable`／`findShippingFeeSetting` 直接讀資料庫，前台顯示用 `getPublicShippingFeeTable`。
 - 前台：運費表元件與購物車用 `useShopAPI` 的 `useShippingFeeTable`（SSR、同 key 共用，失敗不跳通知、顯示載入失敗）；結帳頁每次載入用 `getShippingFeeTable` 重抓，載入失敗不顯示表單。改價後已成立的訂單不變，結帳中的買家送出時金額不同會被 409 擋下重新確認。

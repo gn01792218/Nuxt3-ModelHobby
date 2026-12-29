@@ -9,6 +9,7 @@ import { sendOrderMails } from '@/server/utils/orderMail'
 import { findActivePaymentInfo, lockPaymentAccountsShared } from '@/server/utils/paymentAccount'
 import { applyCouponInOrder, couponListingSelect, recordCouponRedemption } from '@/server/utils/coupon'
 import { loadShippingFeeTable } from '@/server/utils/shippingFee'
+import { getEnabledShippingMethods } from '~/utils/shippingFee'
 import { loadAddOnOffers, lockUsedAddOnPromotions } from '@/server/utils/addOn'
 import { calculateAddOnPricing } from '~/utils/addOn'
 import { getDiscountedUnitPrice, toCouponLine } from '~/utils/coupon'
@@ -21,7 +22,7 @@ import { OrderMailEvent } from '~/utils/orderMail'
 import { purchaseInfoExtraCostsInclude } from '@/server/utils/purchaseInfoExtraCost'
 import { canMergePurchaseInfos } from '~/utils/purchaseInfoMerge'
 import {
-    MAX_PENDING_ORDERS, MEETUP_PLACE_MAX_LENGTH, ORDER_ACTION_RULES, ORDER_TEXT_MAX_LENGTH, calculateOrderAmounts, cleanOrderText, formatOrderNo, getAllowedShippingMethods,
+    MAX_PENDING_ORDERS, MEETUP_PLACE_MAX_LENGTH, ORDER_ACTION_RULES, ORDER_TEXT_MAX_LENGTH, calculateOrderAmounts, cleanOrderText, formatOrderNo, getAllowedShippingMethods, getShippingMethodError,
     getMyshipLinkDeadline, getMyshipPendingLimitMessage, getPendingLimitMessage, MAX_PENDING_MYSHIP_ORDERS, getPaymentDeadline, getPaymentMethod, isMyshipShipping, parseMyshipUrl, isOrderAction, isOrderOpen, isValidOrderNo, needsTransfer, parseExtraShippingFee, parseTrackingNo, parseTransferReport, releasesReservation, resolveOrderAction,
     type CheckoutInput,
 } from '~/utils/order'
@@ -218,16 +219,17 @@ export async function createOrder(user: { id: string, email?: string | null }, i
             now,
         )
         const lines = baseLines.map((line, index) => ({ ...line, addOn: addOnPricing.lines[index], addOnDiscount: addOnPricing.lines[index].addOnDiscount }))
-        const allowedMethods = getAllowedShippingMethods(lines)
-        if (!allowedMethods.includes(input.shippingMethod)) {
-            throw createError({ statusCode: 400, message: '購物車裡有僅限面交的商品，只能選擇面交' })
-        }
+        //取貨方式以最新的後台設定為準：站長關閉的方式、或僅限面交的商品遇到面交暫停都不能下單
+        const feeTable = await loadShippingFeeTable(tx)
+        const enabledMethods = getEnabledShippingMethods(feeTable)
+        const shippingMethodError = getShippingMethodError(lines, input.shippingMethod, enabledMethods)
+        if (shippingMethodError) throw createError({ statusCode: 409, message: shippingMethodError })
+        const allowedMethods = getAllowedShippingMethods(lines, enabledMethods)
         //匯款才需要收款帳號；賣貨便在賣貨便付款（能選賣貨便時才提示改選）
         if (paymentMethod === PaymentMethod.匯款 && !isPaymentInfoConfigured(paymentInfo)) {
             const hint = allowedMethods.includes(ShippingMethod.賣貨便) ? '，可改選 7-11 賣貨便' : '，請稍後再試或聯絡賣家'
             throw createError({ statusCode: 409, message: `賣家尚未設定收款帳號，暫時無法匯款下單${hint}` })
         }
-        const feeTable = await loadShippingFeeTable(tx)
         const { shippingFee } = calculateOrderAmounts(lines, input.shippingMethod, feeTable)
         const couponLines = lines.map(({ listing, quantity, addOnDiscount }) => toCouponLine(listing, quantity, addOnDiscount))
         const applied = input.coupon ? await applyCouponInOrder(tx, user.id, input.coupon, couponLines, shippingFee) : null

@@ -1,4 +1,4 @@
-import { CVS_SHIPPING_METHODS, DEFAULT_SHIPPING_FEE_TABLE, ShippingMethod, type ShippingFeeTable } from "~/data/shop"
+import { ALL_SHIPPING_METHODS, CVS_SHIPPING_METHODS, DEFAULT_SHIPPING_FEE_TABLE, ShippingMethod, type CvsShippingMethod, type ShippingFeeTable } from "~/data/shop"
 import type { ShippingFeeTier } from "~/types/shop"
 import type { InputResult } from "./modelInput"
 
@@ -18,14 +18,25 @@ export function getShippingFee(method: ShippingMethod, itemsTotal: number, table
   return tier?.fee ?? tiers[tiers.length - 1].fee
 }
 
-// 超商（交貨便／店到店）運費最低多少（購物車的「NT$ xx 起」），不含賣貨便的固定運費
-export function getMinCvsShippingFee(table: ShippingFeeTable): number {
-  return Math.min(...CVS_SHIPPING_METHODS.flatMap(method => table[method].map(tier => tier.fee)))
+// 站長啟用的取貨方式（依 ALL_SHIPPING_METHODS 的順序）；結帳、商品頁、購物車一律從這裡取，不要直接讀 disabledMethods
+export function getEnabledShippingMethods(table: ShippingFeeTable): ShippingMethod[] {
+  return ALL_SHIPPING_METHODS.filter(method => !table.disabledMethods.includes(method))
 }
 
-// 運費說明表格用：兩家超商的級距上限合併成一列一個區間（兩家級距不同時，區間會切得比較細）
-export function getShippingFeeRows(table: ShippingFeeTable) {
-  const bounds = [...new Set(CVS_SHIPPING_METHODS.flatMap(method => table[method].map(tier => tier.maxAmount)).filter((max): max is number => max !== null))]
+// 從取貨方式清單挑出交貨便／店到店（運費表的欄位）
+export function pickCvsShippingMethods(methods: ShippingMethod[]): CvsShippingMethod[] {
+  return CVS_SHIPPING_METHODS.filter(method => methods.includes(method))
+}
+
+// 指定超商（交貨便／店到店）的運費最低多少（購物車的「NT$ xx 起」），不含賣貨便的固定運費；沒有指定任何超商時回傳 null
+export function getMinCvsShippingFee(table: ShippingFeeTable, methods: CvsShippingMethod[] = CVS_SHIPPING_METHODS): number | null {
+  if (!methods.length) return null
+  return Math.min(...methods.flatMap(method => table[method].map(tier => tier.fee)))
+}
+
+// 運費說明表格用：指定超商的級距上限合併成一列一個區間（兩家級距不同時，區間會切得比較細），fees 只含指定的超商
+export function getShippingFeeRows(table: ShippingFeeTable, methods: CvsShippingMethod[] = CVS_SHIPPING_METHODS) {
+  const bounds = [...new Set(methods.flatMap(method => table[method].map(tier => tier.maxAmount)).filter((max): max is number => max !== null))]
     .sort((a, b) => a - b)
   const maxAmounts: (number | null)[] = [...bounds, null]
   return maxAmounts.map((maxAmount, index) => {
@@ -34,8 +45,7 @@ export function getShippingFeeRows(table: ShippingFeeTable) {
     const sample = maxAmount ?? (prevMax ?? 0) + 1
     return {
       label: formatTierLabel(prevMax, maxAmount),
-      sevenEleven: getShippingFee(ShippingMethod.SEVEN_ELEVEN, sample, table),
-      family: getShippingFee(ShippingMethod.全家, sample, table),
+      fees: Object.fromEntries(methods.map(method => [method, getShippingFee(method, sample, table)])) as Partial<Record<CvsShippingMethod, number>>,
     }
   })
 }
@@ -47,6 +57,7 @@ function formatTierLabel(prevMax: number | null, maxAmount: number | null): stri
 }
 
 // 檢查並整理站長送出（或資料庫存的）運費表：超商每家 1～maxTiers 個級距，最後一級不設上限（以上不限），其餘上限為正整數且由小到大；運費（含賣貨便）為 0～maxFee 的整數
+// 關閉的取貨方式（disabledMethods）只收既有的方式、去重，至少要留一種啟用；沒帶時（含資料庫裡的舊資料）視為全部啟用
 export function parseShippingFeeTable(raw: unknown): InputResult<ShippingFeeTable> {
   if (!raw || typeof raw !== 'object') return { error: '運費表格式不正確' }
   const source = raw as Record<string, unknown>
@@ -59,7 +70,18 @@ export function parseShippingFeeTable(raw: unknown): InputResult<ShippingFeeTabl
   const myshipFee = source[ShippingMethod.賣貨便]
   if (!isValidFee(myshipFee)) return { error: `7-11 賣貨便的運費要是 0～${SHIPPING_FEE_LIMITS.maxFee} 的整數` }
   table[ShippingMethod.賣貨便] = myshipFee
+  const disabled = parseDisabledMethods(source.disabledMethods)
+  if (disabled.error !== undefined) return disabled
+  table.disabledMethods = disabled.data
   return { data: table }
+}
+
+function parseDisabledMethods(raw: unknown): InputResult<ShippingMethod[]> {
+  if (raw === undefined || raw === null) return { data: [] }
+  if (!Array.isArray(raw) || raw.some(method => !ALL_SHIPPING_METHODS.includes(method))) return { error: '取貨方式的啟用設定不正確' }
+  const disabled = ALL_SHIPPING_METHODS.filter(method => raw.includes(method))
+  if (disabled.length === ALL_SHIPPING_METHODS.length) return { error: '至少要啟用一種取貨方式' }
+  return { data: disabled }
 }
 
 // 讀資料庫存的運費表：新增賣貨便之前存的資料沒有賣貨便運費，補上預設值再檢查，不讓已設定的超商級距整份失效

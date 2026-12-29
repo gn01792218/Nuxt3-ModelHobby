@@ -44,7 +44,7 @@ const OWNER_NAV_GROUPS: SiteNavGroup[] = [
       { label: '訂單管理', to: '/User/MyModel/Orders', icon: 'i-heroicons-clipboard-document-list-solid', authority: Authority.SUPER },
       { label: '優惠券管理', to: '/User/MyModel/Coupons', icon: 'i-heroicons-ticket-solid', authority: Authority.SUPER },
       { label: '加購活動', to: '/User/MyModel/AddOns', icon: 'i-heroicons-gift-solid', authority: Authority.SUPER },
-      { label: '運費設定', to: '/User/MyModel/ShippingFees', icon: 'i-heroicons-truck-solid', authority: Authority.SUPER },
+      { label: '取貨與運費設定', to: '/User/MyModel/ShippingFees', icon: 'i-heroicons-truck-solid', authority: Authority.SUPER },
       { label: '浮水印設定', to: '/User/MyModel/Watermark', icon: 'i-heroicons-sparkles-solid', authority: Authority.SUPER },
     ],
   },

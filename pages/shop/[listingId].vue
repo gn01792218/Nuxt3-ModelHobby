@@ -38,11 +38,19 @@
                     </template>
                     <dt class="text-steel-400">取貨方式</dt>
                     <dd class="text-steel-100">
-                        <span v-if="listing.meetupOnly" class="rounded-sm bg-earth-600 px-2 py-0.5 text-xs font-bold text-earth-50">僅限面交（{{ SHOP_RULES.meetupCity }}）</span>
-                        <span v-else>面交（{{ SHOP_RULES.meetupCity }}）、7-11、全家</span>
+                        <template v-if="listing.meetupOnly">
+                            <span class="rounded-sm bg-earth-600 px-2 py-0.5 text-xs font-bold text-earth-50">僅限面交（{{ SHOP_RULES.meetupCity }}）</span>
+                            <span v-if="meetupPaused" class="ml-2 text-acent-300">面交暫停中</span>
+                        </template>
+                        <span v-else>{{ allowedMethods.map(getShippingMethodLabel).join('、') }}</span>
                     </dd>
                 </dl>
                 <UButton v-if="available <= 0" block size="lg" color="gray" disabled label="已售完" />
+                <!-- 僅限面交的商品在站長關閉面交時暫時不能購買（也不提供聯絡賣家面交） -->
+                <div v-else-if="meetupPaused" class="space-y-2">
+                    <UButton block size="lg" color="gray" disabled label="面交暫停中，暫時無法購買" />
+                    <p class="text-xs text-steel-300">此商品僅限面交，賣家目前暫停面交，恢復後即可購買。</p>
+                </div>
                 <template v-else>
                     <ShopAddToCartButton :listing="listing" :add-on-groups="addOnGroups" />
                     <ShopContactBuyButton v-if="listing.hasContactInfo" :listing="listing" />
@@ -72,13 +80,14 @@
             <template v-if="listing.meetupOnly">
                 <h2 class="mb-3 text-lg font-bold text-steel-100">取貨說明</h2>
                 <p class="text-sm leading-relaxed">此商品僅限面交（{{ SHOP_RULES.meetupCity }}），免運費，時間地點與賣家另外約定。</p>
+                <p v-if="meetupPaused" class="mt-1 text-sm font-bold text-acent-300">賣家目前暫停面交，恢復後才能購買。</p>
             </template>
             <template v-else>
                 <h2 class="mb-3 text-lg font-bold text-steel-100">運費說明</h2>
                 <ShopShippingFeeTable />
             </template>
             <h2 class="mb-3 mt-6 text-lg font-bold text-steel-100">下單須知</h2>
-            <ShopOrderNotice :meetup-only="listing.meetupOnly" />
+            <ShopOrderNotice :methods="noticeMethods" />
             <h2 class="mb-3 mt-6 text-lg font-bold text-steel-100">交易安全與防詐</h2>
             <ShopAntiFraudNotice />
         </section>
@@ -112,7 +121,7 @@
 <script setup lang="ts">
 import useShopAPI from "~/composables/api/useShopAPI"
 import { useMyModelStore } from "~/store/useMyModelStore"
-import { SHOP_RULES } from "~/data/shop"
+import { SHOP_RULES, ShippingMethod } from "~/data/shop"
 import type { Model } from "~/types/model"
 import type { ListingCategoryField } from "~/utils/relatedListings"
 
@@ -133,6 +142,12 @@ const { groups: addOnGroups } = useAddOnGroups(listing, allListings)
 const { hints: addOnHints } = useAddOnItemHints(listing, allListings)
 
 const title = computed(() => listing.value ? getListingTitle(listing.value) : '')
+// 取貨方式只列站長啟用的；僅限面交的商品在面交關閉時暫時不能購買
+const { enabledMethods } = useEnabledShippingMethods()
+const allowedMethods = computed(() => listing.value ? getAllowedShippingMethods([listing.value], enabledMethods.value) : [])
+const meetupPaused = computed(() => !!listing.value?.meetupOnly && !allowedMethods.value.length)
+//面交暫停時下單須知仍列面交相關條目，讓買家知道恢復後的交易方式
+const noticeMethods = computed(() => meetupPaused.value ? [ShippingMethod.面交] : allowedMethods.value)
 const available = computed(() => listing.value ? getListingAvailable(listing.value) : 0)
 // 收藏商品＝收藏對應的模型：商品 API 的 model 不帶收藏，改用 store 全部模型中同 id 的模型（toggleFavorite 也是更新 store）
 const { allModelList } = storeToRefs(useMyModelStore())
