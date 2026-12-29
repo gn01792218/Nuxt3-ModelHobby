@@ -16,6 +16,7 @@ export interface SiteNavGroup {
 const MAIN_NAVS: SiteNavItem[] = [
   { label: '首頁', to: '/', icon: 'i-heroicons-home-solid', authority: Authority.All },
   { label: '商店', to: '/shop', icon: 'i-heroicons-shopping-bag-solid', authority: Authority.All },
+  { label: '作者', to: '/creator', icon: 'i-heroicons-paint-brush-solid', authority: Authority.All },
 ]
 
 // 頁首右側的購物車按鈕（未登入也看得到，元件是 components/MyHeader/CartButton.vue）
@@ -34,6 +35,7 @@ const OWNER_NAV_GROUPS: SiteNavGroup[] = [
     label: '網站',
     items: [
       { label: '網站設定', to: '/User/MyModel/SiteSettings', icon: 'i-heroicons-cog-6-tooth-solid', authority: Authority.SUPER },
+      { label: '頻道設定', to: '/User/MyModel/Creators', icon: 'i-heroicons-paint-brush-solid', authority: Authority.SUPER },
     ],
   },
   {

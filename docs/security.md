@@ -30,6 +30,7 @@
   - 新增模型的擁有者（`userId`）取登入者，不信任前端傳的值。
 - YouTube 影片只存影片 ID（[utils/youtube.ts](../utils/youtube.ts) 驗證格式），不接受使用者貼的網址或 iframe 語法直接輸出；播放器用 `youtube.com/embed`、點擊後才載入（訪客按播放前不會載入任何 YouTube 內容），iframe 加 `sandbox`（見 [video.md](video.md)）。
 - 網站設定（[docs/site-settings.md](site-settings.md)）全部是公開資料，公開讀取只回 `toSiteSettings` 明確挑的欄位；寫入與上傳圖片限站長。圖片只收 PNG/JPG/WebP（不收 SVG，避免夾帶腳本），server 用 sharp 檢查實際格式並重新縮放轉檔、檔名由 server 產生；儲存時圖片網址必須是本站 R2 `images` bucket、網站設定前綴（`site_`）的檔案，不接受外部網址；公告連結只接受站內路徑（拒絕 `//`、`/\` 開頭）或 https 網址（`isSafeAnnouncementLink`），前台輸出前再檢查一次。
+- 作者頻道（[docs/creators.md](creators.md)）全部是公開資料，公開讀取只回 `toCreator`／`toCreatorSummary` 明確挑的欄位；寫入與上傳圖片限站長，圖片檢查與網站設定相同（頻道前綴 `creator_`）；簡介前後端經 `sanitizeDescriptionHtml` 清洗；社群連結只接受 https，指定平台要是該平台網域，不接受帶帳密的網址；前台連結加 `rel="noopener noreferrer nofollow"`；代稱限小寫英數字與 `-`，格式不對不查資料庫。
 - 富文本一律經 [utils/sanitizeDescriptionHtml.ts](../utils/sanitizeDescriptionHtml.ts) 前後端都清洗，`v-html` 只透過 `RichTextViewer` 輸出。
 - R2 相關 API 收到的 bucket 名稱一律經 [utils/r2Cleanup.ts](../utils/r2Cleanup.ts) 的 `resolveR2BucketName` 白名單轉換，只接受 `StorageBucket` 的兩個 bucket；不可逆的 R2 刪除只刪 server 自己判斷符合條件的檔案（見 [r2-cleanup.md](r2-cleanup.md)）。
 - 從 R2 取回檔案內容給瀏覽器的 API（`GET /api/S3/object`，浮水印補加用）限站長，只接受白名單 bucket、單層檔名（不含斜線與控制字元），只回傳圖片並禁止快取（見 [watermark.md](watermark.md)）；不要做成開放給訪客的代理。

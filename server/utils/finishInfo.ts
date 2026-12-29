@@ -3,6 +3,8 @@ import { prisma } from '@/server/utils/prisma'
 import { sanitizeDescriptionHtml } from '~/utils/sanitizeDescriptionHtml'
 import { parsePositiveInt } from '~/utils/parsePositiveInt'
 import { toYouTubeVideoIds } from '~/utils/youtube'
+import { parseFinishInfoAuthor } from '~/utils/creator'
+import { requireValidInput } from '@/server/utils/requireValidInput'
 
 const toStringArray = (value: unknown) => Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []
 
@@ -14,9 +16,10 @@ function parsePurchaseInfoIds(value: unknown): number[] | undefined {
     return [...new Set(ids as number[])]
 }
 
-// 完成資訊新增/修改的欄位白名單：只接受這些欄位，前端送的 modelId、id 等一律忽略；描述 HTML 清洗
+// 完成資訊新增/修改的欄位白名單：只接受這些欄位，前端送的 modelId、id 等一律忽略；描述 HTML 清洗；作者頻道是否存在由 assertCreatorExists 檢查
 // purchaseInfoIds 不是完成資訊本身的欄位，另外回傳，由 syncFinishInfoPurchaseInfos 寫到購買紀錄上
 export function parseFinishInfoBody(body: any) {
+    const author = requireValidInput(parseFinishInfoAuthor(body))
     return {
         data: {
             title: typeof body?.title === 'string' ? body.title : null,
@@ -25,6 +28,8 @@ export function parseFinishInfoBody(body: any) {
             process_imgs: toStringArray(body?.process_imgs),
             gallery: toStringArray(body?.gallery),
             videos: toYouTubeVideoIds(body?.videos),
+            creatorId: author.creatorId,
+            authorName: author.authorName,
         },
         purchaseInfoIds: parsePurchaseInfoIds(body?.purchaseInfoIds),
     }

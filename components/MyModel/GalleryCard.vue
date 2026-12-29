@@ -15,7 +15,8 @@
         <div class="flex flex-1 flex-col p-2 sm:p-3">
             <TruncateText class="text-sm sm:text-base font-black uppercase tracking-wide text-olive-50" :text="getModelDisplayName(model)" />
             <ModelTagChips class="mt-2" :model="model" />
-            <p class="mt-2 text-xs text-olive-300">作者：{{ authorName }}</p>
+            <!-- 作者跟封面照一樣取第一筆完成作品 -->
+            <AuthorLinks class="mt-2 text-xs text-olive-300" :authors="coverAuthor ? [coverAuthor] : []" />
             <!-- 這款模型有上架中的商品時，直接前往商品頁（多件時最低價那件）；阻止冒泡，避免同時觸發卡片的前往展示頁 -->
             <!-- 有外部平台比價時，按鈕上方顯示劃掉的平台售價與省下金額 -->
             <div v-if="saleListing" class="mt-auto space-y-1 pt-2">
@@ -42,7 +43,8 @@ const props = defineProps<{
 }>()
 
 const { navergateToGallery } = useMyModel()
-const { authorName } = useModelAuthor()
+const { modelCoverAuthor } = useCreators()
+const coverAuthor = computed(() => modelCoverAuthor(props.model))
 const { getSaleListing } = useSaleListings()
 const saleListing = computed(() => getSaleListing(props.model.id))
 

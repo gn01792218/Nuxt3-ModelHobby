@@ -3,7 +3,7 @@
     <nav aria-label="主選單">
         <ul class="flex items-center gap-1">
             <li v-for="nav in mainNavs" :key="nav.to">
-                <NavPillLink :item="nav" :active="isActive(nav.to)" />
+                <NavPillLink :item="nav" :active="isActive(nav.to)" dense />
             </li>
         </ul>
     </nav>

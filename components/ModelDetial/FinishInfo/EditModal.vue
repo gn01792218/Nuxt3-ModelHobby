@@ -19,6 +19,7 @@
             <MyFormGroup label="完成日期">
                 <DateField v-model="form.finished_date" label="完成日期" />
             </MyFormGroup>
+            <ModelDetialFinishInfoAuthorField v-model:creator-id="form.creatorId" v-model:author-name="form.authorName" />
             <MyFormGroup label="描述" class="sm:col-span-full">
                 <RichTextEditor v-model="form.description" :model-id="modelId" @image-uploaded="onDescriptionImageUploaded" />
             </MyFormGroup>
@@ -61,7 +62,7 @@ const { setLoadingState } = useMyModelStore()
 const { addMyModelFinishInfo, updateMyModelFinishInfo } = useMyModelsAPI()
 const { sendToast } = useMyToast()
 
-type FinishInfoForm = { title: string, description: string, finished_date: Date | null, videos: string[] }
+type FinishInfoForm = { title: string, description: string, finished_date: Date | null, videos: string[], creatorId: number | null, authorName: string | null }
 function buildForm(): FinishInfoForm {
     const { source } = props
     return {
@@ -69,6 +70,8 @@ function buildForm(): FinishInfoForm {
         description: source?.description ?? '',
         finished_date: source?.finished_date ?? null,
         videos: [...(source?.videos ?? [])],
+        creatorId: source?.creatorId ?? null,
+        authorName: source?.authorName ?? null,
     }
 }
 const form = ref(buildForm())

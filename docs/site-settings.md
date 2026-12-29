@@ -17,10 +17,10 @@
 ## 後台
 - 頁面 [pages/User/MyModel/SiteSettings.vue](../pages/User/MyModel/SiteSettings.vue)（後台選單「網站」分組），三張卡片各自開編輯彈窗（`components/SiteSettings/`）：網站名稱、簡稱與 Logo、搜尋與分享（描述、分享預覽圖、分頁圖示）、全站公告；公告卡片上有開關可直接開關，沒有內容時改開編輯彈窗。
 - 彈窗共用 [composables/useSiteSettingsForm.ts](../composables/useSiteSettingsForm.ts)：打開時讀最新設定、只改這個彈窗的欄位再整筆送出；選的圖片按儲存才上傳，儲存失敗刪掉剛上傳的圖。
-- 圖片欄位用 [components/SiteSettings/ImageField.vue](../components/SiteSettings/ImageField.vue)：前端先擋格式，超過 2MB 自動壓縮；預覽照實際效果顯示（Logo 放在頁首底色上、分享預覽圖照裁切比例）。
+- 圖片欄位用共用元件 [components/ImageUploadField.vue](../components/ImageUploadField.vue)（作者頻道也用）：前端先擋格式，超過 2MB 自動壓縮；預覽照實際效果顯示（Logo 放在頁首底色上、分享預覽圖照裁切比例）。
 
 ## API 與圖片
 - `GET /api/site-settings` 公開，走公開快取（key `site-settings`）；`PUT /api/site-settings` 限站長，成功後只清這個 key（[utils/publicCachePolicy.ts](../utils/publicCachePolicy.ts)）。
-- `POST /api/site-settings/image`（限站長）上傳：只收 PNG/JPG/WebP，server 用 sharp 檢查實際格式並依用途重新輸出（`SITE_IMAGE_SPECS`：Logo 256px WebP、分頁圖示 192×192 PNG、分享預覽圖裁成 1200×630 JPG），檔名 `site_<用途>_...` 由 server 產生，存到 `images` bucket。
+- `POST /api/site-settings/image`（限站長）上傳：只收 PNG/JPG/WebP，server 用 sharp 檢查實際格式並依用途重新輸出（共用 [server/utils/managedImage.ts](../server/utils/managedImage.ts)，上傳限制在 [utils/managedImage.ts](../utils/managedImage.ts)；`SITE_IMAGE_SPECS`：Logo 256px WebP、分頁圖示 192×192 PNG、分享預覽圖裁成 1200×630 JPG），檔名 `site_<用途>_...` 由 server 產生，存到 `images` bucket。
 - 儲存時圖片網址必須是本站 R2 `images` bucket、對應用途前綴的單層檔名（[server/utils/siteSetting.ts](../server/utils/siteSetting.ts)）；換掉或移除的舊圖在儲存成功後由 server 刪除（`getReplacedSiteImageUrls`）。`DELETE /api/site-settings/image`（限站長）只用來清儲存失敗而沒用到的圖，目前設定正在用的圖不刪。
 - 三個圖片欄位都列入 R2 廢圖清理的引用來源（[r2-cleanup.md](r2-cleanup.md)）。

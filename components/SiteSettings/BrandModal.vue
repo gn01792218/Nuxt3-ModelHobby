@@ -38,7 +38,7 @@
                 <p class="text-xs text-steel-600 dark:text-steel-300 sm:col-span-full">每欄最多 {{ SITE_HEADER_TEXT_MAX_LENGTH }} 個字；文字太長在手機上會擠到會員按鈕，請看上方預覽確認。</p>
             </FormSection>
             <FormSection title="Logo" :columns="1">
-                <SiteSettingsImageField kind="logo" :src="imageSrc('logo')" empty-text="預設圖示" :disabled="submitting" @select="file => setImage('logo', file)" @remove="removeImage('logo')" />
+                <ImageUploadField :spec="SITE_IMAGE_SPECS.logo" preview-class="h-16 w-16 rounded-lg bg-main" empty-class="text-main-100" :src="imageSrc('logo')" empty-text="預設圖示" :disabled="submitting" @select="file => setImage('logo', file)" @remove="removeImage('logo')" />
             </FormSection>
         </template>
         <p v-else-if="!loadFailed" class="py-6 text-center text-sm text-steel-600 dark:text-steel-300" role="status">載入中…</p>
@@ -46,7 +46,7 @@
 </template>
 
 <script setup lang="ts">
-import { DEFAULT_SITE_SETTINGS, SITE_HEADER_TEXT_MAX_LENGTH, SITE_NAME_MAX_LENGTH, SITE_SHORT_NAME_MAX_LENGTH } from '~/utils/siteSetting'
+import { DEFAULT_SITE_SETTINGS, SITE_IMAGE_SPECS, SITE_HEADER_TEXT_MAX_LENGTH, SITE_NAME_MAX_LENGTH, SITE_SHORT_NAME_MAX_LENGTH } from '~/utils/siteSetting'
 
 // 網站設定：網站名稱、頁首主標／重點文字／副標、Logo
 const isOpen = defineModel<boolean>({ default: false })

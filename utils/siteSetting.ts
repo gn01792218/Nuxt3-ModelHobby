@@ -1,5 +1,5 @@
 import type { InputResult } from './modelInput'
-import { getR2FileName } from './watermark'
+import { isManagedImageUrl, MANAGED_IMAGE_URL_MAX_LENGTH, type ManagedImageSpec } from './managedImage'
 
 // 網站設定（後台「網站設定」）：欄位、預設值與檢查集中在這裡，前端表單與 server 共用
 
@@ -36,15 +36,8 @@ export const SITE_HEADER_TEXT_MAX_LENGTH = 12 //頁首在 320px 寬的手機上�
 export const SITE_DESCRIPTION_MAX_LENGTH = 200
 export const ANNOUNCEMENT_TEXT_MAX_LENGTH = 100
 export const ANNOUNCEMENT_LINK_MAX_LENGTH = 300
-const IMAGE_URL_MAX_LENGTH = 500
-
-// 上傳圖片的限制：只收點陣圖（SVG 可夾帶腳本），server 會依用途重新縮放、轉檔
-export const SITE_IMAGE_ACCEPT = 'image/png,image/jpeg,image/webp'
-export const SITE_IMAGE_MAX_BYTES = 2 * 1024 * 1024
-export const SITE_IMAGE_MIME_TYPES = ['image/png', 'image/jpeg', 'image/webp']
-
-// 各用途的圖片處理方式（server 用 sharp 重新輸出）與後台顯示的建議尺寸
-export const SITE_IMAGE_SPECS: Record<SiteImageKind, { label: string, hint: string, width: number, height: number, fit: 'inside' | 'contain' | 'cover', format: 'webp' | 'png' | 'jpeg' }> = {
+// 各用途的圖片處理方式（server 用 sharp 重新輸出，上傳限制見 utils/managedImage.ts）與後台顯示的建議尺寸
+export const SITE_IMAGE_SPECS: Record<SiteImageKind, ManagedImageSpec> = {
   logo: { label: '網站 Logo', hint: '顯示在頁首站名左邊，建議正方形、透明底，至少 256×256', width: 256, height: 256, fit: 'inside', format: 'webp' },
   favicon: { label: '分頁圖示', hint: '瀏覽器分頁與手機主畫面捷徑的小圖示，建議正方形，至少 192×192', width: 192, height: 192, fit: 'contain', format: 'png' },
   og: { label: '分享預覽圖', hint: '分享到 LINE、Facebook 時顯示，會裁成 1200×630（橫式 1.91:1）', width: 1200, height: 630, fit: 'cover', format: 'jpeg' },
@@ -81,7 +74,7 @@ export function getSiteImageFilePrefix(kind: SiteImageKind): string {
 
 // 只接受網站設定自己上傳的圖（檔名前綴）；server 另外檢查網址開頭是本站的 R2
 export function isSiteImageUrl(kind: SiteImageKind, url: string): boolean {
-  return /^https:\/\//.test(url) && (getR2FileName(url) ?? '').startsWith(getSiteImageFilePrefix(kind))
+  return isManagedImageUrl(getSiteImageFilePrefix(kind), url)
 }
 
 // 公告連結：站內路徑（/ 開頭，不能是 // 或 /\ 這種會被當成其他網站的寫法）或 https 網址
@@ -132,7 +125,7 @@ function readLine(value: unknown, label: string, maxLength: number, required: bo
 
 function readImageUrl(value: unknown, kind: SiteImageKind): InputResult<string> {
   if (value === undefined || value === null || value === '') return { data: '' }
-  if (typeof value !== 'string' || value.length > IMAGE_URL_MAX_LENGTH || !isSiteImageUrl(kind, value)) return { error: `${SITE_IMAGE_SPECS[kind].label}網址不正確` }
+  if (typeof value !== 'string' || value.length > MANAGED_IMAGE_URL_MAX_LENGTH || !isSiteImageUrl(kind, value)) return { error: `${SITE_IMAGE_SPECS[kind].label}網址不正確` }
   return { data: value }
 }
 

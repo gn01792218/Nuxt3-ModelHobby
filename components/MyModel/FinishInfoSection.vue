@@ -5,10 +5,11 @@
         class="scroll-mt-28 rounded-2xl bg-steel-900/60 p-3 ring-1 ring-steel-500/30 sm:p-5"
         :aria-labelledby="hasTitle ? `finish-title-${finishInfo.id}` : undefined"
     >
-        <div v-if="hasTitle || finishInfo.finished_date" class="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1">
+        <div v-if="hasTitle || finishInfo.finished_date || author" class="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1">
             <h2 v-if="hasTitle" :id="`finish-title-${finishInfo.id}`" class="text-lg font-bold text-steel-50">
                 {{ finishInfo.title }}
             </h2>
+            <AuthorLinks v-if="author" class="text-xs text-steel-300" :authors="[author]" />
             <p v-if="finishInfo.finished_date" class="ml-auto text-xs text-steel-300">
                 完成於 {{ formateDateYYYYMM(finishInfo.finished_date, '-') }}
             </p>
@@ -26,10 +27,13 @@
 
 <script setup lang="ts">
 import type { ModelFinishInfo } from '~/types/finishInfo'
+import type { ResolvedAuthor } from '~/utils/creator'
 
-// 展示頁的單一塗裝卡片：標題列（標題、完成日期）＋描述＋照片與影片，上下排列；沒有描述時只顯示照片
+// 展示頁的單一塗裝卡片：標題列（標題、作者、完成日期）＋描述＋照片與影片，上下排列；沒有描述時只顯示照片
+// author 有值才顯示作者（模型的作者不只一位時由展示頁傳入）
 const props = defineProps<{
     finishInfo: Pick<ModelFinishInfo, 'id' | 'title' | 'description' | 'gallery' | 'videos' | 'finished_date'>
+    author?: ResolvedAuthor | null
 }>()
 
 const { formateDateYYYYMM } = useDate()

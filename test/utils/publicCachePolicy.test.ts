@@ -36,6 +36,14 @@ describe('isPublicDataWrite', () => {
   })
 })
 
+describe('作者頻道', () => {
+  it('修改頻道要清全部公開快取，上傳或清除頻道圖片不清', () => {
+    expect(getPublicCacheKeysToClear('PUT', '/api/creators/1')).toBe('all')
+    expect(isPublicDataWrite('POST', '/api/creators/image')).toBe(false)
+    expect(isPublicDataWrite('DELETE', '/api/creators/image')).toBe(false)
+  })
+})
+
 describe('getPublicCacheKeysToClear', () => {
   it('收藏只清模型清單與該模型，不清商品、優惠等其他快取', () => {
     expect(getPublicCacheKeysToClear('POST', '/api/favorites/7')).toEqual(['models', 'model:7'])

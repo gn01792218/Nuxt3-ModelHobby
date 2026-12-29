@@ -4,7 +4,7 @@
             <div class="min-w-0 flex-1">
                 <h3 class="break-words text-lg font-bold text-white">{{ label }}</h3>
                 <p class="mt-1 text-sm text-steel-300">
-                    {{ finishInfo.finished_date ? `完成於 ${formatDateYYYYMMDD(finishInfo.finished_date)}` : '未填完成日期' }}<template v-if="linkedPurchaseIds.length">・對應購買紀錄 {{ linkedPurchaseIds.map(id => `#${id}`).join('、') }}</template>
+                    {{ finishInfo.finished_date ? `完成於 ${formatDateYYYYMMDD(finishInfo.finished_date)}` : '未填完成日期' }}<template v-if="author">・作者 {{ author.name }}{{ author.creator ? '' : '（無頻道）' }}</template><template v-if="linkedPurchaseIds.length">・對應購買紀錄 {{ linkedPurchaseIds.map(id => `#${id}`).join('、') }}</template>
                 </p>
             </div>
             <div class="flex shrink-0 gap-2">
@@ -38,5 +38,7 @@ const props = defineProps<{
 const emit = defineEmits<{ edit: [], delete: [] }>()
 
 const { formatDateYYYYMMDD } = useDate()
+const { finishInfoAuthor } = useCreators()
+const author = computed(() => finishInfoAuthor(props.finishInfo))
 const linkedPurchaseIds = computed(() => getFinishInfoPurchaseInfoIds(props.purchaseInfos, props.finishInfo.id))
 </script>

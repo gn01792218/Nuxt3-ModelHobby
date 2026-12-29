@@ -18,8 +18,8 @@
                 <p class="text-xs text-steel-600 dark:text-steel-300">搜尋結果通常只顯示前 80～120 個字，重點寫在前面。</p>
             </FormSection>
             <FormSection title="圖片" :columns="1">
-                <SiteSettingsImageField kind="og" :src="imageSrc('og')" empty-text="未設定，分享時只有文字" :disabled="submitting" @select="file => setImage('og', file)" @remove="removeImage('og')" />
-                <SiteSettingsImageField kind="favicon" :src="imageSrc('favicon')" empty-text="預設圖示" :disabled="submitting" @select="file => setImage('favicon', file)" @remove="removeImage('favicon')" />
+                <ImageUploadField :spec="SITE_IMAGE_SPECS.og" preview-class="aspect-[1200/630] w-full max-w-xs rounded-lg bg-steel-100 dark:bg-steel-800" cover :src="imageSrc('og')" empty-text="未設定，分享時只有文字" :disabled="submitting" @select="file => setImage('og', file)" @remove="removeImage('og')" />
+                <ImageUploadField :spec="SITE_IMAGE_SPECS.favicon" preview-class="h-16 w-16 rounded-lg bg-steel-100 dark:bg-steel-800" :src="imageSrc('favicon')" empty-text="預設圖示" :disabled="submitting" @select="file => setImage('favicon', file)" @remove="removeImage('favicon')" />
                 <p class="text-xs text-steel-600 dark:text-steel-300">LINE、Facebook 會快取分享預覽，換圖後已分享過的連結可能要一段時間才會更新。</p>
             </FormSection>
         </template>
@@ -28,7 +28,7 @@
 </template>
 
 <script setup lang="ts">
-import { SITE_DESCRIPTION_MAX_LENGTH } from '~/utils/siteSetting'
+import { SITE_DESCRIPTION_MAX_LENGTH, SITE_IMAGE_SPECS } from '~/utils/siteSetting'
 
 // 網站設定：搜尋引擎描述、分享預覽圖、分頁圖示
 const isOpen = defineModel<boolean>({ default: false })

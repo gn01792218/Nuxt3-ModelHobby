@@ -1,4 +1,5 @@
 import { prisma } from '@/server/utils/prisma'
+import { assertCreatorExists } from '@/server/utils/creator'
 import { assertPurchaseInfosLinkable, parseFinishInfoBody, syncFinishInfoPurchaseInfos } from '@/server/utils/finishInfo'
 import { parsePositiveInt } from '~/utils/parsePositiveInt'
 
@@ -11,6 +12,7 @@ export default defineEventHandler(async (event)=>{
     if (!model) throw createError({ statusCode: 404, message: '找不到這個模型' })
 
     const { data, purchaseInfoIds } = parseFinishInfoBody(await readBody(event))
+    await assertCreatorExists(data.creatorId)
     await assertPurchaseInfosLinkable(modelId, purchaseInfoIds)
 
     return await prisma.$transaction(async (tx) => {

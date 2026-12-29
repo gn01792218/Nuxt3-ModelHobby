@@ -6,7 +6,7 @@
             </h1>
             <FavoriteButton :model="currentModel" />
         </div>
-        <p class="text-center text-xs text-primary-500 mb-3">作者：{{ authorName }}</p>
+        <AuthorLinks class="text-center text-xs text-primary-500 mb-3" :authors="authors" />
         <!-- 模型資訊標籤：點了帶到首頁展示列表的對應篩選 -->
         <ul v-if="infoTags.length" class="mb-4 flex flex-wrap justify-center gap-2" aria-label="模型資訊">
             <li v-for="tag in infoTags" :key="tag.label">
@@ -76,7 +76,8 @@
             </a>
         </nav>
         <div class="space-y-5">
-            <MyModelFinishInfoSection v-for="finish_info in currentModel.finish_infos" :key="finish_info.id" :finish-info="finish_info" />
+            <!-- 作者不只一位時，各塗裝標出自己的作者 -->
+            <MyModelFinishInfoSection v-for="finish_info in currentModel.finish_infos" :key="finish_info.id" :finish-info="finish_info" :author="authors.length > 1 ? finishInfoAuthor(finish_info) : null" />
         </div>
 
         <section v-if="sameTypeModels.length || sameBrandModels.length || sameScaleModels.length" class="mt-8">
@@ -114,10 +115,12 @@ import { useMyModelStore } from '~/store/useMyModelStore'
 import useMyModelsAPI from '~/composables/api/useMyModelsAPI'
 import { ModelStatus, type Model } from '~/types/model'
 import { isAllInStatus } from '~/utils/modelStatus'
+import { formatAuthorNames } from '~/utils/creator'
 
 const NuxtLink = resolveComponent('NuxtLink')
 const { modelId, showcaseReadyModels } = useMyModel()
-const { authorName } = useModelAuthor()
+const { modelAuthors, finishInfoAuthor } = useCreators()
+const authors = computed(() => currentModel.value ? modelAuthors(currentModel.value) : [])
 const { usePublicModel } = useMyModelsAPI()
 const { allModelList } = storeToRefs(useMyModelStore())
 const { addModel } = useMyModelStore()
@@ -168,7 +171,7 @@ usePageSeo(() => {
     const coverImg = model.finish_infos[0]?.gallery[0]
     return {
         title: name,
-        description: `${name}的模型完成作品${tags ? `（${tags}）` : ''}，作者：${authorName}。`,
+        description: `${name}的模型完成作品${tags ? `（${tags}）` : ''}${authors.value.length ? `，作者：${formatAuthorNames(authors.value)}` : ''}。`,
         image: coverImg ? getModelFinishImagePublicUrl(coverImg) : model.main_img ? getModelMainImagePublicUrl(model.main_img) : undefined,
     }
 })

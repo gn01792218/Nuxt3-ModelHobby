@@ -20,6 +20,8 @@ export const publicFinishInfoSelect = {
     gallery: true,
     videos: true,
     modelId: true,
+    creatorId: true,
+    authorName: true,
 } as const
 
 // 公開模型清單（任何訪客、每一頁 SSR 都會寫進頁面原始碼）只帶前台會用到的模型：有完成照（展示用）、有上架中商品（商品收藏按鈕）、有人收藏（收藏清單）
@@ -44,7 +46,7 @@ export const publicModelListSelect = {
     theme: true,
     main_img: true,
     videos: true,
-    finish_infos: { select: { id: true, title: true, finished_date: true, gallery: true, videos: true, modelId: true } },
+    finish_infos: { select: { id: true, title: true, finished_date: true, gallery: true, videos: true, modelId: true, creatorId: true, authorName: true } },
     favorites: { select: { userId: true } },
 } as const
 

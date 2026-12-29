@@ -112,6 +112,26 @@ model ModelFinishInfo {
   modelId       Int
   model         MyModel        @relation(fields: [modelId], references: [id], onDelete: Cascade)
   purchaseInfos PurchaseInfo[]
+  creatorId     Int? // 作者頻道；跟 authorName 都沒填時顯示預設頻道
+  creator       Creator?       @relation(fields: [creatorId], references: [id], onDelete: SetNull)
+  authorName    String? // 沒有頻道的作者（例如委託別人上色），只顯示名稱
+
+  @@index([creatorId])
+}
+
+// 作者頻道（藝術家或團隊）：前台 /creator/[slug]；目前只有站長設置的一個
+model Creator {
+  id          Int               @id @default(autoincrement())
+  slug        String            @unique
+  name        String
+  avatarUrl   String            @default("")
+  bannerUrl   String            @default("")
+  bio         String            @default("")
+  links       Json              @default("{}")
+  sortOrder   Int               @default(0)
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+  finishInfos ModelFinishInfo[]
 }
 
 model Favorite {

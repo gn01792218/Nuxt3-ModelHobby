@@ -1,11 +1,11 @@
 import { parsePositiveInt } from './parsePositiveInt'
 
 // 哪些請求會影響公開資料、成功後要清掉公開快取（server/utils/publicCache.ts）
-// 模型/完成資訊/尺寸/購買紀錄、商品與商店設定（影響售價與上架狀態）、收藏（影響收藏數）、模型選項（篩選清單，改名也會改到模型）；新的寫入 API 放在這些路徑底下就會自動清除
-const INVALIDATING_PATH_PREFIXES = ['/api/myModels', '/api/shop', '/api/favorites', '/api/model-options']
-// 上述路徑底下確定與公開資料無關的寫入（只有站長自己用的檔案與設定、結帳的優惠試算），不清快取；訂單（/api/shop/orders、/api/shop/admin/orders）會改到商品保留數量，要清
+// 模型/完成資訊/尺寸/購買紀錄、商品與商店設定（影響售價與上架狀態）、收藏（影響收藏數）、模型選項（篩選清單，改名也會改到模型）、作者頻道（名稱出現在所有作品卡片，代稱改了舊網址的快取也要清）；新的寫入 API 放在這些路徑底下就會自動清除
+const INVALIDATING_PATH_PREFIXES = ['/api/myModels', '/api/shop', '/api/favorites', '/api/model-options', '/api/creators']
+// 上述路徑底下確定與公開資料無關的寫入（只有站長自己用的檔案與設定、結帳的優惠試算、頻道圖片的上傳與清除），不清快取；訂單（/api/shop/orders、/api/shop/admin/orders）會改到商品保留數量，要清
 // 優惠券管理（/api/shop/coupons）會改到前台宣傳的活動，要清
-const NON_PUBLIC_PATH_PREFIXES = ['/api/shop/shopee-export-template', '/api/shop/payment-accounts', '/api/shop/coupon-quote']
+const NON_PUBLIC_PATH_PREFIXES = ['/api/shop/shopee-export-template', '/api/shop/payment-accounts', '/api/shop/coupon-quote', '/api/creators/image']
 const WRITE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
 // 收藏是一般會員就能寫入的 API：只清模型清單與該模型的快取，不清商品、優惠、運費等其他快取，避免會員連續按收藏就讓全站快取失效
 const FAVORITES_PATH_PATTERN = /^\/api\/favorites\/([^/]+)$/
