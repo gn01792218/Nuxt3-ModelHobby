@@ -19,16 +19,16 @@
         <p v-if="bioExcerpt" class="mt-3 max-w-[40em] text-sm leading-relaxed text-steel-200">{{ bioExcerpt }}</p>
         <CreatorLinks v-if="detail" class="mt-3" :links="detail.links" />
 
-        <!-- 同一位作者的其他作品：最新完成的 4 件，排除正在看的這件 -->
+        <!-- 同一位作者的其他作品：最新完成的幾件（依螢幕寬度 4～6 件），排除正在看的這件 -->
         <div v-if="otherWorks.length" class="mt-4">
             <p class="mb-2 text-sm font-bold text-primary-300">{{ creator.name }}的其他作品</p>
-            <!-- 用迷你卡片一列排完，跟下方「探索更多」的展示卡片區隔，也不佔太多版面 -->
-            <ul class="grid max-w-3xl grid-cols-4 gap-2 sm:gap-3">
-                <li v-for="model in otherWorks" :key="model.id" class="min-w-0">
-                    <MyModelMiniCard :model="model" sizes="25vw md:180px" />
+            <!-- 用迷你卡片一列排完，跟下方「探索更多」的展示卡片區隔，也不佔太多版面；一列的件數隨螢幕寬度增加（手機 4、平板 5、桌機 6），排滿整行 -->
+            <ul class="grid grid-cols-4 gap-2 sm:grid-cols-5 sm:gap-3 lg:grid-cols-6">
+                <li v-for="(model, index) in otherWorks" :key="model.id" class="min-w-0" :class="OVERFLOW_ITEM_CLASSES[index]">
+                    <MyModelMiniCard :model="model" sizes="25vw sm:20vw lg:200px" />
                 </li>
             </ul>
-            <div v-if="moreCount > 0" class="mt-3 max-w-3xl text-center">
+            <div v-if="moreCount > 0" class="mt-3 text-center">
                 <NuxtLink :to="channelPath" class="inline-flex items-center gap-1 text-sm text-steel-200 underline decoration-dotted underline-offset-4 transition-colors hover:text-acent-300">
                     看全部 {{ totalWorks }} 件作品<UIcon name="i-heroicons-arrow-right" class="h-4 w-4" aria-hidden="true" />
                 </NuxtLink>
@@ -47,7 +47,10 @@ const props = defineProps<{
     currentModelId: number //正在看的模型，不列進其他作品
 }>()
 
-const OTHER_WORKS_LIMIT = 4
+// 最多取 6 件（桌機一列）；第 5、6 件只在放得下的寬度顯示
+const OTHER_WORKS_LIMIT = 6
+const OVERFLOW_ITEM_CLASSES: Record<number, string> = { 4: 'hidden sm:block', 5: 'hidden lg:block' }
+const MOBILE_VISIBLE_COUNT = 4
 const BIO_EXCERPT_LENGTH = 80
 
 const channelPath = computed(() => `/creator/${props.creator.slug}`)
@@ -64,6 +67,6 @@ const allWorks = computed(() => getCreatorWorks(showcaseReadyModels.value, props
 const totalWorks = computed(() => allWorks.value.length)
 const allOtherWorks = computed(() => allWorks.value.filter(model => model.id !== props.currentModelId))
 const otherWorks = computed(() => allOtherWorks.value.slice(0, OTHER_WORKS_LIMIT))
-// 其他作品沒列完時才顯示「看全部」
-const moreCount = computed(() => allOtherWorks.value.length - otherWorks.value.length)
+// 其他作品沒列完時才顯示「看全部」：以畫面最少的手機版 4 件判斷，寬螢幕已全部列出時也顯示，不影響使用
+const moreCount = computed(() => allOtherWorks.value.length - MOBILE_VISIBLE_COUNT)
 </script>
