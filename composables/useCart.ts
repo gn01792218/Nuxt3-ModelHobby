@@ -25,21 +25,29 @@ export default () => {
     catch { cart.value = [] }
     loaded.value = true
   }
+  // 修改前先確保已讀回：plugin 等瀏覽器閒置才讀，讀回前就加入商品的話，會拿記憶體裡的空購物車覆蓋掉原本存的內容
+  function ensureLoaded() {
+    if (!loaded.value) load()
+  }
 
   // 加入購物車：數量最多到剩餘可買數量；回傳結果讓呼叫端顯示提示
   function add(listing: PublicListing, quantity = 1) {
+    ensureLoaded()
     const result = addCartItem(cart.value, listing.id, quantity, getListingAvailable(listing), getListingTitle(listing))
     if (!result.full) save(result.cart)
     return result
   }
   function setQuantity(listingId: number, quantity: number) {
+    ensureLoaded()
     save(setCartItemQuantity(cart.value, listingId, quantity))
   }
   function remove(listingId: number) {
+    ensureLoaded()
     save(removeCartItem(cart.value, listingId))
   }
   // 下單成功後移除已下單的商品
   function removeMany(listingIds: number[]) {
+    ensureLoaded()
     save(cart.value.filter(item => !listingIds.includes(item.listingId)))
   }
   function replace(next: StoredCartItem[]) {

@@ -3,7 +3,8 @@
         <section class="w-[400px] bg-primary-200 p-5 rounded-lg shadow-lg shadow-primary-500">
             <h1 class="text-2xl font-bold mb-5">會員登入</h1>
             <MyInput class="w-full mb-2" type="email" placeholder="帳號" v-model="email" />
-            <MyInput class="w-full mb-2" type="password" placeholder="密碼" v-model="password" autocomplete="true" />
+            <MyInput class="w-full mb-1" type="password" placeholder="密碼" v-model="password" autocomplete="true" />
+            <NuxtLink :to="{ path: FORGOT_PASSWORD_PATH, query: getLoginRoute(route.query.redirect).query }" class="mb-2 block text-right text-sm text-main-800 underline">忘記密碼？</NuxtLink>
             <div class="w-full h-[100px] flex flex-col justify-around items-center">
                 <UButton class="w-full flex items-center justify-center" label="登入" color="primary" @click="login" />
                 <UButton class="w-full flex items-center justify-center" color="white" variant="ghost" @click="loginWithGoogle">

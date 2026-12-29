@@ -1,5 +1,5 @@
 import type { H3Event } from 'h3'
-import { isPublicDataWrite } from '~/utils/publicCachePolicy'
+import { getPublicCacheKeysToClear } from '~/utils/publicCachePolicy'
 
 // 公開資料（任何訪客都看得到的模型清單、上架商品、sitemap 用資料）的伺服器端快取：
 // 正式站存在 Netlify Blobs（serverless 每次執行的記憶體不共用），本機開發用記憶體（nuxt.config 的 nitro.storage / devStorage）
@@ -45,7 +45,16 @@ export async function clearPublicCache() {
     }
 }
 
-// 寫入 API 成功後要不要清快取，規則見 utils/publicCachePolicy.ts
-export function shouldClearPublicCache(event: H3Event) {
-    return isPublicDataWrite(event.method, event.path)
+// 只清指定的 key（例如收藏只影響模型清單與該模型）
+export async function clearPublicCacheKeys(keys: string[]) {
+    try {
+        await Promise.all(keys.map(key => storage().removeItem(key)))
+    } catch (error) {
+        console.error('[publicCache] 清除快取失敗', keys, error)
+    }
+}
+
+// 寫入 API 成功後要清哪些快取（'all'、指定的 key 或 null 不清），規則見 utils/publicCachePolicy.ts
+export function getPublicCacheClearTarget(event: H3Event) {
+    return getPublicCacheKeysToClear(event.method, event.path)
 }

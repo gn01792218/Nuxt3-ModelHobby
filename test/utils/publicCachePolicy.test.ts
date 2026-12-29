@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isPublicDataWrite } from '~/utils/publicCachePolicy'
+import { getPublicCacheKeysToClear, isPublicDataWrite } from '~/utils/publicCachePolicy'
 
 describe('isPublicDataWrite', () => {
   it('影響公開資料的寫入要清快取', () => {
@@ -33,5 +33,23 @@ describe('isPublicDataWrite', () => {
   it('訂單會改到商品保留數量，要清快取', () => {
     expect(isPublicDataWrite('POST', '/api/shop/orders')).toBe(true)
     expect(isPublicDataWrite('POST', '/api/shop/admin/orders/261226-ABCDEFGH/action')).toBe(true)
+  })
+})
+
+describe('getPublicCacheKeysToClear', () => {
+  it('收藏只清模型清單與該模型，不清商品、優惠等其他快取', () => {
+    expect(getPublicCacheKeysToClear('POST', '/api/favorites/7')).toEqual(['models', 'model:7'])
+    expect(getPublicCacheKeysToClear('DELETE', '/api/favorites/7?x=1')).toEqual(['models', 'model:7'])
+  })
+  it('收藏的模型 id 不合法時不清', () => {
+    expect(getPublicCacheKeysToClear('POST', '/api/favorites/abc')).toBeNull()
+  })
+  it('其他會影響公開資料的寫入全部清', () => {
+    expect(getPublicCacheKeysToClear('POST', '/api/shop/orders')).toBe('all')
+    expect(getPublicCacheKeysToClear('PUT', '/api/myModels/MyModel/3')).toBe('all')
+  })
+  it('讀取與無關的寫入不清', () => {
+    expect(getPublicCacheKeysToClear('GET', '/api/favorites/7')).toBeNull()
+    expect(getPublicCacheKeysToClear('POST', '/api/shop/coupon-quote')).toBeNull()
   })
 })

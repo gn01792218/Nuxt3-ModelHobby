@@ -142,3 +142,16 @@ describe('賣貨便通知', () => {
     expect(buildOrderMail(OrderMailEvent.逾期取消, myship({ status: OrderStatus.已取消 }), context).text).toContain('賣家未能在期限內')
   })
 })
+
+describe('取消通知信的優惠券退回說明', () => {
+  it('用過優惠券的訂單取消或逾期時告訴買家優惠券已退回', () => {
+    const order = buildOrder({ status: OrderStatus.已取消, couponTitle: '新年折百', discount: 100 })
+    expect(buildOrderMail(OrderMailEvent.已取消, order, { orderUrl: '' }).text).toContain('優惠券「新年折百」已退回')
+    expect(buildOrderMail(OrderMailEvent.逾期取消, order, { orderUrl: '' }).text).toContain('已退回')
+  })
+
+  it('沒用優惠券就不提', () => {
+    const order = buildOrder({ status: OrderStatus.已取消 })
+    expect(buildOrderMail(OrderMailEvent.已取消, order, { orderUrl: '' }).text).not.toContain('優惠券')
+  })
+})

@@ -402,14 +402,15 @@ model CouponGrant {
 
 // 優惠券使用紀錄：每筆訂單最多一筆，下單時建立，之後訂單取消或退款也不刪除（不退還使用次數）
 model CouponRedemption {
-  id        Int      @id @default(autoincrement())
-  couponId  Int
-  coupon    Coupon   @relation(fields: [couponId], references: [id], onDelete: Cascade)
-  userId    String   @db.Uuid
-  orderId   Int      @unique
-  order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  discount  Int
-  createdAt DateTime @default(now())
+  id         Int       @id @default(autoincrement())
+  couponId   Int
+  coupon     Coupon    @relation(fields: [couponId], references: [id], onDelete: Cascade)
+  userId     String    @db.Uuid
+  orderId    Int       @unique
+  order      Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  discount   Int
+  createdAt  DateTime  @default(now())
+  releasedAt DateTime? // 確認入帳前取消（買家、站長、逾期）時退回使用次數的時間；有值就不算已使用，紀錄保留給站長對帳
 
   @@index([couponId, userId])
 }

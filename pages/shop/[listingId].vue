@@ -187,7 +187,7 @@ const galleryLink = computed(() => {
 })
 // 實拍照優先，沒有時用購買紀錄對應的完成照；都沒有就不顯示輪播，改用模型主圖
 const sliderImages = computed(() => listing.value ? getListingImages(listing.value) : [])
-// 影片排在圖片後面：商品自己掛的優先，沒有時用購買紀錄對應的完成作品影片
+// 影片排在輪播最前面：商品自己掛的優先，沒有時用購買紀錄對應的完成作品影片
 const sliderVideos = computed(() => listing.value ? getListingVideos(listing.value) : [])
 
 // SEO：分享預覽圖用輪播第一張（實拍照或對應完成照），沒有就用模型主圖

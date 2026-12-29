@@ -1,5 +1,8 @@
 // 登入後要跳回的站內路徑：只接受 "/" 開頭的相對路徑，擋掉 "//evil.com"、"/\evil.com"、完整網址與控制字元，避免被拿來做開放式重新導向
-const AUTH_PAGES = ['/login', '/signUp']
+// 忘記密碼（寄重設信）與設定新密碼頁；設定新密碼頁的完整網址要加進 Supabase「Redirect URLs」允許清單
+export const FORGOT_PASSWORD_PATH = '/forgotPassword'
+export const RESET_PASSWORD_PATH = '/resetPassword'
+const AUTH_PAGES = ['/login', '/signUp', FORGOT_PASSWORD_PATH, RESET_PASSWORD_PATH]
 
 export function getSafeRedirectPath(raw: unknown, fallback = '/'): string {
   const value = Array.isArray(raw) ? raw[0] : raw

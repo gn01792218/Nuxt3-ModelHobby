@@ -1,7 +1,7 @@
 <template>
     <main>
         <SectionTitle title="優惠券管理" icon="i-heroicons-ticket" />
-        <p class="mb-3 text-sm text-steel-300">每筆訂單限用一張，買家在結帳頁可改選或不使用；送出訂單就算使用，取消或退款都不退還。已有訂單用過的優惠券不能刪除，只能停用。</p>
+        <p class="mb-3 text-sm text-steel-300">每筆訂單限用一張，買家在結帳頁可改選或不使用；送出訂單就算使用；確認入帳前取消（買家取消、你取消、逾期）會退回次數，確認入帳後退款不退還。已有訂單用過的優惠券不能刪除，只能停用。</p>
         <div class="mb-3 flex flex-wrap items-center gap-2">
             <UButton icon="i-heroicons-plus" label="新增優惠券" color="primary" @click="openEditor(null)" />
         </div>

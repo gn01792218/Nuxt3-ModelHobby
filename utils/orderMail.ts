@@ -43,6 +43,11 @@ function oneLine(text: string): string {
   return text.replace(/[\u0000-\u001F\u007F]+/g, ' ').trim()
 }
 
+// 確認收款前取消的訂單會退回優惠券（server/utils/coupon.ts 的 releaseCouponRedemption），取消通知信告訴買家可以再用
+function couponReturnedLines(order: MailOrder): string[] {
+  return order.couponTitle ? [`這筆訂單使用的優惠券「${oneLine(order.couponTitle)}」已退回，在優惠期限內可再使用。`] : []
+}
+
 function itemsBlock(order: MailOrder): string[] {
   return [
     '【訂購商品】',
@@ -191,6 +196,7 @@ export function buildOrderMail(event: OrderMailEvent, order: MailOrder, context:
       return body('訂單已取消', [
         '您的訂單已取消，保留的商品已釋出。',
         ...(order.cancelReason ? [`原因：${oneLine(order.cancelReason)}`] : []),
+        ...couponReturnedLines(order),
       ])
     case OrderMailEvent.站長訂單取消:
       return ownerBody('訂單已取消', [
@@ -201,11 +207,13 @@ export function buildOrderMail(event: OrderMailEvent, order: MailOrder, context:
       if (isMyshipShipping(order.shippingMethod)) {
         return body('訂單已自動取消', [
           '很抱歉，賣家未能在期限內為您開立賣貨便賣場，訂單已自動取消，保留的商品已釋出，您沒有任何款項需要支付。',
+          ...couponReturnedLines(order),
           '如仍需要，歡迎重新下單或聯絡賣家。',
         ])
       }
       return body('訂單逾期未匯款，已自動取消', [
         `訂單超過 ${SHOP_RULES.paymentDeadlineHours} 小時未回報匯款，已自動取消，保留的商品已釋出。`,
+        ...couponReturnedLines(order),
         '如仍需要，歡迎重新下單。',
       ])
     case OrderMailEvent.已退款:

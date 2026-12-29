@@ -1,3 +1,5 @@
+import { parsePositiveInt } from './parsePositiveInt'
+
 // 哪些請求會影響公開資料、成功後要清掉公開快取（server/utils/publicCache.ts）
 // 模型/完成資訊/尺寸/購買紀錄、商品與商店設定（影響售價與上架狀態）、收藏（影響收藏數）、模型選項（篩選清單，改名也會改到模型）；新的寫入 API 放在這些路徑底下就會自動清除
 const INVALIDATING_PATH_PREFIXES = ['/api/myModels', '/api/shop', '/api/favorites', '/api/model-options']
@@ -5,14 +7,27 @@ const INVALIDATING_PATH_PREFIXES = ['/api/myModels', '/api/shop', '/api/favorite
 // 優惠券管理（/api/shop/coupons）會改到前台宣傳的活動，要清
 const NON_PUBLIC_PATH_PREFIXES = ['/api/shop/shopee-export-template', '/api/shop/payment-accounts', '/api/shop/coupon-quote']
 const WRITE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
+// 收藏是一般會員就能寫入的 API：只清模型清單與該模型的快取，不清商品、優惠、運費等其他快取，避免會員連續按收藏就讓全站快取失效
+const FAVORITES_PATH_PATTERN = /^\/api\/favorites\/([^/]+)$/
 
 function matchesPrefix(path: string, prefix: string): boolean {
   return path === prefix || path.startsWith(`${prefix}/`)
 }
 
-export function isPublicDataWrite(method: string, path: string): boolean {
-  if (!WRITE_METHODS.has(method.toUpperCase())) return false
+// 寫入成功後要清的公開快取：'all' 全部清、字串陣列只清這些 key（與 getCachedPublicData 用的 key 相同）、null 不清
+export function getPublicCacheKeysToClear(method: string, path: string): 'all' | string[] | null {
+  if (!WRITE_METHODS.has(method.toUpperCase())) return null
   const cleanPath = path.split('?')[0]
-  if (NON_PUBLIC_PATH_PREFIXES.some(prefix => matchesPrefix(cleanPath, prefix))) return false
-  return INVALIDATING_PATH_PREFIXES.some(prefix => matchesPrefix(cleanPath, prefix))
+  if (NON_PUBLIC_PATH_PREFIXES.some(prefix => matchesPrefix(cleanPath, prefix))) return null
+  if (!INVALIDATING_PATH_PREFIXES.some(prefix => matchesPrefix(cleanPath, prefix))) return null
+  const favorite = FAVORITES_PATH_PATTERN.exec(cleanPath)
+  if (favorite) {
+    const modelId = parsePositiveInt(favorite[1])
+    return modelId ? ['models', `model:${modelId}`] : null
+  }
+  return 'all'
+}
+
+export function isPublicDataWrite(method: string, path: string): boolean {
+  return getPublicCacheKeysToClear(method, path) !== null
 }

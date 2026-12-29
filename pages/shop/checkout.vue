@@ -7,7 +7,7 @@
         <ShopCartAdjustedNotice v-if="ready && !checking && !loadFailed" v-model="adjustedNotices" class="mb-4" />
         <div v-if="!ready || checking" class="py-16 text-center text-steel-300">載入中…</div>
         <div v-else-if="loadFailed" class="py-16 text-center text-steel-300">
-            <p class="mb-4">商品或運費資料載入失敗，請稍後再試。</p>
+            <p class="mb-4">結帳資料載入失敗，請稍後再試。</p>
             <UButton color="primary" label="重新載入" @click="loadData" />
         </div>
         <div v-else-if="!lines.length" class="py-16 text-center text-steel-300">
@@ -23,7 +23,12 @@
                 <UAlert v-if="!checkoutStatus?.paymentReady && !isMyship" color="ochre" variant="subtle" icon="i-heroicons-exclamation-triangle" :description="allowedMethods.includes(ShippingMethod.賣貨便) ? '賣家尚未設定收款帳號，暫時無法匯款下單，可改選 7-11 賣貨便。' : '賣家尚未設定收款帳號，暫時無法下單，請稍後再試或聯絡賣家。'" />
                 <UAlert v-else-if="pendingFull" color="ochre" variant="subtle" icon="i-heroicons-exclamation-triangle">
                     <template #description>
-                        您已有 {{ checkoutStatus?.pendingOrders }} 筆待付款訂單（上限 {{ checkoutStatus?.maxPendingOrders }} 筆），請先到 <NuxtLink to="/User/Orders" class="underline">我的訂單</NuxtLink> 完成付款或取消其他訂單（已提供賣場連結的賣貨便訂單請聯絡賣家取消）。
+                        您目前有 {{ checkoutStatus?.pendingOrders }} 筆尚未確認付款的訂單。{{ getPendingLimitMessage() }}。<NuxtLink to="/User/Orders" class="underline">前往我的訂單</NuxtLink>
+                    </template>
+                </UAlert>
+                <UAlert v-else-if="heldQuantityError" color="ochre" variant="subtle" icon="i-heroicons-exclamation-triangle">
+                    <template #description>
+                        {{ heldQuantityError }}。<NuxtLink v-if="checkoutStatus?.heldQuantity" to="/User/Orders" class="underline">前往我的訂單</NuxtLink>
                     </template>
                 </UAlert>
                 <UAlert v-else-if="isMyship && myshipFull" color="ochre" variant="subtle" icon="i-heroicons-exclamation-triangle" :description="getMyshipPendingLimitMessage()" />
@@ -107,7 +112,7 @@
                     <p class="text-xs text-earth-200">{{ ADD_ON_CHECKOUT_NOTICE }}</p>
                     <ShopAddOnRulesButton />
                 </div>
-                <p v-if="coupon" class="text-xs text-earth-200">使用優惠券下單後，取消訂單或逾期未匯款都不會退還優惠券。</p>
+                <p v-if="coupon" class="text-xs text-earth-200">賣家確認收款前取消訂單或逾期未付款，優惠券會退回；確認收款後退款不退還。</p>
                 <UCheckbox v-model="form.agreeTerms">
                     <template #label>
                         <span class="text-sm text-steel-200">我已閱讀並同意 <button type="button" class="underline" @click.prevent="showTerms = true">服務條款</button> 與下單須知（不接受退換貨）</span>
@@ -120,7 +125,7 @@
         <ShopTermsModal v-model="showTerms" @agree="form.agreeTerms = true" />
         <ConfirmModal v-model="confirmCoupon" title="確認使用優惠券下單" confirm-label="確認下單" :loading="submitting" @confirm="placeOrder">
             <p class="text-sm text-steel-600 dark:text-steel-300">這筆訂單會使用「{{ coupon?.title }}」折抵 NT$ {{ amounts.discount.toLocaleString('en-US') }}。</p>
-            <p class="mt-2 text-sm font-bold text-acent-600 dark:text-acent-300">{{ COUPON_NO_REFUND_NOTICE }}</p>
+            <p class="mt-2 text-sm font-bold text-acent-600 dark:text-acent-300">{{ COUPON_REFUND_NOTICE }}</p>
         </ConfirmModal>
     </main>
 </template>
@@ -135,11 +140,11 @@ import type { AddOnOffer } from "~/types/addOn"
 import { ADD_ON_CHECKOUT_NOTICE } from "~/utils/addOn"
 import type { CheckoutRequest } from "~/types/order"
 import type { PublicListing } from "~/types/shop"
-import { COUPON_NO_REFUND_NOTICE } from "~/utils/coupon"
+import { COUPON_REFUND_NOTICE } from "~/utils/coupon"
 import { getShippingFee } from "~/utils/shippingFee"
 import {
     CVS_STORE_NAME_MAX_LENGTH, MEETUP_NOTE_MAX_LENGTH, ORDER_NOTE_MAX_LENGTH, RECEIVER_NAME_MAX_LENGTH,
-    MEETUP_PAUSED_MESSAGE, calculateOrderAmounts, getAllowedShippingMethods, getMyshipPendingLimitMessage, getShippingMethodLabel, isCvsShipping, isMyshipShipping, isStorePickupShipping, parseCheckoutInput,
+    MEETUP_PAUSED_MESSAGE, calculateOrderAmounts, getAllowedShippingMethods, getHeldQuantityLimitMessage, getMyshipPendingLimitMessage, getPendingLimitMessage, getShippingMethodLabel, isCvsShipping, isMyshipShipping, isStorePickupShipping, parseCheckoutInput,
 } from "~/utils/order"
 
 // 結帳（限登入）：商品、價格與運費級距表每次進頁面都重抓最新資料，送出時 server 會再重新計算一次，金額不同就擋下
@@ -161,8 +166,8 @@ async function loadData() {
     dataLoaded.value = false
     loadFailed.value = false
     const [result, status, fees, offers] = await Promise.all([fetchApiBase(`/api/shop/listings`, 'get'), getCheckoutStatus(), getShippingFeeTable(), getAddOnOffers()])
-    //加購活動載入失敗也不顯示表單：照原價送出會跟 server 算的金額不同
-    loadFailed.value = !result || !fees || !offers
+    //加購活動載入失敗也不顯示表單：照原價送出會跟 server 算的金額不同；結帳狀態失敗時不能誤報成「賣家尚未設定收款帳號」，一樣顯示重新載入
+    loadFailed.value = !result || !fees || !offers || !status
     listings.value = (result ?? []) as PublicListing[]
     addOnOffers.value = offers ?? []
     checkoutStatus.value = status
@@ -223,7 +228,9 @@ const submitting = ref(false)
 const pendingFull = computed(() => !!checkoutStatus.value && checkoutStatus.value.pendingOrders >= checkoutStatus.value.maxPendingOrders)
 //賣貨便在賣貨便付款，不需要收款帳號
 const myshipFull = computed(() => !!checkoutStatus.value && checkoutStatus.value.pendingMyshipOrders >= checkoutStatus.value.maxPendingMyshipOrders)
-const canSubmit = computed(() => (!!checkoutStatus.value?.paymentReady || isMyship.value) && !pendingFull.value && !(isMyship.value && myshipFull.value) && !submitting.value && !couponPending.value)
+//尚未確認付款的訂單加上這筆的件數超過上限時，提早說明原因並擋下送出（server 下單時再檢查一次）
+const heldQuantityError = computed(() => checkoutStatus.value ? getHeldQuantityLimitMessage(checkoutStatus.value.heldQuantity, lines.value.reduce((sum, line) => sum + line.quantity, 0)) : null)
+const canSubmit = computed(() => (!!checkoutStatus.value?.paymentReady || isMyship.value) && !pendingFull.value && !heldQuantityError.value && !(isMyship.value && myshipFull.value) && !submitting.value && !couponPending.value)
 
 const confirmCoupon = ref(false)
 const showTerms = ref(false)
@@ -236,7 +243,7 @@ function buildPayload(): CheckoutRequest {
     }
 }
 
-// 用優惠券下單前再跳一次確認：下單即算使用、不退還，讓買家審慎下單
+// 用優惠券下單前再跳一次確認：下單即算使用、確認收款後退款不退還，讓買家審慎下單
 function submit() {
     if (!canSubmit.value) return
     const parsed = parseCheckoutInput(buildPayload())

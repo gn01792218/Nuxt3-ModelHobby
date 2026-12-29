@@ -1,5 +1,5 @@
 import type { CouponSummary } from "~/types/coupon"
-import { COUPON_NO_REFUND_NOTICE } from "./coupon"
+import { COUPON_REFUND_NOTICE } from "./coupon"
 import { formatOrderTime } from "./order"
 
 // 優惠券通知信的內容（純文字）；寄送在 server/utils/couponAdmin.ts
@@ -27,7 +27,7 @@ export function buildCouponGrantedMail(coupon: CouponSummary, context: { myCoupo
             ...(coupon.startsAt ? [`開始時間：${formatOrderTime(coupon.startsAt)}`] : []),
             period,
             '',
-            COUPON_NO_REFUND_NOTICE,
+            COUPON_REFUND_NOTICE,
             `我的優惠券：${context.myCouponsUrl}`,
             `去逛逛：${context.shopUrl}`,
             '',

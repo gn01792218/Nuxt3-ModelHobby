@@ -109,7 +109,7 @@
 
 ## 購物車與訂單
 - 付款方式由取貨方式決定（`getPaymentMethod`，存在 `Order.paymentMethod`）：面交、7-11 交貨便、全家店到店一律銀行轉帳（面交也要先匯款，不收現金）；取貨方式選 7-11 賣貨便時在賣貨便線上付款，規則見下方「7-11 賣貨便」。站長確認收款後才出貨或面交。
-- 購物車存瀏覽器 localStorage（[composables/useCart.ts](../composables/useCart.ts)，[plugins/cart.client.ts](../plugins/cart.client.ts) 在畫面掛載後讀回，SSR 時為空），未登入也能加入；存商品 id、數量與加入時的商品名稱（只在瀏覽器用來提示已下架、刪除的商品是哪一件，不送到 server），計算與檢查用 [utils/cart.ts](../utils/cart.ts)：讀回時用 `normalizeCart` 清洗、加入用 `addCartItem`（最多到剩餘可買數量）、顯示前用 `reconcileCart` 對最新的公開商品列表核對（買不到的移除、數量超過的調降）。
+- 購物車存瀏覽器 localStorage（[composables/useCart.ts](../composables/useCart.ts)，[plugins/cart.client.ts](../plugins/cart.client.ts) 在畫面掛載後讀回，SSR 時為空；加入、改數量、移除前若還沒讀回會先讀，避免空購物車蓋掉已存的內容），未登入也能加入；存商品 id、數量與加入時的商品名稱（只在瀏覽器用來提示已下架、刪除的商品是哪一件，不送到 server），計算與檢查用 [utils/cart.ts](../utils/cart.ts)：讀回時用 `normalizeCart` 清洗、加入用 `addCartItem`（最多到剩餘可買數量）、顯示前用 `reconcileCart` 對最新的公開商品列表核對（買不到的移除、數量超過的調降）。
   - 購物車頁與結帳頁（含送出失敗重抓資料後）的核對共用 [composables/useCartReconcile.ts](../composables/useCartReconcile.ts)：公開列表只有買得到的商品，查不到的再問購物車狀態 API `GET /api/shop/cart-status`（不快取，判斷規則 `getCartListingStatus`），分成「被搶先下單」（上架中、剩下的件數都被待付款訂單保留）與「已售完或下架」；每次核對後購物車內容或名稱有變就寫回，舊購物車也會補上名稱。
   - 頁面上方用 [components/Shop/CartAdjustedNotice.vue](../components/Shop/CartAdjustedNotice.vue) 逐行列出商品名稱（文字由 `getCartAdjustedNotices` 產生，每次核對重設）；被搶先下單的商品另外說明對方逾期未付款會重新開放；查不到名稱的只列件數；全部商品都買不到時購物車清空，提示照樣列出每一件，空狀態改說「目前都無法購買」。
 - 頁首有購物車圖示（[components/MyHeader/CartButton.vue](../components/MyHeader/CartButton.vue)，件數用 `ClientOnly` 顯示），商品頁主按鈕 [components/Shop/AddToCartButton.vue](../components/Shop/AddToCartButton.vue)（可選數量）；商品卡片（`ListingCard`，商店列表與更多商品）右下角有圖示按鈕 [components/Shop/CardCartButton.vue](../components/Shop/CardCartButton.vue)，每按一次加 1 件、標出購物車已有件數，已售完或面交暫停中的商品不顯示；按鈕疊在連結外面（互動元素不能放進連結）。兩者的加入、已滿與提示邏輯共用 [composables/useAddToCart.ts](../composables/useAddToCart.ts)，新增其他加入購物車的入口也用它。
@@ -132,7 +132,7 @@
   - 建立訂單時金額（含加購價與優惠折抵）由 server 依資料庫重新計算，與結帳頁送來的 `expectedTotal` 不同就回 409；每件商品用條件式加上 `reserved`（保留數量），任一件不足整筆失敗。
   - 取消（買家、站長、逾期）釋放 `reserved`；確認入帳時用 `applyListingSale` 把每件記成本站賣出（賣價為下單單價扣掉該列加購少收的 `addOnDiscount` 與分到的優惠折抵 `discountShare`、賣出日期為確認時間），同時扣掉 `reserved`，並在 `OrderItem` 記下拆出的已賣出紀錄、原狀態與商品數量扣掉的件數。
   - 退款還原：整筆賣出的原紀錄改回原狀態；拆出的紀錄在原紀錄狀態沒變、兩筆的追加金額與備註相同（[utils/purchaseInfoMerge.ts](../utils/purchaseInfoMerge.ts) 的 `canMergePurchaseInfos`）時併回原紀錄，否則改回原狀態留在可上架清單，避免併回時刪掉拆出後才改的追加金額或備註；併回時商品數量加回、已售完改回上架中。
-  - 逾期未匯款的訂單不靠排程，由 `releaseExpiredOrders` 在讀取訂單、建立訂單時處理；公開商品 API 與賣場管理也會呼叫（`throttle`：同一伺服器實例 1 分鐘最多查一次，失敗只記錄錯誤），有釋放就清公開快取。
+  - 逾期未匯款的訂單不靠排程，由 `releaseExpiredOrders` 在讀取訂單時處理；公開商品 API 與賣場管理也會呼叫（`throttle`：同一伺服器實例 1 分鐘最多查一次），有釋放就清公開快取。這是順便做的清理，任何失敗都只記錄錯誤，不讓下單、查看訂單、訂單動作跟著失敗；建立訂單與訂單動作改用 `releaseExpiredOrdersDeferMails`，逾期通知信與該筆的通知信同時寄，只等一次寄信時間。
   - 已上架的購買紀錄被修改或拆分時，用 `assertReservationKept` 擋掉會動到保留件數的修改（低於保留數量或改成不可上架），寫入後 `syncListingQuantity` 把商品數量調降到不超過件數；判斷用 [utils/shopListing.ts](../utils/shopListing.ts) 的 `getReservationConflict`、`getSyncedListingQuantity`。
 - 訂單明細 `OrderItem` 是下單當下的快照（標題、單價、圖片路徑與種類），商品之後改價或刪除不影響訂單；顯示用共用元件 [components/Shop/Order/ItemList.vue](../components/Shop/Order/ItemList.vue)、金額 [AmountSummary.vue](../components/Shop/Order/AmountSummary.vue)、收件與取貨 [DeliveryInfo.vue](../components/Shop/Order/DeliveryInfo.vue)（`masked` 遮罩姓名與手機）、狀態標籤 [StatusBadge.vue](../components/Shop/Order/StatusBadge.vue)，買家與站長頁面共用；時間顯示一律用 `formatOrderTime`（台灣時間）。
 - 買家訂單頁顯示收款帳號 [PaymentInfoCard.vue](../components/Shop/Order/PaymentInfoCard.vue)，回報匯款／補匯用 [TransferReportModal.vue](../components/Shop/Order/TransferReportModal.vue)（檢查用 `parseTransferReport`）；狀態說明用 `getBuyerOrderHint`。
@@ -152,17 +152,17 @@
   - 使用中帳號的匯款欄位（代碼、帳號、戶名，`isSamePaymentInfo`）因新增、編輯或切換而改變時，寄 `buildPaymentInfoChangedMail` 給站長（帳號只寫末四碼），並寄 `OrderMailEvent.收款帳號更新` 給待匯款訂單（`pendingTransferOrderWhere`）的買家；停用收款時不通知買家，只改名稱或改備用帳號不寄信。
   - 切換後已匯到舊帳號、還沒回報的買家，站長確認入帳時要兩個帳戶都查，切換確認視窗會提醒。
 - API（訂單相關回應一律 `Cache-Control: no-store`）：
-  - 登入者：`GET /api/shop/checkout-status`（只回收款帳號是否設定的布林值與待付款訂單數）、`POST /api/shop/orders`（建立訂單）、`GET /api/shop/orders`（本人訂單）、`GET /api/shop/orders/[orderNo]`（本人訂單明細，待匯款時附收款帳號）、`POST /api/shop/orders/[orderNo]/action`（買家動作）。userId 與通知信 Email 一律取自登入 token，查詢都加上 `userId` 條件，別人的訂單回 404。
+  - 登入者：`GET /api/shop/checkout-status`（只回收款帳號是否設定的布林值、本人尚未確認付款的訂單筆數與商品件數）、`POST /api/shop/orders`（建立訂單）、`GET /api/shop/orders`（本人訂單）、`GET /api/shop/orders/[orderNo]`（本人訂單明細，待匯款時附收款帳號）、`POST /api/shop/orders/[orderNo]/action`（買家動作）。userId 與通知信 Email 一律取自登入 token，查詢都加上 `userId` 條件，別人的訂單回 404。
   - 站長：`GET /api/shop/admin/orders`、`POST /api/shop/admin/orders/[orderNo]/action`、收款帳號 `/api/shop/payment-accounts`（`GET` 清單、`POST` 新增、`PUT`/`DELETE /[id]`、`POST /[id]/activate` 切換、`POST /deactivate` 停用收款，都回傳清單＋待匯款訂單數），第一行呼叫 `requireOwner`。
   - 訂單編號 `formatOrderNo`（日期＋8 碼隨機碼，server 用 `crypto` 產生），路由參數用 `isValidOrderNo` 驗證。
-  - 濫用防護：建立訂單與訂單動作有頻率限制（[server/utils/memberRateLimit.ts](../server/utils/memberRateLimit.ts)），每人同時最多 `MAX_PENDING_ORDERS` 筆待付款訂單。
+  - 濫用防護：建立訂單與訂單動作有頻率限制（[server/utils/memberRateLimit.ts](../server/utils/memberRateLimit.ts)），每人尚未確認付款（待付款＋待確認入帳，`HOLDING_ORDER_STATUSES`）的訂單同時最多 `MAX_PENDING_ORDERS` 筆、商品合計最多 `MAX_HELD_ITEM_QUANTITY` 件（`getUserHoldStatus` 計算）；購物車單筆超過件數上限就說明原因並停用結帳按鈕，結帳頁再加上已有的訂單件數檢查，server 下單時以最新資料再檢查一次；被擋時的訊息（`getPendingLimitMessage`、`getHeldQuantityLimitMessage`）一律說明「避免商品被下單後未付款而佔住」與解除方式。
 - 通知信：Gmail SMTP（環境變數 `GMAIL_USER`、`GMAIL_APP_PASSWORD`，放 server 端 runtimeConfig；沒設定就不寄，訂單照常運作），寄送在 [server/utils/orderMail.ts](../server/utils/orderMail.ts)，內容在 [utils/orderMail.ts](../utils/orderMail.ts) 的 `buildOrderMail`（純文字、主旨去掉換行）。哪個動作寄給誰見 `ACTION_MAILS`；買家的信只寄到下單帳號的 Email，站長的信寄到 `OWNER_EMAIL`；寄信失敗只記錄錯誤，不影響訂單操作；SMTP 連線設短逾時，整批寄信最多等幾秒就先回應 API，避免 serverless 函式逾時讓買家以為下單失敗而重送。
 - 建表 SQL 在 [prisma/sql/shop-orders.sql](../prisma/sql/shop-orders.sql)（含開啟 RLS），部署前先在 Supabase 執行。
 
 ## 7-11 賣貨便
 - 賣貨便沒有公開 API，採人工流程：買家結帳選「7-11 賣貨便」（不填門市，門市在賣貨便選）→ 站長收到「新訂單（賣貨便）」通知，在賣貨便開賣場（金額＝訂單應付總額，付款方式只開線上付款）→ 訂單管理按「提供賣場連結」貼上連結（寄信給買家、付款期限從此起算）→ 在賣貨便看到付款後按「確認付款」→ 出貨（寄件編號選填）。
 - 下單後站長要在 `SHOP_RULES.myshipLinkHours` 小時內（`getMyshipLinkDeadline`，存在 `expiresAt`）提供賣場連結，逾時由 `cancelExpiredOrders` 自動取消並通知買家與站長（此時買家一定還沒付款），避免商品被無限期保留。
-- 每位買家同時最多 `MAX_PENDING_MYSHIP_ORDERS` 筆待付款的賣貨便訂單（另外仍算進 `MAX_PENDING_ORDERS` 總上限）；結帳頁從 `checkout-status` 取得目前筆數，滿了就提示並擋下送出，server 下單時再檢查一次。
+- 每位買家同時最多 `MAX_PENDING_MYSHIP_ORDERS` 筆待付款的賣貨便訂單（另外仍算進 `MAX_PENDING_ORDERS` 總上限，提供賣場連結後不會逾期取消，所以另外限制）；結帳頁從 `checkout-status` 取得目前筆數，滿了就提示並擋下送出，server 下單時再檢查一次。
 - 站長的「確認入帳」對賣貨便訂單顯示為「確認付款」，按鈕、彈窗標題與提示一律用 `getOwnerActionLabel`；提供賣場連結的彈窗有「複製開賣場資料」（`buildMyshipListingText`：訂單編號、商品、金額），開賣場時直接貼上。
 - 取貨方式的顯示名稱一律用 `getShippingMethodLabel`（結帳選項、訂單頁、通知信共用），不要各自寫對照表；結帳選項另外標出這筆訂單的運費與付款方式。
 - 買家不用回報匯款（`回報匯款` 對賣貨便訂單不開放）；待付款時訂單頁用 [components/Shop/Order/MyshipPayCard.vue](../components/Shop/Order/MyshipPayCard.vue) 顯示賣場連結（可一鍵複製）、金額、期限與只接受線上付款的提醒，還沒提供連結時顯示開賣場期限。

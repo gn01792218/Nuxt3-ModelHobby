@@ -47,7 +47,7 @@
             </ul>
         </details>
 
-        <UAlert v-if="modelValue" color="ochre" variant="subtle" icon="i-heroicons-exclamation-triangle" title="優惠券一經下單即使用、不退還" :description="COUPON_NO_REFUND_NOTICE" />
+        <UAlert v-if="modelValue" color="ochre" variant="subtle" icon="i-heroicons-exclamation-triangle" title="確認收款後退款不退還優惠券" :description="COUPON_REFUND_NOTICE" />
     </PanelCard>
 </template>
 
@@ -56,7 +56,7 @@ import useCouponAPI from "~/composables/api/useCouponAPI"
 import type { ShippingMethod } from "~/data/shop"
 import type { CouponOption, CouponQuoteResponse } from "~/types/coupon"
 import type { CartItem } from "~/types/order"
-import { COUPON_NO_REFUND_NOTICE, sortBySpendShortfall } from "~/utils/coupon"
+import { COUPON_REFUND_NOTICE, sortBySpendShortfall } from "~/utils/coupon"
 
 // 結帳頁的優惠券選擇：依購物車與取貨方式向 server 試算，預設選折抵最多的一張，買家可改選或不使用
 // 金額只是試算，送出時 server 會重新檢查與計算

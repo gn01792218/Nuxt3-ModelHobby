@@ -21,7 +21,8 @@
                     </ul>
                 </section>
                 <section>
-                    <h3 class="mb-2 font-bold text-steel-800 dark:text-steel-100">使用紀錄（{{ detail.redemptions.length }} 筆）</h3>
+                    <h3 class="mb-2 font-bold text-steel-800 dark:text-steel-100">使用紀錄（{{ detail.redemptions.length }} 筆<template v-if="releasedCount">，其中 {{ releasedCount }} 筆已退回</template>）</h3>
+                    <p v-if="releasedCount" class="mb-2 text-xs text-steel-600 dark:text-steel-300">確認入帳前取消的訂單會退回優惠券，不算已使用次數。</p>
                     <p v-if="!detail.redemptions.length" class="text-sm text-steel-600 dark:text-steel-300">還沒有訂單使用。</p>
                     <ul v-else class="divide-y divide-steel-200 text-sm dark:divide-steel-700">
                         <li v-for="redemption in detail.redemptions" :key="redemption.id" class="flex items-center justify-between gap-3 py-2">
@@ -29,7 +30,10 @@
                                 <NuxtLink :to="`/User/MyModel/Orders?tab=${encodeURIComponent('全部')}&q=${redemption.orderNo}`" class="text-main-700 underline dark:text-main-300">{{ redemption.orderNo }}</NuxtLink>
                                 <TruncateText :text="`${formatOrderTime(redemption.createdAt)}・${redemption.email}`" class="text-xs text-steel-600 dark:text-steel-300" />
                             </span>
-                            <span class="shrink-0 text-steel-800 dark:text-steel-100">−NT$ {{ redemption.discount.toLocaleString('en-US') }}</span>
+                            <span class="flex shrink-0 items-center gap-2">
+                                <UBadge v-if="redemption.releasedAt" color="gray" variant="subtle" size="xs" :label="`已退回 ${formatDateYYYYMMDD(redemption.releasedAt)}`" />
+                                <span :class="redemption.releasedAt ? 'text-steel-600 line-through dark:text-steel-300' : 'text-steel-800 dark:text-steel-100'">−NT$ {{ redemption.discount.toLocaleString('en-US') }}</span>
+                            </span>
                         </li>
                     </ul>
                 </section>
@@ -70,6 +74,7 @@ const { sendToast } = useMyToast()
 
 const isMember = computed(() => props.coupon.distribution === CouponDistribution.會員專屬)
 const detail = ref<AdminCouponDetail | null>(null)
+const releasedCount = computed(() => detail.value?.redemptions.filter(redemption => redemption.releasedAt).length ?? 0)
 const loadFailed = ref(false)
 const busy = ref(false)
 const showGrant = ref(false)

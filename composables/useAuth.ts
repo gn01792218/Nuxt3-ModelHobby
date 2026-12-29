@@ -29,7 +29,7 @@ export default () => {
         },
       },
     });
-    if (error) return alert(error);
+    if (error) return showAuthError(error);
     sendToast({
       title: "註冊成功",
       icon: "i-heroicons-information-circle",
@@ -37,6 +37,11 @@ export default () => {
       description: `註冊成功，請先到您的信箱進行驗證!並再次登入`,
     });
     navigateTo(getLoginRoute(route.query.redirect));
+  }
+  //登入/註冊失敗：錯誤轉成中文說明顯示在提示，不用原生 alert、不顯示英文原文
+  function showAuthError(error: Parameters<typeof getAuthErrorMessage>[0]) {
+    console.error(error);
+    sendToast({ title: getAuthErrorMessage(error), icon: "i-heroicons-exclamation-circle", color: "red" });
   }
   //登入後跳回的路徑取自網址的 redirect，只接受站內相對路徑（getSafeRedirectPath 過濾）
   function getRedirectPath() {
@@ -48,7 +53,7 @@ export default () => {
       email: email.value,
       password: password.value,
     });
-    if (error) return alert(error);
+    if (error) return showAuthError(error);
     setUserLoginStatus(true)
     navigateTo(redirectPath);
   }
@@ -59,8 +64,30 @@ export default () => {
       provider: "google",
       options: { redirectTo: `${window.location.origin}${getOAuthCallbackPath(route.query.redirect)}` },
     });
-    if (error) return alert(error);
+    if (error) return showAuthError(error);
     setUserLoginStatus(true);
+  }
+  //忘記密碼：寄重設密碼信，信中連結回到設定新密碼頁（RESET_PASSWORD_PATH，需在 Supabase「Redirect URLs」允許清單內）
+  //Supabase 不論 Email 有沒有註冊都回成功，不透露帳號是否存在；回傳是否寄出（失敗時已顯示原因）
+  async function sendPasswordResetEmail(): Promise<boolean> {
+    const { error } = await supabase.auth.resetPasswordForEmail(email.value.trim(), {
+      redirectTo: `${window.location.origin}${RESET_PASSWORD_PATH}`,
+    });
+    if (error) {
+      showAuthError(error);
+      return false;
+    }
+    return true;
+  }
+  //設定新密碼：只在重設密碼信的連結換到登入狀態後呼叫；回傳是否成功（失敗時已顯示原因）
+  async function updatePassword(newPassword: string): Promise<boolean> {
+    const { error } = await supabase.auth.updateUser({ password: newPassword });
+    if (error) {
+      showAuthError(error);
+      return false;
+    }
+    setUserLoginStatus(true);
+    return true;
   }
   //公開頁面登出後留在原頁；站長/會員限定頁面（isRestrictedPath）回首頁，避免已登出的瀏覽器繼續顯示限定內容
   async function logout() {
@@ -90,5 +117,7 @@ export default () => {
     login,
     loginWithGoogle,
     logout,
+    sendPasswordResetEmail,
+    updatePassword,
   };
 };

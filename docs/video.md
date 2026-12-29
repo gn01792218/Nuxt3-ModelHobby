@@ -14,7 +14,7 @@
 - 送出整份商品表單的地方（例如快速上下架的 `toListingForm`）要帶上 `videos`，沒帶會被存成空陣列。
 
 ## 前台顯示
-- 輪播 [components/Swiper/Thumbs.vue](../components/Swiper/Thumbs.vue) 用 `videos` 傳影片，排在圖片後面；影片不進放大檢視，換到別張時停止播放。
+- 輪播 [components/Swiper/Thumbs.vue](../components/Swiper/Thumbs.vue) 用 `videos` 傳影片，排在圖片前面（有影片時第一張就是影片，跟蝦皮一樣）；影片不進放大檢視（放大檢視的張數要扣掉影片張數對應），換到別張時停止播放。
 - 播放用 [components/YouTubeFacade.vue](../components/YouTubeFacade.vue)：先顯示縮圖，點了才載入 `youtube-nocookie.com` 播放器；不要直接放 YouTube iframe。
 - 展示頁：模型本身的影片放在塗裝區塊上方的「影片」區，完成資訊的影片放在各自塗裝的輪播裡。
 - 商品頁：商品自己的影片優先，沒有時用購買紀錄對應的完成資訊影片（[utils/shopListing.ts](../utils/shopListing.ts) 的 `getListingVideos`，規則同 `getListingImages`）。

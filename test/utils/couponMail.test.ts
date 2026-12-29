@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { CouponDistribution } from '~/types/coupon'
-import { COUPON_NO_REFUND_NOTICE } from '~/utils/coupon'
+import { COUPON_REFUND_NOTICE } from '~/utils/coupon'
 import { buildCouponGrantedMail } from '~/utils/couponMail'
 import { formatOrderTime } from '~/utils/order'
 
@@ -10,13 +10,13 @@ const coupon = {
 }
 
 describe('buildCouponGrantedMail', () => {
-  it('附上優惠內容、期限、不退還提醒與連結，主旨去掉換行', () => {
+  it('附上優惠內容、期限、退還規則提醒與連結，主旨去掉換行', () => {
     const { subject, text } = buildCouponGrantedMail(coupon, { myCouponsUrl: 'https://example.com/User/Coupons', shopUrl: 'https://example.com/shop' })
     expect(subject).not.toMatch(/[\r\n]/)
     expect(text).toContain('優惠內容：免運費')
     expect(text).toContain('・每人限用 1 次')
     expect(text).toContain(`使用期限：${formatOrderTime(coupon.endsAt)} 前`)
-    expect(text).toContain(COUPON_NO_REFUND_NOTICE)
+    expect(text).toContain(COUPON_REFUND_NOTICE)
     expect(text).toContain('https://example.com/User/Coupons')
   })
 })

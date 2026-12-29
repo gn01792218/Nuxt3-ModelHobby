@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ALL_SHIPPING_METHODS, DEFAULT_SHIPPING_FEE_TABLE, ShippingMethod } from '~/data/shop'
 import { OrderAction, OrderStatus, PaymentMethod } from '~/types/order'
 import {
+  HOLDING_ORDER_STATUSES, MAX_HELD_ITEM_QUANTITY, getHeldQuantityLimitMessage, getPendingLimitMessage,
   MAX_ITEM_QUANTITY, MAX_ORDER_ITEMS, MEETUP_PAUSED_MESSAGE, calculateOrderAmounts, formatOrderNo, formatOrderTime, getAllowedShippingMethods, getShippingMethodError, getAvailableOrderActions, getBuyerOrderHint,
   getOrderActionLabel, getPaymentDeadline, isOrderExpired, isValidOrderNo, maskName, maskPhone, needsTransfer, normalizeMobilePhone, parseCartItems,
   parseCheckoutInput, parseExtraShippingFee, parseTrackingNo, parseTransferReport, resolveOrderAction,
@@ -337,5 +338,35 @@ describe('7-11 賣貨便訂單', () => {
 
   it('運費用賣貨便的固定運費', () => {
     expect(calculateOrderAmounts([{ unitPrice: 5000, quantity: 1 }], ShippingMethod.賣貨便, DEFAULT_SHIPPING_FEE_TABLE).shippingFee).toBe(DEFAULT_SHIPPING_FEE_TABLE[ShippingMethod.賣貨便])
+  })
+})
+
+describe('尚未確認付款的訂單上限', () => {
+  it('待確認入帳也算佔住商品，避免假回報匯款繞過上限', () => {
+    expect(HOLDING_ORDER_STATUSES).toEqual(expect.arrayContaining([OrderStatus.待付款, OrderStatus.待確認入帳]))
+    expect(HOLDING_ORDER_STATUSES).not.toContain(OrderStatus.待出貨)
+  })
+
+  it('合計件數不超過上限時不擋', () => {
+    expect(getHeldQuantityLimitMessage(0, MAX_HELD_ITEM_QUANTITY)).toBeNull()
+    expect(getHeldQuantityLimitMessage(MAX_HELD_ITEM_QUANTITY - 1, 1)).toBeNull()
+  })
+
+  it('超過時說明原因與還能買幾件', () => {
+    const message = getHeldQuantityLimitMessage(3, MAX_HELD_ITEM_QUANTITY)
+    expect(message).toContain('未付款而佔住')
+    expect(message).toContain('已有 3 件')
+    expect(message).toContain(`最多還能買 ${MAX_HELD_ITEM_QUANTITY - 3} 件`)
+  })
+
+  it('額度用完時引導完成付款或等賣家確認入帳', () => {
+    const message = getHeldQuantityLimitMessage(MAX_HELD_ITEM_QUANTITY, 1)
+    expect(message).toContain('等賣家確認入帳')
+    expect(message).not.toContain('最多還能買')
+  })
+
+  it('筆數上限的說明也帶出原因', () => {
+    expect(getPendingLimitMessage()).toContain('未付款而佔住')
+    expect(getPendingLimitMessage()).toContain('待確認入帳')
   })
 })

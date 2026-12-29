@@ -5,9 +5,9 @@ import useApiBase from "./useApiBase";
 export default () => {
   const { fetchApiBase } = useApiBase()
 
-  //買家：結帳頁狀態（賣家是否已設定收款帳號、待付款訂單數）
+  //買家：結帳頁狀態（賣家是否已設定收款帳號、尚未確認付款的訂單筆數與件數）
   async function getCheckoutStatus() {
-    return await fetchApiBase(`/api/shop/checkout-status`, "get") as { paymentReady: boolean, pendingOrders: number, maxPendingOrders: number, pendingMyshipOrders: number, maxPendingMyshipOrders: number } | null
+    return await fetchApiBase(`/api/shop/checkout-status`, "get") as { paymentReady: boolean, pendingOrders: number, maxPendingOrders: number, heldQuantity: number, maxHeldQuantity: number, pendingMyshipOrders: number, maxPendingMyshipOrders: number } | null
   }
   async function createOrder(payload: CheckoutRequest) {
     return await fetchApiBase(`/api/shop/orders`, "post", payload) as { orderNo: string } | null

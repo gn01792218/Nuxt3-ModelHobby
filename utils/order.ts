@@ -10,15 +10,28 @@ import { COUPON_MIN_PAYABLE } from "./coupon"
 // 一筆訂單最多幾種商品、單一商品最多幾件；購物車同樣限制
 export const MAX_ORDER_ITEMS = 20
 export const MAX_ITEM_QUANTITY = 99
-// 每位買家同時最多幾筆「待付款」訂單，避免惡意下單鎖住庫存；其中賣貨便訂單另外限制筆數（提供賣場連結後不會逾期自動取消）
+// 還沒確認付款、仍佔住商品的訂單狀態：回報匯款只是買家自述，站長確認入帳前都算，避免假回報匯款繞過上限
+export const HOLDING_ORDER_STATUSES = [OrderStatus.待付款, OrderStatus.待確認入帳]
+// 每位買家同時最多幾筆、合計幾件尚未確認付款的訂單，避免惡意下單鎖住庫存；其中賣貨便待付款訂單另外限制筆數（提供賣場連結後不會逾期自動取消）
 export const MAX_PENDING_ORDERS = 3
+export const MAX_HELD_ITEM_QUANTITY = 5
 export const MAX_PENDING_MYSHIP_ORDERS = 1
-// 待付款筆數到上限時的說明（結帳頁與下單 API 共用）；賣貨便訂單提供賣場連結後買家不能自己取消，要聯絡賣家
+// 被限制時一併說明原因，買家才知道為什麼不能下單、怎麼解除
+const HOLD_LIMIT_REASON = '為避免商品被下單後未付款而佔住、讓其他買家買不到'
+// 尚未確認付款的訂單筆數到上限時的說明（結帳頁與下單 API 共用）；賣貨便訂單提供賣場連結後買家不能自己取消，要聯絡賣家
 export function getPendingLimitMessage(): string {
-  return `同時最多 ${MAX_PENDING_ORDERS} 筆待付款訂單，請先完成付款或取消其他訂單（已提供賣場連結的賣貨便訂單請聯絡賣家取消）`
+  return `${HOLD_LIMIT_REASON}，每位買家同時最多 ${MAX_PENDING_ORDERS} 筆尚未確認付款的訂單（待付款或待確認入帳）。請先完成付款、取消其他待付款訂單，或等賣家確認入帳後再下單（已提供賣場連結的賣貨便訂單請聯絡賣家取消）`
+}
+// 尚未確認付款的訂單合計件數加上這筆會超過上限時的說明；不超過回 null
+export function getHeldQuantityLimitMessage(heldQuantity: number, newQuantity: number): string | null {
+  if (heldQuantity + newQuantity <= MAX_HELD_ITEM_QUANTITY) return null
+  const remaining = Math.max(0, MAX_HELD_ITEM_QUANTITY - heldQuantity)
+  const current = heldQuantity > 0 ? `您尚未確認付款的訂單已有 ${heldQuantity} 件，` : ''
+  const action = remaining > 0 ? `這筆最多還能買 ${remaining} 件，請回購物車減少數量` : '請先完成付款、取消其他待付款訂單，或等賣家確認入帳後再下單'
+  return `${HOLD_LIMIT_REASON}，每位買家尚未確認付款（待付款或待確認入帳）的商品合計最多 ${MAX_HELD_ITEM_QUANTITY} 件。${current}${action}`
 }
 export function getMyshipPendingLimitMessage(): string {
-  return `同時最多 ${MAX_PENDING_MYSHIP_ORDERS} 筆待付款的賣貨便訂單，請先完成該筆付款，或改選其他取貨方式`
+  return `賣貨便訂單提供賣場連結後不會逾期自動取消，${HOLD_LIMIT_REASON}，同時最多 ${MAX_PENDING_MYSHIP_ORDERS} 筆待付款的賣貨便訂單。請先完成該筆付款，或改選其他取貨方式`
 }
 export const RECEIVER_NAME_MAX_LENGTH = 30
 export const CVS_STORE_NAME_MAX_LENGTH = 30

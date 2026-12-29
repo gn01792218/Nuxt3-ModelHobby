@@ -37,8 +37,8 @@ export const EMPTY_COUPON_SCOPE: CouponScope = { listingIds: [], brands: [], typ
 // 用優惠券後訂單至少要付的金額：0 元訂單沒辦法走匯款流程（回報末五碼、確認入帳），一律留至少 1 元
 export const COUPON_MIN_PAYABLE = 1
 
-// 下單就算使用、取消或退款不退還：結帳頁提示與確認視窗共用這段文字
-export const COUPON_NO_REFUND_NOTICE = '優惠券在送出訂單時即視為已使用，之後取消訂單、逾期未匯款或退款，優惠券都不會退還。'
+// 送出訂單就算使用；確認收款前取消（買家取消、賣家取消、逾期未付款）會退回，確認收款後退款不退還：結帳頁提示、確認視窗、我的優惠券與發券通知信共用這段文字
+export const COUPON_REFUND_NOTICE = '送出訂單時優惠券即視為使用；賣家確認收款前取消訂單或逾期未付款，優惠券會退回可再使用；確認收款後才退款，優惠券不會退還。'
 
 export function formatNtd(value: number): string {
     return `NT$ ${value.toLocaleString('en-US')}`

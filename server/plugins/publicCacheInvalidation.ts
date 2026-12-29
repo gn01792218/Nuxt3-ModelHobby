@@ -2,8 +2,10 @@
 // 要在回應前 await 完成：serverless 函式送出回應後可能立刻被凍結，放到回應後做會清不掉
 export default defineNitroPlugin((nitroApp) => {
     nitroApp.hooks.hook('beforeResponse', async (event) => {
-        if (!shouldClearPublicCache(event)) return
+        const target = getPublicCacheClearTarget(event)
+        if (!target) return
         if (event.node.res.statusCode >= 400) return
-        await clearPublicCache()
+        if (target === 'all') await clearPublicCache()
+        else await clearPublicCacheKeys(target)
     })
 })

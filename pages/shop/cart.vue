@@ -55,7 +55,8 @@
                 <p class="text-xs text-steel-300">{{ shippingFeeText }}</p>
                 <p v-if="meetupBlocked" class="text-xs font-bold text-acent-300" role="alert">{{ MEETUP_PAUSED_MESSAGE }}。</p>
                 <p v-else-if="hasMeetupOnly" class="text-xs text-earth-200">購物車有僅限面交的商品，整筆訂單只能選面交（{{ SHOP_RULES.meetupCity }}）。</p>
-                <UButton v-if="meetupBlocked" block size="lg" color="gray" icon="i-heroicons-credit-card" label="前往結帳" disabled />
+                <p v-if="quantityLimitText" class="text-xs font-bold text-acent-300" role="alert">{{ quantityLimitText }}。</p>
+                <UButton v-if="meetupBlocked || quantityLimitText" block size="lg" color="gray" icon="i-heroicons-credit-card" label="前往結帳" disabled />
                 <UButton v-else block size="lg" color="primary" icon="i-heroicons-credit-card" :label="user ? '前往結帳' : '登入後結帳'" :to="user ? '/shop/checkout' : getLoginRoute('/shop/checkout')" />
                 <p v-if="!meetupBlocked" class="text-xs text-steel-300">{{ paymentText }}，賣家確認收款後才出貨或面交。</p>
             </PanelCard>
@@ -66,7 +67,7 @@
 <script setup lang="ts">
 import useShopAPI from "~/composables/api/useShopAPI"
 import { SHOP_RULES, ShippingMethod } from "~/data/shop"
-import { MAX_ITEM_QUANTITY, MEETUP_PAUSED_MESSAGE } from "~/utils/order"
+import { MAX_ITEM_QUANTITY, MEETUP_PAUSED_MESSAGE, getHeldQuantityLimitMessage } from "~/utils/order"
 import { getAddOnLostNotices } from "~/utils/addOn"
 
 const { user } = useUser()
@@ -82,6 +83,8 @@ const { reconciled, notices: adjustedNotices, allUnavailable, checking } = useCa
     computed(() => ready.value && status.value !== 'error'),
 )
 const lines = computed(() => reconciled.value.lines)
+//單筆就超過尚未確認付款的件數上限時，在購物車就說明原因並擋下結帳（已有的待付款訂單件數在結帳頁另外檢查）
+const quantityLimitText = computed(() => getHeldQuantityLimitMessage(0, lines.value.reduce((sum, line) => sum + line.quantity, 0)))
 //加購價：購物車同時有活動商品與加購品時自動套用；載入失敗時照原價（結帳頁會重抓並以 server 計算為準）
 const { data: addOnOffers, status: addOnStatus } = useAddOnOffers()
 const { pricing, pricingOf, titleOf, itemsTotal } = useAddOnPricing(lines, computed(() => addOnOffers.value ?? []))

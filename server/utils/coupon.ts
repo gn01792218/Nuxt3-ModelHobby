@@ -69,7 +69,7 @@ function candidateWhere(userId: string, code: string | null, now: Date): Prisma.
 
 async function countUserRedemptions(client: CouponDbClient, userId: string, couponIds: number[]) {
     if (!couponIds.length) return new Map<number, number>()
-    const groups = await client.couponRedemption.groupBy({ by: ['couponId'], where: { userId, couponId: { in: couponIds } }, _count: { _all: true } })
+    const groups = await client.couponRedemption.groupBy({ by: ['couponId'], where: { userId, couponId: { in: couponIds }, releasedAt: null }, _count: { _all: true } })
     return new Map(groups.map(group => [group.couponId, group._count._all]))
 }
 
@@ -143,7 +143,7 @@ export async function applyCouponInOrder(tx: Prisma.TransactionClient, userId: s
         const grant = await tx.couponGrant.findUnique({ where: { couponId_userId: { couponId: coupon.id, userId } }, select: { id: true } })
         if (!grant) throw invalid('這張優惠券已失效')
     }
-    const userUsed = await tx.couponRedemption.count({ where: { couponId: coupon.id, userId } })
+    const userUsed = await tx.couponRedemption.count({ where: { couponId: coupon.id, userId, releasedAt: null } })
     const result = evaluateCoupon(coupon, lines, shippingFee, userUsed, new Date())
     //不宣傳的優惠碼跟試算一樣不透露具體原因
     if (result.error !== undefined) throw invalid(coupon.distribution === CouponDistribution.優惠碼 && !coupon.promote ? '這張優惠券已失效' : result.error)
@@ -155,6 +155,16 @@ export async function applyCouponInOrder(tx: Prisma.TransactionClient, userId: s
 export async function recordCouponRedemption(tx: Prisma.TransactionClient, couponId: number, userId: string, orderId: number, discount: number) {
     await tx.couponRedemption.create({ data: { couponId, userId, orderId, discount } })
     await tx.coupon.update({ where: { id: couponId }, data: { usedCount: { increment: 1 } } })
+}
+
+// 訂單在確認入帳前取消（買家、站長、逾期）時退回優惠券：使用紀錄標上退回時間（保留給站長對帳）、使用次數減一，買家可再用、限量名額也還回去
+// 要在取消訂單的交易內、釋放商品保留之後呼叫（跟下單一樣先鎖商品再鎖券，避免互鎖）；已退回或沒用券的訂單不做事
+export async function releaseCouponRedemption(tx: Prisma.TransactionClient, orderId: number, now: Date) {
+    const redemption = await tx.couponRedemption.findUnique({ where: { orderId }, select: { id: true, couponId: true, releasedAt: true } })
+    if (!redemption || redemption.releasedAt) return
+    await lockCoupon(tx, redemption.couponId)
+    const { count } = await tx.couponRedemption.updateMany({ where: { id: redemption.id, releasedAt: null }, data: { releasedAt: now } })
+    if (count) await tx.coupon.updateMany({ where: { id: redemption.couponId, usedCount: { gt: 0 } }, data: { usedCount: { decrement: 1 } } })
 }
 
 // 我的優惠券：發給這位會員的專屬券與可用狀態（不含站長名稱與發放名單）

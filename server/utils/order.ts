@@ -7,7 +7,7 @@ import { applyListingSale } from '@/server/utils/listingSale'
 import { lockListings } from '@/server/utils/shopListing'
 import { sendOrderMails } from '@/server/utils/orderMail'
 import { findActivePaymentInfo, lockPaymentAccountsShared } from '@/server/utils/paymentAccount'
-import { applyCouponInOrder, couponListingSelect, recordCouponRedemption } from '@/server/utils/coupon'
+import { applyCouponInOrder, couponListingSelect, recordCouponRedemption, releaseCouponRedemption } from '@/server/utils/coupon'
 import { loadShippingFeeTable } from '@/server/utils/shippingFee'
 import { getEnabledShippingMethods } from '~/utils/shippingFee'
 import { loadAddOnOffers, lockUsedAddOnPromotions } from '@/server/utils/addOn'
@@ -22,8 +22,8 @@ import { OrderMailEvent } from '~/utils/orderMail'
 import { purchaseInfoDetailsInclude } from '@/server/utils/purchaseInfoDetails'
 import { canMergePurchaseInfos } from '~/utils/purchaseInfoMerge'
 import {
-    MAX_PENDING_ORDERS, MEETUP_PLACE_MAX_LENGTH, ORDER_ACTION_RULES, ORDER_TEXT_MAX_LENGTH, calculateOrderAmounts, cleanOrderText, formatOrderNo, getAllowedShippingMethods, getShippingMethodError,
-    getMyshipLinkDeadline, getMyshipPendingLimitMessage, getPendingLimitMessage, MAX_PENDING_MYSHIP_ORDERS, getPaymentDeadline, getPaymentMethod, isMyshipShipping, parseMyshipUrl, isOrderAction, isOrderOpen, isValidOrderNo, needsTransfer, parseExtraShippingFee, parseTrackingNo, parseTransferReport, releasesReservation, resolveOrderAction,
+    HOLDING_ORDER_STATUSES, MAX_PENDING_ORDERS, MEETUP_PLACE_MAX_LENGTH, ORDER_ACTION_RULES, ORDER_TEXT_MAX_LENGTH, calculateOrderAmounts, cleanOrderText, formatOrderNo, getAllowedShippingMethods, getShippingMethodError,
+    getMyshipLinkDeadline, getMyshipPendingLimitMessage, getPendingLimitMessage, getHeldQuantityLimitMessage, MAX_PENDING_MYSHIP_ORDERS, getPaymentDeadline, getPaymentMethod, isMyshipShipping, parseMyshipUrl, isOrderAction, isOrderOpen, isValidOrderNo, needsTransfer, parseExtraShippingFee, parseTrackingNo, parseTransferReport, releasesReservation, resolveOrderAction,
     type CheckoutInput,
 } from '~/utils/order'
 import { canListPurchaseInfo, getListingAvailable, getListingImages, getListingTitle, isListingPurchasable } from '~/utils/shopListing'
@@ -96,6 +96,17 @@ export async function getOrderDetailResponse(orderNo: string, userId: string) {
     return { order: order as unknown as Order, paymentInfo: showPayment ? normalizePaymentInfo(paymentInfo) : null }
 }
 
+// 買家尚未確認付款（HOLDING_ORDER_STATUSES）的訂單筆數與商品合計件數、待付款的賣貨便筆數：下單檢查與結帳頁共用
+export async function getUserHoldStatus(userId: string, client: Prisma.TransactionClient = prisma) {
+    const holdingWhere = { userId, status: { in: HOLDING_ORDER_STATUSES } }
+    const [pendingOrders, pendingMyshipOrders, held] = await Promise.all([
+        client.order.count({ where: holdingWhere }),
+        client.order.count({ where: { userId, status: OrderStatus.待付款, paymentMethod: PaymentMethod.賣貨便 } }),
+        client.orderItem.aggregate({ where: { order: holdingWhere }, _sum: { quantity: true } }),
+    ])
+    return { pendingOrders, pendingMyshipOrders, heldQuantity: held._sum.quantity ?? 0 }
+}
+
 // 釋放訂單保留的商品數量（取消、逾期）
 async function releaseReservations(tx: Prisma.TransactionClient, items: { listingId: number | null, quantity: number }[]) {
     for (const item of items) {
@@ -113,58 +124,74 @@ const mailOrderSelect = {
 } as const
 
 // 逾期的待付款訂單自動取消並釋放保留數量（條件同 isOrderExpired）：匯款訂單超過匯款期限、賣貨便訂單站長逾時沒提供賣場連結；已提供連結的賣貨便訂單不自動取消，由站長核對賣貨便後手動取消（不依賴排程，在讀取商品/訂單時順便處理）
-// throttle：公開商品 API 每次請求都會呼叫，同一個伺服器實例 1 分鐘內只查一次，失敗只記錄錯誤、不擋住商品頁
+// 這是順便做的清理，失敗一律只記錄錯誤，不讓呼叫它的下單、查看訂單、訂單動作跟著失敗
+// throttle：公開商品 API 每次請求都會呼叫，同一個伺服器實例 1 分鐘內只查一次
 let lastExpiryCheckAt = 0
 export async function releaseExpiredOrders(options: { throttle?: boolean } = {}) {
     const now = new Date()
     if (options.throttle) {
         if (now.getTime() - lastExpiryCheckAt < 60_000) return 0
         lastExpiryCheckAt = now.getTime()
-        return await cancelExpiredOrders(now).catch((error) => {
-            console.error('[order] 處理逾期訂單失敗', error)
-            return 0
-        })
     }
-    return await cancelExpiredOrders(now)
+    const { count, mails } = await cancelExpiredOrders(now)
+    await mails
+    return count
 }
 
-async function cancelExpiredOrders(now: Date) {
-    const expired = await prisma.order.findMany({
-        where: {
-            status: OrderStatus.待付款,
-            expiresAt: { lte: now },
-            OR: [{ paymentMethod: PaymentMethod.匯款 }, { paymentMethod: PaymentMethod.賣貨便, myshipUrl: null }],
-        },
-        select: mailOrderSelect,
-        take: 20,
-    })
-    const cancelled: typeof expired = []
-    for (const order of expired) {
-        const myship = isMyshipShipping(order.shippingMethod)
-        const cancelReason = myship ? '賣家未在期限內開立賣貨便賣場，系統自動取消' : '超過匯款期限未回報匯款，系統自動取消'
-        const done = await prisma.$transaction(async (tx) => {
-            //條件式更新：站長剛好在這時貼上賣場連結的話不取消
-            const { count } = await tx.order.updateMany({
-                where: { id: order.id, status: OrderStatus.待付款, ...(myship ? { myshipUrl: null } : {}) },
-                data: { status: OrderStatus.已取消, cancelledAt: now, cancelReason },
+// 呼叫端之後還要寄自己的通知信時用：逾期通知信先開始寄，回傳寄送中的 promise 讓呼叫端跟自己的信一起等（兩批同時寄，最多只等一次 MAIL_WAIT_MS，不會先等逾期信再等自己的信）
+//（包在物件裡回傳：async 函式直接回傳 promise 會被攤平、等到寄完才結束）
+export async function releaseExpiredOrdersDeferMails(): Promise<{ mails: Promise<void> }> {
+    const { mails } = await cancelExpiredOrders(new Date())
+    return { mails }
+}
+
+async function cancelExpiredOrders(now: Date): Promise<{ count: number, mails: Promise<void> }> {
+    const none = { count: 0, mails: Promise.resolve() }
+    try {
+        const expired = await prisma.order.findMany({
+            where: {
+                status: OrderStatus.待付款,
+                expiresAt: { lte: now },
+                OR: [{ paymentMethod: PaymentMethod.匯款 }, { paymentMethod: PaymentMethod.賣貨便, myshipUrl: null }],
+            },
+            select: mailOrderSelect,
+            take: 20,
+        })
+        const cancelled: typeof expired = []
+        for (const order of expired) {
+            const myship = isMyshipShipping(order.shippingMethod)
+            const cancelReason = myship ? '賣家未在期限內開立賣貨便賣場，系統自動取消' : '超過匯款期限未回報匯款，系統自動取消'
+            //單筆失敗（例如交易逾時）只略過這筆，下次再處理，不影響其他逾期訂單
+            const done = await prisma.$transaction(async (tx) => {
+                //條件式更新：站長剛好在這時貼上賣場連結的話不取消
+                const { count } = await tx.order.updateMany({
+                    where: { id: order.id, status: OrderStatus.待付款, ...(myship ? { myshipUrl: null } : {}) },
+                    data: { status: OrderStatus.已取消, cancelledAt: now, cancelReason },
+                })
+                if (!count) return false
+                await releaseReservations(tx, order.items)
+                await releaseCouponRedemption(tx, order.id, now)
+                return true
+            }, { timeout: 15000 }).catch((error) => {
+                console.error('[order] 逾期訂單取消失敗', order.orderNo, error)
+                return false
             })
-            if (!count) return false
-            await releaseReservations(tx, order.items)
-            return true
-        }, { timeout: 15000 })
-        if (done) cancelled.push({ ...order, status: OrderStatus.已取消, cancelReason })
-    }
-    if (!cancelled.length) return 0
-    //讀取 API 不會觸發寫入後的快取清除，要自己清，前台才會看到釋放出來的數量；通知信一起寄，不逐筆等待
-    await Promise.all([
-        clearPublicCache(),
-        //賣貨便是站長沒開賣場造成的，站長也要收到通知
-        ...cancelled.map(order => sendOrderMails(
+            if (done) cancelled.push({ ...order, status: OrderStatus.已取消, cancelReason })
+        }
+        if (!cancelled.length) return none
+        //讀取 API 不會觸發寫入後的快取清除，要自己清，前台才會看到釋放出來的數量
+        await clearPublicCache().catch(error => console.error('[order] 逾期取消後清除公開快取失敗', error))
+        //通知信一起寄、不逐筆等待（sendOrderMails 失敗只記錄）；賣貨便是站長沒開賣場造成的，站長也要收到通知
+        const mails = Promise.all(cancelled.map(order => sendOrderMails(
             isMyshipShipping(order.shippingMethod) ? [OrderMailEvent.逾期取消, OrderMailEvent.站長訂單取消] : [OrderMailEvent.逾期取消],
             order as never,
-        )),
-    ])
-    return cancelled.length
+        ))).then(() => undefined, error => console.error('[order] 逾期通知信寄送失敗', error))
+        return { count: cancelled.length, mails }
+    }
+    catch (error) {
+        console.error('[order] 處理逾期訂單失敗', error)
+        return none
+    }
 }
 
 function getOrderItemImage(listing: Parameters<typeof getListingImages>[0] & { model: { main_img: string | null } }): { image: string | null, imageType: OrderItemImageType | null } {
@@ -176,10 +203,10 @@ function getOrderItemImage(listing: Parameters<typeof getListingImages>[0] & { m
 
 // 建立訂單：檢查庫存、重新計算加購價、金額與優惠折抵（不採用前端傳來的價格），條件式加上保留數量；任一件不足整筆失敗
 // 加購價依資料庫裡進行中的加購活動重算，同一筆訂單有活動商品才給加購價；明細存下加購件數、少收金額與活動名稱快照
-// 有選優惠券時在同一個交易內鎖住該券檢查並記下使用紀錄：下單就算使用，之後取消或退款都不退還
+// 有選優惠券時在同一個交易內鎖住該券檢查並記下使用紀錄：下單就算使用，確認入帳前取消會退回（releaseCouponRedemption），確認入帳後退款不退還
 export async function createOrder(user: { id: string, email?: string | null }, input: CheckoutInput) {
     if (!user.email) throw createError({ statusCode: 400, message: '帳號沒有 Email，無法下單' })
-    await releaseExpiredOrders()
+    const { mails: expiryMails } = await releaseExpiredOrdersDeferMails()
     const created = await prisma.$transaction(async (tx) => {
         await lockPaymentAccountsShared(tx)
         const paymentMethod = getPaymentMethod(input.shippingMethod)
@@ -187,14 +214,13 @@ export async function createOrder(user: { id: string, email?: string | null }, i
         //同一位買家的下單排隊處理，平行送出也不會超過待付款筆數上限；商品列先上鎖，讀到的庫存與保留數在寫入前不會被改掉
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`shop-order:${user.id}`}))`
         await lockListings(tx, input.items.map(item => item.listingId))
-        const [pending, pendingMyship] = await Promise.all([
-            tx.order.count({ where: { userId: user.id, status: OrderStatus.待付款 } }),
-            tx.order.count({ where: { userId: user.id, status: OrderStatus.待付款, paymentMethod: PaymentMethod.賣貨便 } }),
-        ])
-        if (pending >= MAX_PENDING_ORDERS) throw createError({ statusCode: 409, message: getPendingLimitMessage() })
-        if (paymentMethod === PaymentMethod.賣貨便 && pendingMyship >= MAX_PENDING_MYSHIP_ORDERS) {
+        const hold = await getUserHoldStatus(user.id, tx)
+        if (hold.pendingOrders >= MAX_PENDING_ORDERS) throw createError({ statusCode: 409, message: getPendingLimitMessage() })
+        if (paymentMethod === PaymentMethod.賣貨便 && hold.pendingMyshipOrders >= MAX_PENDING_MYSHIP_ORDERS) {
             throw createError({ statusCode: 409, message: getMyshipPendingLimitMessage() })
         }
+        const quantityError = getHeldQuantityLimitMessage(hold.heldQuantity, input.items.reduce((sum, item) => sum + item.quantity, 0))
+        if (quantityError) throw createError({ statusCode: 409, message: quantityError })
 
         const listings = await tx.listing.findMany({
             where: { id: { in: input.items.map(item => item.listingId) } },
@@ -294,8 +320,12 @@ export async function createOrder(user: { id: string, email?: string | null }, i
         })
         if (applied) await recordCouponRedemption(tx, applied.coupon.id, user.id, order.id, applied.discount)
         return order
-    }, { timeout: 15000 })
-    await sendOrderMails([OrderMailEvent.下單, OrderMailEvent.站長新訂單], created as never)
+    }, { timeout: 15000 }).catch(async (error) => {
+        //下單失敗也要等逾期通知信寄完再回應：serverless 函式回應後可能立刻被凍結
+        await expiryMails
+        throw error
+    })
+    await Promise.all([expiryMails, sendOrderMails([OrderMailEvent.下單, OrderMailEvent.站長新訂單], created as never)])
     return created.orderNo
 }
 
@@ -388,7 +418,7 @@ function requireValid<T>(result: { data?: T, error?: string }): T {
 export async function runOrderAction(orderNo: string, userId: string, actor: OrderActor, body: any) {
     const action = body?.action
     if (!isOrderAction(action) || ORDER_ACTION_RULES[action].actor !== actor) throw createError({ statusCode: 400, message: '不支援這個操作' })
-    await releaseExpiredOrders()
+    const { mails: expiryMails } = await releaseExpiredOrdersDeferMails()
     const now = new Date()
 
     let mailEvents: OrderMailEvent[] | undefined //依訂單現況改寄的通知（沒設定就用 ACTION_MAILS）
@@ -469,16 +499,23 @@ export async function runOrderAction(orderNo: string, userId: string, actor: Ord
         const { count } = await tx.order.updateMany({ where: { id: order.id, status: order.status, updatedAt: order.updatedAt }, data })
         if (!count) throw createError({ statusCode: 409, message: '訂單剛被更新過，請重新整理後再試' })
 
-        if (releasesReservation(action)) await releaseReservations(tx, order.items)
+        //取消只會發生在確認入帳前（待付款、待確認入帳），商品保留與優惠券一起退回
+        if (releasesReservation(action)) {
+            await releaseReservations(tx, order.items)
+            await releaseCouponRedemption(tx, order.id, now)
+        }
         if (action === OrderAction.確認入帳) await confirmOrderPayment(tx, order.items, now)
         if (action === OrderAction.退款) await refundOrderItems(tx, order.items)
 
         return await tx.order.findUniqueOrThrow({ where: { id: order.id }, select: { ...adminOrderSelect } })
-    }, { timeout: 15000 })
+    }, { timeout: 15000 }).catch(async (error) => {
+        await expiryMails
+        throw error
+    })
 
     const mails = mailEvents ?? ACTION_MAILS[action] ?? []
-    //站長取消時買家收到取消通知；買家自己取消時雙方都收到
-    if (mails.length) await sendOrderMails(mails, updated as never)
+    //站長取消時買家收到取消通知；買家自己取消時雙方都收到；跟逾期通知信同時寄
+    await Promise.all([expiryMails, mails.length ? sendOrderMails(mails, updated as never) : undefined])
     return toAdminOrder(updated)
 }
 

@@ -13,12 +13,12 @@
         }"
         :mousewheel="{ forceToAxis: true, releaseOnEdges: true }"
         :spaceBetween="10">
+        <!-- 影片排在最前面（跟蝦皮一樣先看到影片）；不開放大檢視，換到別張時停止播放 -->
+        <SwiperSlide class="relative" v-for="videoId, index in videoIds" :key="`yt-${videoId}`">
+            <YouTubeFacade :video-id="videoId" :title="`${videoTitle} ${index + 1}`" :active="currentIndex === index" />
+        </SwiperSlide>
         <SwiperSlide class="relative" v-for="slide in sliderItems" :key="slide" @click="processOpenImgPanel()">
             <NuxtImg :modifiers="{rotate: null}" class="w-full h-full object-contain" format="webp" sizes="250px md:400px" :src="getModelFinishImagePublicUrl(slide)" :alt="slide"/>
-        </SwiperSlide>
-        <!-- 影片排在圖片後面；不開放大檢視，換到別張時停止播放 -->
-        <SwiperSlide class="relative" v-for="videoId, index in videoIds" :key="`yt-${videoId}`">
-            <YouTubeFacade :video-id="videoId" :title="`${videoTitle} ${index + 1}`" :active="currentIndex === sliderItems.length + index" />
         </SwiperSlide>
     </Swiper>
     <Swiper class="border-2 w-full h-[87px] max-w-[1280px] sm:h-[150px] md:h-[200px] swiper-thumbs " :class="thumbsClass"
@@ -31,12 +31,12 @@
         :breakpoints="thumbsPerViewMd ? { 768: { slidesPerView: thumbsPerViewMd } } : undefined"
         :freeMode="true"
         :watchSlidesProgress="true">
-        <SwiperSlide class="relative cursor-pointer" v-for="slide in sliderItems" :key="slide">
-            <NuxtImg class="w-full h-full opacity-50 hover:opacity-100" format="webp" sizes="87px sm:150px md:200px" :src="getModelFinishImagePublicUrl(slide)" :alt="slide"/>
-        </SwiperSlide>
         <SwiperSlide class="relative cursor-pointer bg-black" v-for="videoId, index in videoIds" :key="`yt-${videoId}`">
             <img class="w-full h-full object-cover opacity-50 hover:opacity-100" :src="getYouTubeThumbnailUrl(videoId)" :alt="`${videoTitle} ${index + 1}`" loading="lazy" decoding="async" referrerpolicy="no-referrer" />
             <UIcon name="i-heroicons-play-circle-solid" class="pointer-events-none absolute left-1/2 top-1/2 h-8 w-8 -translate-x-1/2 -translate-y-1/2 text-white drop-shadow sm:h-10 sm:w-10" />
+        </SwiperSlide>
+        <SwiperSlide class="relative cursor-pointer" v-for="slide in sliderItems" :key="slide">
+            <NuxtImg class="w-full h-full opacity-50 hover:opacity-100" format="webp" sizes="87px sm:150px md:200px" :src="getModelFinishImagePublicUrl(slide)" :alt="slide"/>
         </SwiperSlide>
     </Swiper>
     <UModal class="w-full flex items-center" v-model="openImgPanel"
@@ -50,11 +50,11 @@
         background: 'bg-transparent dark:bg-transparent',
     }"
     >
-        <!-- 放大檢視只有圖片：張數與主輪播不同，不用 controller 連動，改在換頁時讓主輪播跟著到同一張 -->
+        <!-- 放大檢視只有圖片：主輪播前面還有影片，張數不同，不用 controller 連動；開啟時從對應的圖片開始，換頁時讓主輪播跟著到同一張（都要扣掉/加回影片張數） -->
         <Swiper class="w-full"
             :modules="[SwiperPagination, SwiperZoom, SwiperMousewheel]"
-            :initialSlide="currentIndex"
-            @activeIndexChange="(swiper: any) => mainSwiper?.slideTo(swiper.activeIndex)"
+            :initialSlide="Math.max(currentIndex - videoIds.length, 0)"
+            @activeIndexChange="(swiper: any) => mainSwiper?.slideTo(swiper.activeIndex + videoIds.length)"
             :style="{
                 '--swiper-navigation-color': '#fff',
                 '--swiper-pagination-color': '#fff',
@@ -77,7 +77,7 @@
 <script setup lang="ts">
 import { getYouTubeThumbnailUrl } from '~/utils/youtube'
 
-// sliderItems：圖片檔名；videos：YouTube 影片 ID，排在圖片後面（只有影片時 sliderItems 傳空陣列）
+// sliderItems：圖片檔名；videos：YouTube 影片 ID，排在圖片前面（只有影片時 sliderItems 傳空陣列）
 // mainClass/thumbsClass：額外加在主圖與縮圖列上的 class（例如商品頁把兩者放進父層格線的不同位置）
 // thumbsPerViewMd：md 以上每排顯示幾張縮圖（縮圖列較寬時加大），不給則維持 4 張
 // videoTitle：影片的無障礙標題前綴（後面接序號）

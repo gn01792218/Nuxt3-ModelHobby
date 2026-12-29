@@ -24,7 +24,7 @@ export async function requireCoupon(event: H3Event) {
     return coupon
 }
 
-// 單張券的發放名單（含每人用了幾次）與使用紀錄（訂單編號、下單者 Email）
+// 單張券的發放名單（含每人用了幾次，不算已退回的）與使用紀錄（訂單編號、下單者 Email；確認入帳前取消的標示退回時間）
 export async function loadCouponDetail(couponId: number): Promise<AdminCouponDetail> {
     const [grants, redemptions] = await prisma.$transaction([
         prisma.couponGrant.findMany({ where: { couponId }, orderBy: { createdAt: 'desc' } }),
@@ -35,7 +35,7 @@ export async function loadCouponDetail(couponId: number): Promise<AdminCouponDet
         }),
     ])
     const usedBy = new Map<string, number>()
-    for (const redemption of redemptions) usedBy.set(redemption.userId, (usedBy.get(redemption.userId) ?? 0) + 1)
+    for (const redemption of redemptions) if (!redemption.releasedAt) usedBy.set(redemption.userId, (usedBy.get(redemption.userId) ?? 0) + 1)
     return {
         grants: grants.map(grant => ({ id: grant.id, userId: grant.userId, email: grant.email, createdAt: grant.createdAt.toISOString(), usedCount: usedBy.get(grant.userId) ?? 0 })),
         redemptions: redemptions.map(redemption => ({
@@ -44,6 +44,7 @@ export async function loadCouponDetail(couponId: number): Promise<AdminCouponDet
             email: redemption.order.receiverEmail,
             discount: redemption.discount,
             createdAt: redemption.createdAt.toISOString(),
+            releasedAt: redemption.releasedAt?.toISOString() ?? null,
         })),
     }
 }

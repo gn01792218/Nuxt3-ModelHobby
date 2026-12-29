@@ -82,6 +82,7 @@ export declare interface AdminCouponRedemption {
     email: string
     discount: number
     createdAt: string
+    releasedAt: string | null //確認入帳前取消、已退回使用次數的時間
 }
 export declare interface AdminCouponDetail {
     grants: AdminCouponGrant[]
