@@ -9,7 +9,7 @@
 ## 完成作品的作者
 - 作者記在每筆完成資訊（`ModelFinishInfo`）上：`creatorId`（頻道）或 `authorName`（沒有頻道的作者，例如委託上色，只顯示名稱、不能點）。
 - 判斷順序（`resolveFinishInfoAuthor`）：有選頻道用頻道 → 有填名稱用名稱 → 都沒有用預設頻道（清單排序最前面的，`getDefaultCreator`）。選了頻道時 server 不存名稱（`parseFinishInfoAuthor`）。
-- 作品卡片的作者跟封面照一樣取第一筆完成作品（`getModelCoverAuthor`）；展示頁標題下列出所有作者（`getModelAuthors`，去掉重複），作者不只一位時各塗裝卡片也標出自己的作者。
+- 作品卡片的作者跟封面照一樣取第一筆完成作品（`getModelCoverAuthor`），放在某個頻道自己的區塊裡（頻道頁、作者小卡）時傳 `hide-author-creator-id`，封面作者就是該頻道的卡片不重複顯示作者；展示頁標題下列出所有作者（`getModelAuthors`，去掉重複），作者不只一位時各塗裝卡片也標出自己的作者。
 - 頻道的作品：有完成照、且作者是該頻道的完成作品至少一筆（`isCreatorModel`），從全站公開模型清單篩出、最新完成在前（`getCreatorWorks`），不另外打 API。
 - 完成資訊表單的作者欄位用 [components/ModelDetial/FinishInfo/AuthorField.vue](../components/ModelDetial/FinishInfo/AuthorField.vue)（選頻道，或選「其他作者」填名稱）。
 

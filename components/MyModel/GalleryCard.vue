@@ -15,8 +15,8 @@
         <div class="flex flex-1 flex-col p-2 sm:p-3">
             <TruncateText class="text-sm sm:text-base font-black uppercase tracking-wide text-olive-50" :text="getModelDisplayName(model)" />
             <ModelTagChips class="mt-2" :model="model" />
-            <!-- 作者跟封面照一樣取第一筆完成作品 -->
-            <AuthorLinks class="mt-2 text-xs text-olive-300" :authors="coverAuthor ? [coverAuthor] : []" />
+            <!-- 作者跟封面照一樣取第一筆完成作品；在該作者自己的區塊裡（頻道頁、作者小卡）不重複顯示 -->
+            <AuthorLinks v-if="showAuthor" class="mt-2 text-xs text-olive-300" :authors="coverAuthor ? [coverAuthor] : []" />
             <!-- 這款模型有上架中的商品時，直接前往商品頁（多件時最低價那件）；阻止冒泡，避免同時觸發卡片的前往展示頁 -->
             <!-- 有外部平台比價時，按鈕上方顯示劃掉的平台售價與省下金額 -->
             <div v-if="saleListing" class="mt-auto space-y-1 pt-2">
@@ -40,11 +40,13 @@ import { type Model } from "~/types/model"
 
 const props = defineProps<{
     model:Model,
+    hideAuthorCreatorId?: number //封面作者是這個頻道時不顯示作者（已經在該頻道的區塊裡）
 }>()
 
 const { navergateToGallery } = useMyModel()
 const { modelCoverAuthor } = useCreators()
 const coverAuthor = computed(() => modelCoverAuthor(props.model))
+const showAuthor = computed(() => !props.hideAuthorCreatorId || coverAuthor.value?.creator?.id !== props.hideAuthorCreatorId)
 const { getSaleListing } = useSaleListings()
 const saleListing = computed(() => getSaleListing(props.model.id))
 

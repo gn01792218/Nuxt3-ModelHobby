@@ -28,7 +28,7 @@
                 <SectionTitle title="作品" icon="i-heroicons-sparkles" />
                 <template v-if="works.length">
                     <CardGrid>
-                        <MyModelGalleryCard v-for="model in visibleWorks" :key="model.id" :model="model" />
+                        <MyModelGalleryCard v-for="model in visibleWorks" :key="model.id" :model="model" :hide-author-creator-id="creator.id" />
                     </CardGrid>
                     <LoadMoreTrigger :has-more="hasMoreWorks" label="載入更多作品" @load="loadMoreWorks" />
                 </template>

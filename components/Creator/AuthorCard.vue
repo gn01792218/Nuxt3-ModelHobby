@@ -23,7 +23,7 @@
         <div v-if="otherWorks.length" class="mt-4">
             <p class="mb-2 text-sm font-bold text-primary-300">{{ creator.name }}的其他作品</p>
             <CardGrid>
-                <MyModelGalleryCard v-for="model in otherWorks" :key="model.id" :model="model" />
+                <MyModelGalleryCard v-for="model in otherWorks" :key="model.id" :model="model" :hide-author-creator-id="creator.id" />
             </CardGrid>
             <div v-if="moreCount > 0" class="mt-3 text-center">
                 <NuxtLink :to="channelPath" class="inline-flex items-center gap-1 text-sm text-steel-200 underline decoration-dotted underline-offset-4 transition-colors hover:text-acent-300">
