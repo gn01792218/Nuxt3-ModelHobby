@@ -2,6 +2,7 @@ import { CVS_TRACKING_LINKS, MYSHIP_HOST, SHOP_RULES, ShippingMethod, type CvsSh
 import { OrderStatus, type Order, type ShopPaymentInfo } from "~/types/order"
 import { formatOrderTime, getMapSearchUrl, getOrderStatusLabel, getShippingMethodLabel, isCvsShipping, isMyshipShipping } from "./order"
 import { isPaymentInfoConfigured, maskAccountNo } from "./shopPaymentInfo"
+import { mailBrand } from "./siteSetting"
 
 // 訂單通知信的內容（純文字，不輸出 HTML，避免買家填的文字被當成 HTML）；寄送在 server/utils/orderMail.ts
 export enum OrderMailEvent {
@@ -26,12 +27,13 @@ export enum OrderMailEvent {
 
 type MailOrder = Pick<Order, 'orderNo' | 'status' | 'itemsTotal' | 'shippingFee' | 'extraShippingFee' | 'extraFeeNote' | 'total' | 'receiverName'
   | 'shippingMethod' | 'cvsStoreId' | 'cvsStoreName' | 'meetupNote' | 'meetupDate' | 'meetupPlace' | 'trackingNo' | 'transferLast5' | 'transferAt'
-  | 'expiresAt' | 'cancelReason' | 'note'> & Partial<Pick<Order, 'discount' | 'couponTitle' | 'myshipUrl'>>
+  | 'expiresAt' | 'cancelReason' | 'note'> & Partial<Pick<Order, 'discount' | 'couponTitle' | 'myshipUrl' | 'receiverEmail'>>
   & { items: (Pick<Order['items'][number], 'title' | 'unitPrice' | 'quantity'> & Partial<Pick<Order['items'][number], 'addOnQuantity' | 'addOnDiscount' | 'addOnTitle'>>)[] }
 
 export type OrderMailContext = {
   orderUrl: string //買家訂單頁或站長訂單管理頁網址
   paymentInfo?: ShopPaymentInfo | null
+  brand?: string //主旨開頭用的網站簡稱（網站設定），沒給用預設
 }
 
 const money = (value: number) => `NT$ ${value.toLocaleString('en-US')}`
@@ -108,16 +110,23 @@ function pendingPaymentBlock(info: ShopPaymentInfo | null | undefined, order: Ma
   return paymentBlock(info, unpaid ? order.total : order.extraShippingFee, unpaid ? order.expiresAt : null)
 }
 
+// 站長信件附上買家的帳號 Email：信件設了 Reply-To，直接回覆就會寄給買家
+function ownerContactLines(order: MailOrder): string[] {
+  const email = order.receiverEmail ? oneLine(order.receiverEmail) : ''
+  return email ? ['', `買家 Email：${email}（直接回覆此信即可寄給買家）`] : []
+}
+
 export function buildOrderMail(event: OrderMailEvent, order: MailOrder, context: OrderMailContext): { subject: string, text: string } {
   const head = `訂單編號：${order.orderNo}`
   const link = `訂單頁面：${context.orderUrl}`
+  const brand = mailBrand(context.brand)
   const body = (title: string, lines: string[]) => ({
-    subject: oneLine(`【模時間】${title}（${order.orderNo}）`),
+    subject: oneLine(`【${brand}】${title}（${order.orderNo}）`),
     text: [`${oneLine(order.receiverName)} 您好：`, '', ...lines, '', head, link, '', '此信由系統自動寄出，請勿直接回覆。'].join('\n'),
   })
   const ownerBody = (title: string, lines: string[]) => ({
-    subject: oneLine(`【模時間站長】${title}（${order.orderNo}）`),
-    text: [...lines, '', head, `訂單狀態：${getOrderStatusLabel(order.status)}`, link].join('\n'),
+    subject: oneLine(`【${brand}站長】${title}（${order.orderNo}）`),
+    text: [...lines, '', head, `訂單狀態：${getOrderStatusLabel(order.status)}`, link, ...ownerContactLines(order)].join('\n'),
   })
 
   switch (event) {
@@ -258,13 +267,13 @@ export function buildOrderMail(event: OrderMailEvent, order: MailOrder, context:
 export function buildPaymentInfoChangedMail(
   before: ShopPaymentInfo,
   after: ShopPaymentInfo,
-  context: { changedAt: Date, notifiedOrders: number, settingUrl: string },
+  context: { changedAt: Date, notifiedOrders: number, settingUrl: string, brand?: string },
 ): { subject: string, text: string } {
   const describe = (info: ShopPaymentInfo) => isPaymentInfoConfigured(info)
     ? `${info.bankCode} ${oneLine(info.bankName)}，帳號${maskAccountNo(info.accountNo)}，戶名 ${oneLine(info.accountName)}`
     : '（未設定）'
   return {
-    subject: '【模時間站長】收款帳號已變更',
+    subject: oneLine(`【${mailBrand(context.brand)}站長】收款帳號已變更`),
     text: [
       `收款帳號在 ${formatTime(context.changedAt)} 被修改。`,
       '',

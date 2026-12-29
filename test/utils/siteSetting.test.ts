@@ -55,6 +55,9 @@ describe('parseSiteSettingsInput', () => {
     expect(parseSiteSettingsInput(settings({ announcementStartsAt: '2026-02-02T00:00:00.000Z', announcementEndsAt: '2026-02-01T00:00:00.000Z' })).error).toBe('公告結束日不能早於開始日')
     expect(parseSiteSettingsInput(settings({ announcementStartsAt: 'abc' })).error).toBe('公告開始日格式不正確')
   })
+  it('簡稱必填', () => {
+    expect(parseSiteSettingsInput(settings({ shortName: '' })).error).toBe('請填寫簡稱')
+  })
   it('開關不是布林值時拒絕', () => {
     expect(parseSiteSettingsInput({ ...settings(), announcementEnabled: 'true' }).error).toBe('公告開關格式不正確')
   })

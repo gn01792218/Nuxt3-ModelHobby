@@ -2,6 +2,7 @@ import type { H3Event } from 'h3'
 import type { Coupon } from '@prisma/client'
 import { prisma } from '@/server/utils/prisma'
 import { sendUserMails } from '@/server/utils/orderMail'
+import { getMailBrand } from '@/server/utils/siteSetting'
 import { lockCoupon, toAdminCoupon, toCouponRule } from '@/server/utils/coupon'
 import { CouponDistribution, type AdminCoupon, type AdminCouponDetail, type CouponBuyer, type CouponGrantResult } from '~/types/coupon'
 import { COUPON_GRANT_EMAILS_MAX, getCouponLimitError, toCouponSummary } from '~/utils/coupon'
@@ -116,7 +117,7 @@ export async function grantCoupon(couponId: number, rawUserIds: unknown, emails:
 
     const { public: { siteUrl } } = useRuntimeConfig()
     const summary = toCouponSummary({ ...coupon, ...toCouponRule(coupon), distribution: coupon.distribution as CouponDistribution })
-    const mail = buildCouponGrantedMail(summary, { myCouponsUrl: `${siteUrl}/User/Coupons`, shopUrl: `${siteUrl}/shop` })
+    const mail = buildCouponGrantedMail(summary, { myCouponsUrl: `${siteUrl}/User/Coupons`, shopUrl: `${siteUrl}/shop`, brand: await getMailBrand() })
     await sendUserMails(newUsers.map(user => user.email), mail)
 
     return { granted: newUsers.length, skipped: users.length - newUsers.length, notFoundEmails, detail: await loadCouponDetail(couponId) }

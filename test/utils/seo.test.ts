@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { SITE_ALTERNATE_NAMES, SITE_NAME, SITE_SCHEMA_NAME, buildRobotsTxt, buildSitemapXml, buildWebSiteJsonLd, toAbsoluteUrl, toPageTitle } from '~/utils/seo'
+import { SITE_ALTERNATE_NAMES, SITE_NAME, buildRobotsTxt, buildSitemapXml, buildWebSiteJsonLd, toAbsoluteUrl, toPageTitle } from '~/utils/seo'
 
 const SITE = 'https://example.com'
 
@@ -47,15 +47,22 @@ describe('buildRobotsTxt', () => {
 })
 
 describe('buildWebSiteJsonLd', () => {
-  it('產生 WebSite 結構化資料，網址為首頁', () => {
+  it('產生 WebSite 結構化資料，網址為首頁，預設用預設站名', () => {
     const data = JSON.parse(buildWebSiteJsonLd(`${SITE}/`))
     expect(data).toEqual({
       '@context': 'https://schema.org',
       '@type': 'WebSite',
-      name: SITE_SCHEMA_NAME,
-      alternateName: SITE_ALTERNATE_NAMES,
+      name: SITE_NAME,
+      alternateName: [...new Set(['模時間', ...SITE_ALTERNATE_NAMES])].filter(name => name !== SITE_NAME),
       url: 'https://example.com/',
     })
+  })
+  it('名稱用網站設定的站名，簡稱加進別名，舊品牌別名保留且不重複', () => {
+    const data = JSON.parse(buildWebSiteJsonLd(SITE, { siteName: '新站名', shortName: '新簡稱' }))
+    expect(data.name).toBe('新站名')
+    expect(data.alternateName).toEqual(['新簡稱', ...SITE_ALTERNATE_NAMES])
+    const same = JSON.parse(buildWebSiteJsonLd(SITE, { siteName: '新站名', shortName: '模時間' }))
+    expect(same.alternateName.filter((name: string) => name === '模時間')).toHaveLength(1)
   })
   it('字串裡不出現 <，不會跳出 script 標籤', () => {
     expect(buildWebSiteJsonLd(SITE)).not.toContain('<')

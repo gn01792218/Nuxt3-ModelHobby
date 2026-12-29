@@ -114,7 +114,7 @@ usePageSeo(() => {
 // 網站名稱結構化資料：只放首頁（Google 只讀首頁的 WebSite 資料）
 const { siteUrl } = useRuntimeConfig().public
 useHead({
-  script: [{ type: 'application/ld+json', innerHTML: buildWebSiteJsonLd(siteUrl) }],
+  script: [{ type: 'application/ld+json', innerHTML: computed(() => buildWebSiteJsonLd(siteUrl, siteSettings.value)) }],
 })
 
 function reSetFilter() {

@@ -19,4 +19,8 @@ describe('buildCouponGrantedMail', () => {
     expect(text).toContain(COUPON_REFUND_NOTICE)
     expect(text).toContain('https://example.com/User/Coupons')
   })
+  it('主旨開頭用網站簡稱', () => {
+    expect(buildCouponGrantedMail(coupon, { myCouponsUrl: '', shopUrl: '' }).subject).toMatch(/^【模時間】/)
+    expect(buildCouponGrantedMail(coupon, { myCouponsUrl: '', shopUrl: '', brand: '新站\n' }).subject).toMatch(/^【新站】/)
+  })
 })

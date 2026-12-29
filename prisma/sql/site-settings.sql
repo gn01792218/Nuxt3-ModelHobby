@@ -4,6 +4,7 @@
 CREATE TABLE IF NOT EXISTS "SiteSetting" (
     "id" INTEGER NOT NULL DEFAULT 1,
     "siteName" TEXT NOT NULL,
+    "shortName" TEXT NOT NULL DEFAULT '',
     "headerTitle" TEXT NOT NULL DEFAULT '',
     "headerTitleAccent" TEXT NOT NULL DEFAULT '',
     "headerSubtitle" TEXT NOT NULL DEFAULT '',
@@ -20,6 +21,9 @@ CREATE TABLE IF NOT EXISTS "SiteSetting" (
     "updatedAt" TIMESTAMP(3) NOT NULL,
     CONSTRAINT "SiteSetting_pkey" PRIMARY KEY ("id")
 );
+
+-- 已建過表的資料庫補上後來新增的欄位（空字串代表用預設簡稱）
+ALTER TABLE "SiteSetting" ADD COLUMN IF NOT EXISTS "shortName" TEXT NOT NULL DEFAULT '';
 
 -- 只經 server API（Prisma）存取，開啟 RLS 且不建 policy，擋掉 Supabase REST 直接讀寫
 ALTER TABLE "SiteSetting" ENABLE ROW LEVEL SECURITY;

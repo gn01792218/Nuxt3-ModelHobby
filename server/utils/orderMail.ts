@@ -3,6 +3,7 @@ import type { Transporter } from 'nodemailer'
 import { buildOrderMail, OrderMailEvent } from '~/utils/orderMail'
 import { isMyshipShipping } from '~/utils/order'
 import { getActivePaymentInfo } from '@/server/utils/paymentAccount'
+import { getMailBrand } from '@/server/utils/siteSetting'
 import type { Order } from '~/types/order'
 
 // 訂單通知信：Gmail SMTP（runtimeConfig 的 gmailUser/gmailAppPassword，只放 server 端）
@@ -63,6 +64,7 @@ async function deliver(mailer: Transporter, events: OrderMailEvent[], order: Mai
         const paymentInfo = events.some(event => PAYMENT_EVENTS.has(event)) && !isMyshipShipping(order.shippingMethod)
             ? await getActivePaymentInfo()
             : null
+        const brand = await getMailBrand()
         const results = await Promise.allSettled(events.map(async (event) => {
             const isOwner = OWNER_EVENTS.has(event)
             const to = isOwner ? ownerEmail : order.receiverEmail
@@ -70,8 +72,10 @@ async function deliver(mailer: Transporter, events: OrderMailEvent[], order: Mai
             const orderUrl = isOwner
                 ? `${siteUrl}/User/MyModel/Orders?tab=${encodeURIComponent('全部')}&q=${order.orderNo}`
                 : `${siteUrl}/shop/order/${order.orderNo}`
-            const { subject, text } = buildOrderMail(event, order, { orderUrl, paymentInfo })
-            await mailer.sendMail({ from: `模時間 <${gmailUser}>`, to: to as string, subject, text })
+            const { subject, text } = buildOrderMail(event, order, { orderUrl, paymentInfo, brand })
+            //站長的信設 Reply-To 為買家（下單帳號的 Email，取自登入 token），站長直接回覆就能聯絡買家；買家的信不設，不讓站長 Email 外流
+            const replyTo = isOwner && order.receiverEmail ? order.receiverEmail : undefined
+            await mailer.sendMail({ from: { name: brand, address: gmailUser as string }, to: to as string, subject, text, replyTo })
         }))
         for (const result of results) {
             if (result.status === 'rejected') console.error('[orderMail] 寄送通知信失敗', result.reason)
@@ -87,7 +91,8 @@ async function sendPlainMail(to: string, mail: { subject: string, text: string }
     const mailer = getTransporter()
     const { gmailUser } = useRuntimeConfig()
     if (!mailer || !to) return
-    const task = mailer.sendMail({ from: `模時間 <${gmailUser}>`, to, subject: mail.subject, text: mail.text })
+    const brand = await getMailBrand()
+    const task = mailer.sendMail({ from: { name: brand, address: gmailUser as string }, to, subject: mail.subject, text: mail.text })
         .then(() => undefined)
         .catch((error) => { console.error(`[orderMail] 寄送${label}失敗`, error) })
     await waitForMail(task, mail.subject)
@@ -107,10 +112,11 @@ export async function sendUserMails(recipients: string[], mail: { subject: strin
     const { gmailUser } = useRuntimeConfig()
     const targets = recipients.filter(Boolean)
     if (!mailer || !targets.length) return
+    const brand = await getMailBrand()
     const task = (async () => {
         for (let index = 0; index < targets.length; index += MAIL_BATCH_SIZE) {
             const results = await Promise.allSettled(targets.slice(index, index + MAIL_BATCH_SIZE)
-                .map(to => mailer.sendMail({ from: `模時間 <${gmailUser}>`, to, subject: mail.subject, text: mail.text })))
+                .map(to => mailer.sendMail({ from: { name: brand, address: gmailUser as string }, to, subject: mail.subject, text: mail.text })))
             for (const result of results) {
                 if (result.status === 'rejected') console.error('[orderMail] 寄送會員通知信失敗', result.reason)
             }

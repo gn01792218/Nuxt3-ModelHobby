@@ -451,6 +451,7 @@ model AddOnItem {
 model SiteSetting {
   id                   Int       @id @default(1)
   siteName             String
+  shortName            String    @default("")
   headerTitle          String    @default("")
   headerTitleAccent    String    @default("")
   headerSubtitle       String    @default("")

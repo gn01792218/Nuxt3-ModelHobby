@@ -2,6 +2,7 @@ import type { Prisma } from '@prisma/client'
 import { prisma } from '@/server/utils/prisma'
 import { orderSelect, pendingTransferOrderWhere } from '@/server/utils/order'
 import { sendOrderMails, sendOwnerMail } from '@/server/utils/orderMail'
+import { getMailBrand } from '@/server/utils/siteSetting'
 import { getActivePaymentInfo, PAYMENT_ACCOUNT_LOCK_KEY, paymentInfoSelect } from '@/server/utils/paymentAccount'
 import { buildPaymentInfoChangedMail, OrderMailEvent } from '~/utils/orderMail'
 import { isPaymentInfoConfigured, isSamePaymentInfo, validatePaymentInfo } from '~/utils/shopPaymentInfo'
@@ -44,7 +45,7 @@ async function notifyPaymentInfoChanged(before: ShopPaymentInfo, after: ShopPaym
         ? await prisma.order.findMany({ where: pendingTransferOrderWhere, select: orderSelect }) as unknown as Order[]
         : []
     await Promise.all([
-        sendOwnerMail(buildPaymentInfoChangedMail(before, after, { changedAt: new Date(), notifiedOrders: orders.length, settingUrl: `${siteUrl}/User/MyModel/Shop` })),
+        sendOwnerMail(buildPaymentInfoChangedMail(before, after, { changedAt: new Date(), notifiedOrders: orders.length, settingUrl: `${siteUrl}/User/MyModel/Shop`, brand: await getMailBrand() })),
         ...orders.map(order => sendOrderMails([OrderMailEvent.收款帳號更新], order)),
     ])
 }

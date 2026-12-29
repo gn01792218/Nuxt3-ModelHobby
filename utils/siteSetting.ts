@@ -14,6 +14,7 @@ export type SiteImageKind = typeof SITE_IMAGE_KINDS[number]
 // 全部是公開資料（前台每一頁都會用到），不要在這裡加只給站長看的欄位
 export interface SiteSettings {
   siteName: string //分頁標題、搜尋結果、分享預覽的網站名稱
+  shortName: string //簡稱：通知信的寄件人名稱與主旨開頭（例如【模時間】），也列入搜尋引擎的品牌別名
   headerTitle: string //頁首主標的前段
   headerTitleAccent: string //頁首主標的重點段（粉紅色），接在前段後面
   headerSubtitle: string //頁首主標下方的小字
@@ -30,6 +31,7 @@ export interface SiteSettings {
 }
 
 export const SITE_NAME_MAX_LENGTH = 40
+export const SITE_SHORT_NAME_MAX_LENGTH = 12
 export const SITE_HEADER_TEXT_MAX_LENGTH = 12 //頁首在 320px 寬的手機上還要放得下會員按鈕
 export const SITE_DESCRIPTION_MAX_LENGTH = 200
 export const ANNOUNCEMENT_TEXT_MAX_LENGTH = 100
@@ -50,6 +52,7 @@ export const SITE_IMAGE_SPECS: Record<SiteImageKind, { label: string, hint: stri
 
 export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   siteName: 'Hobby 模時間 Time',
+  shortName: '模時間',
   headerTitle: 'Hobby',
   headerTitleAccent: '模時間',
   headerSubtitle: 'TIME',
@@ -63,6 +66,11 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   announcementTone: AnnouncementTone.Info,
   announcementStartsAt: null,
   announcementEndsAt: null,
+}
+
+// 通知信用的網站簡稱：寄件人名稱與主旨開頭，去掉換行與控制字元，沒有就用預設簡稱
+export function mailBrand(shortName?: string | null): string {
+  return (shortName ?? '').replace(/[\u0000-\u001F\u007F]+/g, ' ').trim() || DEFAULT_SITE_SETTINGS.shortName
 }
 
 export const SITE_IMAGE_FILE_PREFIX = 'site'
@@ -140,6 +148,8 @@ export function parseSiteSettingsInput(body: unknown): InputResult<SiteSettings>
   const source = (body ?? {}) as Record<string, unknown>
   const siteName = readLine(source.siteName, '網站名稱', SITE_NAME_MAX_LENGTH, true)
   if (siteName.error !== undefined) return siteName
+  const shortName = readLine(source.shortName, '簡稱', SITE_SHORT_NAME_MAX_LENGTH, true)
+  if (shortName.error !== undefined) return shortName
   const headerTitle = readLine(source.headerTitle, '頁首主標', SITE_HEADER_TEXT_MAX_LENGTH, false)
   if (headerTitle.error !== undefined) return headerTitle
   const headerTitleAccent = readLine(source.headerTitleAccent, '頁首主標重點文字', SITE_HEADER_TEXT_MAX_LENGTH, false)
@@ -175,6 +185,7 @@ export function parseSiteSettingsInput(body: unknown): InputResult<SiteSettings>
   return {
     data: {
       siteName: siteName.data,
+      shortName: shortName.data,
       headerTitle: headerTitle.data,
       headerTitleAccent: headerTitleAccent.data,
       headerSubtitle: headerSubtitle.data,
@@ -200,6 +211,7 @@ export function toSiteSettings(row: Record<string, unknown> | null): SiteSetting
   const tone = Object.values(AnnouncementTone).includes(row.announcementTone as AnnouncementTone) ? row.announcementTone as AnnouncementTone : AnnouncementTone.Info
   return {
     siteName: text(row.siteName, '') || DEFAULT_SITE_SETTINGS.siteName,
+    shortName: text(row.shortName, '') || DEFAULT_SITE_SETTINGS.shortName,
     headerTitle: text(row.headerTitle, ''),
     headerTitleAccent: text(row.headerTitleAccent, ''),
     headerSubtitle: text(row.headerSubtitle, ''),

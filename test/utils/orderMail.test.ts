@@ -38,6 +38,17 @@ describe('buildOrderMail', () => {
     expect(text).toContain('需分 2 箱')
     expect(text).toContain('應匯金額：NT$ 60')
   })
+  it('主旨開頭用網站簡稱，沒給用預設簡稱', () => {
+    expect(buildOrderMail(OrderMailEvent.下單, buildOrder(), { orderUrl: '', paymentInfo }).subject).toMatch(/^【模時間】/)
+    expect(buildOrderMail(OrderMailEvent.下單, buildOrder(), { orderUrl: '', paymentInfo, brand: '新站' }).subject).toMatch(/^【新站】/)
+    expect(buildOrderMail(OrderMailEvent.站長新訂單, buildOrder(), { orderUrl: '', brand: '新站' }).subject).toMatch(/^【新站站長】/)
+  })
+  it('站長信附上買家 Email（直接回覆就寄給買家），買家的信不附', () => {
+    const order = buildOrder({ receiverEmail: 'buyer@example.com' })
+    expect(buildOrderMail(OrderMailEvent.站長新訂單, order, { orderUrl: '' }).text).toContain('買家 Email：buyer@example.com')
+    expect(buildOrderMail(OrderMailEvent.下單, order, { orderUrl: '', paymentInfo }).text).not.toContain('buyer@example.com')
+    expect(buildOrderMail(OrderMailEvent.站長新訂單, buildOrder({ receiverEmail: '' }), { orderUrl: '' }).text).not.toContain('買家 Email')
+  })
 })
 
 describe('收款帳號變更通知', () => {

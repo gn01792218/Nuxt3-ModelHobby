@@ -1,6 +1,7 @@
 import type { CouponSummary } from "~/types/coupon"
 import { COUPON_REFUND_NOTICE } from "./coupon"
 import { formatOrderTime } from "./order"
+import { mailBrand } from "./siteSetting"
 
 // 優惠券通知信的內容（純文字）；寄送在 server/utils/couponAdmin.ts
 
@@ -11,10 +12,10 @@ function oneLine(text: string): string {
 }
 
 // 收到會員專屬券的通知
-export function buildCouponGrantedMail(coupon: CouponSummary, context: { myCouponsUrl: string, shopUrl: string }): { subject: string, text: string } {
+export function buildCouponGrantedMail(coupon: CouponSummary, context: { myCouponsUrl: string, shopUrl: string, brand?: string }): { subject: string, text: string } {
     const period = coupon.endsAt ? `使用期限：${formatOrderTime(coupon.endsAt)} 前` : '使用期限：不限'
     return {
-        subject: oneLine(`【模時間】您收到一張專屬優惠券：${coupon.title}`),
+        subject: oneLine(`【${mailBrand(context.brand)}】您收到一張專屬優惠券：${coupon.title}`),
         text: [
             '您好：',
             '',

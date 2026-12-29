@@ -12,6 +12,7 @@
                 </div>
                 <dl class="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <InfoItem label="網站名稱（分頁標題）" :value="siteSettings.siteName" />
+                    <InfoItem label="簡稱（通知信）" :value="siteSettings.shortName" />
                     <InfoItem label="Logo" :value="siteSettings.logoUrl ? '已上傳' : '預設圖示'" />
                 </dl>
             </PanelCard>

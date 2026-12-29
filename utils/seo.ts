@@ -4,9 +4,8 @@ import { DEFAULT_SITE_SETTINGS } from './siteSetting'
 // 預設網站名稱；實際顯示用後台「網站設定」的站名（useSiteSettings）
 export const SITE_NAME = DEFAULT_SITE_SETTINGS.siteName
 
-// 結構化資料（WebSite）的網站名稱與別名：讓搜尋引擎把各種寫法的品牌名稱對應到本站
-export const SITE_SCHEMA_NAME = 'Hobby 模時間'
-export const SITE_ALTERNATE_NAMES = ['Hobby 模時間 Time', '模時間', 'Hobby Time', 'Hobby模時間']
+// 結構化資料（WebSite）的品牌別名：名稱用網站設定的網站名稱、簡稱也列入別名；這裡保留舊品牌的各種寫法，改名後搜尋舊名稱仍對應到本站
+export const SITE_ALTERNATE_NAMES = ['Hobby 模時間', 'Hobby 模時間 Time', '模時間', 'Hobby Time', 'Hobby模時間']
 
 // 搜尋引擎可以收錄的固定公開頁面；會員/後台/登入頁面不列入，並由 robots.txt 禁止收錄
 export const SITEMAP_STATIC_PATHS = ['/', '/shop', '/privacy', '/terms']
@@ -26,12 +25,13 @@ export function toAbsoluteUrl(siteUrl: string, path: string): string {
 }
 
 // 首頁的 WebSite 結構化資料（JSON-LD 字串）；把 < 轉成 <，內容即使含 </script> 也不會跳出 script 標籤
-export function buildWebSiteJsonLd(siteUrl: string): string {
+export function buildWebSiteJsonLd(siteUrl: string, names: { siteName: string, shortName: string } = DEFAULT_SITE_SETTINGS): string {
+  const alternateName = [...new Set([names.shortName, ...SITE_ALTERNATE_NAMES])].filter(name => name && name !== names.siteName)
   const data = {
     '@context': 'https://schema.org',
     '@type': 'WebSite',
-    name: SITE_SCHEMA_NAME,
-    alternateName: SITE_ALTERNATE_NAMES,
+    name: names.siteName,
+    alternateName,
     url: toAbsoluteUrl(siteUrl, '/'),
   }
   return JSON.stringify(data).replace(/</g, '\\u003c')

@@ -7,13 +7,14 @@
 
 ## 前台套用
 - 一律透過 [composables/useSiteSettings.ts](../composables/useSiteSettings.ts) 取得（固定 key、共用請求，抓不到時用預設值不跳通知），不要寫死站名或另外呼叫 API。
-- 網站名稱：分頁標題（`usePageSeo` 自動接上）、`og:site_name`、首頁 `<h1>`、頁首連結的 `aria-label`。首頁 JSON-LD 的品牌名稱與別名仍在 [utils/seo.ts](../utils/seo.ts)（見 [seo.md](seo.md)）。
+- 網站名稱：分頁標題（`usePageSeo` 自動接上）、`og:site_name`、首頁 `<h1>`、頁首連結的 `aria-label`、首頁 JSON-LD 的名稱（見 [seo.md](seo.md)）。
+- 簡稱：通知信的寄件人名稱與主旨開頭（server 用 `getMailBrand` 讀，組信函式用 `mailBrand` 處理空值與控制字元，見 [shop.md](shop.md)「通知信」），也列入 JSON-LD 的別名。
 - 頁首品牌區用共用元件 [components/SiteBrand.vue](../components/SiteBrand.vue)（Logo＋主標前段＋粉紅重點段＋副標），頁首與後台預覽共用；有上傳 Logo 就取代預設的粉紅方塊圖示。
 - 描述與分享預覽圖是 [layouts/default.vue](../layouts/default.vue) 的全站預設，各頁 `usePageSeo` 給了就覆蓋；分頁圖示在 [app.vue](../app.vue) 設定，沒上傳時用 `/favicon.ico`。
 - 全站公告用 [components/SiteAnnouncement.vue](../components/SiteAnnouncement.vue)，放在頁首佔位下方、首頁輪播上方，後台頁面不顯示；開啟、有文字且在顯示期間內才出現（`isAnnouncementVisible`，期間的日期換算沿用優惠券的 `toCouponPeriod`／`fromCouponPeriod`）。訪客關閉後把公告識別碼（`getAnnouncementSignature`，文字＋連結）存在 cookie，SSR 也讀得到；文字或連結改了會重新顯示，只改期間或樣式不會。
 
 ## 後台
-- 頁面 [pages/User/MyModel/SiteSettings.vue](../pages/User/MyModel/SiteSettings.vue)（後台選單「網站」分組），三張卡片各自開編輯彈窗（`components/SiteSettings/`）：網站名稱與 Logo、搜尋與分享（描述、分享預覽圖、分頁圖示）、全站公告；公告卡片上有開關可直接開關，沒有內容時改開編輯彈窗。
+- 頁面 [pages/User/MyModel/SiteSettings.vue](../pages/User/MyModel/SiteSettings.vue)（後台選單「網站」分組），三張卡片各自開編輯彈窗（`components/SiteSettings/`）：網站名稱、簡稱與 Logo、搜尋與分享（描述、分享預覽圖、分頁圖示）、全站公告；公告卡片上有開關可直接開關，沒有內容時改開編輯彈窗。
 - 彈窗共用 [composables/useSiteSettingsForm.ts](../composables/useSiteSettingsForm.ts)：打開時讀最新設定、只改這個彈窗的欄位再整筆送出；選的圖片按儲存才上傳，儲存失敗刪掉剛上傳的圖。
 - 圖片欄位用 [components/SiteSettings/ImageField.vue](../components/SiteSettings/ImageField.vue)：前端先擋格式，超過 2MB 自動壓縮；預覽照實際效果顯示（Logo 放在頁首底色上、分享預覽圖照裁切比例）。
 

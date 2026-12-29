@@ -9,6 +9,7 @@ import { resolveR2BucketName } from '~/utils/r2Cleanup'
 import {
     getReplacedSiteImageUrls,
     getSiteImageFilePrefix,
+    mailBrand,
     SITE_IMAGE_FILE_PREFIX,
     SITE_IMAGE_MAX_BYTES,
     SITE_IMAGE_SPECS,
@@ -19,6 +20,15 @@ import {
 import { getR2FileName } from '~/utils/watermark'
 
 // 網站設定（全站一筆，id 固定為 1）的讀寫與圖片處理
+// 通知信用的網站簡稱：讀失敗時用預設簡稱，不讓寄信因此失敗
+export async function getMailBrand(): Promise<string> {
+    const settings = await getPublicSiteSettings().catch((error) => {
+        console.error('[siteSetting] 讀取網站設定失敗，通知信改用預設簡稱', error)
+        return null
+    })
+    return mailBrand(settings?.shortName)
+}
+
 const SETTING_ID = 1
 export const SITE_SETTINGS_CACHE_KEY = 'site-settings'
 const IMAGE_BUCKET = resolveR2BucketName(StorageBucket.images)!
