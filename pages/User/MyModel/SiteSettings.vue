@@ -8,7 +8,7 @@
                     <UButton class="ml-auto" icon="i-heroicons-pencil-square" label="編輯" size="sm" color="primary" variant="outline" @click="brandOpen = true" />
                 </div>
                 <div class="mb-3 rounded-lg bg-main px-4 py-3 text-main-50">
-                    <SiteBrand :title="siteSettings.headerTitle" :accent="siteSettings.headerTitleAccent" :subtitle="siteSettings.headerSubtitle" :logo-src="siteSettings.logoUrl" />
+                    <SiteBrand :title="siteSettings.headerTitle" :accent="siteSettings.headerTitleAccent" :subtitle="siteSettings.headerSubtitle" :logo-src="siteImages.logo" />
                 </div>
                 <dl class="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <InfoItem label="網站名稱（分頁標題）" :value="siteSettings.siteName" />
@@ -24,13 +24,13 @@
                 </div>
                 <div class="flex flex-wrap items-start gap-4">
                     <div class="relative aspect-[1200/630] w-full max-w-[14rem] shrink-0 overflow-hidden rounded-lg bg-steel-800 ring-1 ring-steel-500/30">
-                        <img v-if="siteSettings.ogImageUrl" :src="siteSettings.ogImageUrl" alt="分享預覽圖" class="absolute inset-0 h-full w-full object-cover">
+                        <img v-if="siteImages.og" :src="siteImages.og" alt="分享預覽圖" class="absolute inset-0 h-full w-full object-cover">
                         <span v-else class="absolute inset-0 grid place-items-center px-2 text-center text-xs text-steel-300">未設定分享預覽圖</span>
                     </div>
                     <dl class="grid min-w-0 flex-1 grid-cols-1 gap-3">
                         <InfoItem label="分頁圖示">
                             <span class="flex items-center gap-2">
-                                <img :src="siteSettings.faviconUrl || '/favicon.ico'" alt="" width="20" height="20" class="h-5 w-5 rounded-sm object-contain">
+                                <img :src="siteImages.favicon || '/favicon.ico'" alt="" width="20" height="20" class="h-5 w-5 rounded-sm object-contain">
                                 {{ siteSettings.faviconUrl ? '已上傳' : '預設圖示' }}
                             </span>
                         </InfoItem>
@@ -77,7 +77,7 @@ import { getAnnouncementStatus } from '~/utils/siteSetting'
 
 usePageSeo(() => ({ title: '網站設定' }))
 
-const { siteSettings, setSiteSettings } = useSiteSettings()
+const { siteSettings, siteImages, setSiteSettings } = useSiteSettings()
 const { getSiteSettings, saveSiteSettings } = useSiteSettingsAPI()
 const { sendToast } = useMyToast()
 const { formatDateYYYYMMDD } = useDate()

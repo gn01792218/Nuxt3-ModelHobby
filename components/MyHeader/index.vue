@@ -8,7 +8,7 @@
             <div class="flex flex-wrap items-center gap-x-2 gap-y-3 px-4 py-3 sm:gap-x-3 sm:px-10 md:flex-nowrap md:gap-x-6">
                 <NuxtLink to="/" :aria-label="`${siteSettings.siteName} 首頁`"
                     class="order-1 flex shrink-0 items-center rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-acent-300">
-                    <SiteBrand :title="siteSettings.headerTitle" :accent="siteSettings.headerTitleAccent" :subtitle="siteSettings.headerSubtitle" :logo-src="siteSettings.logoUrl" />
+                    <SiteBrand :title="siteSettings.headerTitle" :accent="siteSettings.headerTitleAccent" :subtitle="siteSettings.headerSubtitle" :logo-src="siteImages.logo" />
                 </NuxtLink>
                 <div class="order-2 ml-auto flex items-center gap-1 md:order-5 md:ml-0">
                     <MyHeaderAdminMenu v-if="user" />
@@ -50,7 +50,7 @@ const route = useRoute()
 const isShopPage = computed(() => route.path === '/shop' || route.path.startsWith('/shop/'))
 //user相關
 const { user } = useUser()
-const { siteSettings } = useSiteSettings()
+const { siteSettings, siteImages } = useSiteSettings()
 
 //pinan資料取用
 const { allModelList, allfinishedModels } = storeToRefs(useMyModelStore())

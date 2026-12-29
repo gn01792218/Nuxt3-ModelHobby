@@ -15,10 +15,21 @@ export default () => {
   })
   const siteSettings = computed<SiteSettings>(() => data.value ?? DEFAULT_SITE_SETTINGS)
 
+  // 資料庫存的是 R2 上傳端點的網址（瀏覽器讀不到），顯示時一律轉成公開網址；空值回空字串
+  const { getModelMainImagePublicUrl } = useMyModelImg()
+  function toSiteImageSrc(url: string): string {
+    return url ? getModelMainImagePublicUrl(url) : ''
+  }
+  const siteImages = computed(() => ({
+    logo: toSiteImageSrc(siteSettings.value.logoUrl),
+    favicon: toSiteImageSrc(siteSettings.value.faviconUrl),
+    og: toSiteImageSrc(siteSettings.value.ogImageUrl),
+  }))
+
   // 後台儲存成功後直接換成新資料，全站立即套用
   function setSiteSettings(settings: SiteSettings) {
     data.value = settings
   }
 
-  return { siteSettings, setSiteSettings }
+  return { siteSettings, siteImages, toSiteImageSrc, setSiteSettings }
 }

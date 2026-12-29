@@ -79,6 +79,7 @@ Nuxt 3 模型收藏/購入管理系統。資料庫用 Prisma，認證/儲存用 
 - Pinia store 用 composition API 寫法（`defineStore(name, () => {...})`），不是 options API。
 - 顏色一律用 [tailwind.config.ts](tailwind.config.ts) 已定義的色階（`main` 藍、`acent` 粉紅、`earth` 大地棕、`olive` 軍綠、`steel` 銀灰、`ochre` 赭黃警告色），不要在元件裡寫死 hex 或用 Tailwind 內建色；新增色系也要補滿 `50`~`950` 完整色階。
 - 卡片/列表要顯示模型代表圖時，依序 `finish_infos[0].gallery[0]`（完成照）→ `main_img`（主圖）→ `/imagePlaceHolder.jpg`（佔位圖），直接用共用元件 [components/ModelCoverImage.vue](components/ModelCoverImage.vue)（可用 `src` 指定優先顯示的圖，例如商品實拍照；`sizes` 必填，傳圖片實際顯示寬度），不要只讀 `main_img` 或自己重寫三段判斷。範例：[components/MyModel/GalleryCard.vue](components/MyModel/GalleryCard.vue)。顯示上架商品的圖時改用 `getListingImages` 並傳 `finish-fallback="false"`，不退回模型的其他完成作品，規則見 [docs/shop.md](docs/shop.md)。
+- 資料庫存的 R2 圖片網址是上傳端點（`R2_ENDPOINT`，瀏覽器讀不到），任何地方要顯示（`<img>`、`<NuxtImg>`、favicon、`og:image`）一律先經 [composables/useMyModelImg.ts](composables/useMyModelImg.ts) 轉成公開網址（網站設定的圖用 `useSiteSettings` 的 `siteImages`），不要直接把資料庫的網址放進 `src`；新增會上傳圖片的功能時，實際上傳一張確認畫面有顯示再收工。
 - 用 `<NuxtImg>` 顯示 R2/Supabase 上的圖片時，一律帶 `sizes`（依版面斷點寫實際顯示寬度，例如 `sizes="50vw sm:33vw lg:300px"`）或 `width`；沒帶的話圖片 CDN 只轉格式不縮圖，手機會下載完整原圖。本機 `NUXT_IMAGE_PROVIDER=none` 不會縮圖，要看 `srcset` 是否有產生來確認。
 - 固定比例的容器一律用任意值寫法（例如 `aspect-[1/1]`、`aspect-[4/3]`、`aspect-[16/9]`），不要用 `aspect-square`／`aspect-video`：Nuxt UI 內建的 `@tailwindcss/aspect-ratio` 把比例主題值換成 1~16，這兩個 class 不會產生，裡面只有絕對定位圖片的容器高度會變 0。
 - 前台要排一整列展示用卡片（模型卡片、商品卡片）時用共用元件 [components/CardGrid.vue](components/CardGrid.vue)（需要語意標籤時用 `tag` 指定，例如 `section`），不要各自寫 `grid-cols`／`gap`，讓全站卡片的欄數與間距一致。

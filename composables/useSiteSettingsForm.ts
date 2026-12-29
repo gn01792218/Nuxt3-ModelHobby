@@ -18,7 +18,7 @@ export interface PendingSiteImage {
 // pick 從設定挑出表單欄位；表單欄位跟設定欄位不同時（例如日期）用 toPatch 轉回設定欄位
 export function useSiteSettingsForm<T extends object>(isOpen: Ref<boolean>, pick: (settings: SiteSettings) => T, options?: { toPatch?: (form: T) => Partial<SiteSettings>, successTitle?: string }) {
   const { getSiteSettings, saveSiteSettings, uploadSiteImage, deleteUnusedSiteImages } = useSiteSettingsAPI()
-  const { setSiteSettings } = useSiteSettings()
+  const { setSiteSettings, toSiteImageSrc } = useSiteSettings()
   const { sendToast } = useMyToast()
 
   const base = ref<SiteSettings | null>(null)
@@ -71,7 +71,7 @@ export function useSiteSettingsForm<T extends object>(isOpen: Ref<boolean>, pick
 
   // 畫面顯示用：剛選的檔案優先，其次是目前的網址
   function imageSrc(kind: SiteImageKind): string {
-    return pendingImages.value[kind]?.preview ?? ((form.value as Record<string, unknown>)[SITE_IMAGE_FIELDS[kind]] as string | undefined) ?? ''
+    return pendingImages.value[kind]?.preview ?? toSiteImageSrc(((form.value as Record<string, unknown>)[SITE_IMAGE_FIELDS[kind]] as string | undefined) ?? '')
   }
 
   const { submitting, submit } = useSubmitting(async () => {

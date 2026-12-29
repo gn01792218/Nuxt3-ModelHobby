@@ -17,11 +17,11 @@ const route = useRoute()
 const { siteUrl } = useRuntimeConfig().public
 const canonicalUrl = computed(() => toAbsoluteUrl(siteUrl, route.path))
 //網站設定（後台「網站設定」）：全站第一個抓，之後各元件沿用；分頁圖示沒設定時用 /favicon.ico
-const { siteSettings } = useSiteSettings()
-const faviconLinks = computed(() => siteSettings.value.faviconUrl
+const { siteSettings, siteImages } = useSiteSettings()
+const faviconLinks = computed(() => siteImages.value.favicon
     ? [
-        { key: 'favicon', rel: 'icon', type: 'image/png', href: siteSettings.value.faviconUrl },
-        { key: 'apple-touch-icon', rel: 'apple-touch-icon', href: siteSettings.value.faviconUrl },
+        { key: 'favicon', rel: 'icon', type: 'image/png', href: siteImages.value.favicon },
+        { key: 'apple-touch-icon', rel: 'apple-touch-icon', href: siteImages.value.favicon },
     ]
     : [{ key: 'favicon', rel: 'icon', href: '/favicon.ico' }])
 useHead({ link: computed(() => [{ rel: 'canonical', href: canonicalUrl.value }, ...faviconLinks.value]) })

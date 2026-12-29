@@ -20,12 +20,12 @@ const { isOwner } = useOwner()
 const showAdminNav = computed(() => isOwner.value && isOwnerOnlyPath(route.path))
 
 //全站預設的標題、描述與分享預覽圖（後台「網站設定」）；各頁用 usePageSeo 覆蓋
-const { siteSettings } = useSiteSettings()
+const { siteSettings, siteImages } = useSiteSettings()
 useSeoMeta({
     title: () => siteSettings.value.siteName,
     ogTitle: () => siteSettings.value.siteName,
     description: () => siteSettings.value.description,
     ogDescription: () => siteSettings.value.description,
-    ogImage: () => siteSettings.value.ogImageUrl || undefined,
+    ogImage: () => siteImages.value.og || undefined,
 })
 </script>
