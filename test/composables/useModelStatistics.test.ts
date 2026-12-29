@@ -68,11 +68,11 @@ describe('useModelStatistics（以 fixtures/myModels 情境驗證統計區）', 
     const { getModelSoldProfit, profitText, profitClass } = useProfit()
     expect(getModelSoldProfit(mixed)).toBe(200)
     expect(profitText(200)).toBe('+200')
-    expect(profitClass(200)).toBe('text-red-500')
+    expect(profitClass(200)).toBe('text-acent-300')
 
     expect(getModelSoldProfit(soldAtLoss)).toBe(-160)
     expect(profitText(-160)).toBe('-160')
-    expect(profitClass(-160)).toBe('text-green-500')
+    expect(profitClass(-160)).toBe('text-olive-300')
 
     // 顯示「毛利 -」
     expect(getModelSoldProfit(soldWithoutPrice)).toBeNull()

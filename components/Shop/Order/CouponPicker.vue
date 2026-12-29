@@ -35,12 +35,15 @@
                 不使用優惠券
             </label>
         </fieldset>
-        <p v-else-if="quote" class="text-sm text-steel-300">目前沒有可用的優惠券。</p>
+        <p v-else-if="quote && !spendHints.length" class="text-sm text-steel-300">目前沒有可用的優惠券。</p>
 
-        <details v-if="quote?.unavailable.length" class="text-xs text-steel-300">
-            <summary class="cursor-pointer">{{ quote.unavailable.length }} 張優惠券目前不能使用</summary>
+        <!-- 只差最低消費的券直接列出差多少，吸引買家回去湊單；其他原因不能用的收在下方 -->
+        <CouponSpendHint :items="spendHints" />
+
+        <details v-if="otherUnavailable.length" class="text-xs text-steel-300">
+            <summary class="cursor-pointer">{{ otherUnavailable.length }} 張優惠券{{ spendHints.length ? "因其他原因" : "" }}目前不能使用</summary>
             <ul class="mt-1 space-y-0.5 pl-4">
-                <li v-for="(item, index) in quote.unavailable" :key="index">{{ item.title }}：{{ item.reason }}</li>
+                <li v-for="(item, index) in otherUnavailable" :key="index">{{ item.title }}：{{ item.reason }}</li>
             </ul>
         </details>
 
@@ -53,7 +56,7 @@ import useCouponAPI from "~/composables/api/useCouponAPI"
 import type { ShippingMethod } from "~/data/shop"
 import type { CouponOption, CouponQuoteResponse } from "~/types/coupon"
 import type { CartItem } from "~/types/order"
-import { COUPON_NO_REFUND_NOTICE } from "~/utils/coupon"
+import { COUPON_NO_REFUND_NOTICE, sortBySpendShortfall } from "~/utils/coupon"
 
 // 結帳頁的優惠券選擇：依購物車與取貨方式向 server 試算，預設選折抵最多的一張，買家可改選或不使用
 // 金額只是試算，送出時 server 會重新檢查與計算
@@ -74,6 +77,9 @@ const codeInput = ref('')
 const appliedCode = ref<string | null>(null)
 const selectedId = ref<number | null>(null) //null：還沒選過，試算回來自動選折抵最多的
 let requestSeq = 0
+//只差最低消費的券（差最少的在前）與其他不能用的券
+const spendHints = computed(() => sortBySpendShortfall(quote.value?.unavailable ?? []))
+const otherUnavailable = computed(() => (quote.value?.unavailable ?? []).filter(item => !item.progress))
 
 async function refresh() {
     if (!props.items.length) return

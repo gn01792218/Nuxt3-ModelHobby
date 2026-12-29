@@ -121,13 +121,28 @@ export declare interface CouponOption extends CouponSummary {
 }
 export declare interface CouponQuoteResponse {
     options: CouponOption[] //可用的券，折抵多到少
-    unavailable: { title: string, reason: string }[] //買家持有或輸入、但目前不能用的券與原因
+    unavailable: CouponUnavailable[] //買家持有或輸入、但目前不能用的券與原因
     codeError: string | null //輸入的優惠碼有問題時的原因
 }
+// 差多少消費才能用（湊單提示）：scopeAll 為 false 時只算適用範圍內的商品
+export declare interface CouponSpendProgress {
+    minSpend: number
+    current: number
+    shortfall: number
+    scopeAll: boolean
+}
+export declare interface CouponUnavailable {
+    title: string
+    reason: string
+    ruleText?: string //只差最低消費時才帶：券的折扣內容（例如「免運費」）
+    progress?: CouponSpendProgress //只差最低消費時才帶
+}
 
-// 前台宣傳（公開優惠碼與自動套用活動）
+// 前台宣傳（公開優惠碼與自動套用活動）；minSpend、scopeAll 給未登入的購物車算湊單進度（條件文字本來就公開）
 export declare interface PublicPromotion extends CouponSummary {
     code: string | null
+    minSpend: number
+    scopeAll: boolean
 }
 
 // 我的優惠券（會員專屬券）

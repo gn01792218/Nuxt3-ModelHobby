@@ -38,6 +38,11 @@
                         </li>
                     </ul>
                 </PanelCard>
+                <!-- 優惠券差一點消費就能用時，提示還差多少並引導回商店湊單 -->
+                <PanelCard v-if="couponSpendHints.length" class="space-y-2">
+                    <h2 class="font-bold text-steel-50">再買一點就能用優惠</h2>
+                    <CouponSpendHint :items="couponSpendHints" />
+                </PanelCard>
                 <ShopAddOnSuggestions :groups="addOnGroups" title="加購推薦" />
             </div>
             <PanelCard class="space-y-3">
@@ -97,6 +102,12 @@ const { feeTable, enabledMethods, meetupEnabled } = useEnabledShippingMethods()
 //只列這筆訂單能選的取貨方式（站長啟用、且沒有僅限面交的商品擋住）；僅限面交的商品遇到面交暫停時無法結帳
 const allowedMethods = computed(() => getAllowedShippingMethods(lines.value.map(line => line.listing), enabledMethods.value))
 const meetupBlocked = computed(() => hasMeetupOnly.value && !meetupEnabled.value)
+//優惠券湊單提示：只差最低消費的券
+const { hints: couponSpendHints } = useCartCouponSpendHints(
+    computed(() => lines.value.map(line => ({ listingId: line.listing.id, quantity: line.quantity }))),
+    itemsTotal,
+    computed(() => allowedMethods.value[0]),
+)
 //運費表載入失敗時只說依級距計算，不顯示金額
 const shippingFeeText = computed(() => {
     const methods = allowedMethods.value

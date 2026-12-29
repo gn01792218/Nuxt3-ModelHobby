@@ -14,12 +14,12 @@
   - 手續費是整筆賣出的總額，可記多筆（名稱＋金額，最多 `MAX_SELLING_FEES` 筆），幣種與匯率跟賣出價相同；換算台幣用 `useProfit` 的 `getSellingFeeTWD`。
   - 寫入方式比照追加金額：跟著購買紀錄表單整份送出、整份取代；賣場管理的賣出商品彈窗也能填，記在已賣出的那筆紀錄。
   - 拆分購買紀錄時手續費不複製、留在原紀錄（整筆總額複製會重複計算）；訂單退款把已賣出紀錄改回原狀態時，手續費與賣出備註跟其他賣出欄位一起清掉。
-  - 表單欄位用 [components/ModelForm/SellingFeeFields.vue](../components/ModelForm/SellingFeeFields.vue)（購買紀錄表單與賣出商品彈窗共用，名稱用 `useSellingFeeNameSuggestions` 提供填過的名稱與常見名稱）；「賣出 − 手續費 ＝ 實收」算式用 [components/SellingFeeBreakdown.vue](../components/SellingFeeBreakdown.vue)，表單與購買紀錄卡片共用。
+  - 表單欄位用 [components/ModelForm/SellingFeeFields.vue](../components/ModelForm/SellingFeeFields.vue)（購買紀錄表單與賣出商品彈窗共用，名稱用 `useSellingFeeNameSuggestions` 提供填過的名稱與常見名稱）；賣出金額一律用對帳單式的共用元件 [components/SellingStatement.vue](../components/SellingStatement.vue)，購買紀錄卡片、購買紀錄表單、賣出商品彈窗共用（賣出單價 × 件數、每筆手續費、整筆實收大字突顯、手續費佔賣出總額的 %（小數一位，`formatShareOfTotal`）、整筆毛利，賣出前顯示「預估毛利」；文字顏色沿用外層；卡片的日期、通路、備註放在金額上方），整筆原幣金額用 [utils/sellingAmount.ts](../utils/sellingAmount.ts) 的 `getSellingAmounts`。
 - 毛利計算/顯示一律呼叫 [composables/useProfit.ts](../composables/useProfit.ts)：
   - `getProfit`：毛利 = 賣出總額 − 手續費 − 成本；單件成本（含追加金額）為 0 或沒有 `sellingPrice` 時回傳 `null`。單筆顯示用預設不乘數量（手續費依數量平均分攤）；加總統計則改用乘上數量的模式（扣全額手續費）。統計區的「共賣出」金額是賣出總額，不扣手續費；旁邊另外顯示已賣出的手續費合計（`useModelStatistics` 的 `getTotalSellingFees`，有手續費時才顯示）。
   - `getModelSoldProfit`：單一模型「已賣出」購買資訊乘上數量後的毛利加總（未賣出的紀錄不計），全部算不出毛利時回傳 `null`；統計看板的已賣出毛利加總與卡片毛利都用這個。
   - `profitText(profit)`：正數補 `+` 號。
-  - `profitClass(profit)`：正數紅 `text-red-500`、負數綠 `text-green-500`、0 不上色，全站固定用這個規則，不要自創配色。
+  - `profitClass`：正數紅（`acent`）、負數綠（`olive`）、0 不上色，全站固定用這個規則，不要自創配色；第二個參數依底色選色階：頁面固定深色底用預設 `page`、會跟著淺色/深色模式的彈窗用 `modal`、固定淺色底（例如後台淺藍底的模型卡片）用 `light`，對比度都達 4.5:1。底色比 `main-200` 更深的淺色（例如 `main-400`）任何色階都不夠，要先墊一層淺色底框（範例：[components/MyModel/SmallCard.vue](../components/MyModel/SmallCard.vue)）。
 - 新增相關功能時擴充這兩個 composable，不要在元件內另寫加總或正負號判斷。
 - 卡片上顯示單一模型毛利（「毛利+25」，算不出時「毛利 -」）一律用共用元件 [components/MyModel/ProfitText.vue](../components/MyModel/ProfitText.vue)：
   - 「我的模型」已賣出頁籤：[Card.vue](../components/MyModel/Card.vue) 的 `status` 為已賣出時顯示。

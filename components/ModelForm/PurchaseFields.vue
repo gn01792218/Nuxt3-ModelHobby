@@ -52,7 +52,7 @@
         <MyFormGroup label="賣出日期">
             <DateField v-model="form.sellingDate" label="賣出日期" />
         </MyFormGroup>
-        <ModelFormSellingFeeFields :source="form" :quantity="Number(form.amount) || 1" class="sm:col-span-full" />
+        <ModelFormSellingFeeFields :source="form" :quantity="Number(form.amount) || 1" :profit="profit" class="sm:col-span-full" />
         <MyFormGroup :label="`賣出備註（選填，最多 ${SELLING_NOTE_MAX_LENGTH} 字）`" class="sm:col-span-full">
             <UTextarea v-model="form.sellingNote" :rows="2" autoresize :maxlength="SELLING_NOTE_MAX_LENGTH" placeholder="例如：手續費細項、買家、對帳" />
         </MyFormGroup>
@@ -61,13 +61,13 @@
 
 <script setup lang="ts">
 import { Currency, Ecommerce } from '~/types/model'
-import { type PurchaseInfoForm, SellingChannel } from '~/types/purchaseInfo'
+import { type PurchaseInfo, type PurchaseInfoForm, SellingChannel } from '~/types/purchaseInfo'
 import { PURCHASE_INFO_NOTE_MAX_LENGTH, SELLING_CHANNEL_NOTE_MAX_LENGTH, SELLING_NOTE_MAX_LENGTH } from '~/utils/modelInput'
 import { SELLING_CHANNEL_OPTIONS } from '~/utils/shopSale'
 import { CURRENCY_OPTIONS } from '~/utils/currency'
 
 // 購買紀錄欄位（新增模型、新增／修改購買紀錄共用）；直接改傳入的 form，呼叫端要傳表單自己的複本
-defineProps<{
+const props = defineProps<{
     form: PurchaseInfoForm
     showSellingChannel?: boolean //賣出通路只在修改既有紀錄時填
 }>()
@@ -75,4 +75,8 @@ defineProps<{
 const ecommerceOptions = Object.values(Ecommerce)
 //原生 select 無法用 null 當值，空字串代表未記錄（server 會轉成 null）
 const sellingChannelOptions = [{ label: '未記錄', value: '' }, ...SELLING_CHANNEL_OPTIONS]
+
+//賣出金額對帳單的毛利：跟購買紀錄卡片一樣算整筆（已扣手續費），成本或賣出價沒填時不顯示
+const { getProfit } = useProfit()
+const profit = computed(() => getProfit({ ...props.form, amount: Number(props.form.amount) || 1 } as PurchaseInfo, true))
 </script>

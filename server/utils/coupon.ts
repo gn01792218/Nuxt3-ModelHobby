@@ -8,7 +8,8 @@ import {
 } from '~/types/coupon'
 import type { CartItem } from '~/types/order'
 import {
-    calculateCouponDiscount, getCouponLimitError, getCouponLineShares, getPurchasableCouponLines, normalizeCouponCode, toCouponSummary, type CouponLine,
+    calculateCouponDiscount, describeCouponRule, getCouponLimitError, getCouponLineShares, getCouponSpendProgress, getPurchasableCouponLines, isCouponScopeAll,
+    normalizeCouponCode, toCouponSummary, type CouponLine,
 } from '~/utils/coupon'
 import { MODEL_OPTION_KINDS, MODEL_OPTION_LABELS, isReservedModelOption, type ModelOptionKind } from '~/utils/modelOption'
 import { calculateOrderAmounts } from '~/utils/order'
@@ -102,7 +103,10 @@ export async function quoteCoupons(userId: string, items: CartItem[], shippingMe
                 codeError = INVALID_CODE_MESSAGE
                 continue
             }
-            unavailable.push({ title: coupon.title, reason: result.error })
+            //只差最低消費時帶上差多少與折扣內容，結帳頁、購物車顯示湊單進度
+            const rule = toCouponRule(coupon)
+            const progress = getCouponLimitError(coupon, used.get(coupon.id) ?? 0, now) ? null : getCouponSpendProgress(rule, lines)
+            unavailable.push(progress ? { title: coupon.title, reason: result.error, ruleText: describeCouponRule(rule), progress } : { title: coupon.title, reason: result.error })
             if (isEntered) codeError = result.error
             continue
         }
@@ -202,7 +206,10 @@ async function loadPromotions(): Promise<PublicPromotion[]> {
     })
     return coupons
         .filter(coupon => coupon.totalLimit === null || coupon.usedCount < coupon.totalLimit)
-        .map(coupon => ({ ...toCouponSummary(toSummarySource(coupon)), code: coupon.distribution === CouponDistribution.優惠碼 ? coupon.code : null }))
+        .map((coupon) => {
+            const rule = toCouponRule(coupon)
+            return { ...toCouponSummary(toSummarySource(coupon)), code: coupon.distribution === CouponDistribution.優惠碼 ? coupon.code : null, minSpend: rule.minSpend, scopeAll: isCouponScopeAll(rule.scope) }
+        })
 }
 
 // 站長後台的優惠券欄位轉換

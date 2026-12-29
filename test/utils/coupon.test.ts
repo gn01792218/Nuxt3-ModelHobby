@@ -3,7 +3,7 @@ import { CouponDiscountType, CouponDistribution, type CouponRule } from '~/types
 import { ModelStatus } from '~/types/model'
 import { ListingStatus } from '~/types/shop'
 import {
-  COUPON_GRANT_EMAILS_MAX, EMPTY_COUPON_SCOPE, allocateDiscount, calculateCouponDiscount, describeCouponConditions, describeCouponRule,
+  COUPON_GRANT_EMAILS_MAX, EMPTY_COUPON_SCOPE, allocateDiscount, buildSpendProgress, calculateCouponDiscount, getCouponSpendProgress, sortBySpendShortfall, describeCouponConditions, describeCouponRule,
   formatNtd, formatPercentOff, formatPeriodText, fromCouponPeriod, getAdminCouponStatus, getCouponLimitError, getPurchasableCouponLines, toCouponPeriod, getCouponLineShares, getDiscountedUnitPrice, isLineInCouponScope, normalizeCouponCode,
   parseCouponInput, parseGrantEmails, type CouponLine, type CouponListingRow,
 } from '~/utils/coupon'
@@ -235,5 +235,27 @@ describe('結帳試算的商品明細', () => {
     ]
     const items = [1, 2, 3, 4, 5, 6].map(listingId => ({ listingId, quantity: 1 }))
     expect(getPurchasableCouponLines(items, listings).map(line => line.listingId)).toEqual([1])
+  })
+})
+
+describe('湊單進度', () => {
+  it('還沒達最低消費時回傳差多少，達到或沒有最低消費時回傳 null', () => {
+    expect(buildSpendProgress(1000, 288, true)).toEqual({ minSpend: 1000, current: 288, shortfall: 712, scopeAll: true })
+    expect(buildSpendProgress(1000, 1000, true)).toBeNull()
+    expect(buildSpendProgress(0, 100, true)).toBeNull()
+  })
+  it('只算適用範圍內的商品，加購少收的部分不計', () => {
+    const lines = [line({ unitPrice: 1000, addOnDiscount: 200 }), line({ listingId: 2, unitPrice: 800, theme: '戰車' })]
+    expect(getCouponSpendProgress(rule({ minSpend: 1500, scope: { ...EMPTY_COUPON_SCOPE, themes: ['鋼彈'] } }), lines))
+      .toEqual({ minSpend: 1500, current: 800, shortfall: 700, scopeAll: false })
+    expect(getCouponSpendProgress(rule({ minSpend: 2000 }), lines)).toEqual({ minSpend: 2000, current: 1600, shortfall: 400, scopeAll: true })
+  })
+  it('購物車沒有適用商品時不算湊單進度', () => {
+    expect(getCouponSpendProgress(rule({ minSpend: 1500, scope: { ...EMPTY_COUPON_SCOPE, themes: ['艦艇'] } }), [line()])).toBeNull()
+  })
+  it('只留有進度的，差最少的排前面', () => {
+    const progress = (shortfall: number) => ({ minSpend: 1000, current: 1000 - shortfall, shortfall, scopeAll: true })
+    const sorted = sortBySpendShortfall([{ title: 'A', progress: progress(500) }, { title: 'B' }, { title: 'C', progress: progress(100) }])
+    expect(sorted.map(item => item.title)).toEqual(['C', 'A'])
   })
 })

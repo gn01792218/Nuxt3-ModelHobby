@@ -52,9 +52,11 @@ export default () => {
   function profitText(profit: number) {
     return profit > 0 ? `+${profit}` : `${profit}`
   }
-  function profitClass(profit: number) {
-    if (profit > 0) return 'text-red-500'
-    if (profit < 0) return 'text-green-500'
+  // 毛利顏色：賺用紅（acent）、賠用綠（olive）；tone 依底色選色階，對比度都達 4.5:1
+  // page：頁面固定深色底（預設）；modal：彈窗跟著淺色/深色模式；light：固定淺色底（例如後台淺藍底的模型卡片）
+  function profitClass(profit: number, tone: 'page' | 'modal' | 'light' = 'page') {
+    if (profit > 0) return { page: 'text-acent-300', modal: 'text-acent-700 dark:text-acent-300', light: 'text-acent-700' }[tone]
+    if (profit < 0) return { page: 'text-olive-300', modal: 'text-olive-700 dark:text-olive-300', light: 'text-olive-700' }[tone]
     return ''
   }
 

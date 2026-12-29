@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { formatCurrencyPrice, formatRoundedAmount, formatRoundedTWD } from '@/utils/currency'
+import { formatCurrencyPrice, formatRoundedAmount, formatRoundedTWD, formatShareOfTotal } from '@/utils/currency'
 import { Currency } from '~/types/model'
 
 describe('formatCurrencyPrice', () => {
@@ -21,5 +21,18 @@ describe('formatRoundedAmount', () => {
   it('四捨五入後加千分位、不帶幣別', () => {
     expect(formatRoundedAmount(1349.5)).toBe('1,350')
     expect(formatRoundedAmount(250)).toBe('250')
+  })
+})
+
+describe('formatShareOfTotal', () => {
+  it('四捨五入到小數一位，尾數 0 省略', () => {
+    expect(formatShareOfTotal(240, 2400)).toBe('10%')
+    expect(formatShareOfTotal(132, 2400)).toBe('5.5%')
+    expect(formatShareOfTotal(1, 3)).toBe('33.3%')
+    expect(formatShareOfTotal(2, 3)).toBe('66.7%')
+  })
+  it('總額不是正數時回傳 null', () => {
+    expect(formatShareOfTotal(100, 0)).toBeNull()
+    expect(formatShareOfTotal(100, -5)).toBeNull()
   })
 })

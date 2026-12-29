@@ -20,3 +20,9 @@ export function formatRoundedAmount(value: number) {
 export function formatRoundedTWD(value: number) {
   return `NT$ ${formatRoundedAmount(value)}`
 }
+
+// 部分佔總額的百分比，四捨五入到小數一位、尾數 0 省略，例如「5.5%」「10%」；總額不是正數時算不出比例，回傳 null
+export function formatShareOfTotal(part: number, total: number): string | null {
+  if (!(total > 0)) return null
+  return `${Math.round(part / total * 1000) / 10}%`
+}

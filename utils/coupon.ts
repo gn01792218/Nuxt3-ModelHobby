@@ -1,7 +1,7 @@
 import { ModelStatus, ModelType } from "~/types/model"
 import {
     CouponDiscountType, CouponDistribution,
-    type CouponInput, type CouponLimits, type CouponRule, type CouponScope, type CouponSummary,
+    type CouponInput, type CouponLimits, type CouponRule, type CouponScope, type CouponSpendProgress, type CouponSummary,
 } from "~/types/coupon"
 import type { InputResult } from "./modelInput"
 import { LISTABLE_STATUSES, isListingPurchasable } from "./shopListing"
@@ -165,6 +165,26 @@ export function getCouponLimitError(coupon: CouponLimits, userUsed: number, now 
     if (coupon.totalLimit !== null && coupon.usedCount >= coupon.totalLimit) return '這張優惠券已被領用完畢'
     if (coupon.perUserLimit !== null && userUsed >= coupon.perUserLimit) return `您已用過這張優惠券（每人限用 ${coupon.perUserLimit} 次）`
     return null
+}
+
+// 湊單進度：還沒達最低消費時回傳差多少，已達到或沒有最低消費時回傳 null
+export function buildSpendProgress(minSpend: number, current: number, scopeAll: boolean): CouponSpendProgress | null {
+    if (minSpend <= 0 || current >= minSpend) return null
+    return { minSpend, current, shortfall: minSpend - current, scopeAll }
+}
+
+// 這張券在目前購物車是否只差最低消費：購物車要有適用的商品才算（沒有適用商品時湊單也不一定湊得到）
+export function getCouponSpendProgress(rule: Pick<CouponRule, 'minSpend' | 'scope'>, lines: CouponLine[]): CouponSpendProgress | null {
+    const eligible = lines.filter(line => isLineInCouponScope(line, rule.scope))
+    if (!eligible.length) return null
+    return buildSpendProgress(rule.minSpend, eligible.reduce((sum, line) => sum + getLineAmount(line), 0), isCouponScopeAll(rule.scope))
+}
+
+// 湊單提示的排序：差最少的在前面
+export function sortBySpendShortfall<T extends { progress?: CouponSpendProgress | null }>(items: T[]): (T & { progress: CouponSpendProgress })[] {
+    return items
+        .filter((item): item is T & { progress: CouponSpendProgress } => !!item.progress)
+        .sort((a, b) => a.progress.shortfall - b.progress.shortfall)
 }
 
 // 這張券用在這些商品上折多少：只算適用範圍內的商品；免運折抵基本運費

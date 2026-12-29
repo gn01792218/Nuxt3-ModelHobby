@@ -20,10 +20,11 @@
             <UButton icon="i-heroicons-plus" color="white" size="sm" label="新增手續費" :disabled="fees.length >= MAX_SELLING_FEES" @click="add" />
             <span v-if="fees.length >= MAX_SELLING_FEES" class="text-xs text-steel-600 dark:text-steel-300">最多 {{ MAX_SELLING_FEES }} 筆</span>
         </div>
-        <p v-if="fees.length && Number(source.sellingPrice)" class="text-sm text-steel-700 dark:text-steel-200">
-            <SellingFeeBreakdown :source="source" :quantity="quantity" />
-            <span class="block text-xs text-steel-600 dark:text-steel-300">賣出單價 × {{ quantity }} 件 − 手續費，換算台幣</span>
-        </p>
+        <SellingStatement
+            v-if="Number(source.sellingPrice) > 0"
+            :source="source" :quantity="quantity" :profit="profit" :profit-label="profitLabel" tone="modal"
+            class="rounded-md bg-steel-100 p-3 text-steel-800 dark:bg-steel-800/60 dark:text-steel-100"
+        />
     </div>
 </template>
 
@@ -34,10 +35,12 @@ import { MAX_SELLING_FEES, SELLING_FEE_NAME_MAX_LENGTH } from '~/utils/modelInpu
 import { createEmptySellingFee } from '~/utils/purchaseInfoForm'
 
 // 賣出手續費清單（購買紀錄表單與賣出商品彈窗共用）：直接改傳入 source 的 sellingFees，呼叫端要傳表單自己的複本
-// 金額跟賣出價同幣種、填整筆合計；有填賣出價時顯示「賣出 − 手續費 ＝ 實收」算式；新增的那一筆自動聚焦名稱欄
+// 金額跟賣出價同幣種、填整筆合計；有填賣出價時在下方顯示賣出金額對帳單（SellingStatement，與購買紀錄卡片相同）；新增的那一筆自動聚焦名稱欄
 const props = defineProps<{
     source: Pick<PurchaseInfo, 'sellingPrice' | 'sellingCurrency' | 'sellingExchangeRate'> & { sellingFees: PurchaseSellingFee[] }
     quantity: number //賣出件數，算賣出總額用
+    profit?: number | null //整筆毛利，算不出時不顯示
+    profitLabel?: string
 }>()
 
 const listId = useId()

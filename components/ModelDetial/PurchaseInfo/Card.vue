@@ -36,33 +36,19 @@
             </InfoItem>
         </dl>
 
-        <!-- 還沒賣出也沒填過賣出資料時不顯示，卡片只留有用的內容 -->
-        <dl v-if="hasSellingInfo" class="grid grid-cols-2 gap-x-4 gap-y-3 border-t border-steel-500/30 pt-3">
-            <InfoItem label="賣出單價">
-                <template v-if="purchaseInfo.sellingPrice">
-                    <span class="font-bold">{{ formatCurrencyPrice(purchaseInfo.sellingPrice, purchaseInfo.sellingCurrency) }}</span>
-                    <span v-if="profit !== null" class="block text-xs text-steel-300">毛利{{ purchaseInfo.sellingFees?.length ? '（已扣手續費）' : '' }} <span :class="profitClass(profit)">{{ profitText(profit) }}</span></span>
-                </template>
-                <template v-else>未填</template>
-            </InfoItem>
-            <InfoItem label="賣出日期" :value="formatDateYYYYMMDD(purchaseInfo.sellingDate ?? '')" />
-            <InfoItem label="賣出通路" class="col-span-2" :value="getSellingChannelLabel(purchaseInfo.sellingChannel, purchaseInfo.sellingChannelNote) ?? '未記錄'" />
-            <!-- 有手續費時列出每一項與實收算式，方便對帳 -->
-            <InfoItem v-if="purchaseInfo.sellingFees?.length" :label="`手續費（整筆，${purchaseInfo.sellingFees.length} 筆）`" class="col-span-2">
-                <ul class="space-y-1">
-                    <li v-for="fee in purchaseInfo.sellingFees" :key="fee.id" class="flex flex-wrap gap-x-2">
-                        <span>{{ fee.name }}</span>
-                        <span>{{ formatCurrencyPrice(Number(fee.price) || 0, purchaseInfo.sellingCurrency) }}</span>
-                    </li>
-                </ul>
-                <SellingFeeBreakdown v-if="purchaseInfo.sellingPrice" :source="purchaseInfo" :quantity="purchaseInfo.amount" class="mt-1 block text-xs text-steel-300" />
-            </InfoItem>
-            <InfoItem v-if="purchaseInfo.sellingNote" label="賣出備註" class="col-span-2">
-                <ExpandableContent :collapsed-rem="6">
-                    <p class="whitespace-pre-line">{{ purchaseInfo.sellingNote }}</p>
-                </ExpandableContent>
-            </InfoItem>
-        </dl>
+        <!-- 還沒賣出也沒填過賣出資料時不顯示，卡片只留有用的內容；上面是日期、通路、備註，金額收在底下對帳 -->
+        <div v-if="hasSellingInfo" class="space-y-3 border-t border-steel-500/30 pt-3">
+            <dl class="grid grid-cols-2 gap-x-4 gap-y-3">
+                <InfoItem label="賣出日期" :value="formatDateYYYYMMDD(purchaseInfo.sellingDate ?? '')" />
+                <InfoItem label="賣出通路" :value="getSellingChannelLabel(purchaseInfo.sellingChannel, purchaseInfo.sellingChannelNote) ?? '未記錄'" />
+                <InfoItem v-if="purchaseInfo.sellingNote" label="賣出備註" class="col-span-2">
+                    <ExpandableContent :collapsed-rem="6">
+                        <p class="whitespace-pre-line">{{ purchaseInfo.sellingNote }}</p>
+                    </ExpandableContent>
+                </InfoItem>
+            </dl>
+            <SellingStatement :source="purchaseInfo" :quantity="purchaseInfo.amount" :profit="profit" class="rounded-md bg-steel-900/40 p-3 text-steel-50" />
+        </div>
 
         <dl v-if="purchaseInfo.note" class="border-t border-steel-500/30 pt-3">
             <InfoItem label="備註">
@@ -108,7 +94,7 @@ import { ModelStatus } from '~/types/model'
 import type { PurchaseInfo } from '~/types/purchaseInfo'
 import { ListingStatus, type Listing } from '~/types/shop'
 import { getSellableQuantity, getSellingChannelLabel } from '~/utils/shopSale'
-import { formatCurrencyPrice, formatRoundedTWD } from '~/utils/currency'
+import { formatRoundedTWD } from '~/utils/currency'
 
 // 模型詳細頁的單筆購買紀錄卡片：只負責顯示與發出操作事件，資料異動由父層處理
 const props = defineProps<{
@@ -127,10 +113,11 @@ const emit = defineEmits<{
 }>()
 
 const { isOwner } = useOwner()
-const { getProfit, getUnitCostTWD, profitText, profitClass } = useProfit()
+const { getProfit, getUnitCostTWD } = useProfit()
 const { formatDateYYYYMMDD } = useDate()
 
-const profit = computed(() => getProfit(props.purchaseInfo))
+//實收是整筆，毛利也算整筆（已扣手續費），兩個數字對得起來
+const profit = computed(() => getProfit(props.purchaseInfo, true))
 const unitCostTWD = computed(() => getUnitCostTWD(props.purchaseInfo))
 //追加金額超過 EXTRA_COST_PREVIEW_COUNT 筆時先收起，卡片不會被拉得太長
 const EXTRA_COST_PREVIEW_COUNT = 3

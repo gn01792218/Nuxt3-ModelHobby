@@ -17,13 +17,14 @@
 - 適用範圍（`CouponScope`）：全部空陣列為全店；可限指定商品、品牌、類型、比例、題材、商品狀態（可上架的購買紀錄狀態）；不同欄位要全部符合、同一欄位符合任一個即可（`isLineInCouponScope`）。
 - 範圍裡的選項改名時，券的範圍跟著改成新名稱（`renameCouponScopeOption`）；指定的商品或選項被刪除時不自動移除（清空會變成全店適用），編輯視窗把失效的值標成「已刪除」讓站長取消，儲存時只檢查這次新加入的值，失效的舊值不會擋住停用等修改；新增、編輯券在交易內先取選項共用鎖（`lockModelOptions` 的 shared）再檢查與寫入，改名取獨占鎖，兩者依序執行，改名同步不會被同時送出的編輯蓋回舊名稱。
 - 每筆訂單限用一張：結帳頁列出所有可用的券（折抵多到少），預設選最多的，買家可改選或不使用（[components/Shop/Order/CouponPicker.vue](../components/Shop/Order/CouponPicker.vue)）；換取貨方式等重新試算期間不能送出訂單，試算失敗時不再帶著輸入的代碼重算。
+- 湊單提示：只差最低消費的券（期間、次數都符合，購物車有適用商品）在結帳頁與購物車直接列出「再買 NT$ X 就能用」、進度與「回商店湊單」按鈕，差最少的排前面（[components/Coupon/SpendHint.vue](../components/Coupon/SpendHint.vue)，計算用 `getCouponSpendProgress`、排序用 `sortBySpendShortfall`）；其他原因不能用的券收在折疊清單。購物車頁用 [composables/useCartCouponSpendHints.ts](../composables/useCartCouponSpendHints.ts)：登入者走試算 API（購物車變動後稍等再送，避免連續改數量時一直請求），未登入只算公開宣傳中不限商品的活動（公開活動帶 `minSpend`、`scopeAll`，條件文字本來就公開）。
 - 下單即算使用，取消、逾期未匯款、退款都不退還：結帳頁選了券就顯示 `COUPON_NO_REFUND_NOTICE`，送出前再跳確認視窗；我的優惠券頁與發券通知信也寫同一段文字。
 - 金額：有加購價時一律以加購後的金額計算（最低消費、百分比折扣、分攤，見 [add-on.md](add-on.md)）；運費級距以折扣前的商品總額計算；折抵後整筆至少留 `COUPON_MIN_PAYABLE`（1 元）要付，0 元訂單沒辦法走匯款流程（`calculateCouponDiscount`、`calculateOrderAmounts` 都會套用）；商品折扣依各列金額比例分攤到 `discountShare`（最大餘數法，`allocateDiscount`），免運費不分攤；確認入帳時賣出價記成折扣後單價（`getDiscountedUnitPrice`，取到小數 2 位，除不盡時跟實收差幾分錢屬允許誤差），毛利跟著反映。
 - 已有訂單用過的券不能刪除，只能停用；已發放或已有人使用的券不能改發放方式。
 - 會讀券的狀態再寫入的流程（下單、刪除、編輯、發放、收回）一律先在交易內用 `lockCoupon` 鎖住券的資料列再檢查，避免檢查後才被同時進行的另一個流程改掉（例如刪券時剛好有人下單）。
 
 ## 流程
-- 結帳試算 `POST /api/shop/coupon-quote`（登入者）：依購物車與取貨方式回傳可用的券、不能用的原因與優惠碼錯誤；價格以資料庫為準。查不到、停用或不在期間的優惠碼一律回同一句「無效或已過期」；不宣傳（`promote` 關閉）的優惠碼不能用時也回同一句、不列出券名與原因（下單時同樣只回「已失效」），前台宣傳中的代碼才說明具體原因。
+- 結帳試算 `POST /api/shop/coupon-quote`（登入者）：依購物車與取貨方式回傳可用的券、不能用的原因（只差最低消費時另帶 `ruleText` 與差多少的 `progress`）與優惠碼錯誤；價格以資料庫為準。查不到、停用或不在期間的優惠碼一律回同一句「無效或已過期」；不宣傳（`promote` 關閉）的優惠碼不能用時也回同一句、不列出券名與原因（下單時同樣只回「已失效」），前台宣傳中的代碼才說明具體原因。
 - 建立訂單時（[server/utils/order.ts](../server/utils/order.ts) 的 `createOrder`）在同一個交易內 `applyCouponInOrder`：`lockCoupon` 鎖住券的資料列再檢查期間、次數、優惠碼或發放對象並重算折抵，同時下單也不會超過上限；不能用回 409 讓買家回結帳頁重選；成功後 `recordCouponRedemption` 寫使用紀錄並加 `usedCount`。
 - 發會員專屬券（`grantCoupon`）：從 Supabase `auth.users` 依 id 或 Email 找帳號（只在 server 端查），已發過的略過，新發的寄 `buildCouponGrantedMail`（[utils/couponMail.ts](../utils/couponMail.ts)，經 `sendUserMails` 分批寄送，最多等幾秒就回應、其餘在背景寄完，寄信失敗不影響發放）；找不到的 Email 只回給站長；已停用、已過期或已用完的券不能發放（還沒開始的可以）。
 

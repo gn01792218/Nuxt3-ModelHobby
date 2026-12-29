@@ -1,10 +1,8 @@
 <template>
     <div class="space-y-1">
         <p class="text-xs font-bold" :class="tone.price">活動商品再買 NT$ {{ shortfall.toLocaleString('en-US') }} 即可解鎖加購價</p>
-        <div class="h-1.5 overflow-hidden rounded-full" :class="tone.track" role="progressbar" :aria-valuenow="mainAmount" aria-valuemin="0" :aria-valuemax="minMainAmount"
-            :aria-label="`活動商品已買 NT$ ${mainAmount.toLocaleString('en-US')}，滿 NT$ ${minMainAmount.toLocaleString('en-US')} 解鎖`">
-            <div class="h-full rounded-full transition-[width] motion-reduce:transition-none" :class="tone.bar" :style="{ width: `${percent}%` }" />
-        </div>
+        <ProgressBar :value="mainAmount" :max="minMainAmount" :track-class="tone.track" :bar-class="tone.bar"
+            :label="`活動商品已買 NT$ ${mainAmount.toLocaleString('en-US')}，滿 NT$ ${minMainAmount.toLocaleString('en-US')} 解鎖`" />
         <p class="text-xs" :class="tone.muted">已買 NT$ {{ mainAmount.toLocaleString('en-US') }}／滿 NT$ {{ minMainAmount.toLocaleString('en-US') }}</p>
     </div>
 </template>
@@ -21,5 +19,4 @@ const props = withDefaults(defineProps<{
 }>(), { tone: 'page' })
 
 const tone = computed(() => getAddOnTone(props.tone))
-const percent = computed(() => props.minMainAmount > 0 ? Math.min(100, Math.round(props.mainAmount / props.minMainAmount * 100)) : 100)
 </script>

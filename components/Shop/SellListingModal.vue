@@ -36,10 +36,9 @@
                         <UButton size="2xs" color="gray" variant="link" :padded="false" label="改回預設售價" @click="priceEdited = false" />
                     </template>
                     <ShopPurchaseCostHint :purchase-info-id="listing.purchaseInfo.id" />
-                    <span v-if="estimatedProfit !== null">預估毛利<template v-if="form.sellingFees.length">（已扣手續費）</template> <span :class="profitClass(estimatedProfit)">{{ profitText(estimatedProfit) }}</span></span>
                 </p>
             </MyFormGroup>
-            <ModelFormSellingFeeFields :source="feeSource" :quantity="Number(form.quantity) || 1" class="sm:col-span-full" />
+            <ModelFormSellingFeeFields :source="feeSource" :quantity="Number(form.quantity) || 1" :profit="estimatedProfit" profit-label="預估毛利" class="sm:col-span-full" />
             <MyFormGroup :label="`賣出備註（選填，最多 ${SELLING_NOTE_MAX_LENGTH} 字）`" class="sm:col-span-full">
                 <UTextarea v-model="form.sellingNote" :rows="2" autoresize :maxlength="SELLING_NOTE_MAX_LENGTH" placeholder="例如：手續費細項、買家、對帳" />
             </MyFormGroup>
@@ -74,7 +73,7 @@ const { sendToast } = useMyToast()
 const { priceRule, loadSetting: loadShopeeSetting } = useShopeeExportSetting()
 const { getPurchaseUnitPriceTWD } = usePurchaseUnitPrice()
 const { toTWD } = useExchange()
-const { profitText, profitClass, getSellingFeeTWD } = useProfit()
+const { getSellingFeeTWD } = useProfit()
 
 
 const sellable = computed(() => getSellableQuantity(props.listing))
