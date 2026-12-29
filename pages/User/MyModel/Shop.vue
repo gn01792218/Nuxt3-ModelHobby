@@ -1,13 +1,23 @@
 <template>
     <main class="space-y-8">
         <section>
-            <SectionTitle title="上架管理" icon="i-heroicons-building-storefront">
-                <!-- 上架基礎設置：已上架與可上架都會用到，放在標題列右側；之後新增的上架相關設定都加進這個選單 -->
+            <SectionTitle title="賣場管理" icon="i-heroicons-building-storefront">
+                <!-- 賣場設定：上架與交易相關的設定都收在標題列右側這個選單，之後新增的賣場設定都加進來 -->
                 <template #actions>
-                    <UDropdown :items="baseSettingItems" :popper="{ placement: 'bottom-end' }">
-                        <UButton icon="i-heroicons-cog-6-tooth" color="primary" variant="soft" aria-label="上架基礎設置">
-                            <span class="hidden sm:inline">上架基礎設置</span>
+                    <UDropdown :items="shopSettingItems" :popper="{ placement: 'bottom-end' }" :ui="{ width: 'w-60' }">
+                        <UButton icon="i-heroicons-cog-6-tooth" color="primary" variant="soft" aria-label="賣場設定">
+                            <span class="hidden sm:inline">賣場設定</span>
                         </UButton>
+                        <template #group-label="{ item }">
+                            <span class="text-xs font-bold text-steel-600 dark:text-steel-300">{{ item.label }}</span>
+                        </template>
+                        <template #shipping="{ item }">
+                            <UIcon :name="item.icon" class="h-5 w-5 shrink-0 self-start text-steel-500 dark:text-steel-400" />
+                            <span class="min-w-0 flex-1 text-left">
+                                <span class="block">{{ item.label }}</span>
+                                <span v-if="disabledShippingLabels.length" class="block text-xs text-ochre-700 dark:text-ochre-300">暫停：{{ disabledShippingLabels.join('、') }}</span>
+                            </span>
+                        </template>
                     </UDropdown>
                 </template>
             </SectionTitle>
@@ -150,6 +160,7 @@
         <ShopConditionTextModal v-model="showConditionText" />
         <ShopContactInfoModal v-model="showContactInfo" />
         <ShopPaymentAccountListModal v-model="showPaymentInfo" />
+        <ShopShippingFeeEditModal v-if="shippingFeeData" v-model="showShippingFee" :source="shippingFeeData" @saved="onShippingFeeSaved" />
         <ShopListingFormModal
             v-if="formSource"
             v-model="showForm"
@@ -197,11 +208,12 @@ import { useMyModelStore } from "~/store/useMyModelStore"
 import { ModelStatus, type Model } from "~/types/model"
 import type { PurchaseInfo } from "~/types/purchaseInfo"
 import { ListingStatus, SalesPlatform, type Listing, type ListingFormSource } from "~/types/shop"
+import { ALL_SHIPPING_METHODS, type ShippingFeeTable } from "~/data/shop"
 import { replaceItemById } from "~/utils/replaceItemById"
 import { getModelAdminPath } from "~/utils/modelRoute"
 import { tabQueryField } from "~/utils/queryState"
 
-const { getAdminListings, updateListing, deleteListing } = useShopAPI()
+const { getAdminListings, updateListing, deleteListing, useShippingFeeTable } = useShopAPI()
 //蝦皮售價沒手填的商品依加價規則顯示；設定彈窗儲存後共用狀態會跟著更新
 const { priceRule: shopeePriceRule, loadSetting: loadShopeeSetting } = useShopeeExportSetting()
 const { processRemoveFinishInfoImgs } = useS3()
@@ -338,17 +350,46 @@ onMounted(async () => {
 //常用訊息範本：按鈕顯示數量，列表與新增/編輯/刪除在彈窗內
 const { templates, loadTemplates } = useListingTemplates()
 const showTemplateList = ref(false)
-//上架基礎設置（標題列右側的齒輪選單）
+//賣場設定（標題列右側的齒輪選單）：分「上架」與「交易」兩組，每組第一項是不能點的分組標題（slot: group-label）
 const showConditionText = ref(false)
 const showContactInfo = ref(false)
 const showPaymentInfo = ref(false)
-const baseSettingItems = computed(() => [[
-    { label: `常用上架訊息（${templates.value.length}）`, icon: 'i-heroicons-chat-bubble-bottom-center-text', click: () => { showTemplateList.value = true } },
-    { label: '商品狀況文字', icon: 'i-heroicons-clipboard-document-check', click: () => { showConditionText.value = true } },
-    { label: '收款帳號', icon: 'i-heroicons-building-library', click: () => { showPaymentInfo.value = true } },
-    { label: '聯絡資訊', icon: 'i-heroicons-chat-bubble-left-right', click: () => { showContactInfo.value = true } },
-    { label: '蝦皮匯出設定', icon: 'i-heroicons-table-cells', click: () => { showShopeeSetting.value = true } },
-]])
+function groupLabel(label: string) {
+    return { label, slot: 'group-label', disabled: true, class: 'cursor-default opacity-100' }
+}
+const shopSettingItems = computed(() => [
+    [
+        groupLabel('上架'),
+        { label: `常用上架訊息（${templates.value.length}）`, icon: 'i-heroicons-chat-bubble-bottom-center-text', click: () => { showTemplateList.value = true } },
+        { label: '商品狀況文字', icon: 'i-heroicons-clipboard-document-check', click: () => { showConditionText.value = true } },
+        { label: '蝦皮匯出設定', icon: 'i-heroicons-table-cells', click: () => { showShopeeSetting.value = true } },
+    ],
+    [
+        groupLabel('交易'),
+        { label: '取貨與運費', icon: 'i-heroicons-truck', slot: 'shipping', click: openShippingFee },
+        { label: '收款帳號', icon: 'i-heroicons-building-library', click: () => { showPaymentInfo.value = true } },
+        { label: '聯絡資訊', icon: 'i-heroicons-chat-bubble-left-right', click: () => { showContactInfo.value = true } },
+    ],
+])
+
+//取貨與運費：與前台共用同一份運費表（同 key），儲存後直接更新，前台元件也跟著顯示新設定；還沒載到或載入失敗時點選才重抓
+const { data: shippingFeeData, refresh: refreshShippingFee } = useShippingFeeTable()
+//選單上直接標出暫停中的取貨方式，不用打開彈窗就知道
+const disabledShippingLabels = computed(() => {
+    const table = shippingFeeData.value
+    if (!table) return []
+    const enabled = getEnabledShippingMethods(table)
+    return ALL_SHIPPING_METHODS.filter(method => !enabled.includes(method)).map(getShippingMethodLabel)
+})
+const showShippingFee = ref(false)
+async function openShippingFee() {
+    if (!shippingFeeData.value) await refreshShippingFee()
+    if (!shippingFeeData.value) return sendToast({ title: '取貨與運費設定載入失敗', description: '請稍後再試', color: 'red' })
+    showShippingFee.value = true
+}
+function onShippingFeeSaved(saved: ShippingFeeTable) {
+    shippingFeeData.value = saved
+}
 
 function openCreate(model: Model, purchaseInfo: PurchaseInfo) {
     formSource.value = { model, purchaseInfo }

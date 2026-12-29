@@ -28,6 +28,8 @@ export default defineNuxtConfig({
         "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
       },
     },
+    //取貨與運費設定在賣場管理的「賣場設定」選單，舊的獨立頁網址（書籤）導回賣場管理
+    "/User/MyModel/ShippingFees": { redirect: "/User/MyModel/Shop" },
   },
   devtools: { enabled: true },
   modules: [

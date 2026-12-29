@@ -112,7 +112,7 @@ import useOrderAPI from "~/composables/api/useOrderAPI"
 import type { PaymentAccountSetting, ShopPaymentAccount } from "~/types/order"
 import { PAYMENT_ACCOUNT_LIMIT, PAYMENT_ACCOUNT_TEST_TRANSFER_TOAST, getPaymentAccountTitle, isSamePaymentInfo, validatePaymentInfo } from "~/utils/shopPaymentInfo"
 
-// 上架基礎設置 →「收款帳號」：管理多組收款帳號，切換使用中的那組（買家只看得到使用中那組）
+// 賣場設定 →「收款帳號」：管理多組收款帳號，切換使用中的那組（買家只看得到使用中那組）
 // 使用中的帳號不能刪（先切換或停用收款）；新增、編輯在 EditModal，切換、刪除、停用用 ConfirmModal 確認
 const isOpen = defineModel<boolean>({ default: false })
 

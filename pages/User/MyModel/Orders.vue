@@ -1,7 +1,7 @@
 <template>
     <main>
         <SectionTitle title="訂單管理" icon="i-heroicons-clipboard-document-list" />
-        <p class="mb-3 text-sm text-steel-300">買家匯款後到這裡確認入帳，確認後商品對應的購買紀錄會改成已賣出；收款帳號在上架管理的「上架基礎設置」設定。</p>
+        <p class="mb-3 text-sm text-steel-300">買家匯款後到這裡確認入帳，確認後商品對應的購買紀錄會改成已賣出；收款帳號在賣場管理的「賣場設定」設定。</p>
         <UInput v-model="keyword" class="mb-3 max-w-sm" icon="i-heroicons-magnifying-glass" placeholder="搜尋訂單編號、收件人、手機" :maxlength="QUERY_TEXT_MAX_LENGTH" />
         <div v-if="orders === null" class="py-16 text-center text-steel-300">載入中…</div>
         <CountTabs v-else v-model="tabIndex" :items="tabItems">

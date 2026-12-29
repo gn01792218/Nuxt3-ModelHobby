@@ -2,7 +2,7 @@ import useShopAPI from "~/composables/api/useShopAPI"
 import type { ShopeeExportSetting } from "~/types/shop"
 import { normalizeShopeeExportSetting } from "~/utils/shopeeExport"
 
-// 蝦皮匯出設定（含蝦皮售價的加價規則）：上架管理的列表、上架/批次上架彈窗、匯出彈窗共用同一份，限 owner
+// 蝦皮匯出設定（含蝦皮售價的加價規則）：賣場管理的列表、上架/批次上架彈窗、匯出彈窗共用同一份，限 owner
 // 設定彈窗儲存後呼叫 setSetting 更新，其他地方不用重抓
 export function useShopeeExportSetting() {
   const setting = useState<ShopeeExportSetting | null>('shopee-export-setting', () => null)

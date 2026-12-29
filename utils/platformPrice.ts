@@ -22,14 +22,14 @@ export const PLATFORM_PRICE_RULE_MULTIPLY_MAX = 10
 // 外部平台售價上限（蝦皮批次上架範本的限制，其他平台沿用同一個上限）
 export const PLATFORM_PRICE_MAX = 499999
 
-// 實際的外部平台售價（匯出 Excel、上架管理、前台比價共用）：手填的優先，沒填依加價規則從本站售價計算，沒有規則就與本站售價相同
+// 實際的外部平台售價（匯出 Excel、賣場管理、前台比價共用）：手填的優先，沒填依加價規則從本站售價計算，沒有規則就與本站售價相同
 export function getPlatformPrice(listing: PlatformPriceSource, platform: SalesPlatform, rule: PriceRule | null | undefined): number {
   const manual = listing[PLATFORM_LISTING_FIELDS[platform].price]
   if (typeof manual === 'number') return manual
   return (rule && applyPriceRule(listing.price, rule)) ?? listing.price
 }
 
-// 外部平台售價是否來自加價規則（沒手填且有規則），上架管理用來標示「依規則」
+// 外部平台售價是否來自加價規則（沒手填且有規則），賣場管理用來標示「依規則」
 export function isPlatformPriceFromRule(listing: PlatformPriceSource, platform: SalesPlatform, rule: PriceRule | null | undefined): boolean {
   return typeof listing[PLATFORM_LISTING_FIELDS[platform].price] !== 'number' && !!rule
 }

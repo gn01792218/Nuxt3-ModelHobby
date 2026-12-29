@@ -1,6 +1,6 @@
 // 限定頁面的判斷：全域路由守衛（擋未授權進入）與登出（決定留在原頁或回首頁）共用，避免兩邊規則不一致
 // 比對一律不分大小寫：路由本身不分大小寫（/user/mymodel 也會進到同一頁），分大小寫會被小寫網址繞過
-// 站長限定：我的模型後台（含上架管理）
+// 站長限定：我的模型後台（含賣場管理）
 export function isOwnerOnlyPath(path: string): boolean {
   return path.toLowerCase().includes('mymodel')
 }

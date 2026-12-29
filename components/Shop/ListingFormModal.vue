@@ -31,11 +31,11 @@
             </div>
             <MyFormGroup v-if="form.alsoOnShopee" label="蝦皮售價（台幣，留空依加價規則）" class="sm:col-span-full">
                 <MyInput v-model="shopeePriceInput" type="number" :placeholder="shopeePricePlaceholder" />
-                <p class="mt-1 text-xs text-steel-600 dark:text-steel-300">加價規則：{{ describePriceRule(priceRule) }}（在「上架基礎設置 → 蝦皮匯出設定」修改）；蝦皮售價較高時，本站商品頁會顯示比價。</p>
+                <p class="mt-1 text-xs text-steel-600 dark:text-steel-300">加價規則：{{ describePriceRule(priceRule) }}（在「賣場設定 → 蝦皮匯出設定」修改）；蝦皮售價較高時，本站商品頁會顯示比價。</p>
             </MyFormGroup>
         </FormSection>
         <FormSection title="說明" :columns="1">
-            <MyFormGroup :label="`商品狀況（${getStatusLabel(source.purchaseInfo.status)}，在「上架基礎設置」修改）`">
+            <MyFormGroup :label="`商品狀況（${getStatusLabel(source.purchaseInfo.status)}，在「賣場設定」修改）`">
                 <RichTextViewer v-if="conditionText" :content="conditionText" class="text-sm text-steel-600 dark:text-steel-300" />
                 <p v-else class="text-sm text-steel-600 dark:text-steel-300">尚未設定，商品頁不會顯示商品狀況</p>
             </MyFormGroup>
@@ -115,7 +115,7 @@ onMounted(() => {
     loadShopeeSetting()
 })
 
-//商品狀況文字依購買紀錄狀態帶入，只能在上架基礎設置修改
+//商品狀況文字依購買紀錄狀態帶入，只能在賣場設定修改
 const { loadConditionTexts, getConditionText } = useListingConditionTexts()
 const conditionText = computed(() => getConditionText(props.source.purchaseInfo.status))
 

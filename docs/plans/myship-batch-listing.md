@@ -28,7 +28,7 @@
 ## 實作設計（照蝦皮的模式）
 - 平台設定：`SalesPlatform` 新增賣貨便，`Listing` 加 `alsoOnMyship`、`myshipPrice` 兩個欄位，[utils/platformPrice.ts](../../utils/platformPrice.ts) 的 `PLATFORM_LISTING_FIELDS` 加一行；售價計算與前台比價不用改。
 - 公開 API：`toPublicListing` 要把新的兩個欄位一起拿掉（內部欄位不公開）。
-- 匯出設定：新增 `MyshipExportSetting`（全站一筆，存加價規則與範本需要的固定值，例如收款方式），放進「上架基礎設置」選單；API 讀寫都要 `requireOwner`。
+- 匯出設定：新增 `MyshipExportSetting`（全站一筆，存加價規則與範本需要的固定值，例如收款方式），放進「賣場設定」選單；API 讀寫都要 `requireOwner`。
 - 範本：
   - 如果範本沒有賣場專屬資訊，可以直接在程式裡依欄位產生 Excel，不用存範本。
   - 如果有，比照 `ShopeeExportTemplate` 存進資料庫，並沿用同樣的檢查（副檔名、大小、xlsx 檔頭）。
@@ -40,7 +40,7 @@
   - 貨號：`getListingSku`。
   - 圖片：範本支援才填。
   - 單一賣場超過 100 項就分批或擋下。
-- 畫面：上架管理「已上架」多選工具列加「匯出賣貨便 Excel」，彈窗沿用蝦皮的略過與提醒清單元件（[ShopeeExportIssueList.vue](../../components/Shop/ShopeeExportIssueList.vue)，抽成平台共用）；上架、批次上架、批次編輯加「同時掛賣貨便」與賣貨便售價欄位。
+- 畫面：賣場管理「已上架」多選工具列加「匯出賣貨便 Excel」，彈窗沿用蝦皮的略過與提醒清單元件（[ShopeeExportIssueList.vue](../../components/Shop/ShopeeExportIssueList.vue)，抽成平台共用）；上架、批次上架、批次編輯加「同時掛賣貨便」與賣貨便售價欄位。
 - 賣出紀錄：`SellingChannel` 新增賣貨便（現有的「本站」已涵蓋本站下單、走賣貨便取貨的訂單，要在介面說明兩者的差別）。
 - 資料庫：新增欄位與資料表的 SQL 放 `prisma/sql/`，部署前先執行。
 

@@ -27,7 +27,7 @@ import { ALL_SHIPPING_METHODS, SHOP_RULES, ShippingMethod, type ShippingFeeTable
 
 // 運費表：商品頁、條款頁與結帳頁的條款彈窗共用；文字顏色沿用外層，深色頁面與淺色彈窗都看得清楚
 // 預設顯示站長在後台設定的費率（公開 API），只列啟用中的取貨方式；傳 table 時改顯示指定的級距表（例如後台的預覽）
-// showAll：不管啟用與否列出全部取貨方式（條款頁是規則全文、後台要看得到關閉中方式的費率）
+// showAll：不管啟用與否列出全部取貨方式（條款頁是規則全文）
 const props = defineProps<{ table?: ShippingFeeTable | null, showAll?: boolean }>()
 
 const { feeTable, pending, enabledMethods } = useEnabledShippingMethods()

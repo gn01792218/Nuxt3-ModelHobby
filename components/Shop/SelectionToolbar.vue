@@ -1,5 +1,5 @@
 <template>
-    <!-- 上架管理列表的多選工具列：全選此分頁、已選數量、清除勾選，右側動作按鈕由 slot 帶入 -->
+    <!-- 賣場管理列表的多選工具列：全選此分頁、已選數量、清除勾選，右側動作按鈕由 slot 帶入 -->
     <div class="mb-3 flex flex-wrap items-center gap-3 rounded-md bg-steel-900/60 p-3 text-sm text-steel-100">
         <UCheckbox
             :model-value="allSelected"

@@ -1,4 +1,4 @@
-// 目前登入者是否為站長（owner）：決定是否顯示上架管理等 owner 限定功能，實際權限仍由 server 的 requireOwner 把關
+// 目前登入者是否為站長（owner）：決定是否顯示賣場管理等 owner 限定功能，實際權限仍由 server 的 requireOwner 把關
 // 站長 email 不在前端，改問 /api/auth/owner；結果依登入者 id 快取，換帳號（登入/登出）時才重新查詢
 // ensureOwnerStatus 由全域路由守衛在每次換頁時呼叫，元件只需要讀 isOwner
 export default () => {

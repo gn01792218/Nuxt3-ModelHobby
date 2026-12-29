@@ -12,7 +12,7 @@
 - 依幣種顯示原始金額用 [utils/currency.ts](../utils/currency.ts) 的 `formatCurrencyPrice`；換算後可能有小數的台幣（例如成本）用 `formatRoundedTWD` 四捨五入顯示，不要在元件裡寫 `Math.round(...).toLocaleString`。
 - 賣出手續費（`PurchaseInfoSellingFee`，例如平台成交手續費、金流服務費）與賣出備註（`sellingNote`）：
   - 手續費是整筆賣出的總額，可記多筆（名稱＋金額，最多 `MAX_SELLING_FEES` 筆），幣種與匯率跟賣出價相同；換算台幣用 `useProfit` 的 `getSellingFeeTWD`。
-  - 寫入方式比照追加金額：跟著購買紀錄表單整份送出、整份取代；上架管理的賣出商品彈窗也能填，記在已賣出的那筆紀錄。
+  - 寫入方式比照追加金額：跟著購買紀錄表單整份送出、整份取代；賣場管理的賣出商品彈窗也能填，記在已賣出的那筆紀錄。
   - 拆分購買紀錄時手續費不複製、留在原紀錄（整筆總額複製會重複計算）；訂單退款把已賣出紀錄改回原狀態時，手續費與賣出備註跟其他賣出欄位一起清掉。
   - 表單欄位用 [components/ModelForm/SellingFeeFields.vue](../components/ModelForm/SellingFeeFields.vue)（購買紀錄表單與賣出商品彈窗共用，名稱用 `useSellingFeeNameSuggestions` 提供填過的名稱與常見名稱）；「賣出 − 手續費 ＝ 實收」算式用 [components/SellingFeeBreakdown.vue](../components/SellingFeeBreakdown.vue)，表單與購買紀錄卡片共用。
 - 毛利計算/顯示一律呼叫 [composables/useProfit.ts](../composables/useProfit.ts)：

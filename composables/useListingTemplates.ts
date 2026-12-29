@@ -1,7 +1,7 @@
 import useShopAPI from "./api/useShopAPI"
 import type { ListingTemplate, ListingTemplateRequest } from "~/types/shop"
 
-// 商品描述常用訊息範本：上架管理頁與上架彈窗共用同一份清單，任一處新增/編輯後另一處立即更新
+// 商品描述常用訊息範本：賣場管理頁與上架彈窗共用同一份清單，任一處新增/編輯後另一處立即更新
 export default () => {
   const templates = useState<ListingTemplate[]>('listing-templates', () => [])
   const loaded = useState<boolean>('listing-templates-loaded', () => false)

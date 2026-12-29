@@ -67,7 +67,7 @@ export function isValidListingStatus(status: unknown): status is ListingStatus {
   return typeof status === 'number' && Number.isInteger(status) && ListingStatus[status] !== undefined
 }
 
-// 上架管理：列出還沒上架過、狀態可上架的購買紀錄
+// 賣場管理：列出還沒上架過、狀態可上架的購買紀錄
 export function getListablePurchaseInfos(models: Model[], listedPurchaseInfoIds: number[]): { model: Model, purchaseInfo: PurchaseInfo }[] {
   const listed = new Set(listedPurchaseInfoIds)
   return models.flatMap(model =>

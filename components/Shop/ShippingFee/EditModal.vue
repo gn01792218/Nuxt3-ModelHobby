@@ -2,7 +2,7 @@
     <FormModal
         v-model="isOpen"
         title="修改取貨方式與運費"
-        description="交貨便／店到店依商品總額（折抵前）分級距、最後一級為「以上不限」，賣貨便每筆固定；都是整筆訂單收一次。儲存後立即生效，已成立的訂單不受影響，正在結帳的買家送出時會被要求重新確認。"
+        description="交貨便／店到店依商品總額（折抵前）分級距、最後一級為「以上不限」，賣貨便每筆固定，都是整筆訂單收一次；面交固定免運。儲存後立即生效，已成立的訂單不受影響，正在結帳的買家送出時會被要求重新確認。"
         size="lg"
         submit-label="儲存設定"
         :error="error"
@@ -11,7 +11,7 @@
         @submit="submit"
     >
         <div class="space-y-4">
-            <FormSection title="啟用的取貨方式" hint="至少啟用一種；關閉的方式結帳不提供，運費設定會保留" :columns="1">
+            <FormSection title="啟用的取貨方式" hint="至少啟用一種；關閉的方式在商品頁、購物車與結帳都不再列出（條款頁仍列出全部），運費設定會保留" :columns="1">
                 <div class="flex flex-wrap gap-x-6 gap-y-2">
                     <UCheckbox
                         v-for="method in ALL_SHIPPING_METHODS" :key="method" :label="getShippingMethodLabel(method)"

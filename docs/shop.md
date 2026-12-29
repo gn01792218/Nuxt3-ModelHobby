@@ -4,48 +4,48 @@
 
 ## 商品（`Listing`）與庫存來源
 - 一個商品綁定一筆購買紀錄（`purchaseInfoId` 唯一），庫存以該購買紀錄為準。
-- 購買紀錄或模型底下有商品（不論商品狀態）時，刪除 API 回 409 要求先到上架管理刪除商品，讓刪除一律走商品的保留數量檢查與 R2 清檔；不要依賴資料庫的 cascade 連帶刪除商品。前端刪除流程要等 API 成功才清 R2 圖片。
+- 購買紀錄或模型底下有商品（不論商品狀態）時，刪除 API 回 409 要求先到賣場管理刪除商品，讓刪除一律走商品的保留數量檢查與 R2 清檔；不要依賴資料庫的 cascade 連帶刪除商品。前端刪除流程要等 API 成功才清 R2 圖片。
 - 狀態為未組裝、已組裝、完成品的購買紀錄能上架（未入庫、已賣出不行），清單是 [utils/shopListing.ts](../utils/shopListing.ts) 的 `LISTABLE_STATUSES`，判斷一律呼叫 `canListPurchaseInfo`，不要用 `isInStatus`（它的未組裝分類包含未入庫）。
 - 剩餘可買數量一律呼叫 `getListingAvailable`：以購買紀錄目前件數為上限、扣掉 `reserved`，購買紀錄變成不可上架的狀態時為 0；是否可購買用 `isListingPurchasable`。
 - 上架/編輯的欄位檢查（售價正整數、數量不低於 `reserved`；狀態為上架中時數量不超過購買紀錄件數且購買紀錄狀態必須可上架）寫在 `validateListingInput`，前端表單與 server API 共用；非上架中不檢查件數上限，購買紀錄拆分後仍能下架。
 - 上架彈窗編輯既有商品時保留原狀態（已售完的商品選單多一個已售完），不要把狀態預設回上架中。
 - 商品標題用 `getListingTitle`（自訂標題 → `getModelDisplayName`）。
-- 商品狀況文字（`ListingConditionText`）依購買紀錄狀態各設一段（富文本、不開放插圖），同狀態的商品共用；在上架管理的「上架基礎設置 → 商品狀況文字」設定（[components/Shop/ConditionTextModal.vue](../components/Shop/ConditionTextModal.vue)），存檔內容空白即刪除該狀態設定。沒設定的狀態在商品頁不顯示「商品狀況」。公開明細 API 依購買紀錄**目前**狀態帶出 `conditionText`；後台共用 [composables/useListingConditionTexts.ts](../composables/useListingConditionTexts.ts)，API 在 `/api/shop/conditions`，限 owner。
+- 商品狀況文字（`ListingConditionText`）依購買紀錄狀態各設一段（富文本、不開放插圖），同狀態的商品共用；在賣場管理的「賣場設定 → 商品狀況文字」設定（[components/Shop/ConditionTextModal.vue](../components/Shop/ConditionTextModal.vue)），存檔內容空白即刪除該狀態設定。沒設定的狀態在商品頁不顯示「商品狀況」。公開明細 API 依購買紀錄**目前**狀態帶出 `conditionText`；後台共用 [composables/useListingConditionTexts.ts](../composables/useListingConditionTexts.ts)，API 在 `/api/shop/conditions`，限 owner。
 - 上架/編輯彈窗、批次上架、批次編輯、賣出商品都用 [components/Shop/PurchaseCostHint.vue](../components/Shop/PurchaseCostHint.vue) 顯示該購買紀錄的單件購買成本（購買單價＋追加金額，四捨五入，有追加金額時列出每一項），上架、批次上架／批次編輯的售價規則、賣出商品的毛利一律用 [composables/usePurchaseUnitPrice.ts](../composables/usePurchaseUnitPrice.ts) 的 `getPurchaseUnitPriceTWD`（從 store 的 `myModelList` 依購買紀錄 id 取、換算台幣），不要為此讓商品 API 帶出進價。
-- 上架管理的「已上架」商品卡片與「可上架」購買紀錄都有「查看模型」連到後台模型頁（`getModelAdminPath`，同分頁開啟，回上一頁保留分頁與篩選）；已上架卡片另有「查看商品頁」連到前台商品頁（只限上架中）。
-- 上架管理的列表多選（可上架的批次上架、已上架的批次編輯與匯出蝦皮 Excel）共用 [composables/useTabSelection.ts](../composables/useTabSelection.ts)（勾選跨子分頁累積，「全選此分頁」只選目前子分頁篩選後的項目；點整張卡片/整列也能切換勾選，用 `toggleByClick`，點到卡片內的按鈕、連結或選取文字時不切換）與工具列 [components/Shop/SelectionToolbar.vue](../components/Shop/SelectionToolbar.vue)，新增多選動作時沿用。
-- 批次上架：上架管理「可上架」勾選後按「批次上架」開 [components/Shop/BatchListingModal.vue](../components/Shop/BatchListingModal.vue)。
+- 賣場管理的「已上架」商品卡片與「可上架」購買紀錄都有「查看模型」連到後台模型頁（`getModelAdminPath`，同分頁開啟，回上一頁保留分頁與篩選）；已上架卡片另有「查看商品頁」連到前台商品頁（只限上架中）。
+- 賣場管理的列表多選（可上架的批次上架、已上架的批次編輯與匯出蝦皮 Excel）共用 [composables/useTabSelection.ts](../composables/useTabSelection.ts)（勾選跨子分頁累積，「全選此分頁」只選目前子分頁篩選後的項目；點整張卡片/整列也能切換勾選，用 `toggleByClick`，點到卡片內的按鈕、連結或選取文字時不切換）與工具列 [components/Shop/SelectionToolbar.vue](../components/Shop/SelectionToolbar.vue)，新增多選動作時沿用。
+- 批次上架：賣場管理「可上架」勾選後按「批次上架」開 [components/Shop/BatchListingModal.vue](../components/Shop/BatchListingModal.vue)。
   - 描述與狀態（上架中／已下架）整批共用；描述不開放插圖，避免刪除其中一個商品時清掉其他商品共用的描述圖。
   - 售價、數量（預設帶滿件數）、僅限面交、同時掛蝦皮逐筆設定；上方的僅限面交／同時掛蝦皮勾選會套用到全部。
   - 售價可用規則一鍵帶入：購買成本 × 倍率或 + 固定金額、四捨五入，計算用 [utils/priceRule.ts](../utils/priceRule.ts) 的 `applyPriceRule`；沒有購買成本的那筆手填。
   - 勾「同時掛蝦皮」的那筆可填蝦皮售價，留空依加價規則計算（見下方「外部平台售價」）。
   - 不帶標題與實拍照（標題顯示展示名稱、商品圖照 `getListingImages` 規則退回），要補請上架後逐筆編輯。
   - 能建的先建：前端與 server 都逐筆用 `validateListingInput` 檢查（單筆轉換用 `toBatchListingForm`），合法的建立、不合法的留在彈窗顯示原因。一次最多 `MAX_BATCH_LISTINGS` 筆。
-- 批次編輯：上架管理「已上架」勾選後按「批次編輯」開 [components/Shop/BatchEditListingModal.vue](../components/Shop/BatchEditListingModal.vue)。
+- 批次編輯：賣場管理「已上架」勾選後按「批次編輯」開 [components/Shop/BatchEditListingModal.vue](../components/Shop/BatchEditListingModal.vue)。
   - 售價、蝦皮售價、數量、狀態、僅限面交、同時掛蝦皮逐筆設定，各筆帶入目前的值；上方共用設定可一鍵套用到全部。標題、實拍照、影片不在批次範圍。
   - 售價規則可選依購買成本或依目前售價（儲存前的售價），共用 `applyPriceRule`；依目前售價的固定金額可輸入負數。
   - 已售完的商品狀態維持已售完（`toBatchEditListingForm`），其他欄位照改。
   - 勾「取代全部商品描述」才會改描述，整段換成同一段（不開放插圖）；儲存成功後，舊描述中編輯器上傳、且沒被任何商品／完成資訊描述、常用上架訊息、商品狀況文字引用的插圖從 R2 刪除（server 用 `findUnreferencedDescriptionImages` 判斷後回傳，前端刪檔）。
   - 能存的先存，不合法的留在彈窗顯示原因；儲存成功的從彈窗隱藏，不影響列表勾選。
-- 匯出蝦皮批次上架 Excel：上架管理「已上架」勾選後按「匯出蝦皮 Excel」開 [components/Shop/ShopeeExportModal.vue](../components/Shop/ShopeeExportModal.vue)。
+- 匯出蝦皮批次上架 Excel：賣場管理「已上架」勾選後按「匯出蝦皮 Excel」開 [components/Shop/ShopeeExportModal.vue](../components/Shop/ShopeeExportModal.vue)。
   - 蝦皮範本第 2 列含賣場專屬資訊，不自己產生檔案：使用者從蝦皮「我的商品 > 批次工具 > 新增商品」下載空白範本（.xlsx），在「蝦皮匯出設定」選擇後存進資料庫（[components/Shop/ShopeeTemplateField.vue](../components/Shop/ShopeeTemplateField.vue)，選檔即存、可更換或刪除），匯出時讀出在瀏覽器裡用 [utils/shopeeWorkbook.ts](../utils/shopeeWorkbook.ts) 的 `fillShopeeTemplate` 從第 7 列填入後下載；範本不放 R2、不放進 repo；exceljs 只在讀寫範本時動態載入。
   - 範本存 `ShopeeExportTemplate`（全站一筆、id 固定 1），API 在 `/api/shop/shopee-export-template`（`GET` 只回檔名與儲存時間（包成 `{ template }`，沒儲存過為 null）、`GET /file` 回 base64 檔案內容且不快取、`PUT` 儲存、`DELETE` 刪除），讀寫都限 owner、寫入不清公開快取；儲存前瀏覽器用 `validateShopeeTemplate` 檢查格式，伺服器用 [utils/shopeeTemplateFile.ts](../utils/shopeeTemplateFile.ts) 的 `parseShopeeTemplateUpload` 檢查副檔名、大小上限（`SHOPEE_TEMPLATE_MAX_BYTES`）與 xlsx 檔頭。
   - 欄位依範本第 1 列代碼對應、物流欄位依第 3 列名稱對應（`resolveShopeeTemplateColumns`），範本改版缺欄位時擋下並提示重新下載後到設定更換。
   - 每筆要填的內容與檢查規則在 [utils/shopeeExport.ts](../utils/shopeeExport.ts) 的 `buildShopeeExportPlan`：售價為蝦皮售價（`getPlatformPrice`）、名稱為本站標題結尾加斜線格式比例（`getShopeeTitle`，例如 1/72；無比例或標題已含該比例時不加，本站標題不受影響）、描述只放上架描述轉純文字、不附加模型資訊（`buildShopeeDescription`，超過 3000 字截短）、主商品貨號為本站商品貨號（`getListingSku`，`MH-{商品id}`）、庫存為可買數量、圖片照 `getListingImages` 轉公開網址最多 9 張，都沒有時退回模型主圖當主商品圖片（`getShopeeImageUrls`）、危險物品一律填 No；規格、重量、尺寸等其他欄位留空，商品屬性（例如限制級商品、材質、保固、商品保存狀況）不在基礎模板內，要到蝦皮補。
   - 略過不匯出：沒勾「同時掛蝦皮」、名稱（含結尾比例）不是 10～60 字、描述不到 3 字、蝦皮售價超出蝦皮範圍、可買數量為 0；照樣匯出但提醒：本站非上架中、沒手填蝦皮售價也沒設加價規則（以本站售價匯出）、描述被截短、沒有圖片（連模型主圖都沒有）、主圖片與同一份匯出的其他商品重複（蝦皮規定主圖片不可重複，第二筆起留空）。
-  - 分類代碼、預設開啟的物流與蝦皮加價規則存 `ShopeeExportSetting`（全站一筆、id 固定 1；加價規則拆成 `priceRuleMode`/`priceRuleValue` 欄位，轉換用 `normalizeShopeeExportSetting`、`toShopeeExportSettingData`），在「上架基礎設置 → 蝦皮匯出設定」編輯（[components/Shop/ShopeeExportSettingModal.vue](../components/Shop/ShopeeExportSettingModal.vue)）；分類留空代表讓蝦皮推薦，物流至少一種、只能選 `SHOPEE_CHANNELS`。API 在 `/api/shop/shopee-export-setting`，讀寫都限 owner。
+  - 分類代碼、預設開啟的物流與蝦皮加價規則存 `ShopeeExportSetting`（全站一筆、id 固定 1；加價規則拆成 `priceRuleMode`/`priceRuleValue` 欄位，轉換用 `normalizeShopeeExportSetting`、`toShopeeExportSettingData`），在「賣場設定 → 蝦皮匯出設定」編輯（[components/Shop/ShopeeExportSettingModal.vue](../components/Shop/ShopeeExportSettingModal.vue)）；分類留空代表讓蝦皮推薦，物流至少一種、只能選 `SHOPEE_CHANNELS`。API 在 `/api/shop/shopee-export-setting`，讀寫都限 owner。
 - 外部平台售價（目前只有蝦皮）：電商平台有手續費等成本，售價與本站分開。
   - 每個平台在 `Listing` 上一組欄位（同時掛該平台、手填售價，例如 `alsoOnShopee`/`shopeePrice`），加價規則放該平台的匯出設定；平台列在 `SalesPlatform`，欄位對應集中在 [utils/platformPrice.ts](../utils/platformPrice.ts) 的 `PLATFORM_LISTING_FIELDS`。新增平台時加欄位、對應表一行、該平台的加價規則與表單欄位，計算與前台比價不用改。
   - 實際售價一律用 `getPlatformPrice`：手填優先 → 加價規則（本站售價 × 倍率 1～10 或 + 正整數固定金額，四捨五入，二選一）→ 與本站售價相同。手填留空存 null，之後改本站售價或規則會跟著變。
   - 規則與手填售價的檢查用 `validatePlatformPriceRule`、`validatePlatformPriceInput`（後者已包含在 `validateListingInput`），表單字串轉換用 `parsePlatformPriceInput`，規則說明文字用 `describePriceRule`。
-  - 上架彈窗、批次上架彈窗勾同時掛蝦皮時顯示蝦皮售價欄（提示留空時的計算結果）；上架管理列表顯示蝦皮售價並標示「依規則」。後台取得蝦皮匯出設定共用 [composables/useShopeeExportSetting.ts](../composables/useShopeeExportSetting.ts)，設定彈窗儲存後用 `setSetting` 更新。
+  - 上架彈窗、批次上架彈窗勾同時掛蝦皮時顯示蝦皮售價欄（提示留空時的計算結果）；賣場管理列表顯示蝦皮售價並標示「依規則」。後台取得蝦皮匯出設定共用 [composables/useShopeeExportSetting.ts](../composables/useShopeeExportSetting.ts)，設定彈窗儲存後用 `setSetting` 更新。
   - 前台比價：公開 API 只帶 `platformPrices`（有同時掛該平台且售價高於本站的平台售價），不帶手填售價與加價規則；顯示一律用 [components/Shop/PlatformSaving.vue](../components/Shop/PlatformSaving.vue)（`detail` 商品明細；`card` 商品卡片與模型卡片販售中按鈕上方；`chip` 跑馬燈小卡、熱門排行列與輪播卡牌）；熱門排行的項目由 [utils/highlight.ts](../utils/highlight.ts) 帶 `compare`（模型項目取 `getSaleListing` 那件商品），省下金額與百分比用 `getPlatformSaving`（以售價最高的平台計算、百分比無條件捨去）。
-- 上架管理的上架相關設定（常用上架訊息、商品狀況文字、聯絡資訊、蝦皮匯出設定）收在標題列右側的「上架基礎設置」齒輪選單（已上架與可上架都會用到），新增設定時加進選單的 `baseSettingItems`，不另外散放在頁面上。
+- 賣場管理的設定收在標題列右側的「賣場設定」齒輪選單，分兩組：上架（常用上架訊息、商品狀況文字、蝦皮匯出設定）與交易（取貨與運費、收款帳號、聯絡資訊）；每組第一項是不能點的分組標題（`groupLabel`），「取貨與運費」項目下方標出暫停中的取貨方式；新增設定時加進選單的 `shopSettingItems` 對應的組別，不另外散放在頁面上或另開後台頁面。
 - 我的模型詳細頁的每張購買紀錄卡片也能上架（[components/ModelDetial/PurchaseInfo/Card.vue](../components/ModelDetial/PurchaseInfo/Card.vue)），只對 owner 顯示：已有商品時不論商品狀態都顯示商品狀態標籤＋「編輯商品」，沒有商品時只有可上架的狀態才顯示「上架」；共用同一個上架彈窗 [components/Shop/ListingFormModal.vue](../components/Shop/ListingFormModal.vue)。
 - 商品狀態標籤顏色一律用 `getListingStatusBadgeColor`。
 
 ## 賣出商品
-- 上架管理「上架中／已下架」的商品卡片，以及我的模型詳細頁有商品的購買資訊卡片，有可賣件數時顯示「賣出商品」，共用彈窗 [components/Shop/SellListingModal.vue](../components/Shop/SellListingModal.vue)；API 為 `POST /api/shop/listings/[id]/sell`（限 owner）。
+- 賣場管理「上架中／已下架」的商品卡片，以及我的模型詳細頁有商品的購買資訊卡片，有可賣件數時顯示「賣出商品」，共用彈窗 [components/Shop/SellListingModal.vue](../components/Shop/SellListingModal.vue)；API 為 `POST /api/shop/listings/[id]/sell`（限 owner）。
 - 賣出時可一併記手續費與賣出備註（規則見 [profit-and-currency.md](profit-and-currency.md)），預估毛利扣掉手續費。
 - 計算與檢查都在 [utils/shopSale.ts](../utils/shopSale.ts)，前端與 server 共用：
   - 可賣件數用 `getSellableQuantity`：已售完為 0，其餘同前台可買數量（`getListingAvailable`），已下架的商品也能賣。
@@ -64,13 +64,13 @@
 - 前端呼叫集中在 [composables/api/useShopAPI.ts](../composables/api/useShopAPI.ts)：首頁區塊、商品列表、明細走 `useFetchApi`（SSR），其餘用 `fetchApiBase`。
 
 ## 頁面與元件
-- `/shop` 列表、`/shop/[listingId]` 明細、首頁 [components/Home/ShopSection.vue](../components/Home/ShopSection.vue)、`/User/MyModel/Shop` 上架管理、`/terms`、`/privacy`，購物車與訂單頁面見「購物車與訂單」；頁首主選單有「商店」、右上角有購物車圖示，頭像選單有會員的「我的訂單」與 owner 的「上架管理」「訂單管理」。
-- 商品描述常用訊息範本（`ListingTemplate`）：上架管理頁「上架基礎設置」裡的「常用上架訊息」按鈕開啟列表彈窗 [components/Shop/TemplateListModal.vue](../components/Shop/TemplateListModal.vue) 新增/編輯/刪除，上架彈窗可新增/編輯並點選插入描述游標位置（沒點過編輯區時加在最後）；插入列是共用元件 [components/Shop/TemplateInsertBar.vue](../components/Shop/TemplateInsertBar.vue)（單筆與批次上架彈窗共用）；清單共用 [composables/useListingTemplates.ts](../composables/useListingTemplates.ts) 的同一份清單，編輯彈窗為 [components/Shop/TemplateEditorModal.vue](../components/Shop/TemplateEditorModal.vue)。插入的是內容複本，改/刪範本不影響已上架商品；範本不開放插圖，避免刪商品時清掉範本共用的圖片。API 在 `/api/shop/templates`，限 owner。
-- 上架管理用外層分頁切換「已上架／可上架」（預設已上架），兩個分頁內再各自依狀態分子分頁；外層與子分頁的數量都是篩選後筆數。
+- `/shop` 列表、`/shop/[listingId]` 明細、首頁 [components/Home/ShopSection.vue](../components/Home/ShopSection.vue)、`/User/MyModel/Shop` 賣場管理、`/terms`、`/privacy`，購物車與訂單頁面見「購物車與訂單」；頁首主選單有「商店」、右上角有購物車圖示，頭像選單有會員的「我的訂單」，頁首「後台」選單有 owner 的「賣場管理」「訂單管理」。
+- 商品描述常用訊息範本（`ListingTemplate`）：賣場管理頁「賣場設定」裡的「常用上架訊息」按鈕開啟列表彈窗 [components/Shop/TemplateListModal.vue](../components/Shop/TemplateListModal.vue) 新增/編輯/刪除，上架彈窗可新增/編輯並點選插入描述游標位置（沒點過編輯區時加在最後）；插入列是共用元件 [components/Shop/TemplateInsertBar.vue](../components/Shop/TemplateInsertBar.vue)（單筆與批次上架彈窗共用）；清單共用 [composables/useListingTemplates.ts](../composables/useListingTemplates.ts) 的同一份清單，編輯彈窗為 [components/Shop/TemplateEditorModal.vue](../components/Shop/TemplateEditorModal.vue)。插入的是內容複本，改/刪範本不影響已上架商品；範本不開放插圖，避免刪商品時清掉範本共用的圖片。API 在 `/api/shop/templates`，限 owner。
+- 賣場管理用外層分頁切換「已上架／可上架」（預設已上架），兩個分頁內再各自依狀態分子分頁；外層與子分頁的數量都是篩選後筆數。
 - 已上架的商品依狀態分「上架中／已下架／已售完」子分頁（預設上架中，分頁內依建立時間新到舊）；商品不論狀態都佔用其購買紀錄，刪除商品後該購買紀錄才回到「可上架」。
 - 可上架的購買紀錄依購買紀錄狀態分「已組裝／未組裝／完成品」子分頁（預設已組裝）；資料來自 store 的 `myModelList`，不另打 API。
 - 已上架與可上架共用同一個 `ModelFilterPanel` + `useModelFilter`，選項列兩邊模型的聯集（切換分頁時選項與已選條件不變）；品牌/類型/比例/題材比對模型，關鍵字比對模型欄位，商品另外比對商品標題。
-- 上架管理的篩選與分頁都放進網址：篩選參數不加前綴，外層分頁用 `tab`、子分頁用 `listing-tab`、`listable-tab`（值為分頁名稱，預設分頁不寫進網址）。
+- 賣場管理的篩選與分頁都放進網址：篩選參數不加前綴，外層分頁用 `tab`、子分頁用 `listing-tab`、`listable-tab`（值為分頁名稱，預設分頁不寫進網址）。
 - 模型有上架中商品時，展示頁顯示「此模型販售中」按鈕、模型卡片（[components/MyModel/GalleryCard.vue](../components/MyModel/GalleryCard.vue)，首頁、探索更多、搜尋、我的收藏共用）底部顯示「販售中 NT$xxx」按鈕，多件時都連到最低價那件；判斷一律用 [composables/useSaleListings.ts](../composables/useSaleListings.ts) 的 `getSaleListing`（沿用 `useListings` 的公開列表，各處共用同一份資料），不要各自打 API 查。
 - 商品頁標題旁的收藏按鈕就是收藏對應的模型（沿用 `FavoriteButton`，模型取自 store 的 `allModelList`），與展示頁共用收藏數，也是「大家都想買」的排序依據；商品沒有獨立的收藏。
 - 首頁「出清中」區塊 [components/Home/ShopSection.vue](../components/Home/ShopSection.vue) 由 [components/MyHeader/index.vue](../components/MyHeader/index.vue) 在首頁渲染：手機放在輪播圖上方，md 以上絕對定位疊在輪播圖上緣（不放在 `pages/index.vue`），用 `GlowBorder` 外框包住無限跑馬燈，列出全部上架中商品（最新上架在前，數量少時重複補滿一輪），滑鼠移入/按住/鍵盤聚焦時暫停；卡片用橫向小卡 [components/Shop/ListingMiniCard.vue](../components/Shop/ListingMiniCard.vue)。
@@ -87,7 +87,7 @@
 - 完成資訊與購買紀錄一對多：對應記在購買紀錄的 `PurchaseInfo.finishInfoId`（可不填、完成資訊刪除時自動清空），同一件完成作品的多件拆成多筆購買紀錄各自記賣價時，都對應同一筆完成資訊；拆分時新紀錄沿用原紀錄的對應。前端讀對應一律用 [utils/finishInfo.ts](../utils/finishInfo.ts) 的 `getPurchaseInfoFinishInfoId`（站長版購買紀錄帶 `finishInfoId`，商品的購買紀錄帶 `finishInfo`）。
   - 完成資訊新增/修改表單用勾選清單多選對應的購買紀錄（[components/ModelDetial/FinishInfo/PurchaseInfoSelect.vue](../components/ModelDetial/FinishInfo/PurchaseInfoSelect.vue)，已對應其他完成資訊的也能勾、會標示目前對應哪筆），送出 `purchaseInfoIds`；server 用 [server/utils/finishInfo.ts](../server/utils/finishInfo.ts) 的 `assertPurchaseInfosLinkable` 檢查同模型、`syncFinishInfoPurchaseInfos` 在同一個 transaction 內改寫對應（沒帶 `purchaseInfoIds` 不更動）；成功後前端用 `applyFinishInfoPurchaseInfoIds` 同步本地購買紀錄。
   - 也能從購買紀錄這一側設定：共用元件 [components/ModelDetial/PurchaseInfo/FinishInfoLinkSelect.vue](../components/ModelDetial/PurchaseInfo/FinishInfoLinkSelect.vue)（傳入目前對應的完成資訊 id，選了立即存，模型所有完成資訊都可選，成功後呼叫端同步本地購買紀錄與商品的 `finishInfo`），API 為 `PUT /api/myModels/PurchaseInfo/{id}/finish-info`（限 owner，`linkFinishInfoToPurchaseInfo` 檢查同模型）。
-  - 放在我的模型詳細頁的購買資訊卡片（owner、模型有完成資訊時），以及上架管理商品卡片與上架彈窗：沒實拍照又沒對應時用 `shouldSuggestFinishInfoLink` 判斷是否提醒。上架管理需要的完成資訊名稱由 owner 專用的 `ownerListingInclude` 帶出。
+  - 放在我的模型詳細頁的購買資訊卡片（owner、模型有完成資訊時），以及賣場管理商品卡片與上架彈窗：沒實拍照又沒對應時用 `shouldSuggestFinishInfoLink` 判斷是否提醒。賣場管理需要的完成資訊名稱由 owner 專用的 `ownerListingInclude` 帶出。
 - 我的模型詳細頁的購買資訊卡片顯示對應的完成資訊（`getLinkedFinishInfo`、`getFinishInfoLabel`）；商品頁有對應完成照時「看這件商品的完成作品」連到展示頁的 `#finish-完成資訊id` 錨點，否則連到整個模型的完成作品。
 - 商品描述插圖的清檔沿用 `useDescriptionImageCleanup`（規則見 [finish-info-description.md](finish-info-description.md)），刪除商品時也只刪編輯器上傳的描述圖。
 - 商品沒上傳實拍照時，顯示的是模型既有的完成照/主圖（直接引用 DB 路徑），不會另外複製上傳；這些共用圖片在任何商品流程都不能刪。
@@ -97,7 +97,7 @@
 - 服務條款內容 [components/Shop/TermsContent.vue](../components/Shop/TermsContent.vue) 由 `/terms` 與結帳頁的條款彈窗 [components/Shop/TermsModal.vue](../components/Shop/TermsModal.vue) 共用；結帳頁點「服務條款」開彈窗不離開頁面，按「我同意」會勾選同意框，彈窗裡的連結另開新分頁。
 
 ## 聯絡賣家
-- 聯絡資訊存 `ShopContactInfo`（LINE ID、Email、電話、聯絡購買訊息開頭 `buyMessage`；全站一筆、id 固定 1），在上架管理「上架基礎設置 → 聯絡資訊」編輯（[components/Shop/ContactInfoModal.vue](../components/Shop/ContactInfoModal.vue)）。
+- 聯絡資訊存 `ShopContactInfo`（LINE ID、Email、電話、聯絡購買訊息開頭 `buyMessage`；全站一筆、id 固定 1），在賣場管理「賣場設定 → 聯絡資訊」編輯（[components/Shop/ContactInfoModal.vue](../components/Shop/ContactInfoModal.vue)）。
 - 欄位整理與檢查用 [utils/shopContactInfo.ts](../utils/shopContactInfo.ts)：`normalizeContactInfo` 整理輸入、`validateContactInfo` 前後端共用（全部留空即清除設定、訊息開頭限 `BUY_MESSAGE_MAX_LENGTH` 字）、是否有設定一律用 `isContactInfoConfigured`（至少一種聯絡方式，只填訊息開頭不算）。
 - 聯絡賣家彈窗會帶入一段唯讀、可複製的聯絡訊息（Email 連結同時預填主旨與內文），組法集中在 [utils/contactMessage.ts](../utils/contactMessage.ts)：開頭＋商品/模型資料＋「數量：」「取貨方式：面交」。
   - 商品頁聯絡購買用 `buildListingBuyMessage`：開頭為 `buyMessage`，留空用 `DEFAULT_BUY_MESSAGE`；附商品名稱、售價、品牌、商品貨號（`getListingSku`，與蝦皮主商品貨號相同）、商品頁網址；剩餘可買數量（`getListingAvailable`）只有 1 件時數量直接帶 1。
@@ -132,14 +132,14 @@
   - 建立訂單時金額（含加購價與優惠折抵）由 server 依資料庫重新計算，與結帳頁送來的 `expectedTotal` 不同就回 409；每件商品用條件式加上 `reserved`（保留數量），任一件不足整筆失敗。
   - 取消（買家、站長、逾期）釋放 `reserved`；確認入帳時用 `applyListingSale` 把每件記成本站賣出（賣價為下單單價扣掉該列加購少收的 `addOnDiscount` 與分到的優惠折抵 `discountShare`、賣出日期為確認時間），同時扣掉 `reserved`，並在 `OrderItem` 記下拆出的已賣出紀錄、原狀態與商品數量扣掉的件數。
   - 退款還原：整筆賣出的原紀錄改回原狀態；拆出的紀錄在原紀錄狀態沒變、兩筆的追加金額與備註相同（[utils/purchaseInfoMerge.ts](../utils/purchaseInfoMerge.ts) 的 `canMergePurchaseInfos`）時併回原紀錄，否則改回原狀態留在可上架清單，避免併回時刪掉拆出後才改的追加金額或備註；併回時商品數量加回、已售完改回上架中。
-  - 逾期未匯款的訂單不靠排程，由 `releaseExpiredOrders` 在讀取訂單、建立訂單時處理；公開商品 API 與上架管理也會呼叫（`throttle`：同一伺服器實例 1 分鐘最多查一次，失敗只記錄錯誤），有釋放就清公開快取。
+  - 逾期未匯款的訂單不靠排程，由 `releaseExpiredOrders` 在讀取訂單、建立訂單時處理；公開商品 API 與賣場管理也會呼叫（`throttle`：同一伺服器實例 1 分鐘最多查一次，失敗只記錄錯誤），有釋放就清公開快取。
   - 已上架的購買紀錄被修改或拆分時，用 `assertReservationKept` 擋掉會動到保留件數的修改（低於保留數量或改成不可上架），寫入後 `syncListingQuantity` 把商品數量調降到不超過件數；判斷用 [utils/shopListing.ts](../utils/shopListing.ts) 的 `getReservationConflict`、`getSyncedListingQuantity`。
 - 訂單明細 `OrderItem` 是下單當下的快照（標題、單價、圖片路徑與種類），商品之後改價或刪除不影響訂單；顯示用共用元件 [components/Shop/Order/ItemList.vue](../components/Shop/Order/ItemList.vue)、金額 [AmountSummary.vue](../components/Shop/Order/AmountSummary.vue)、收件與取貨 [DeliveryInfo.vue](../components/Shop/Order/DeliveryInfo.vue)（`masked` 遮罩姓名與手機）、狀態標籤 [StatusBadge.vue](../components/Shop/Order/StatusBadge.vue)，買家與站長頁面共用；時間顯示一律用 `formatOrderTime`（台灣時間）。
 - 買家訂單頁顯示收款帳號 [PaymentInfoCard.vue](../components/Shop/Order/PaymentInfoCard.vue)，回報匯款／補匯用 [TransferReportModal.vue](../components/Shop/Order/TransferReportModal.vue)（檢查用 `parseTransferReport`）；狀態說明用 `getBuyerOrderHint`。
 - 買家訂單頁的進度時間軸用 [Timeline.vue](../components/Shop/Order/Timeline.vue)，步驟與時間由 [utils/orderTimeline.ts](../utils/orderTimeline.ts) 的 `getOrderTimeline` 依取貨方式產生（有測試）；新增訂單時間欄位或流程步驟時一併更新。
 - 貨態查詢：交貨便／店到店的寄件單號在 `DeliveryInfo` 附複製按鈕與官方查詢頁連結（[data/shop.ts](../data/shop.ts) 的 `CVS_TRACKING_LINKS`，固定網址，買家自己輸入單號查），出貨通知信也附同一個網址；賣貨便提示到賣貨便查詢。
 - 站長訂單管理依「待處理／待付款／已出貨（含已到店）／已完成／取消／退款／全部」分頁（分頁與搜尋關鍵字同步到網址 `tab`、`q`），卡片 [AdminCard.vue](../components/Shop/Order/AdminCard.vue) 個資預設遮罩；所有站長動作共用 [AdminActionModal.vue](../components/Shop/Order/AdminActionModal.vue)（依動作顯示說明與欄位），商品同時掛蝦皮時在確認入帳與退款提醒調整蝦皮庫存。
-- 收款帳號存 `ShopPaymentAccount`，可存多組（上限 `PAYMENT_ACCOUNT_LIMIT`），同時最多一組使用中（`isActive`）；在上架管理「上架基礎設置 → 收款帳號」管理（清單 [components/Shop/PaymentAccount/ListModal.vue](../components/Shop/PaymentAccount/ListModal.vue)、新增/編輯 [EditModal.vue](../components/Shop/PaymentAccount/EditModal.vue)），整理與檢查用 [utils/shopPaymentInfo.ts](../utils/shopPaymentInfo.ts)；有使用中的帳號（`isPaymentInfoConfigured`）才能用匯款下單，沒有時結帳頁只能選賣貨便。
+- 收款帳號存 `ShopPaymentAccount`，可存多組（上限 `PAYMENT_ACCOUNT_LIMIT`），同時最多一組使用中（`isActive`）；在賣場管理「賣場設定 → 收款帳號」管理（清單 [components/Shop/PaymentAccount/ListModal.vue](../components/Shop/PaymentAccount/ListModal.vue)、新增/編輯 [EditModal.vue](../components/Shop/PaymentAccount/EditModal.vue)），整理與檢查用 [utils/shopPaymentInfo.ts](../utils/shopPaymentInfo.ts)；有使用中的帳號（`isPaymentInfoConfigured`）才能用匯款下單，沒有時結帳頁只能選賣貨便。
   - 買家端（結帳狀態、訂單明細、通知信、建立訂單）一律用 [server/utils/paymentAccount.ts](../server/utils/paymentAccount.ts) 的 `findActivePaymentInfo`／`getActivePaymentInfo` 讀使用中那組，只取匯款欄位；待匯款訂單永遠顯示目前使用中的帳號，不鎖定下單當時的帳號。
   - 每組可填站長自己辨識用的名稱（`label`，選填，不給買家看）；清單沒填名稱時顯示「銀行名稱＋末四碼」（`getPaymentAccountTitle`）。
   - 第一組（或目前沒有使用中帳號時新增的那組）自動設為使用中，其餘新增的先備用，要在清單按「設為使用中」切換；使用中的帳號不能刪，要先切換或「停用收款」（全部改為未使用、帳號保留，結帳暫停）。
@@ -173,14 +173,14 @@
 - 賣貨便的付款方式（只開線上付款、不開取貨付款）要站長在賣貨便開賣場時設定，本站只能提醒，無法強制。
 
 ## 取貨方式的啟用
-- 站長在後台「取貨與運費設定」勾選啟用的取貨方式（至少留一種），關閉的方式存在運費表的 `disabledMethods`（跟運費級距同一筆、同一支 API），關閉後運費設定照樣保留；沒存過這個欄位時視為全部啟用，檢查用 `parseShippingFeeTable`。
+- 站長在「賣場設定 → 取貨與運費」勾選啟用的取貨方式（至少留一種），關閉的方式存在運費表的 `disabledMethods`（跟運費級距同一筆、同一支 API），關閉後運費設定照樣保留；沒存過這個欄位時視為全部啟用，檢查用 `parseShippingFeeTable`。
 - 啟用的方式一律用 [utils/shippingFee.ts](../utils/shippingFee.ts) 的 `getEnabledShippingMethods` 取得；前台顯示（商品頁、購物車、運費表）用 [composables/useEnabledShippingMethods.ts](../composables/useEnabledShippingMethods.ts)，運費表載入失敗時當作全部啟用。
 - 一筆訂單能選的方式用 [utils/order.ts](../utils/order.ts) 的 `getAllowedShippingMethods`（從啟用的方式挑；有僅限面交的商品只能選面交，面交關閉時回空陣列）；server 下單用 `getShippingMethodError` 以最新設定再檢查一次，不能選就回 409。
 - 面交關閉時僅限面交的商品暫時不能購買：商品卡片標示「面交暫停中」、商品頁停用購買按鈕並隱藏聯絡賣家、購物車標示並停用結帳、結帳頁改顯示無法結帳（`MEETUP_PAUSED_MESSAGE`）。後台修改彈窗取消勾選面交時，顯示目前在架上（前台買得到）的僅限面交商品數，讓站長判斷影響範圍。
-- 商品頁的取貨方式、運費表、購物車的運費與付款說明只列啟用的方式；條款頁的運費表傳 `show-all` 列出全部（後台預覽同樣列出全部，並另外標示各方式的啟用狀態）。已成立的訂單不受關閉影響，照原本的流程走完。
+- 商品頁的取貨方式、運費表、購物車的運費與付款說明只列啟用的方式；條款頁的運費表傳 `show-all` 列出全部。已成立的訂單不受關閉影響，照原本的流程走完。
 
 ## 運費
-- 運費表（交貨便／店到店級距、賣貨便每筆固定運費）由站長在後台「取貨與運費設定」（[pages/User/MyModel/ShippingFees.vue](../pages/User/MyModel/ShippingFees.vue)）維護，存在 `ShippingFeeSetting`（全站一筆，建表 SQL [prisma/sql/shipping-fees.sql](../prisma/sql/shipping-fees.sql)）；還沒存過時用 [data/shop.ts](../data/shop.ts) 的 `DEFAULT_SHIPPING_FEE_TABLE`，讀資料庫用 `parseStoredShippingFeeTable`（缺少的運費欄位補預設值，不讓已存的級距整份失效；之後新增運費欄位時同樣在這裡補預設）。
+- 運費表（交貨便／店到店級距、賣貨便每筆固定運費）由站長在賣場管理「賣場設定 → 取貨與運費」維護（直接開編輯彈窗 [components/Shop/ShippingFee/EditModal.vue](../components/Shop/ShippingFee/EditModal.vue)，跟前台共用 `useShippingFeeTable` 的同一份資料），存在 `ShippingFeeSetting`（全站一筆，建表 SQL [prisma/sql/shipping-fees.sql](../prisma/sql/shipping-fees.sql)）；還沒存過時用 [data/shop.ts](../data/shop.ts) 的 `DEFAULT_SHIPPING_FEE_TABLE`，讀資料庫用 `parseStoredShippingFeeTable`（缺少的運費欄位補預設值，不讓已存的級距整份失效；之後新增運費欄位時同樣在這裡補預設）。
 - 交貨便／店到店每家 1～`SHIPPING_FEE_LIMITS.maxTiers` 個級距、最後一級以上不限，兩家級距可以不同，賣貨便為單一整數運費；檢查一律用 [utils/shippingFee.ts](../utils/shippingFee.ts) 的 `parseShippingFeeTable`（前端表單、owner API、讀資料庫共用）。
 - 計算用 `getShippingFee`（面交免運、賣貨便固定、超商依商品總額級距整筆收一次），級距表一律當參數傳入，不要在共用函式裡讀預設表；表格顯示用 `getShippingFeeRows`（指定超商的級距上限合併切區間，只傳啟用中的超商），購物車的「起」用 `getMinCvsShippingFee`（只算啟用中的超商）。
 - API：`GET /api/shop/shipping-fees` 公開、走公開快取；`PUT` 限 owner，成功後公開快取自動清除。讀取在 [server/utils/shippingFee.ts](../server/utils/shippingFee.ts)：下單與優惠試算用 `loadShippingFeeTable`／`findShippingFeeSetting` 直接讀資料庫，前台顯示用 `getPublicShippingFeeTable`。

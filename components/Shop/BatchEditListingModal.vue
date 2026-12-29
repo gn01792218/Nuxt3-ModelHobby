@@ -31,7 +31,7 @@
                 <UCheckbox :model-value="isAllChecked('meetupOnly')" :indeterminate="isPartlyChecked('meetupOnly')" label="全部僅限面交" @update:model-value="(value: boolean) => setAll('meetupOnly', value)" />
                 <UCheckbox :model-value="isAllChecked('alsoOnShopee')" :indeterminate="isPartlyChecked('alsoOnShopee')" label="全部同時掛蝦皮" @update:model-value="(value: boolean) => setAll('alsoOnShopee', value)" />
             </div>
-            <p class="text-xs text-steel-600 dark:text-steel-300">蝦皮售價留空時依加價規則計算：{{ describePriceRule(shopeePriceRule) }}（在「上架基礎設置 → 蝦皮匯出設定」修改）。</p>
+            <p class="text-xs text-steel-600 dark:text-steel-300">蝦皮售價留空時依加價規則計算：{{ describePriceRule(shopeePriceRule) }}（在「賣場設定 → 蝦皮匯出設定」修改）。</p>
             <UCheckbox v-model="replaceDescription" label="取代全部商品描述" />
             <MyFormGroup v-if="replaceDescription" label="新的商品描述（全部共用，不開放插圖）">
                 <p class="mb-1 text-xs text-acent-600 dark:text-acent-300">儲存後，上方所有商品的描述會整段換成這段內容，原描述裡上傳的插圖會一併刪除。</p>

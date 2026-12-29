@@ -2,7 +2,7 @@ import useShopAPI from "./api/useShopAPI"
 import type { ModelStatus } from "~/types/model"
 import type { ListingConditionText } from "~/types/shop"
 
-// 商品狀況文字（各可上架狀態一段）：上架基礎設置與上架彈窗共用同一份資料
+// 商品狀況文字（各可上架狀態一段）：賣場設定與上架彈窗共用同一份資料
 export default () => {
   const conditionTexts = useState<ListingConditionText[]>('listing-condition-texts', () => [])
   const loaded = useState<boolean>('listing-condition-texts-loaded', () => false)

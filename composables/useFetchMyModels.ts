@@ -3,7 +3,7 @@ import { useMyModelStore } from '../store/useMyModelStore'
 import type { Model } from "~/types/model";
 
 // store 的全部模型清單：一律先載公開版（SSR，購買紀錄沒有進價等欄位）；
-// 站長登入時在瀏覽器端改載完整版，後台畫面（我的模型、上架管理、毛利）才拿得到進價
+// 站長登入時在瀏覽器端改載完整版，後台畫面（我的模型、賣場管理、毛利）才拿得到進價
 export default () => {
   const { getAllModels, getOwnerModels, fetchPublicModels } = useFetchMyModels();
   const { setAllModelList } = useMyModelStore();
