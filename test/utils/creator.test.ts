@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
   formatAuthorNames,
+  getCreatorBioExcerpt,
   getCreatorLinkItems,
+  getCreatorWorks,
   getCreatorSeoDescription,
   getDefaultCreator,
   getModelAuthors,
@@ -164,5 +166,29 @@ describe('轉換與舊圖', () => {
     expect(getCreatorSeoDescription({ name: '洪夢澤', bio: '<p>喜歡&nbsp;戰車</p><p>也做飛機</p>' })).toBe('喜歡 戰車 也做飛機')
     expect(getCreatorSeoDescription({ name: '洪夢澤', bio: '' })).toBe('洪夢澤的模型完成作品與介紹。')
     expect(getCreatorSeoDescription({ name: 'x', bio: `<p>${'字'.repeat(200)}</p>` })).toHaveLength(120)
+  })
+})
+
+describe('getCreatorBioExcerpt', () => {
+  it('去掉 HTML 取前幾個字，超過補「…」', () => {
+    expect(getCreatorBioExcerpt('<p>喜歡戰車</p><p>也做飛機</p>', 20)).toBe('喜歡戰車 也做飛機')
+    expect(getCreatorBioExcerpt('<p>一二三四五六</p>', 4)).toBe('一二三…')
+    expect(getCreatorBioExcerpt('', 10)).toBe('')
+  })
+})
+
+describe('getCreatorWorks', () => {
+  const models = [
+    { id: 1, finish_infos: [{ creatorId: 1, gallery: ['a.jpg'], finished_date: '2024-01-01' }] },
+    { id: 2, finish_infos: [{ creatorId: null, gallery: ['b.jpg'], finished_date: '2025-06-01' }] },
+    { id: 3, finish_infos: [{ creatorId: 2, gallery: ['c.jpg'], finished_date: '2025-01-01' }] },
+    { id: 4, finish_infos: [{ creatorId: 1, gallery: [], finished_date: '2026-01-01' }] },
+  ]
+  it('只列該頻道有完成照的作品，最新完成在前', () => {
+    expect(getCreatorWorks(models, 1, CREATORS).map(model => model.id)).toEqual([2, 1])
+    expect(getCreatorWorks(models, 2, CREATORS).map(model => model.id)).toEqual([3])
+  })
+  it('可以排除正在看的作品', () => {
+    expect(getCreatorWorks(models, 1, CREATORS, 2).map(model => model.id)).toEqual([1])
   })
 })

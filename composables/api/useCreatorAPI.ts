@@ -4,9 +4,9 @@ import useApiBase from "./useApiBase";
 export default () => {
   const { fetchApiBase, useFetchApi } = useApiBase()
 
-  //頻道頁：單一頻道的公開資料；lazy 不擋換頁，SSR 仍會等資料抓完
+  //頻道頁、作品頁的作者小卡：單一頻道的公開資料；lazy 不擋換頁，SSR 仍會等資料抓完；同一頁可能有多處呼叫，共用進行中的請求
   function usePublicCreator(slug: string) {
-    return useFetchApi<Creator>(`/api/creators/slug/${encodeURIComponent(slug)}`, "get", undefined, { key: `creator-${slug}`, lazy: true, silentError: true })
+    return useFetchApi<Creator>(`/api/creators/slug/${encodeURIComponent(slug)}`, "get", undefined, { key: `creator-${slug}`, lazy: true, dedupe: 'defer', silentError: true })
   }
   // 後台編輯前讀最新的資料（寫入後公開快取會清掉，讀到的就是最新的）
   async function getCreator(slug: string) {

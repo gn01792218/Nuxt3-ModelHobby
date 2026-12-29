@@ -1,6 +1,6 @@
 import type { InputResult } from './modelInput'
 import { isManagedImageUrl, MANAGED_IMAGE_URL_MAX_LENGTH, type ManagedImageSpec } from './managedImage'
-import { sanitizeDescriptionHtml } from './sanitizeDescriptionHtml'
+import { richTextToPlainText, sanitizeDescriptionHtml } from './sanitizeDescriptionHtml'
 import { parsePositiveInt } from './parsePositiveInt'
 
 // 作者頻道（藝術家或團隊）：欄位、檢查與「完成作品的作者是誰」的判斷集中在這裡，前端與 server 共用
@@ -228,19 +228,23 @@ export function parseFinishInfoAuthor(body: unknown): InputResult<{ creatorId: n
   return { data: { creatorId, authorName: creatorId ? null : (name.data || null) } }
 }
 
-// 頻道頁的搜尋描述：簡介去掉 HTML 取前 120 字，沒有簡介時用預設句子
+// 簡介摘要：去掉 HTML 取前 maxLength 字，超過補「…」；沒有簡介回空字串
+export function getCreatorBioExcerpt(bio: string, maxLength: number): string {
+  const text = richTextToPlainText(bio)
+  return text.length > maxLength ? `${text.slice(0, maxLength - 1)}…` : text
+}
+
+// 頻道頁的搜尋描述：簡介摘要 120 字，沒有簡介時用預設句子
 export function getCreatorSeoDescription(creator: Pick<Creator, 'name' | 'bio'>): string {
-  const text = creator.bio
-    .replace(/<\/(p|h[1-3]|li)>/gi, ' ')
-    .replace(/<[^>]*>/g, '')
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/\s+/g, ' ')
-    .trim()
-  if (!text) return `${creator.name}的模型完成作品與介紹。`
-  return text.length > 120 ? `${text.slice(0, 119)}…` : text
+  return getCreatorBioExcerpt(creator.bio, 120) || `${creator.name}的模型完成作品與介紹。`
+}
+
+type CreatorWorkModel = { id: number, finish_infos: (FinishInfoAuthorFields & { gallery?: string[], finished_date?: Date | string | null })[] }
+
+// 頻道的作品清單（isCreatorModel），最新完成的排前面；excludeModelId 排除正在看的那一件
+export function getCreatorWorks<T extends CreatorWorkModel>(models: T[], creatorId: number, creators: CreatorSummary[], excludeModelId?: number): T[] {
+  const finishedTime = (model: T) => new Date(model.finish_infos[0]?.finished_date ?? 0).getTime()
+  return models
+    .filter(model => model.id !== excludeModelId && isCreatorModel(model, creatorId, creators))
+    .sort((a, b) => finishedTime(b) - finishedTime(a))
 }

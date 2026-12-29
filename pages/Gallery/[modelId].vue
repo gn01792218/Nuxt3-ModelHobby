@@ -80,6 +80,11 @@
             <MyModelFinishInfoSection v-for="finish_info in currentModel.finish_infos" :key="finish_info.id" :finish-info="finish_info" :author="authors.length > 1 ? finishInfoAuthor(finish_info) : null" />
         </div>
 
+        <!-- 作者小卡：每位有頻道的作者各一張，依塗裝順序；沒有頻道的作者只在標題下顯示名稱 -->
+        <div v-if="authorCreators.length" class="mt-8 space-y-4">
+            <CreatorAuthorCard v-for="creator in authorCreators" :key="creator.id" :creator="creator" :current-model-id="currentModel.id" />
+        </div>
+
         <section v-if="sameTypeModels.length || sameBrandModels.length || sameScaleModels.length" class="mt-8">
             <SectionTitle title="探索更多" icon="i-heroicons-sparkles" />
             <div v-if="sameTypeModels.length" class="mt-4">
@@ -121,6 +126,7 @@ const NuxtLink = resolveComponent('NuxtLink')
 const { modelId, showcaseReadyModels } = useMyModel()
 const { modelAuthors, finishInfoAuthor } = useCreators()
 const authors = computed(() => currentModel.value ? modelAuthors(currentModel.value) : [])
+const authorCreators = computed(() => authors.value.flatMap(author => author.creator ? [author.creator] : []))
 const { usePublicModel } = useMyModelsAPI()
 const { allModelList } = storeToRefs(useMyModelStore())
 const { addModel } = useMyModelStore()

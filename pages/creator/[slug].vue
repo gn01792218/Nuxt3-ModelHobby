@@ -16,19 +16,7 @@
                             <p class="text-sm text-steel-300">{{ works.length }} 件作品</p>
                         </div>
                     </div>
-                    <ul v-if="linkItems.length" class="mt-4 flex flex-wrap gap-2" aria-label="社群連結">
-                        <li v-for="link in linkItems" :key="link.key">
-                            <a
-                                :href="link.url"
-                                target="_blank"
-                                rel="noopener noreferrer nofollow"
-                                class="inline-flex min-h-9 items-center gap-1 rounded-full bg-steel-800 px-3 py-1 text-sm text-steel-100 ring-1 ring-steel-500/40 transition-colors hover:bg-steel-700 hover:ring-acent-400/60"
-                            >
-                                <UIcon :name="link.key === 'website' ? 'i-heroicons-globe-alt' : 'i-heroicons-link'" class="h-4 w-4 shrink-0" />{{ link.label }}
-                                <span class="sr-only">（另開新視窗）</span>
-                            </a>
-                        </li>
-                    </ul>
+                    <CreatorLinks class="mt-4" :links="creator.links" />
                     <ExpandableContent v-if="!isBlankRichText(creator.bio)" class="mt-4 max-w-[40em]" :collapsed-rem="10">
                         <RichTextViewer :content="creator.bio" class="leading-relaxed text-steel-200" />
                     </ExpandableContent>
@@ -63,7 +51,7 @@
 <script setup lang="ts">
 import useCreatorAPI from '~/composables/api/useCreatorAPI'
 import type { Model } from '~/types/model'
-import { getCreatorLinkItems, getCreatorSeoDescription, isCreatorModel } from '~/utils/creator'
+import { getCreatorSeoDescription, getCreatorWorks } from '~/utils/creator'
 
 const route = useRoute()
 const slug = String(route.params.slug ?? '')
@@ -77,17 +65,13 @@ if (import.meta.server) {
     if (error.value?.statusCode === 404) setResponseStatus(useRequestEvent()!, 404)
 }
 
-const linkItems = computed(() => creator.value ? getCreatorLinkItems(creator.value.links) : [])
-
 // 作品沿用全站公開模型清單，最新完成的排前面
 const { creators } = useCreators()
 const { showcaseReadyModels } = useMyModel()
 const works = computed<Model[]>(() => {
     const current = creator.value
     if (!current) return []
-    return showcaseReadyModels.value
-        .filter(model => isCreatorModel(model, current.id, creators.value))
-        .sort((a, b) => new Date(b.finish_infos[0]?.finished_date ?? 0).getTime() - new Date(a.finish_infos[0]?.finished_date ?? 0).getTime())
+    return getCreatorWorks(showcaseReadyModels.value, current.id, creators.value)
 })
 const { visibleItems: visibleWorks, hasMore: hasMoreWorks, loadMore: loadMoreWorks } = useIncrementalList(works, {
     stateKey: `creator-works-visible-count-${slug}`,

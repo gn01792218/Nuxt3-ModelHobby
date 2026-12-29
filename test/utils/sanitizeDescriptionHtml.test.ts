@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { sanitizeDescriptionHtml, isBlankRichText } from '@/utils/sanitizeDescriptionHtml'
+import { sanitizeDescriptionHtml, isBlankRichText, richTextToPlainText } from '@/utils/sanitizeDescriptionHtml'
 
 describe('sanitizeDescriptionHtml', () => {
   it('should return empty string for empty input', () => {
@@ -80,5 +80,14 @@ describe('isBlankRichText', () => {
   it('should not treat text or images as blank', () => {
     expect(isBlankRichText('<p>盒況良好</p>')).toBe(false)
     expect(isBlankRichText('<p><img src="https://a/b.webp"></p>')).toBe(false)
+  })
+})
+
+describe('richTextToPlainText', () => {
+  it('段落與換行補空白、解開 HTML 字元、縮減空白', () => {
+    expect(richTextToPlainText('<p>A&amp;B</p><p>C<br>D</p>')).toBe('A&B C D')
+    expect(richTextToPlainText('<ul><li>一</li><li>二</li></ul>')).toBe('一 二')
+    expect(richTextToPlainText('&amp;lt;')).toBe('&lt;')
+    expect(richTextToPlainText(null)).toBe('')
   })
 })
