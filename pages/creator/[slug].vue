@@ -1,7 +1,7 @@
 <template>
     <main>
         <NuxtLink to="/creator" class="mb-3 inline-flex items-center gap-1 text-sm text-steel-300 transition-colors hover:text-acent-300">
-            <UIcon name="i-heroicons-arrow-left" class="h-4 w-4" />所有作者
+            <UIcon name="i-heroicons-arrow-left" class="h-4 w-4" />所有創作者
         </NuxtLink>
 
         <template v-if="creator">
@@ -37,7 +37,7 @@
         </template>
         <div v-else-if="error?.statusCode === 404" class="py-20 text-center text-steel-300">
             <p class="mb-4">找不到這個頻道。</p>
-            <UButton to="/creator" label="看看其他作者" color="primary" />
+            <UButton to="/creator" label="看看其他創作者" color="primary" />
         </div>
         <!-- 載入中骨架 -->
         <div v-else class="animate-pulse motion-reduce:animate-none" role="status" aria-label="載入中">

@@ -43,7 +43,7 @@ export const CREATOR_LINK_MAX_LENGTH = 300
 export const AUTHOR_NAME_MAX_LENGTH = 30
 
 export const CREATOR_IMAGE_SPECS: Record<CreatorImageKind, ManagedImageSpec> = {
-  avatar: { label: '頭像', hint: '顯示在頻道頁與作者列表，會裁成正方形 400×400', width: 400, height: 400, fit: 'cover', format: 'webp' },
+  avatar: { label: '頭像', hint: '顯示在頻道頁與創作者列表，會裁成正方形 400×400', width: 400, height: 400, fit: 'cover', format: 'webp' },
   banner: { label: '封面橫幅', hint: '頻道頁頂端的大圖，會裁成 1600×500（橫式 16:5）', width: 1600, height: 500, fit: 'cover', format: 'webp' },
 }
 
@@ -221,9 +221,9 @@ export function parseFinishInfoAuthor(body: unknown): InputResult<{ creatorId: n
   let creatorId: number | null = null
   if (source.creatorId !== undefined && source.creatorId !== null && source.creatorId !== '') {
     creatorId = parsePositiveInt(source.creatorId)
-    if (!creatorId) return { error: '作者頻道格式不正確' }
+    if (!creatorId) return { error: '創作者頻道格式不正確' }
   }
-  const name = readLine(source.authorName, '作者名稱', AUTHOR_NAME_MAX_LENGTH, false)
+  const name = readLine(source.authorName, '創作者名稱', AUTHOR_NAME_MAX_LENGTH, false)
   if (name.error !== undefined) return name
   return { data: { creatorId, authorName: creatorId ? null : (name.data || null) } }
 }

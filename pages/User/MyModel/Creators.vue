@@ -3,8 +3,8 @@
         <section>
             <SectionTitle title="頻道設定" icon="i-heroicons-paint-brush" />
             <ul class="mb-4 list-disc space-y-1 pl-5 text-sm text-steel-300">
-                <li>作者頻道會出現在前台「作者」頁，作品卡片與展示頁的作者名稱會連到頻道頁。</li>
-                <li>完成資訊的作者在模型詳細頁編輯；沒有指定作者的作品會歸到排在最前面的預設頻道。</li>
+                <li>創作者頻道會出現在前台「創作者」頁，作品卡片與展示頁的創作者名稱會連到頻道頁。</li>
+                <li>完成資訊的創作者在模型詳細頁編輯；沒有指定創作者的作品會歸到排在最前面的預設頻道。</li>
                 <li>目前只開放站長設置的一個頻道。</li>
             </ul>
         </section>

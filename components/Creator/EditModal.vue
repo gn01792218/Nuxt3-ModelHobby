@@ -4,7 +4,7 @@
         size="lg"
         title="編輯頻道"
         :subtitle="base?.name"
-        description="頻道頁會公開顯示這裡的所有內容；作品卡片與展示頁的作者名稱會連到頻道頁。"
+        description="頻道頁會公開顯示這裡的所有內容；作品卡片與展示頁的創作者名稱會連到頻道頁。"
         :error="errorMessage"
         :busy="submitting"
         :submit-disabled="loadFailed || !base"

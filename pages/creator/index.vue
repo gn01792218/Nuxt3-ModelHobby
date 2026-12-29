@@ -1,6 +1,6 @@
 <template>
     <main>
-        <SectionTitle title="作者" icon="i-heroicons-paint-brush" />
+        <SectionTitle title="創作者" icon="i-heroicons-paint-brush" />
         <ul v-if="creators.length" class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <li v-for="creator in creators" :key="creator.id">
                 <NuxtLink
@@ -18,7 +18,7 @@
                 </NuxtLink>
             </li>
         </ul>
-        <p v-else-if="creatorsLoaded" class="py-20 text-center text-steel-300">目前還沒有作者頻道。</p>
+        <p v-else-if="creatorsLoaded" class="py-20 text-center text-steel-300">目前還沒有創作者頻道。</p>
     </main>
 </template>
 
@@ -33,5 +33,5 @@ function workCount(creatorId: number) {
     return showcaseReadyModels.value.filter(model => isCreatorModel(model, creatorId, creators.value)).length
 }
 
-usePageSeo(() => ({ title: '作者', description: '認識在這裡展示模型作品的作者與團隊，看看他們的完成作品。' }))
+usePageSeo(() => ({ title: '創作者', description: '認識在這裡展示模型作品的創作者與團隊，看看他們的完成作品。' }))
 </script>

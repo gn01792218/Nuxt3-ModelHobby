@@ -177,7 +177,7 @@ usePageSeo(() => {
     const coverImg = model.finish_infos[0]?.gallery[0]
     return {
         title: name,
-        description: `${name}的模型完成作品${tags ? `（${tags}）` : ''}${authors.value.length ? `，作者：${formatAuthorNames(authors.value)}` : ''}。`,
+        description: `${name}的模型完成作品${tags ? `（${tags}）` : ''}${authors.value.length ? `，創作者：${formatAuthorNames(authors.value)}` : ''}。`,
         image: coverImg ? getModelFinishImagePublicUrl(coverImg) : model.main_img ? getModelMainImagePublicUrl(model.main_img) : undefined,
     }
 })

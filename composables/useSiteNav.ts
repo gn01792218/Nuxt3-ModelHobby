@@ -16,7 +16,7 @@ export interface SiteNavGroup {
 const MAIN_NAVS: SiteNavItem[] = [
   { label: '首頁', to: '/', icon: 'i-heroicons-home-solid', authority: Authority.All },
   { label: '商店', to: '/shop', icon: 'i-heroicons-shopping-bag-solid', authority: Authority.All },
-  { label: '作者', to: '/creator', icon: 'i-heroicons-paint-brush-solid', authority: Authority.All },
+  { label: '創作者', to: '/creator', icon: 'i-heroicons-paint-brush-solid', authority: Authority.All },
 ]
 
 // 頁首右側的購物車按鈕（未登入也看得到，元件是 components/MyHeader/CartButton.vue）

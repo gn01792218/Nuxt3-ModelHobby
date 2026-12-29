@@ -6,7 +6,7 @@
                 <CreatorAvatar :creator="creator" size-class="h-14 w-14 text-xl sm:h-16 sm:w-16 sm:text-2xl" sizes="64px" />
             </NuxtLink>
             <div class="min-w-0 flex-1">
-                <p class="text-xs text-steel-300">關於作者</p>
+                <p class="text-xs text-steel-300">關於創作者</p>
                 <h2 :id="`author-card-${creator.id}`" class="break-words text-lg font-bold text-steel-50">
                     <NuxtLink :to="channelPath" class="transition-colors hover:text-acent-300">{{ creator.name }}</NuxtLink>
                 </h2>
@@ -22,10 +22,13 @@
         <!-- 同一位作者的其他作品：最新完成的 4 件，排除正在看的這件 -->
         <div v-if="otherWorks.length" class="mt-4">
             <p class="mb-2 text-sm font-bold text-primary-300">{{ creator.name }}的其他作品</p>
-            <CardGrid>
-                <MyModelGalleryCard v-for="model in otherWorks" :key="model.id" :model="model" :hide-author-creator-id="creator.id" />
-            </CardGrid>
-            <div v-if="moreCount > 0" class="mt-3 text-center">
+            <!-- 用迷你卡片一列排完，跟下方「探索更多」的展示卡片區隔，也不佔太多版面 -->
+            <ul class="grid max-w-3xl grid-cols-4 gap-2 sm:gap-3">
+                <li v-for="model in otherWorks" :key="model.id" class="min-w-0">
+                    <MyModelMiniCard :model="model" sizes="25vw md:180px" />
+                </li>
+            </ul>
+            <div v-if="moreCount > 0" class="mt-3 max-w-3xl text-center">
                 <NuxtLink :to="channelPath" class="inline-flex items-center gap-1 text-sm text-steel-200 underline decoration-dotted underline-offset-4 transition-colors hover:text-acent-300">
                     看全部 {{ totalWorks }} 件作品<UIcon name="i-heroicons-arrow-right" class="h-4 w-4" aria-hidden="true" />
                 </NuxtLink>

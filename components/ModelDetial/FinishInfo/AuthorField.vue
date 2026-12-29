@@ -1,12 +1,12 @@
 <template>
-    <MyFormGroup label="作者">
-        <MySelect v-model="choice" :options="options" aria-label="作者" />
+    <MyFormGroup label="創作者">
+        <MySelect v-model="choice" :options="options" aria-label="創作者" />
     </MyFormGroup>
-    <MyFormGroup v-if="choice === OTHER" label="作者名稱" :hint="`${(authorName ?? '').length}/${AUTHOR_NAME_MAX_LENGTH}`">
-        <MyInput ref="nameInput" v-model="authorNameText" :maxlength="AUTHOR_NAME_MAX_LENGTH" placeholder="例如委託上色的作者" />
+    <MyFormGroup v-if="choice === OTHER" label="創作者名稱" :hint="`${(authorName ?? '').length}/${AUTHOR_NAME_MAX_LENGTH}`">
+        <MyInput ref="nameInput" v-model="authorNameText" :maxlength="AUTHOR_NAME_MAX_LENGTH" placeholder="例如委託上色的創作者" />
     </MyFormGroup>
     <p class="text-xs text-steel-600 dark:text-steel-300 sm:col-span-full">
-        {{ choice === OTHER ? '沒有頻道的作者只顯示名稱，不能點；名稱空白時顯示預設頻道。' : '作品卡片與展示頁的作者會連到這個頻道。' }}
+        {{ choice === OTHER ? '沒有頻道的創作者只顯示名稱，不能點；名稱空白時顯示預設頻道。' : '作品卡片與展示頁的創作者會連到這個頻道。' }}
     </p>
 </template>
 
@@ -22,7 +22,7 @@ const OTHER = 'other'
 const { creators, defaultCreator } = useCreators()
 const options = computed(() => [
     ...creators.value.map(creator => ({ value: creator.id, label: creator.id === defaultCreator.value?.id ? `${creator.name}（預設頻道）` : creator.name })),
-    { value: OTHER, label: '其他作者（沒有頻道，填寫名稱）' },
+    { value: OTHER, label: '其他創作者（沒有頻道，填寫名稱）' },
 ])
 
 const nameInput = ref()

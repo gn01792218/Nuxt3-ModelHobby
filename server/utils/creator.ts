@@ -62,7 +62,7 @@ export async function saveCreator(id: number, input: CreatorInput): Promise<Crea
 export async function assertCreatorExists(creatorId: number | null) {
     if (!creatorId) return
     const creator = await prisma.creator.findUnique({ where: { id: creatorId }, select: { id: true } })
-    if (!creator) throw createError({ statusCode: 400, message: '找不到選擇的作者頻道，請重新整理後再試' })
+    if (!creator) throw createError({ statusCode: 400, message: '找不到選擇的創作者頻道，請重新整理後再試' })
 }
 
 export async function deleteCreatorImages(urls: string[]) {
