@@ -41,12 +41,27 @@
             <InfoItem label="賣出單價">
                 <template v-if="purchaseInfo.sellingPrice">
                     <span class="font-bold">{{ formatCurrencyPrice(purchaseInfo.sellingPrice, purchaseInfo.sellingCurrency) }}</span>
-                    <span v-if="profit !== null" class="block text-xs text-steel-300">毛利 <span :class="profitClass(profit)">{{ profitText(profit) }}</span></span>
+                    <span v-if="profit !== null" class="block text-xs text-steel-300">毛利{{ purchaseInfo.sellingFees?.length ? '（已扣手續費）' : '' }} <span :class="profitClass(profit)">{{ profitText(profit) }}</span></span>
                 </template>
                 <template v-else>未填</template>
             </InfoItem>
             <InfoItem label="賣出日期" :value="formatDateYYYYMMDD(purchaseInfo.sellingDate ?? '')" />
             <InfoItem label="賣出通路" class="col-span-2" :value="getSellingChannelLabel(purchaseInfo.sellingChannel, purchaseInfo.sellingChannelNote) ?? '未記錄'" />
+            <!-- 有手續費時列出每一項與實收算式，方便對帳 -->
+            <InfoItem v-if="purchaseInfo.sellingFees?.length" :label="`手續費（整筆，${purchaseInfo.sellingFees.length} 筆）`" class="col-span-2">
+                <ul class="space-y-1">
+                    <li v-for="fee in purchaseInfo.sellingFees" :key="fee.id" class="flex flex-wrap gap-x-2">
+                        <span>{{ fee.name }}</span>
+                        <span>{{ formatCurrencyPrice(Number(fee.price) || 0, purchaseInfo.sellingCurrency) }}</span>
+                    </li>
+                </ul>
+                <SellingFeeBreakdown v-if="purchaseInfo.sellingPrice" :source="purchaseInfo" :quantity="purchaseInfo.amount" class="mt-1 block text-xs text-steel-300" />
+            </InfoItem>
+            <InfoItem v-if="purchaseInfo.sellingNote" label="賣出備註" class="col-span-2">
+                <ExpandableContent :collapsed-rem="6">
+                    <p class="whitespace-pre-line">{{ purchaseInfo.sellingNote }}</p>
+                </ExpandableContent>
+            </InfoItem>
         </dl>
 
         <dl v-if="purchaseInfo.note" class="border-t border-steel-500/30 pt-3">
@@ -126,7 +141,7 @@ const visibleExtraCosts = computed(() => {
 })
 const hiddenExtraCostCount = computed(() => showAllExtraCosts.value ? 0 : Math.max(0, (props.purchaseInfo.extraCosts?.length ?? 0) - EXTRA_COST_PREVIEW_COUNT))
 const hasSellingInfo = computed(() => {
-    const { status, sellingPrice, sellingDate, sellingChannel } = props.purchaseInfo
-    return status === ModelStatus.已賣出 || !!sellingPrice || !!sellingDate || !!sellingChannel
+    const { status, sellingPrice, sellingDate, sellingChannel, sellingFees, sellingNote } = props.purchaseInfo
+    return status === ModelStatus.已賣出 || !!sellingPrice || !!sellingDate || !!sellingChannel || !!sellingFees?.length || !!sellingNote
 })
 </script>

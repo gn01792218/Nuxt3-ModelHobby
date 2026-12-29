@@ -1,5 +1,5 @@
 import { prisma } from '@/server/utils/prisma'
-import { purchaseInfoExtraCostsInclude } from '@/server/utils/purchaseInfoExtraCost'
+import { purchaseInfoDetailsInclude } from '@/server/utils/purchaseInfoDetails'
 
 export default defineEventHandler(async (event)=>{
     //回傳完整購買紀錄（含進價），限站長
@@ -12,7 +12,7 @@ export default defineEventHandler(async (event)=>{
         include:{
             size:true,
             finish_infos:true,
-            purchase_infos: { include: purchaseInfoExtraCostsInclude },
+            purchase_infos: { include: purchaseInfoDetailsInclude },
         }
     })
 })

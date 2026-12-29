@@ -1,5 +1,5 @@
 import type { Currency, Model, ModelStatus } from "./model"
-import type { PurchaseInfo, SellingChannel } from "./purchaseInfo"
+import type { PurchaseInfo, PurchaseSellingFee, SellingChannel } from "./purchaseInfo"
 
 export enum ListingStatus {
     上架中,
@@ -187,6 +187,8 @@ export declare interface SellListingRequest {
     sellingDate: string | Date | null
     sellingChannel: SellingChannel
     sellingChannelNote?: string | null
+    sellingFees?: PurchaseSellingFee[]
+    sellingNote?: string | null
 }
 // purchaseInfos：這次異動的購買紀錄（原紀錄，部分賣出時另含拆出的已賣出紀錄），呼叫端依 id 取代或新增
 export declare interface SellListingResponse {

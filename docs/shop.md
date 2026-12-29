@@ -46,6 +46,7 @@
 
 ## 賣出商品
 - 上架管理「上架中／已下架」的商品卡片，以及我的模型詳細頁有商品的購買資訊卡片，有可賣件數時顯示「賣出商品」，共用彈窗 [components/Shop/SellListingModal.vue](../components/Shop/SellListingModal.vue)；API 為 `POST /api/shop/listings/[id]/sell`（限 owner）。
+- 賣出時可一併記手續費與賣出備註（規則見 [profit-and-currency.md](profit-and-currency.md)），預估毛利扣掉手續費。
 - 計算與檢查都在 [utils/shopSale.ts](../utils/shopSale.ts)，前端與 server 共用：
   - 可賣件數用 `getSellableQuantity`：已售完為 0，其餘同前台可買數量（`getListingAvailable`），已下架的商品也能賣。
   - 表單檢查用 `parseSaleInput`：賣出欄位沿用購買紀錄白名單 `parsePurchaseInfoInput` 的規則，另檢查數量、通路、日期必填。

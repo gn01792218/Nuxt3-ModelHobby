@@ -58,7 +58,7 @@ import { type ModelFinishInfo } from "~/types/finishInfo"
 import { StorageBucket } from "~/types/storage"
 import useWatermarkImageList, { uploadWatermarkImageLists } from "~/composables/useWatermarkImageList"
 import { useMyModelStore } from '~/store/useMyModelStore'
-import { createEmptyPurchaseInfoForm, withoutEmptyExtraCosts } from '~/utils/purchaseInfoForm'
+import { createEmptyPurchaseInfoForm, withoutEmptyRows } from '~/utils/purchaseInfoForm'
 import { parsePurchaseInfoInput } from '~/utils/modelInput'
 import { getValidModelOptionValues } from '~/utils/modelOption'
 
@@ -121,7 +121,7 @@ const { submitting, submit } = useSubmitting(fetchAddMyModel)
 async function fetchAddMyModel() {
    if (!user.value) return sendToast({ title: '請先登入會員', color: 'red' })
    //購買紀錄先用 server 同一套欄位檢查，有錯就不上傳圖片（失敗時會刪掉這次上傳的圖片，要重選）
-   const purchaseInfo = withoutEmptyExtraCosts(modelPurchaseInfo.value)
+   const purchaseInfo = withoutEmptyRows(modelPurchaseInfo.value)
    const purchaseInfoError = parsePurchaseInfoInput(purchaseInfo).error
    if (purchaseInfoError) return sendToast({ title: '購買資訊有誤', description: purchaseInfoError, color: 'red' })
    setLoadingState(true)

@@ -1,7 +1,7 @@
 import { serverSupabaseUser } from '#supabase/server'
 import { prisma } from '@/server/utils/prisma'
 import { parseMyModelInput, parsePurchaseInfoInput } from '~/utils/modelInput'
-import { toPurchaseInfoCreateData } from '@/server/utils/purchaseInfoExtraCost'
+import { toPurchaseInfoCreateData } from '@/server/utils/purchaseInfoDetails'
 
 // 狀態記在購買資訊上，模型與第一筆購買資訊必須一起建立；購買資訊寫入失敗時模型也不會被建立
 // 欄位一律經白名單轉換，模型擁有者取登入者（不信任前端傳的 userId）

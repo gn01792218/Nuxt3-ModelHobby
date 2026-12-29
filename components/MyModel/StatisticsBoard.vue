@@ -6,7 +6,7 @@
         <p>未入庫:{{ unStockInCount }}個</p>
         <p>未組裝:{{ unFinishedCount }}個</p>
         <p>已組裝:{{ finishedCount }}個</p>
-        <p class="cursor-pointer" @click="openModelsDetailModal(selledModels, true)">已賣出: {{ selledCount }}個(共賣出{{ selledAmount }}元，毛利<span :class="profitClass(totalProfit)">{{ profitText(totalProfit) }}</span>元)</p>
+        <p class="cursor-pointer" @click="openModelsDetailModal(selledModels, true)">已賣出: {{ selledCount }}個(共賣出{{ selledAmount }}元<template v-if="totalSellingFees">，手續費 {{ totalSellingFees }} 元</template>，毛利<span :class="profitClass(totalProfit)">{{ profitText(totalProfit) }}</span>元)</p>
         <SearchBar class="mt-3" :search-sorce="myModelList" :search-type="SearchModelType.MyModel" place-holder="個人模型搜尋"/>
     </div>
     <UDivider>
@@ -51,7 +51,7 @@ const {
 const { setOpenSearchPanel, setSearchResult, setTargetDate, setSearchModelType } = useMyModelStore()
 const { sortDateArray, formateDateYYYYMM } = useDate()
 const { profitText, profitClass } = useProfit()
-const { getTotalCost, getSoldAmount, getTotalSoldProfit } = useModelStatistics()
+const { getTotalCost, getSoldAmount, getTotalSellingFees, getTotalSoldProfit } = useModelStatistics()
 
 const purchaseInfos = computed<PurchaseInfo[]>(()=>{
     const purchaseInfos:PurchaseInfo[] = []
@@ -72,6 +72,8 @@ const purchaseDateSelects = computed<string[] | Date[]>(()=>{
 const totalCoast = computed(()=>getTotalCost(myModelList.value))
 const selledAmount = computed(()=>getSoldAmount(selledModels.value))
 const totalProfit = computed(()=>getTotalSoldProfit(selledModels.value))
+//平台抽成合計（毛利已扣掉），沒有手續費時不顯示
+const totalSellingFees = computed(()=>getTotalSellingFees(selledModels.value))
 function openModelsDetailModal(models:Model[], showProfit = false){
     setOpenSearchPanel(true)
     setSearchModelType(SearchModelType.MyModel)

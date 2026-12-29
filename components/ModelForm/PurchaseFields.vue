@@ -52,13 +52,17 @@
         <MyFormGroup label="賣出日期">
             <DateField v-model="form.sellingDate" label="賣出日期" />
         </MyFormGroup>
+        <ModelFormSellingFeeFields :source="form" :quantity="Number(form.amount) || 1" class="sm:col-span-full" />
+        <MyFormGroup :label="`賣出備註（選填，最多 ${SELLING_NOTE_MAX_LENGTH} 字）`" class="sm:col-span-full">
+            <UTextarea v-model="form.sellingNote" :rows="2" autoresize :maxlength="SELLING_NOTE_MAX_LENGTH" placeholder="例如：手續費細項、買家、對帳" />
+        </MyFormGroup>
     </FormSection>
 </template>
 
 <script setup lang="ts">
 import { Currency, Ecommerce } from '~/types/model'
 import { type PurchaseInfoForm, SellingChannel } from '~/types/purchaseInfo'
-import { PURCHASE_INFO_NOTE_MAX_LENGTH, SELLING_CHANNEL_NOTE_MAX_LENGTH } from '~/utils/modelInput'
+import { PURCHASE_INFO_NOTE_MAX_LENGTH, SELLING_CHANNEL_NOTE_MAX_LENGTH, SELLING_NOTE_MAX_LENGTH } from '~/utils/modelInput'
 import { SELLING_CHANNEL_OPTIONS } from '~/utils/shopSale'
 import { CURRENCY_OPTIONS } from '~/utils/currency'
 

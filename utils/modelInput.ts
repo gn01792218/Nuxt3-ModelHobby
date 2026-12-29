@@ -49,6 +49,25 @@ export const SELLING_CHANNEL_NOTE_MAX_LENGTH = 50
 export const PURCHASE_INFO_NOTE_MAX_LENGTH = 500
 export const EXTRA_COST_NAME_MAX_LENGTH = 50
 export const MAX_EXTRA_COSTS = 20
+export const SELLING_NOTE_MAX_LENGTH = 500
+export const SELLING_FEE_NAME_MAX_LENGTH = 50
+export const MAX_SELLING_FEES = 20
+
+export type SellingFeeInput = { name: string, price: number }
+
+// 賣出手續費清單：每筆只挑名稱與金額（幣種跟賣出價相同），前端多送的 id、purchaseInfoId 忽略；整份清單取代原本的手續費
+const readSellingFees: FieldReader = (value, label) => {
+  if (!Array.isArray(value)) return fail(`${label}格式不正確`)
+  if (value.length > MAX_SELLING_FEES) return fail(`${label}最多 ${MAX_SELLING_FEES} 筆`)
+  return value.map((item, index): SellingFeeInput => {
+    if (!item || typeof item !== 'object') return fail(`${label}格式不正確`)
+    const source = item as Record<string, unknown>
+    const prefix = `第 ${index + 1} 筆${label}的`
+    const name = readShortText(SELLING_FEE_NAME_MAX_LENGTH)(source.name ?? '', `${prefix}名稱`) as string | null
+    if (!name) return fail(`請輸入${prefix}名稱`)
+    return { name, price: readNonNegativeNumber(source.price, `${prefix}金額`) as number }
+  })
+}
 
 export type ExtraCostInput = { name: string, price: number, currency: string, exchangeRate: number | null, date: Date | null }
 
@@ -118,6 +137,8 @@ const purchaseInfoFields: Record<string, FieldSpec> = {
   sellingChannelNote: { label: '通路說明', read: readShortText(SELLING_CHANNEL_NOTE_MAX_LENGTH) },
   note: { label: '備註', read: readShortText(PURCHASE_INFO_NOTE_MAX_LENGTH) },
   extraCosts: { label: '追加金額', read: readExtraCosts },
+  sellingFees: { label: '手續費', read: readSellingFees },
+  sellingNote: { label: '賣出備註', read: readShortText(SELLING_NOTE_MAX_LENGTH) },
 }
 
 export type PurchaseInfoInput = {
@@ -137,6 +158,8 @@ export type PurchaseInfoInput = {
   sellingChannelNote?: string | null
   note?: string | null
   extraCosts?: ExtraCostInput[]
+  sellingFees?: SellingFeeInput[]
+  sellingNote?: string | null
 }
 
 // 購買紀錄：對應的完成資訊（finishInfoId）不在白名單內，只能透過完成資訊表單或購買紀錄的對應 API 設定

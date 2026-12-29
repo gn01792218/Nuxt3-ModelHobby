@@ -3,7 +3,7 @@ import { SellingChannel, type PurchaseInfo } from "~/types/purchaseInfo"
 import { ListingStatus, SalesPlatform, type Listing, type PriceRule, type SellListingRequest } from "~/types/shop"
 import { getListingAvailable } from "./shopListing"
 import { getPlatformPrice } from "./platformPrice"
-import { parsePurchaseInfoInput, type InputResult } from "./modelInput"
+import { parsePurchaseInfoInput, type InputResult, type SellingFeeInput } from "./modelInput"
 
 // 賣出商品：從商品記一筆賣出，購買紀錄部分賣出就拆分、全部賣出就整筆改成已賣出，商品數量同步扣掉、賣完自動改成已售完
 
@@ -38,6 +38,8 @@ export type SaleInput = {
   sellingDate: Date
   sellingChannel: SellingChannel
   sellingChannelNote: string | null
+  sellingFees: SellingFeeInput[]
+  sellingNote: string | null
 }
 
 // 賣出表單檢查與轉型（前端與 server 共用）：賣出欄位沿用購買紀錄白名單的規則，另外檢查數量不超過可賣件數、通路與日期必填
@@ -53,9 +55,12 @@ export function parseSaleInput(body: SellListingRequest | unknown, listing: Sale
   if (!source.sellingChannel) return { error: '請選擇賣出通路' }
   if (!source.sellingDate) return { error: '請選擇賣出日期' }
 
-  const { sellingPrice, sellingCurrency, sellingExchangeRate, sellingDate, sellingChannel, sellingChannelNote } = source
+  const { sellingPrice, sellingCurrency, sellingExchangeRate, sellingDate, sellingChannel, sellingChannelNote, sellingFees, sellingNote } = source
   const parsed = parsePurchaseInfoInput(
-    { sellingPrice, sellingCurrency: sellingCurrency ?? Currency.TW, sellingExchangeRate: sellingExchangeRate ?? null, sellingDate, sellingChannel, sellingChannelNote: sellingChannelNote ?? null },
+    {
+      sellingPrice, sellingCurrency: sellingCurrency ?? Currency.TW, sellingExchangeRate: sellingExchangeRate ?? null, sellingDate, sellingChannel, sellingChannelNote: sellingChannelNote ?? null,
+      sellingFees: sellingFees ?? [], sellingNote: sellingNote ?? null,
+    },
     { partial: true }
   )
   if (parsed.error !== undefined) return { error: parsed.error }
@@ -68,6 +73,8 @@ export function parseSaleInput(body: SellListingRequest | unknown, listing: Sale
       sellingDate: parsed.data.sellingDate!,
       sellingChannel: parsed.data.sellingChannel!,
       sellingChannelNote: parsed.data.sellingChannelNote ?? null,
+      sellingFees: parsed.data.sellingFees ?? [],
+      sellingNote: parsed.data.sellingNote ?? null,
     },
   }
 }
@@ -92,8 +99,8 @@ export function planSale(listing: SaleListing, quantity: number): SalePlan {
   }
 }
 
-// 賣出寫進購買紀錄的欄位（拆出的新紀錄或整筆賣出的原紀錄）
+// 賣出寫進購買紀錄的欄位（拆出的新紀錄或整筆賣出的原紀錄）；手續費是子表，由呼叫端另外寫入
 export function getSoldPurchaseInfoData(input: SaleInput) {
-  const { quantity: _quantity, ...selling } = input
+  const { quantity: _quantity, sellingFees: _sellingFees, ...selling } = input
   return { ...selling, status: ModelStatus.已賣出 }
 }

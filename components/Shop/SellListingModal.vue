@@ -36,8 +36,12 @@
                         <UButton size="2xs" color="gray" variant="link" :padded="false" label="改回預設售價" @click="priceEdited = false" />
                     </template>
                     <ShopPurchaseCostHint :purchase-info-id="listing.purchaseInfo.id" />
-                    <span v-if="estimatedProfit !== null">預估毛利 <span :class="profitClass(estimatedProfit)">{{ profitText(estimatedProfit) }}</span></span>
+                    <span v-if="estimatedProfit !== null">預估毛利<template v-if="form.sellingFees.length">（已扣手續費）</template> <span :class="profitClass(estimatedProfit)">{{ profitText(estimatedProfit) }}</span></span>
                 </p>
+            </MyFormGroup>
+            <ModelFormSellingFeeFields :source="feeSource" :quantity="Number(form.quantity) || 1" class="sm:col-span-full" />
+            <MyFormGroup :label="`賣出備註（選填，最多 ${SELLING_NOTE_MAX_LENGTH} 字）`" class="sm:col-span-full">
+                <UTextarea v-model="form.sellingNote" :rows="2" autoresize :maxlength="SELLING_NOTE_MAX_LENGTH" placeholder="例如：手續費細項、買家、對帳" />
             </MyFormGroup>
         </FormSection>
         <ul class="list-disc space-y-1 pl-5 text-xs text-steel-600 dark:text-steel-300">
@@ -52,11 +56,13 @@ import useShopAPI from "~/composables/api/useShopAPI"
 import { Currency } from "~/types/model"
 import { SellingChannel } from "~/types/purchaseInfo"
 import { ListingStatus, type Listing, type SellListingRequest, type SellListingResponse } from "~/types/shop"
-import { SELLING_CHANNEL_NOTE_MAX_LENGTH } from "~/utils/modelInput"
+import { SELLING_CHANNEL_NOTE_MAX_LENGTH, SELLING_NOTE_MAX_LENGTH } from "~/utils/modelInput"
+import { withoutEmptyRows } from "~/utils/purchaseInfoForm"
+import type { PurchaseSellingFee } from "~/types/purchaseInfo"
 import { CURRENCY_OPTIONS } from "~/utils/currency"
 import { SELLING_CHANNEL_OPTIONS, getDefaultSalePrice, getSellableQuantity, parseSaleInput, planSale } from "~/utils/shopSale"
 
-// 賣出商品：填數量、通路、賣價（依通路帶預設售價，可手動覆寫）、日期；送出後由 server 拆分/更新購買紀錄並扣商品數量
+// 賣出商品：填數量、通路、賣價（依通路帶預設售價，可手動覆寫）、日期，可一併記手續費與賣出備註；送出後由 server 拆分/更新購買紀錄並扣商品數量
 const props = defineProps<{
     listing: Listing
 }>()
@@ -68,7 +74,7 @@ const { sendToast } = useMyToast()
 const { priceRule, loadSetting: loadShopeeSetting } = useShopeeExportSetting()
 const { getPurchaseUnitPriceTWD } = usePurchaseUnitPrice()
 const { toTWD } = useExchange()
-const { profitText, profitClass } = useProfit()
+const { profitText, profitClass, getSellingFeeTWD } = useProfit()
 
 
 const sellable = computed(() => getSellableQuantity(props.listing))
@@ -79,8 +85,10 @@ const manualPrice = ref<number | null>(null)
 const submitting = ref(false)
 const formError = ref('')
 
-function buildForm(): Omit<SellListingRequest, 'sellingPrice'> {
+function buildForm(): Omit<SellListingRequest, 'sellingPrice'> & { sellingFees: PurchaseSellingFee[] } {
     return {
+        sellingFees: [],
+        sellingNote: null,
         quantity: 1,
         sellingChannel: SellingChannel.本站,
         sellingChannelNote: null,
@@ -114,11 +122,15 @@ const price = computed<number | null>({
 
 //購買單價只有站長版模型資料載入後才有；預估毛利用台幣計算
 const purchasePriceTWD = computed(() => getPurchaseUnitPriceTWD(props.listing.purchaseInfo.id))
+//手續費欄位與實收算式用：賣價取目前顯示的價格（依通路帶入或手動輸入）
+const feeSource = computed(() => ({ ...form.value, sellingPrice: Number(price.value) || 0 }))
+//預估毛利 = 賣出總額 − 手續費（整筆）− 成本 × 件數
 const estimatedProfit = computed(() => {
     const quantity = Number(form.value.quantity)
     if (purchasePriceTWD.value === null || price.value === null || !Number.isInteger(quantity) || quantity < 1) return null
     const saleTWD = toTWD(form.value.sellingCurrency, Number(price.value), 1, form.value.sellingExchangeRate)
-    return saleTWD === null || saleTWD === undefined ? null : Math.round((saleTWD - purchasePriceTWD.value) * quantity)
+    if (saleTWD === null || saleTWD === undefined) return null
+    return Math.round((saleTWD - purchasePriceTWD.value) * quantity - getSellingFeeTWD(form.value))
 })
 
 const planText = computed(() => {
@@ -131,7 +143,7 @@ const planText = computed(() => {
 })
 
 async function submit() {
-    const payload: SellListingRequest = { ...form.value, sellingPrice: price.value }
+    const payload: SellListingRequest = withoutEmptyRows({ ...form.value, sellingPrice: price.value })
     const parsed = parseSaleInput(payload, props.listing)
     formError.value = parsed.error ?? ''
     if (parsed.error !== undefined) return

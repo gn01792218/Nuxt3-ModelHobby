@@ -15,6 +15,12 @@ export declare interface PurchaseExtraCost{
     exchangeRate?:number|null,
     date?:Date|string|null,
 }
+// 賣出手續費（例如平台成交手續費、金流服務費）：整筆賣出的總額，幣種與匯率跟賣出價相同；毛利扣掉手續費（useProfit 的 getSellingFeeTWD）
+export declare interface PurchaseSellingFee{
+    id?:number,
+    name:string,
+    price:number|null,
+}
 export declare interface PurchaseInfo{
     id:number,
     status:ModelStatus,
@@ -33,6 +39,8 @@ export declare interface PurchaseInfo{
     sellingChannelNote?:string|null, //通路為「其他」時的說明
     note?:string|null, //站長備註（多行純文字）；只有站長版資料會帶
     extraCosts?:PurchaseExtraCost[], //追加金額；只有站長版資料會帶
+    sellingFees?:PurchaseSellingFee[], //賣出手續費；只有站長版資料會帶
+    sellingNote?:string|null, //賣出備註（多行純文字）；只有站長版資料會帶
     finishInfoId?:number|null, //對應的完成資訊（多對一、可不填）；只有站長版模型資料會帶，只能透過完成資訊表單或對應 API 修改
 }
 export declare interface CreatePurchaseInfoRequest{
@@ -50,6 +58,8 @@ export declare interface CreatePurchaseInfoRequest{
     sellingDate?:Date|null,
     note?:string|null,
     extraCosts?:PurchaseExtraCost[],
+    sellingFees?:PurchaseSellingFee[],
+    sellingNote?:string|null,
 }
 export declare interface UpdatePurchaseInfoRequest{
     status?:ModelStatus,
@@ -68,6 +78,8 @@ export declare interface UpdatePurchaseInfoRequest{
     sellingChannelNote?:string|null,
     note?:string|null,
     extraCosts?:PurchaseExtraCost[],
+    sellingFees?:PurchaseSellingFee[],
+    sellingNote?:string|null,
 }
 export declare interface SplitPurchaseInfoRequest{
     amount:number,
@@ -81,6 +93,7 @@ export declare interface SplitPurchaseInfoResponse{
 // 購買紀錄表單：新增時的欄位，加上只有修改時才填的賣出通路
 export declare type PurchaseInfoForm = CreatePurchaseInfoRequest & {
     extraCosts:PurchaseExtraCost[], //表單一律帶清單（沒有就是空陣列），整份送出取代原本的追加金額
+    sellingFees:PurchaseSellingFee[], //同上，整份送出取代原本的賣出手續費
     sellingChannel?:SellingChannel|null,
     sellingChannelNote?:string|null,
 }

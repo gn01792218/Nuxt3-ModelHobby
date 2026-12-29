@@ -46,6 +46,18 @@ describe('useModelStatistics（以 fixtures/myModels 情境驗證統計區）', 
     expect(getSoldAmount(soldModels)).toBe(2600)
   })
 
+  it('已賣出的手續費合計：只算已賣出的紀錄，手續費是整筆總額不乘數量', () => {
+    const { getTotalSellingFees } = useModelStatistics()
+    const info = (status: ModelStatus, fees: number[]) => ({ id: 1, status, currency: Currency.TW, price: 100, amount: 2, sellingPrice: 200, sellingCurrency: Currency.TW,
+      sellingFees: fees.map(price => ({ name: '手續費', price })) })
+    const models = [
+      { purchase_infos: [info(ModelStatus.已賣出, [30, 10.4]), info(ModelStatus.已組裝, [99])] },
+      { purchase_infos: [info(ModelStatus.已賣出, [20])] },
+    ] as unknown as Model[]
+    expect(getTotalSellingFees(models)).toBe(60)
+    expect(getTotalSellingFees(soldModels)).toBe(0)
+  })
+
   it('已賣出毛利總和，算不出毛利的模型以 0 計', () => {
     const { getTotalSoldProfit } = useModelStatistics()
     // 零戰 +200、鋼彈 −160、雪曼算不出

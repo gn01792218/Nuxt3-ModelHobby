@@ -1,9 +1,10 @@
-import type { PurchaseExtraCost, PurchaseInfo } from "~/types/purchaseInfo";
+import type { PurchaseExtraCost, PurchaseInfo, PurchaseSellingFee } from "~/types/purchaseInfo";
 import { ModelStatus, type Model } from "~/types/model";
 import { getPurchaseInfosByStatus } from "~/utils/modelStatus";
 import useExchange from "./useExchange";
 
 type CostSource = Pick<PurchaseInfo, 'currency' | 'price' | 'exchangeRate' | 'extraCosts'>
+type SellingFeeSource = { sellingCurrency: PurchaseInfo['sellingCurrency'], sellingExchangeRate?: number | null, sellingFees?: PurchaseSellingFee[] }
 
 export default () => {
   const { toTWD } = useExchange();
@@ -27,12 +28,18 @@ export default () => {
   function getUnitCostParts(purchaseInfo: CostSource) {
     return getUnitCostItems(purchaseInfo).map(item => item.amount)
   }
+  // 賣出手續費（整筆總額）換算台幣的加總，未取整；幣種與匯率跟賣出價相同，金額沒填的列以 0 計
+  function getSellingFeeTWD(source: SellingFeeSource) {
+    return (source.sellingFees ?? []).reduce((total, fee) => total + toTWD(source.sellingCurrency, Number(fee.price) || 0, 1, source.sellingExchangeRate), 0)
+  }
+  // 毛利 = 賣出總額 − 手續費 − 成本；withAmount 為 false 時算單件（手續費是整筆總額，依數量平均分攤）
   function getProfit(purchaseInfo: PurchaseInfo, withAmount = false) {
     const unitCostTWD = getUnitCostTWD(purchaseInfo)
     if (!unitCostTWD || !purchaseInfo.sellingPrice) return null
     const amount = withAmount ? purchaseInfo.amount : 1
     const sellingPriceTWD = toTWD(purchaseInfo.sellingCurrency, purchaseInfo.sellingPrice, amount, purchaseInfo.sellingExchangeRate)!
-    return Math.round(sellingPriceTWD - unitCostTWD * amount)
+    const feeTWD = getSellingFeeTWD(purchaseInfo) * amount / (purchaseInfo.amount || 1)
+    return Math.round(sellingPriceTWD - feeTWD - unitCostTWD * amount)
   }
   // 單一模型「已賣出」購買資訊（乘上數量）的毛利加總；全部算不出毛利時回傳 null
   function getModelSoldProfit(model: Model) {
@@ -57,6 +64,7 @@ export default () => {
     getUnitCostTWD,
     getUnitCostItems,
     getUnitCostParts,
+    getSellingFeeTWD,
     getProfit,
     getModelSoldProfit,
     profitText,

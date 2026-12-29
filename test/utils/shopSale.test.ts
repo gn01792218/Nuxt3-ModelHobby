@@ -71,7 +71,15 @@ describe('shopSale', () => {
         sellingDate: new Date('2026-12-06T00:00:00.000Z'),
         sellingChannel: SellingChannel.本站,
         sellingChannelNote: null,
+        sellingFees: [],
+        sellingNote: null,
       })
+    })
+    it('手續費與賣出備註一併檢查與整理', () => {
+      const result = parseSaleInput({ ...validBody, sellingFees: [{ name: ' 成交手續費 ', price: '30' }], sellingNote: ' 對帳單 12 月 ' }, buildListing())
+      expect(result.data?.sellingFees).toEqual([{ name: '成交手續費', price: 30 }])
+      expect(result.data?.sellingNote).toBe('對帳單 12 月')
+      expect(parseSaleInput({ ...validBody, sellingFees: [{ name: '', price: 30 }] }, buildListing()).error).toBe('請輸入第 1 筆手續費的名稱')
     })
     it('通路為其他時保留說明', () => {
       expect(parseSaleInput({ ...validBody, sellingChannel: SellingChannel.其他, sellingChannelNote: '露天' }, buildListing()).data?.sellingChannelNote).toBe('露天')
@@ -117,6 +125,10 @@ describe('shopSale', () => {
   })
 
   describe('getSoldPurchaseInfoData', () => {
+    it('手續費是子表，不放進購買紀錄的欄位', () => {
+      const result = parseSaleInput({ ...validBody, sellingFees: [{ name: '成交手續費', price: 30 }] }, buildListing())
+      expect(getSoldPurchaseInfoData(result.data!)).not.toHaveProperty('sellingFees')
+    })
     it('寫入賣出欄位並把狀態改成已賣出，不帶數量', () => {
       const result = parseSaleInput(validBody, buildListing())
       expect(getSoldPurchaseInfoData(result.data!)).toEqual({
@@ -126,6 +138,7 @@ describe('shopSale', () => {
         sellingDate: new Date('2026-12-06T00:00:00.000Z'),
         sellingChannel: SellingChannel.本站,
         sellingChannelNote: null,
+        sellingNote: null,
         status: ModelStatus.已賣出,
       })
     })

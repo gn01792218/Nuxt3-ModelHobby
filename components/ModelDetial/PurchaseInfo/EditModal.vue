@@ -17,7 +17,7 @@
 import useMyModelsAPI from '~/composables/api/useMyModelsAPI'
 import type { PurchaseInfo, PurchaseInfoForm } from '~/types/purchaseInfo'
 import { useMyModelStore } from '~/store/useMyModelStore'
-import { createEmptyPurchaseInfoForm, toPurchaseInfoForm, withoutEmptyExtraCosts } from '~/utils/purchaseInfoForm'
+import { createEmptyPurchaseInfoForm, toPurchaseInfoForm, withoutEmptyRows } from '~/utils/purchaseInfoForm'
 
 // 新增／修改購買紀錄：source 有值為修改，null 為新增；編輯的是複本，取消不用還原，成功後由父層寫回本地資料
 const props = defineProps<{
@@ -43,7 +43,7 @@ watch(isOpen, (open) => {
 const { submitting, submit } = useSubmitting(save)
 async function save() {
     setLoadingState(true)
-    const payload = withoutEmptyExtraCosts(form.value)
+    const payload = withoutEmptyRows(form.value)
     const saved = props.source
         ? await updateMyModelPurchaseInfo(props.source.id, payload)
         : await addMyModelPurchaseInfo(props.modelId, payload)

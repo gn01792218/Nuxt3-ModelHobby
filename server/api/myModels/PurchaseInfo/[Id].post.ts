@@ -1,5 +1,5 @@
 import { prisma } from '@/server/utils/prisma'
-import { purchaseInfoExtraCostsInclude, toPurchaseInfoCreateData } from '@/server/utils/purchaseInfoExtraCost'
+import { purchaseInfoDetailsInclude, toPurchaseInfoCreateData } from '@/server/utils/purchaseInfoDetails'
 import { parsePositiveInt } from '~/utils/parsePositiveInt'
 import { parsePurchaseInfoInput } from '~/utils/modelInput'
 
@@ -11,5 +11,5 @@ export default defineEventHandler(async (event)=>{
     if (!modelId || !model) throw createError({ statusCode: 404, message: '找不到這個模型' })
     const data = requireValidInput(parsePurchaseInfoInput(await readBody(event)))
 
-    return await prisma.purchaseInfo.create({ data: { ...toPurchaseInfoCreateData(data), modelId }, include: purchaseInfoExtraCostsInclude })
+    return await prisma.purchaseInfo.create({ data: { ...toPurchaseInfoCreateData(data), modelId }, include: purchaseInfoDetailsInclude })
 })

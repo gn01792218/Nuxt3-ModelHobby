@@ -81,6 +81,22 @@ describe('useProfit', () => {
     })
   })
 
+  describe('getProfit 含賣出手續費', () => {
+    it('手續費是整筆總額：單件毛利依數量平均分攤，乘數量時扣全額', () => {
+      const { getProfit, getSellingFeeTWD } = useProfit()
+      const info = createPurchaseInfo({ amount: 2, sellingFees: [{ name: '成交手續費', price: 30 }, { name: '金流服務費', price: 10 }] })
+      expect(getSellingFeeTWD(info)).toBe(40)
+      expect(getProfit(info)).toBe(30)
+      expect(getProfit(info, true)).toBe(60)
+    })
+    it('手續費跟賣出價用同一個幣種與匯率換算，金額沒填的列以 0 計', () => {
+      const { getSellingFeeTWD } = useProfit()
+      const rmb = { sellingCurrency: Currency.RMB, sellingExchangeRate: 4, sellingFees: [{ name: '手續費', price: 10 }, { name: '未填', price: null }] }
+      expect(getSellingFeeTWD(rmb)).toBe(40)
+      expect(getSellingFeeTWD({ sellingCurrency: Currency.TW })).toBe(0)
+    })
+  })
+
   describe('getModelSoldProfit', () => {
     it('should sum profits of sold purchase infos multiplied by amount', () => {
       const { getModelSoldProfit } = useProfit()

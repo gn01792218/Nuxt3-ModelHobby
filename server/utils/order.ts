@@ -19,7 +19,7 @@ import { ShippingMethod } from '~/data/shop'
 import { ListingStatus } from '~/types/shop'
 import { OrderAction, OrderStatus, PaymentMethod, type AdminOrder, type Order, type OrderActor, type OrderItemImageType } from '~/types/order'
 import { OrderMailEvent } from '~/utils/orderMail'
-import { purchaseInfoExtraCostsInclude } from '@/server/utils/purchaseInfoExtraCost'
+import { purchaseInfoDetailsInclude } from '@/server/utils/purchaseInfoDetails'
 import { canMergePurchaseInfos } from '~/utils/purchaseInfoMerge'
 import {
     MAX_PENDING_ORDERS, MEETUP_PLACE_MAX_LENGTH, ORDER_ACTION_RULES, ORDER_TEXT_MAX_LENGTH, calculateOrderAmounts, cleanOrderText, formatOrderNo, getAllowedShippingMethods, getShippingMethodError,
@@ -327,10 +327,11 @@ async function confirmOrderPayment(tx: Prisma.TransactionClient, items: Prisma.O
 // 整筆賣出的 → 原紀錄改回原狀態；拆出的 → 原紀錄狀態沒變、追加金額與備註相同就併回原紀錄，否則（例如原紀錄之後也賣掉了）把拆出的那筆改回原狀態、留在可上架清單
 // 併回綁定商品的購買紀錄時，商品數量加回確認入帳時扣掉的件數，已售完的改回上架中
 async function refundOrderItems(tx: Prisma.TransactionClient, items: Prisma.OrderItemGetPayload<object>[]) {
-    const clearSelling = { sellingPrice: 0, sellingCurrency: Currency.TW, sellingExchangeRate: null, sellingDate: null, sellingChannel: null, sellingChannelNote: null }
+    //賣出資料一律清掉（含賣出備註與手續費），退回的件數不再算已賣出
+    const clearSelling = { sellingPrice: 0, sellingCurrency: Currency.TW, sellingExchangeRate: null, sellingDate: null, sellingChannel: null, sellingChannelNote: null, sellingNote: null, sellingFees: { deleteMany: {} } }
     for (const item of items) {
         if (!item.soldPurchaseInfoId || item.previousStatus === null) continue
-        const sold = await tx.purchaseInfo.findUnique({ where: { id: item.soldPurchaseInfoId }, include: purchaseInfoExtraCostsInclude })
+        const sold = await tx.purchaseInfo.findUnique({ where: { id: item.soldPurchaseInfoId }, include: purchaseInfoDetailsInclude })
         if (!sold) continue //已賣出的紀錄被站長刪掉，沒有東西可還原
         let backToListing = false
         if (sold.id === item.sourcePurchaseInfoId) {
@@ -338,7 +339,7 @@ async function refundOrderItems(tx: Prisma.TransactionClient, items: Prisma.Orde
             backToListing = true
         }
         else {
-            const source = await tx.purchaseInfo.findUnique({ where: { id: item.sourcePurchaseInfoId }, include: purchaseInfoExtraCostsInclude })
+            const source = await tx.purchaseInfo.findUnique({ where: { id: item.sourcePurchaseInfoId }, include: purchaseInfoDetailsInclude })
             //追加金額或備註在拆出後被改得不一樣時不併回（併回會刪掉拆出的那筆），改成把拆出的那筆改回原狀態
             if (source && source.status === item.previousStatus && source.modelId === sold.modelId && canMergePurchaseInfos(source, sold)) {
                 await tx.purchaseInfo.update({ where: { id: source.id }, data: { amount: { increment: sold.amount } } })

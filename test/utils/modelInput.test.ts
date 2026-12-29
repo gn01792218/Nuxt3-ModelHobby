@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { EXTRA_COST_NAME_MAX_LENGTH, MAX_EXTRA_COSTS, PURCHASE_INFO_NOTE_MAX_LENGTH, parseModelSizeInput, parseMyModelInput, parsePurchaseInfoInput } from '@/utils/modelInput'
+import { EXTRA_COST_NAME_MAX_LENGTH, MAX_EXTRA_COSTS, MAX_SELLING_FEES, PURCHASE_INFO_NOTE_MAX_LENGTH, SELLING_NOTE_MAX_LENGTH, parseModelSizeInput, parseMyModelInput, parsePurchaseInfoInput } from '@/utils/modelInput'
 import { Currency, ModelStatus, SizeUnit } from '~/types/model'
 
 const validPurchaseInfo = {
@@ -77,6 +77,16 @@ describe('modelInput', () => {
       expect(parsePurchaseInfoInput({ extraCosts: [null] }, { partial: true }).error).toBe('追加金額格式不正確')
       const tooMany = Array.from({ length: MAX_EXTRA_COSTS + 1 }, () => ({ name: 'a', price: 1, currency: 'tw' }))
       expect(parsePurchaseInfoInput({ extraCosts: tooMany }, { partial: true }).error).toBe(`追加金額最多 ${MAX_EXTRA_COSTS} 筆`)
+    })
+
+    it('賣出手續費只挑名稱與金額，賣出備註去頭尾空白並限制長度', () => {
+      expect(parsePurchaseInfoInput({ sellingFees: [{ id: 9, purchaseInfoId: 1, name: ' 成交手續費 ', price: '30', currency: 'rmb' }] }, { partial: true }).data)
+        .toEqual({ sellingFees: [{ name: '成交手續費', price: 30 }] })
+      expect(parsePurchaseInfoInput({ sellingFees: [{ name: 'a', price: -1 }] }, { partial: true }).error).toBe('請輸入正確的第 1 筆手續費的金額')
+      const tooMany = Array.from({ length: MAX_SELLING_FEES + 1 }, () => ({ name: 'a', price: 1 }))
+      expect(parsePurchaseInfoInput({ sellingFees: tooMany }, { partial: true }).error).toBe(`手續費最多 ${MAX_SELLING_FEES} 筆`)
+      expect(parsePurchaseInfoInput({ sellingNote: '  ' }, { partial: true }).data).toEqual({ sellingNote: null })
+      expect(parsePurchaseInfoInput({ sellingNote: 'a'.repeat(SELLING_NOTE_MAX_LENGTH + 1) }, { partial: true }).error).toBe(`賣出備註最多 ${SELLING_NOTE_MAX_LENGTH} 個字`)
     })
 
     it('不合法的值回傳錯誤', () => {

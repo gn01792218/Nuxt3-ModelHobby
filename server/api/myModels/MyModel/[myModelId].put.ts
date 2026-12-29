@@ -1,5 +1,5 @@
 import { prisma } from '@/server/utils/prisma'
-import { purchaseInfoExtraCostsInclude } from '@/server/utils/purchaseInfoExtraCost'
+import { purchaseInfoDetailsInclude } from '@/server/utils/purchaseInfoDetails'
 import { parsePositiveInt } from '~/utils/parsePositiveInt'
 import { parseMyModelInput } from '~/utils/modelInput'
 
@@ -9,7 +9,7 @@ export default defineEventHandler(async (event) => {
   const id = parsePositiveInt(event.context.params?.myModelId)
   if (!id) throw createError({ statusCode: 404, message: '找不到這個模型' })
   const data = requireValidInput(parseMyModelInput(await readBody(event), { partial: true }))
-  const include = { size: true, finish_infos: true, purchase_infos: { include: purchaseInfoExtraCostsInclude } } as const
+  const include = { size: true, finish_infos: true, purchase_infos: { include: purchaseInfoDetailsInclude } } as const
 
   //品牌、比例、題材沒有變動時直接更新
   if (data.brand === undefined && data.scale === undefined && data.theme === undefined) {

@@ -6,7 +6,7 @@ import useDate from "./useDate";
 
 export default () => {
   const { toTWD } = useExchange();
-  const { getModelSoldProfit, getUnitCostTWD } = useProfit();
+  const { getModelSoldProfit, getUnitCostTWD, getSellingFeeTWD } = useProfit();
   const { isThisMoth } = useDate();
 
   // 總花費：只算尚未賣出的購買紀錄（單件成本含追加金額，乘上數量），四捨五入
@@ -24,6 +24,14 @@ export default () => {
       total += toTWD(info.sellingCurrency, info.sellingPrice, info.amount, info.sellingExchangeRate)
     }))
     return total
+  }
+  // 已賣出的手續費合計（台幣、四捨五入）：手續費是整筆總額，不乘數量
+  function getTotalSellingFees(models: Model[]) {
+    let total = 0
+    models.forEach(model => getPurchaseInfosByStatus(model, ModelStatus.已賣出).forEach(info => {
+      total += getSellingFeeTWD(info)
+    }))
+    return Math.round(total)
   }
   // 已賣出毛利總和：算不出毛利的模型以 0 計
   function getTotalSoldProfit(models: Model[]) {
@@ -48,6 +56,7 @@ export default () => {
     getTotalCost,
     getMonthlyPurchaseCost,
     getSoldAmount,
+    getTotalSellingFees,
     getTotalSoldProfit,
   };
 };
