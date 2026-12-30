@@ -20,7 +20,7 @@
 - 展示頁在所有塗裝下方、「探索更多」上方放作者小卡 [components/Creator/AuthorCard.vue](../components/Creator/AuthorCard.vue)：每位有頻道的作者各一張（依塗裝順序），顯示頭像、名稱、作品數、簡介摘要（`getCreatorBioExcerpt`）、社群連結，以及該作者其他作品最新幾件（排除正在看的這件，用迷你卡片一列排滿：手機 4、平板 5、桌機 6 件；超過 4 件就顯示「看全部」）；簡介與連結跟頻道頁共用 `usePublicCreator` 的同一個 key。
 - 社群連結用 [components/CreatorLinks.vue](../components/CreatorLinks.vue)（頻道頁與作者小卡共用）。
 - 顯示「作者：A、B」用 [components/AuthorLinks.vue](../components/AuthorLinks.vue)（有頻道的名稱連到頻道頁）；頭像用 [components/CreatorAvatar.vue](../components/CreatorAvatar.vue)（沒上傳時顯示名稱第一個字），橫幅用 [components/CreatorBanner.vue](../components/CreatorBanner.vue)（16:5，沒上傳時漸層底）。
-- 作者列表 [pages/creator/index.vue](../pages/creator/index.vue)（主選單「創作者」）、頻道頁 [pages/creator/[slug].vue](../pages/creator/[slug].vue)（找不到時 SSR 回 404）；兩頁都列入 sitemap。
+- 作者列表 [pages/creator/index.vue](../pages/creator/index.vue)（主選單「創作者」）、頻道頁 [pages/creator/[slug].vue](../pages/creator/[slug].vue)（找不到時 SSR 回 404，名稱旁有分享按鈕，規則見 [seo.md](seo.md)）；兩頁都列入 sitemap。
 - 資料庫存的圖片網址是 R2 上傳端點，顯示一律經 `useCreators` 的 `creatorImageSrc` 轉成公開網址。
 
 ## 後台

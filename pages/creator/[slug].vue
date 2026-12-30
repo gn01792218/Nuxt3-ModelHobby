@@ -12,7 +12,10 @@
                     <div class="flex flex-wrap items-end gap-x-4 gap-y-2">
                         <CreatorAvatar class="-mt-10 sm:-mt-14" :creator="creator" size-class="h-20 w-20 text-3xl sm:h-28 sm:w-28 sm:text-4xl" sizes="80px sm:112px" />
                         <div class="min-w-0 pb-1">
-                            <h1 id="creator-name" class="break-words text-2xl font-black text-steel-50">{{ creator.name }}</h1>
+                            <div class="flex items-center gap-3">
+                                <h1 id="creator-name" class="min-w-0 break-words text-2xl font-black text-steel-50">{{ creator.name }}</h1>
+                                <ShareButton class="shrink-0" :name="creator.name" />
+                            </div>
                             <p class="text-sm text-steel-300">{{ works.length }} 件作品</p>
                         </div>
                     </div>
