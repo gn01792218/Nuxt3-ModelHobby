@@ -14,6 +14,8 @@ export const ORDER_ACTION_RATE_LIMIT = { limit: 20, windowMs: 60_000 }
 export const COUPON_QUOTE_RATE_LIMIT = { limit: 60, windowMs: 60_000 }
 // 輸入優惠碼：限制一段時間內能試幾個不同的代碼，避免暴力猜碼；同一個代碼重算（例如換取貨方式）不計次
 export const COUPON_CODE_RATE_LIMIT = { limit: 10, windowMs: 10 * 60_000 }
+// 瀏覽計次與加入購物車計次（合併計算，訪客不用登入，依來源 IP 計算）：手機網路、學校、公司常有很多人共用同一個對外 IP，設寬鬆一點避免漏算真實訪客，只防單一來源狂灌
+export const PAGE_VIEW_RATE_LIMIT = { limit: 300, windowMs: 60_000 }
 
 function throwTooManyRequests(event: H3Event, retryAfterMs: number): never {
     const retryAfterSeconds = Math.ceil(retryAfterMs / 1000)
@@ -44,3 +46,4 @@ export const enforceOrderCreateRateLimit = createRateLimitGuard(ORDER_CREATE_RAT
 export const enforceOrderActionRateLimit = createRateLimitGuard(ORDER_ACTION_RATE_LIMIT)
 export const enforceCouponQuoteRateLimit = createRateLimitGuard(COUPON_QUOTE_RATE_LIMIT)
 export const enforceCouponCodeRateLimit = createDistinctRateLimitGuard(COUPON_CODE_RATE_LIMIT)
+export const enforcePageViewRateLimit = createRateLimitGuard(PAGE_VIEW_RATE_LIMIT)

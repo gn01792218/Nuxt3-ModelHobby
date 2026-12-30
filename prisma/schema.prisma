@@ -350,6 +350,54 @@ model R2CleanupScan {
   scannedAt DateTime
 }
 
+// 瀏覽統計（規則見 docs/analytics.md）：計次由公開的 POST /api/analytics/view 寫入，讀取限 owner；日期一律是台灣時間的日期
+// 資料表需開啟 RLS 且不建 policy（建表 SQL：prisma/sql/page-views.sql）
+// 全站每日彙總：views 每開一個頁面算一次，visitors 同一訪客當天只算一次；永久保留
+model SiteViewDaily {
+  day      DateTime @id @db.Date
+  views    Int      @default(0)
+  visitors Int      @default(0)
+}
+
+// 頁面類型每日彙總：page 為頁面類型（utils/pageView.ts 的 PageType）或創作者頻道 creator:<id>，views 每開一個頁面算一次；永久保留
+model PageViewDaily {
+  day   DateTime @db.Date
+  page  String
+  views Int      @default(0)
+
+  @@id([day, page])
+}
+
+// 訪客來源每日彙總：source 為來源分類代碼、site:<網域> 或 utm:<標記>（utils/pageView.ts 的 classifySource），visits 每次從外部進到網站算一次；永久保留
+model SourceVisitDaily {
+  day    DateTime @db.Date
+  source String
+  visits Int      @default(0)
+
+  @@id([day, source])
+}
+
+// 單項每日彙總：kind 為 listing（商品頁瀏覽）、model（作品展示頁瀏覽）或 listing-cart（商品加入購物車），views 同一訪客當天只算一次；永久保留
+// itemId 不設外鍵：商品或模型刪除後統計數字照樣保留，後台排行查不到名稱時不顯示
+model ItemViewDaily {
+  day    DateTime @db.Date
+  kind   String
+  itemId Int
+  views  Int      @default(0)
+
+  @@id([day, kind, itemId])
+  @@index([kind, itemId])
+}
+
+// 去重用的當日紀錄：visitorHash 是「日期＋匿名訪客代碼」的雜湊（跨日無法串連），key 為 site 或 kind:id；計次時順便刪掉前一天以前的資料
+model ViewDedupe {
+  day         DateTime @db.Date
+  visitorHash String
+  key         String
+
+  @@id([day, visitorHash, key])
+}
+
 // 模型的品牌、比例、題材選項（kind 為 brand/scale/theme），後台可新增、改名、刪除、排序，讀取公開、寫入限 owner；規則見 utils/modelOption.ts
 // 模型存的是選項名稱字串，不是外鍵；系統保留選項（無比例、其他）不存在這裡
 // 資料表需開啟 RLS 且不建 policy（建表 SQL：prisma/sql/model-options.sql）

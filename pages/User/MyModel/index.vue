@@ -72,6 +72,9 @@ const {
 } = storeToRefs(useMyModelStore())
 
 const { setLoadingState } = useMyModelStore()
+//模型卡片的展示頁瀏覽次數：每次進到這頁重新抓，背景載入不擋畫面
+const { load: loadModelViewCounts } = useItemViewCounts('model')
+onMounted(() => loadModelViewCounts())
 const { uploadMultipleImagesToS3, removeImageFromS3Storage } = useS3()
 const { user } = useUser()
 const { sendToast } = useMyToast()

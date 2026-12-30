@@ -20,4 +20,7 @@
 </template>
 <script setup lang="ts">
 const { currentModel, modelId } = useMyModel()
+//基本資料的展示頁瀏覽次數：每次進到這頁重新抓
+const { load: loadModelViewCounts } = useItemViewCounts('model')
+onMounted(() => loadModelViewCounts())
 </script>

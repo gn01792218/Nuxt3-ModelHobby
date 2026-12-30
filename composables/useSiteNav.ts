@@ -36,6 +36,7 @@ const OWNER_NAV_GROUPS: SiteNavGroup[] = [
     items: [
       { label: '網站設定', to: '/User/MyModel/SiteSettings', icon: 'i-heroicons-cog-6-tooth-solid', authority: Authority.SUPER },
       { label: '頻道設定', to: '/User/MyModel/Creators', icon: 'i-heroicons-paint-brush-solid', authority: Authority.SUPER },
+      { label: '瀏覽統計', to: '/User/MyModel/Analytics', icon: 'i-heroicons-chart-bar-solid', authority: Authority.SUPER },
     ],
   },
   {

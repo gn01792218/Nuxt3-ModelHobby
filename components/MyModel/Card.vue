@@ -4,6 +4,7 @@
       <p>{{ modelData.name_zh }}</p>
       <p>{{ modelData.name_en }}</p>
       <p v-if="modelData.scale">{{ modelData.scale }}</p>
+      <ViewCountBadge kind="model" :id="modelData.id" class="text-steel-700" />
       <MyModelStatusAmounts v-if="status !== undefined" :items="getTabStatusAmounts(modelData, status)" />
       <MyModelProfitText v-if="status === ModelStatus.已賣出" :model="modelData" />
     </template>

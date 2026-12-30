@@ -42,6 +42,7 @@ const emit = defineEmits<{ navigate: [] }>()
 const tone = computed(() => getAddOnTone(props.tone))
 
 const { add, getQuantity, loaded } = useCart()
+const { trackCartAdd } = useViewTracking()
 const { sendToast } = useMyToast()
 //購物車在瀏覽器載入後才有內容，SSR 時一律當作 0
 const inCart = (listing: PublicListing) => loaded.value ? getQuantity(listing.id) : 0
@@ -60,9 +61,11 @@ function addTogether(group: AddOnGroup, listing: PublicListing) {
     if (props.mainListing && loaded.value && !getQuantity(props.mainListing.id)) {
         const main = add(props.mainListing, 1)
         if (main.full) return notifyFull()
+        trackCartAdd(props.mainListing.id)
     }
     const result = add(listing, 1)
     if (result.full) return notifyFull()
+    trackCartAdd(listing.id)
     const description = group.progress
         ? `「${getListingTitle(listing)}」活動商品達最低金額後自動以加購價計算`
         : `「${getListingTitle(listing)}」結帳時自動以加購價計算`

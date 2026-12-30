@@ -20,6 +20,9 @@
                     <InfoItem label="類型" :value="currentModel.type" />
                     <InfoItem label="比例" :value="currentModel.scale" />
                     <InfoItem label="題材" :value="currentModel.theme" />
+                    <InfoItem label="展示頁瀏覽">
+                        <ViewCountBadge kind="model" :id="currentModel.id" class="text-steel-50" />
+                    </InfoItem>
                     <InfoItem label="尺寸（長 × 寬 × 高）">
                         <span class="flex flex-wrap items-center gap-x-2">
                             {{ sizeText }}

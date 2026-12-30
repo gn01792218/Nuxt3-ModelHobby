@@ -82,6 +82,7 @@
                                             <p class="text-xs text-steel-500">
                                                 上架 {{ listing.quantity }} / 保留 {{ listing.reserved }} / 可買 {{ getListingAvailable(listing) }}
                                             </p>
+                                            <ViewCountBadge kind="listing" :id="listing.id" class="text-steel-500" />
                                         </div>
                                     </div>
                                     <div class="mt-2 flex flex-wrap gap-1">
@@ -340,7 +341,10 @@ useQuerySync({
     'listable-tab': tabQueryField(listableTabIndex, LISTABLE_TAB_STATUSES.map(status => ModelStatus[status])),
 })
 
+//商品卡片的瀏覽次數：每次進到這頁重新抓，背景載入不擋畫面
+const { load: loadListingViewCounts } = useItemViewCounts('listing')
 onMounted(async () => {
+    loadListingViewCounts()
     setLoadingState(true)
     const [adminListings] = await Promise.all([getAdminListings(), loadTemplates(true), loadShopeeSetting()])
     listings.value = adminListings ?? []

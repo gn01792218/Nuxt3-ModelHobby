@@ -4,6 +4,7 @@
 
 ## 權限與身分
 - 所有寫入 API（含 R2 上傳/刪除）第一行呼叫 `requireOwner`；開放一般會員寫入的例外只有收藏（見 [favorites.md](favorites.md)）、下單／買家訂單動作（見 [shop.md](shop.md)「購物車與訂單」）與結帳的優惠試算（見 [coupon.md](coupon.md)）：userId 一律取自登入 token、查詢都加上本人條件（別人的資料回 404）、加頻率限制。
+- 唯一開放未登入訪客寫入的是瀏覽統計的計次（`POST /api/analytics/view`、`POST /api/analytics/cart`，見 [analytics.md](analytics.md)）：只收白名單欄位、不存 IP 與 User-Agent、依 IP 限制頻率、不清公開快取；統計結果的讀取 API 限站長，瀏覽次數與轉換數字不出現在公開 API 與 SSR 輸出。
 - 模型選項（品牌／比例／題材）的清單讀取公開（只有名稱），新增、改名、刪除、排序與含使用數量的後台清單限站長；名稱在 server 端檢查長度、控制字元與格式（見 [model-options.md](model-options.md)）。
 - 站長 email 只放在 server 端的 `runtimeConfig.ownerEmail`（環境變數 `OWNER_EMAIL`），不准放進 `runtimeConfig.public`；server 判斷用 [server/utils/requireOwner.ts](../server/utils/requireOwner.ts) 的 `isOwnerRequest`/`requireOwner`。
 - 哪些頁面限站長/限會員由 [utils/restrictedRoutes.ts](../utils/restrictedRoutes.ts) 判斷，全域路由守衛與登出共用；新增限定頁面時改這裡；路徑比對一律不分大小寫（路由本身不分大小寫，分大小寫會被小寫網址繞過）。登出時公開頁面留在原頁，限定頁面一律回首頁（[composables/useAuth.ts](../composables/useAuth.ts) 的 `logout`）。未登入進限定頁面先導到登入頁並帶 `redirect`，登入後只跳回 `getSafeRedirectPath` 允許的站內路徑；Google 登入完成一律先回登入頁換到登入狀態再跳轉（[utils/safeRedirect.ts](../utils/safeRedirect.ts) 的 `getOAuthCallbackPath`），不要讓 OAuth 直接回限定頁面，否則 SSR 路由守衛會連同授權碼一起導走。忘記密碼由 [pages/forgotPassword.vue](../pages/forgotPassword.vue) 寄重設信（畫面不透露 Email 是否註冊），信中連結回 [pages/resetPassword.vue](../pages/resetPassword.vue)，只有網址帶 Supabase 的 code 且換到登入狀態才能設定新密碼（預設 PKCE，要用申請的同一個瀏覽器開啟）；這頁網址要加進 Supabase「Redirect URLs」。登入/註冊失敗的訊息一律經 [utils/authError.ts](../utils/authError.ts) 的 `getAuthErrorMessage` 轉成中文提示，不用原生 `alert`、不把 Supabase 的英文原文顯示給使用者。
@@ -55,6 +56,7 @@
 - 尚未設定完整的 Content-Security-Policy（目前只有 `frame-ancestors`、`frame-src`），需盤點 Supabase、R2、Google 登入等外部來源後再加。
 - 通知信額度可被刷爆：「下單後取消」一輪寄 4 封信，Gmail 每日寄信上限用完後，當天的訂單通知與「收款帳號變更」警示信都寄不出去；需限制每位使用者每天的通知信數量、買家取消不即時寄站長信，長期改用交易型寄信服務。
 - 公開快取仍可被會員刷掉一部分：收藏只清模型清單與該模型的快取，但幾個帳號連續按收藏仍會讓模型清單（首頁最主要的查詢）一直重建；下單成功也會清掉全部公開快取（受下單頻率與待付款上限限制）。濫用變多時對模型清單的重建加冷卻時間，或下單只清商品相關的 key。
+- 瀏覽計次可被灌水：訪客代碼由瀏覽器自己產生，腳本換代碼、換 IP 就能墊高訪客、單項瀏覽與加入購物車次數，也能在訪客來源塞入垃圾網域或標記（每天最多 `MAX_DAILY_CUSTOM_SOURCES` 種，超過併入「其他」，但這幾種仍可能是垃圾內容；後台只顯示文字、不產生連結）（頻率限制在記憶體，serverless 多實例時各自計算）；只影響站長看到的統計數字，不影響金流與資料；濫用變多時改在 Netlify 設定依 IP 的頻率限制，或改用伺服器簽發的訪客代碼。
 - 公開讀取 API 沒有頻率限制：商品明細 `GET /api/shop/listings/[id]` 不走公開快取、每次送多個查詢，未登入的腳本可以連續請求塞滿資料庫連線池；需把商品明細放進公開快取、對所有人相同的公開 GET 加 CDN 快取標頭，或在 Netlify 設定依 IP 的頻率限制。
 - 收藏者的 userId 會出現在公開模型 API 與 SSR 內容（`favorites: { select: { userId: true } }`，[server/utils/myModel.ts](../server/utils/myModel.ts)），可用同一個 id 串出某位會員收藏的所有模型；需改成公開版只回收藏數，「我是否收藏」登入後另外抓。
 - 下單沒有檢查 Email 是否已驗證（`requireUser` 只檢查有登入）：依賴 Supabase 後台開啟 Confirm email，若被關掉，任何人可用別人的 Email 註冊下單，讓本站寄信給陌生人；需在下單與優惠試算加上 `email_confirmed_at` 檢查。
