@@ -24,7 +24,10 @@
                 <div class="flex items-start justify-between gap-3">
                     <h1 class="text-xl sm:text-2xl font-black text-steel-50">{{ title }}</h1>
                     <!-- 商店頁的模型列表只在瀏覽器端載入（見 app.vue），收藏按鈕只在瀏覽器端渲染，避免 SSR 與水合結果不一致 -->
-                    <ClientOnly><FavoriteButton v-if="favoriteModel" class="shrink-0 pt-1 text-steel-100" :model="favoriteModel" /></ClientOnly>
+                    <div class="flex shrink-0 items-center gap-3 pt-1">
+                        <ShareButton :name="title" />
+                        <ClientOnly><FavoriteButton v-if="favoriteModel" class="text-steel-100" :model="favoriteModel" /></ClientOnly>
+                    </div>
                 </div>
                 <ModelTagChips :model="listing.model" />
                 <ShopPrice :price="listing.price" size="lg" />

@@ -29,6 +29,7 @@
   - 每日趨勢：近 7／30／90 天趨勢圖（[components/Analytics/TrendChart.vue](../components/Analytics/TrendChart.vue)，可展開每日數字表格），期間合計瀏覽與日均訪客附比前期增減。
   - 熱門排行：近 7／30 天或全部期間的頁面類型、商品、作品（前 10 名，商品與作品附縮圖），每項附比前期增減。
   - 訪客來源：各來源的到訪次數與比前期增減，旁邊是產生帶來源標記分享連結的小工具（[components/Analytics/ShareLinkTool.vue](../components/Analytics/ShareLinkTool.vue)，`buildTaggedShareUrl`）；LINE、Instagram 等 App 開連結常不帶來源，分享時用帶標記的連結才能正確歸類。
+  - 前台的分享按鈕（[components/ShareButton.vue](../components/ShareButton.vue)）會自動帶標記：選 LINE／Facebook／Threads 帶對應平台，系統分享面板與複製連結無法得知平台，帶 `share`（固定分類「分享按鈕」，不佔每日自訂標記名額）。
   - 商品轉換：每件商品的瀏覽 → 加入購物車 → 下單 → 成交與成交率（成交 ÷ 瀏覽），上方是全部商品的漏斗總覽；有人加入購物車卻沒人下單的商品會標出來（[components/Analytics/ConversionTable.vue](../components/Analytics/ConversionTable.vue)，手機版改成小卡條列）。
 - 比前期增減一律跟前一段同樣天數的期間比（`getPreviousRange`、`getChangePercent`），用 [components/Analytics/ChangeBadge.vue](../components/Analytics/ChangeBadge.vue) 顯示（箭頭＋百分比，前期為 0 顯示「新」，期間為全部時不顯示）。
 - 下單是期間內建立、含該商品的訂單筆數（含之後取消的）；成交是其中狀態為已確認入帳（[utils/order.ts](../utils/order.ts) 的 `PAID_ORDER_STATUSES`）的筆數；訂單依建立時間算期間，且只算開始統計之後的（期間為全部與卡片累計也一樣），跟瀏覽、加入購物車同一個基準，轉換率才不會超過 100%。

@@ -9,3 +9,4 @@
 - `robots.txt`（[server/routes/robots.txt.ts](../server/routes/robots.txt.ts)）禁止收錄會員/後台/登入頁面（`ROBOTS_DISALLOW_PATHS`），新增這類頁面時同步加進去。
 - 首頁的 WebSite 結構化資料（JSON-LD）用 [utils/seo.ts](../utils/seo.ts) 的 `buildWebSiteJsonLd` 產生，名稱用網站設定的網站名稱、簡稱自動列入別名，舊品牌的其他寫法放 `SITE_ALTERNATE_NAMES`（搜尋不分英文大小寫，只差大小寫的寫法不用另列別名）；只放在 [pages/index.vue](../pages/index.vue)，其他頁面不要重複加。
 - 每頁只放一個 `<h1>`；首頁的 `<h1>` 用 `sr-only` 隱藏（版面已有頁首站名），內容含網站名稱，不要拿掉。
+- 公開詳細頁（商品頁、展示頁）在標題旁放分享按鈕 [components/ShareButton.vue](../components/ShareButton.vue)，名稱用 `name` 傳入：支援系統分享的裝置叫出分享面板，其他裝置顯示選單（複製名稱與連結、LINE、Facebook、Threads）；分享文字是「名稱 | 網站名稱」，網址不帶查詢字串並自動加來源標記（規則見 [analytics.md](analytics.md)），平台分享網址在 [utils/share.ts](../utils/share.ts)。Facebook 不接受預填文字，名稱靠分享預覽（`og:title`）顯示，所以頁面一定要用 `usePageSeo` 設好標題。新增其他要分享的公開頁面時沿用同一個元件。

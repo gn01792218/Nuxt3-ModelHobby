@@ -14,7 +14,7 @@
 - [finish-info-description.md](finish-info-description.md)：完成資訊「描述」欄位的富文本編輯（`RichTextEditor`/`RichTextViewer`）、HTML 清洗規則與描述插圖的 R2 清檔規則（`useDescriptionImageCleanup`）。
 - [video.md](video.md)：模型/完成資訊/商品的 YouTube 影片（只存影片 ID、後台輸入元件、輪播與點擊才載入的播放器、商品影片沿用完成資訊、卡片影片標示）與站長加影片的步驟。
 - [performance.md](performance.md)：效能規則（Prisma JOIN、查詢批次送出、精簡的全站模型清單、公開資料快取與寫入後清除、長列表分批顯示）與尚未實作的優化建議（連線池模式等）。
-- [seo.md](seo.md)：SEO 規則（`usePageSeo` 標題/描述/分享預覽、canonical、詳細頁 404 狀態碼、sitemap 與 robots.txt、首頁網站名稱結構化資料與 h1）。
+- [seo.md](seo.md)：SEO 規則（`usePageSeo` 標題/描述/分享預覽、canonical、詳細頁 404 狀態碼、sitemap 與 robots.txt、首頁網站名稱結構化資料與 h1、詳細頁的分享按鈕）。
 - [r2-cleanup.md](r2-cleanup.md)：R2 廢圖清理（後台掃描未被資料庫引用的圖片、保存上次掃描結果、1 天保護期、垃圾區 30 天後才能永久刪除、新增存圖片的欄位要加進引用來源）。
 - [watermark.md](watermark.md)：圖片浮水印（後台多組樣式設定與預設規則、上傳表單逐張加浮水印並選用哪一組的共用元件、瀏覽器端合成、舊圖補加與清檔時機、取回 R2 原檔的 API）。
 - [creators.md](creators.md)：作者頻道（頻道資料與代稱、社群連結檢查、完成作品作者的判斷順序與預設頻道、卡片與展示頁的作者顯示、展示頁的作者小卡、作者列表與頻道頁、後台頻道設定、頭像與橫幅上傳、API 權限與快取）。

@@ -193,6 +193,7 @@ export const SOURCE_LABELS: Record<string, string> = {
   threads: 'Threads',
   line: 'LINE',
   youtube: 'YouTube',
+  share: '分享按鈕（系統分享或複製連結，平台不明）',
   other: '其他（當天新來源過多，未分開記錄）',
 }
 // 清單外的網站與標記（site:、utm:）每天最多分開記幾種，超過的併入 other，避免被灌入大量垃圾網域
@@ -203,7 +204,7 @@ export function isCustomSource(source: string): boolean {
 // 分享連結時可用的標記（utm_source 的值），後台複製連結用；別名一起列在這裡
 const UTM_SOURCE_ALIASES: Record<string, string> = {
   google: 'google', facebook: 'facebook', fb: 'facebook', instagram: 'instagram', ig: 'instagram',
-  threads: 'threads', line: 'line', youtube: 'youtube', yt: 'youtube', shopee: 'shopee',
+  threads: 'threads', line: 'line', youtube: 'youtube', yt: 'youtube', shopee: 'shopee', share: 'share',
 }
 export const SHARE_SOURCE_TAGS = ['line', 'facebook', 'instagram', 'threads', 'youtube', 'shopee'] as const
 

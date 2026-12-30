@@ -4,6 +4,7 @@
             <h1 class="text-center text-primary-100 font-bold text-xl">
                 {{ getModelDisplayName(currentModel) }}
             </h1>
+            <ShareButton :name="getModelDisplayName(currentModel)" />
             <FavoriteButton :model="currentModel" />
         </div>
         <AuthorLinks class="text-center text-xs text-primary-500 mb-3" :authors="authors" />
