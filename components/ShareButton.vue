@@ -1,5 +1,5 @@
 <template>
-    <!-- 支援系統分享的裝置（多為手機）直接叫出分享面板；其他裝置顯示選單：複製、LINE、Facebook、Threads -->
+    <!-- 支援系統分享的觸控裝置直接叫出分享面板；其他裝置顯示選單：複製、LINE、Facebook、Threads -->
     <button v-if="canNativeShare" type="button" :class="buttonClass" aria-label="分享" @click="nativeShare">
         <UIcon name="i-heroicons-share" class="h-6 w-6" aria-hidden="true" />
     </button>
@@ -31,18 +31,22 @@ function getShareUrl(tag: string) {
     return buildShareUrl(toAbsoluteUrl(siteUrl || window.location.origin, route.path), tag)
 }
 
-// 系統分享面板只在瀏覽器端判斷，SSR 先輸出選單版本
+// 系統分享面板只給觸控裝置（手機、平板）用：桌機的 Chrome／Edge／Safari 也支援，但系統視窗沒有 LINE、Threads 與複製，桌機一律顯示選單
+// 只在瀏覽器端判斷，SSR 先輸出選單版本
 const canNativeShare = ref(false)
-onMounted(() => { canNativeShare.value = typeof navigator.share === 'function' })
+onMounted(() => { canNativeShare.value = typeof navigator.share === 'function' && matchMedia('(pointer: coarse)').matches })
 
+const { sendToast } = useMyToast()
 async function nativeShare() {
-    const url = getShareUrl(GENERIC_SHARE_TAG)
     try {
-        await navigator.share({ title: shareText.value, text: shareText.value, url })
+        // 只傳內文與網址：標題與內文同時給時，部分 App（例如郵件）會把名稱顯示兩次
+        await navigator.share({ text: shareText.value, url: getShareUrl(GENERIC_SHARE_TAG) })
     }
     catch (error) {
-        // 使用者關掉分享面板不用提示；其他失敗改成複製
-        if ((error as DOMException)?.name !== 'AbortError') await copyText(buildShareMessage(shareText.value, url), '名稱與連結已複製，可以貼給朋友')
+        // 使用者關掉分享面板不用提示；其他失敗改用選單（分享失敗後已不在點擊當下，部分瀏覽器不允許直接複製）
+        if ((error as DOMException)?.name === 'AbortError') return
+        canNativeShare.value = false
+        sendToast({ title: '無法開啟分享面板', description: '請再按一次分享按鈕，選擇分享方式', color: 'ochre', icon: 'i-heroicons-exclamation-triangle' })
     }
 }
 
