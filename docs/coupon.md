@@ -26,7 +26,7 @@
 ## 流程
 - 結帳試算 `POST /api/shop/coupon-quote`（登入者）：依購物車與取貨方式回傳可用的券、不能用的原因（只差最低消費時另帶 `ruleText` 與差多少的 `progress`）與優惠碼錯誤；價格以資料庫為準。查不到、停用或不在期間的優惠碼一律回同一句「無效或已過期」；不宣傳（`promote` 關閉）的優惠碼不能用時也回同一句、不列出券名與原因（下單時同樣只回「已失效」），前台宣傳中的代碼才說明具體原因。
 - 建立訂單時（[server/utils/order.ts](../server/utils/order.ts) 的 `createOrder`）在同一個交易內 `applyCouponInOrder`：`lockCoupon` 鎖住券的資料列再檢查期間、次數、優惠碼或發放對象並重算折抵，同時下單也不會超過上限；不能用回 409 讓買家回結帳頁重選；成功後 `recordCouponRedemption` 寫使用紀錄並加 `usedCount`。
-- 發會員專屬券（`grantCoupon`）：從 Supabase `auth.users` 依 id 或 Email 找帳號（只在 server 端查），已發過的略過，新發的寄 `buildCouponGrantedMail`（[utils/couponMail.ts](../utils/couponMail.ts)，經 `sendUserMails` 分批寄送，最多等幾秒就回應、其餘在背景寄完，寄信失敗不影響發放）；找不到的 Email 只回給站長；已停用、已過期或已用完的券不能發放（還沒開始的可以）。
+- 發會員專屬券（`grantCoupon`）：從 Supabase `auth.users` 依 id 或 Email 找帳號（只在 server 端查，只接受 Email 已驗證的帳號），已發過的略過，新發的寄 `buildCouponGrantedMail`（[utils/couponMail.ts](../utils/couponMail.ts)，經 `sendUserMails` 分批寄送，最多等幾秒就回應、其餘在背景寄完，寄信失敗不影響發放）；找不到或未驗證的 Email 只回給站長，勾選的會員裡帳號已刪除或未驗證的人數也一併回報（`formatGrantResultMessage`）；已停用、已過期或已用完的券不能發放（還沒開始的可以）。
 
 ## 頁面與元件
 - 站長：`/User/MyModel/Coupons` 優惠券管理（後台「商店」分組），新增/編輯 [components/Coupon/EditModal.vue](../components/Coupon/EditModal.vue)、發放與使用紀錄 [DetailModal.vue](../components/Coupon/DetailModal.vue)、發放 [GrantModal.vue](../components/Coupon/GrantModal.vue)。

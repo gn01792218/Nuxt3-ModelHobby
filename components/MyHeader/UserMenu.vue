@@ -33,6 +33,11 @@ const { user } = useUser()
 const { logout } = useAuth()
 const { memberLinks, isActive, isMemberActive } = useSiteNav()
 
-const displayName = computed(() => user.value?.user_metadata?.full_name || user.value?.user_metadata?.display_name || '會員')
+const { displayName, loadProfile, resetIfUserChanged } = useMyProfile()
+//名稱優先顯示會員自己設定的暱稱，背景讀取，失敗就顯示登入帳號的名稱
+watch(() => user.value?.id, () => {
+    resetIfUserChanged()
+    if (import.meta.client) loadProfile({ silent: true })
+}, { immediate: true })
 const initial = computed(() => Array.from(displayName.value.trim())[0]?.toUpperCase() || '會')
 </script>

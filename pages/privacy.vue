@@ -4,7 +4,7 @@
         <section class="space-y-2">
             <h2 class="text-lg font-bold text-steel-100">蒐集的資料</h2>
             <ul class="list-disc space-y-1.5 pl-5">
-                <li>會員資料：註冊或 Google 登入時提供的 Email 與顯示名稱。</li>
+                <li>會員資料：註冊或 Google 登入時提供的 Email 與顯示名稱、註冊與最後登入時間，以及您在「會員資料」自行填寫的暱稱與簡介（簡介只有您與賣家看得到）。</li>
                 <li>訂單資料：收件人姓名、電話、Email、超商門市、面交區域/時段、匯款帳號末五碼與匯款時間。</li>
             </ul>
         </section>

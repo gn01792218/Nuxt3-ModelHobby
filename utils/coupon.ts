@@ -1,7 +1,7 @@
 import { ModelStatus, ModelType } from "~/types/model"
 import {
     CouponDiscountType, CouponDistribution,
-    type CouponInput, type CouponLimits, type CouponRule, type CouponScope, type CouponSpendProgress, type CouponSummary,
+    type CouponGrantResult, type CouponInput, type CouponLimits, type CouponRule, type CouponScope, type CouponSpendProgress, type CouponSummary,
 } from "~/types/coupon"
 import type { InputResult } from "./modelInput"
 import { LISTABLE_STATUSES, isListingPurchasable } from "./shopListing"
@@ -15,6 +15,14 @@ export const COUPON_AMOUNT_MAX = 100_000
 export const COUPON_LIMIT_MAX = 100_000
 export const COUPON_SCOPE_MAX_ITEMS = 200
 export const COUPON_GRANT_EMAILS_MAX = 50
+
+// 發券完成的提示：發了幾位、幾位先前已發過、幾位因帳號已刪除或 Email 未驗證沒發（找不到的 Email 另外列在表單上）
+export function formatGrantResultMessage(result: Pick<CouponGrantResult, 'granted' | 'skipped' | 'unavailableUsers'>): string {
+    const parts = [`已發放給 ${result.granted} 位會員`]
+    if (result.skipped) parts.push(`${result.skipped} 位先前已發放`)
+    if (result.unavailableUsers) parts.push(`${result.unavailableUsers} 位因帳號已刪除或 Email 未驗證而略過`)
+    return parts.join('，')
+}
 // 優惠碼：6～20 碼大寫英數字與連字號；至少 6 碼，搭配頻率限制避免被暴力猜中
 export const COUPON_CODE_PATTERN = /^[A-Z0-9-]{6,20}$/
 

@@ -8,6 +8,7 @@ import { CouponDistribution, type AdminCoupon, type AdminCouponDetail, type Coup
 import { COUPON_GRANT_EMAILS_MAX, getCouponLimitError, toCouponSummary } from '~/utils/coupon'
 import { buildCouponGrantedMail } from '~/utils/couponMail'
 import { parsePositiveInt } from '~/utils/parsePositiveInt'
+import { isUuid } from '~/utils/uuid'
 
 // 站長管理優惠券用（呼叫端第一行要先 requireOwner）：清單、發放與使用紀錄、發券、可勾選的買家
 // 會員 Email 只在這裡查詢與回傳給站長，不進公開 API
@@ -62,22 +63,20 @@ export async function getCouponBuyers(): Promise<CouponBuyer[]> {
 
 type AuthUserRow = { id: string, email: string | null }
 
-// 依 id 或 Email 找登入帳號（Supabase auth.users，只在 server 端查）
+// 依 id 或 Email 找可以發券的登入帳號（Supabase auth.users，只在 server 端查）：只取 Email 已驗證、沒被刪除的帳號，避免通知信寄到不屬於本人的信箱
 async function findAuthUsers(userIds: string[], emails: string[]): Promise<AuthUserRow[]> {
     const [byId, byEmail] = await Promise.all([
         userIds.length
-            ? prisma.$queryRaw<AuthUserRow[]>`SELECT "id"::text AS "id", "email" FROM auth.users WHERE "id" = ANY(${userIds}::uuid[])`
+            ? prisma.$queryRaw<AuthUserRow[]>`SELECT "id"::text AS "id", "email" FROM auth.users WHERE "id" = ANY(${userIds}::uuid[]) AND "email_confirmed_at" IS NOT NULL AND "deleted_at" IS NULL`
             : Promise.resolve([]),
         emails.length
-            ? prisma.$queryRaw<AuthUserRow[]>`SELECT "id"::text AS "id", "email" FROM auth.users WHERE lower("email") = ANY(${emails}::text[])`
+            ? prisma.$queryRaw<AuthUserRow[]>`SELECT "id"::text AS "id", "email" FROM auth.users WHERE lower("email") = ANY(${emails}::text[]) AND "email_confirmed_at" IS NOT NULL AND "deleted_at" IS NULL`
             : Promise.resolve([]),
     ])
     const users = new Map<string, AuthUserRow>()
     for (const user of [...byId, ...byEmail]) users.set(user.id, user)
     return [...users.values()]
 }
-
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 // 已停用、已過期或已用完的券不能發放，避免寄出「可以使用」的通知信後會員卻用不了；還沒開始的可以先發（信裡會寫期間）
 function requireGrantable(coupon: Coupon) {
@@ -91,7 +90,7 @@ export async function grantCoupon(couponId: number, rawUserIds: unknown, emails:
     if (!coupon) throw createError({ statusCode: 404, message: '找不到這張優惠券，可能已被刪除' })
     if (coupon.distribution !== CouponDistribution.會員專屬) throw createError({ statusCode: 409, message: '只有「指定會員專屬」的優惠券可以發給會員' })
     requireGrantable(coupon)
-    const userIds = Array.isArray(rawUserIds) ? rawUserIds.filter((id): id is string => typeof id === 'string' && UUID_PATTERN.test(id)) : []
+    const userIds = Array.isArray(rawUserIds) ? rawUserIds.filter(isUuid) : []
     if (Array.isArray(rawUserIds) && userIds.length !== rawUserIds.length) throw createError({ statusCode: 400, message: '會員資料不正確，請重新整理後再試' })
     if (!userIds.length && !emails.length) throw createError({ statusCode: 400, message: '請選擇會員或輸入 Email' })
     if (userIds.length > COUPON_GRANT_EMAILS_MAX) throw createError({ statusCode: 400, message: `一次最多勾選 ${COUPON_GRANT_EMAILS_MAX} 位會員` })
@@ -99,6 +98,9 @@ export async function grantCoupon(couponId: number, rawUserIds: unknown, emails:
     const users = (await findAuthUsers(userIds, emails)).filter((user): user is { id: string, email: string } => !!user.email)
     const foundEmails = new Set(users.map(user => user.email.toLowerCase()))
     const notFoundEmails = emails.filter(email => !foundEmails.has(email))
+    //勾選的會員裡帳號已刪除或 Email 未驗證的人數，回報給站長
+    const foundIds = new Set(users.map(user => user.id))
+    const unavailableUsers = userIds.filter(id => !foundIds.has(id)).length
     //鎖住券再確認仍是會員專屬並寫入，跟改發放方式、刪除同一把鎖；只寄信給這次真的新增的會員
     const newUsers = await prisma.$transaction(async (tx) => {
         await lockCoupon(tx, couponId)
@@ -120,5 +122,5 @@ export async function grantCoupon(couponId: number, rawUserIds: unknown, emails:
     const mail = buildCouponGrantedMail(summary, { myCouponsUrl: `${siteUrl}/User/Coupons`, shopUrl: `${siteUrl}/shop`, brand: await getMailBrand() })
     await sendUserMails(newUsers.map(user => user.email), mail)
 
-    return { granted: newUsers.length, skipped: users.length - newUsers.length, notFoundEmails, detail: await loadCouponDetail(couponId) }
+    return { granted: newUsers.length, skipped: users.length - newUsers.length, notFoundEmails, unavailableUsers, detail: await loadCouponDetail(couponId) }
 }

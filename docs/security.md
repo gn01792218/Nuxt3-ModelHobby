@@ -3,7 +3,7 @@
 - 資安是開發流程的最高指導原則（見 [CLAUDE.md](../CLAUDE.md)「最高指導原則：資安優先」），本文件記錄具體規則；開發中發現的新風險一律加進「待處理風險」，處理完就從清單刪除並把作法寫進對應規則章節。
 
 ## 權限與身分
-- 所有寫入 API（含 R2 上傳/刪除）第一行呼叫 `requireOwner`；開放一般會員寫入的例外只有收藏（見 [favorites.md](favorites.md)）、下單／買家訂單動作（見 [shop.md](shop.md)「購物車與訂單」）與結帳的優惠試算（見 [coupon.md](coupon.md)）：userId 一律取自登入 token、查詢都加上本人條件（別人的資料回 404）、加頻率限制。
+- 所有寫入 API（含 R2 上傳/刪除）第一行呼叫 `requireOwner`；開放一般會員寫入的例外只有收藏（見 [favorites.md](favorites.md)）、下單／買家訂單動作（見 [shop.md](shop.md)「購物車與訂單」）、結帳的優惠試算（見 [coupon.md](coupon.md)）與修改自己的暱稱／簡介（見 [members.md](members.md)）：userId 一律取自登入 token、查詢都加上本人條件（別人的資料回 404）、加頻率限制。
 - 唯一開放未登入訪客寫入的是瀏覽統計的計次（`POST /api/analytics/view`、`POST /api/analytics/cart`，見 [analytics.md](analytics.md)）：只收白名單欄位、不存 IP 與 User-Agent、依 IP 限制頻率、不清公開快取；統計結果的讀取 API 限站長，瀏覽次數與轉換數字不出現在公開 API 與 SSR 輸出。
 - 模型選項（品牌／比例／題材）的清單讀取公開（只有名稱），新增、改名、刪除、排序與含使用數量的後台清單限站長；名稱在 server 端檢查長度、控制字元與格式（見 [model-options.md](model-options.md)）。
 - 站長 email 只放在 server 端的 `runtimeConfig.ownerEmail`（環境變數 `OWNER_EMAIL`），不准放進 `runtimeConfig.public`；server 判斷用 [server/utils/requireOwner.ts](../server/utils/requireOwner.ts) 的 `isOwnerRequest`/`requireOwner`。
@@ -20,7 +20,8 @@
 - 收款帳號是被盜帳號後最可能被改的欄位：使用中帳號的匯款欄位有變更（含新增並啟用、切換、停用收款）時一律寄通知信到 `OWNER_EMAIL`（只寫帳號末四碼，不寫完整帳號），讓站長能馬上發現；銀行名稱由 server 依代碼從清單帶入，不信任前端傳的名稱。寄給買家的「收款帳號已更新」通知只寄到待匯款訂單的下單者 Email，信中提醒以訂單頁顯示的帳號為準。
 - 站長的訂單通知信設 Reply-To 為買家（下單帳號的 Email），站長從自己的信箱回覆時買家會看到站長 Email，這是站長主動聯絡時的取捨；買家的信一律不設 Reply-To，站長 Email 不會出現在任何寄給買家的信裡。
 - 通知信用 Gmail SMTP 寄出，帳號與應用程式密碼只放 server 端 `runtimeConfig`（環境變數 `GMAIL_USER`、`GMAIL_APP_PASSWORD`）；買家通知只寄到下單時登入 token 的 Email，信件只用純文字、主旨去除換行，避免標頭注入。
-- 優惠券：公開宣傳 API 只回給買家看的欄位與公開優惠碼（不含站長名稱、使用次數、會員專屬券與發放對象）；會員專屬券的發放名單、使用紀錄與「下過單的會員」清單含 Email，只在限站長的 API 回傳；依 Email 找帳號只在 server 端查 Supabase `auth.users`，找不到的 Email 只回給站長。折抵金額與能不能用一律由 server 重算，下單時鎖住券的資料列檢查次數，優惠碼類型要帶相符的代碼、會員專屬要有發給本人，不能只帶 id 使用別人的券（見 [coupon.md](coupon.md)）。
+- 優惠券：公開宣傳 API 只回給買家看的欄位與公開優惠碼（不含站長名稱、使用次數、會員專屬券與發放對象）；會員專屬券的發放名單、使用紀錄與「下過單的會員」清單含 Email，只在限站長的 API 回傳；依 Email 找帳號只在 server 端查 Supabase `auth.users`，只發給 Email 已驗證的帳號（避免通知信寄到不屬於本人的信箱），找不到或未驗證的 Email 只回給站長。折抵金額與能不能用一律由 server 重算，下單時鎖住券的資料列檢查次數，優惠碼類型要帶相符的代碼、會員專屬要有發給本人，不能只帶 id 使用別人的券（見 [coupon.md](coupon.md)）。
+- 會員管理：會員清單與單一會員詳細資料（Email、登入時間、簡介、訂單、收藏）只在限站長的 `/api/admin/members` 回傳、不快取；`auth.users` 只在 server 端查且只取需要的欄位，`raw_user_meta_data` 只取出名稱、不整包回傳。會員簡介只給本人與站長看；暱稱屬於公開資訊，公開 API 只回暱稱，不回 Email 與登入帳號名稱；暱稱擋看不見的格式字元、冒充本站人員的保留字與網站名稱（見 [members.md](members.md)）。
 - 加購活動：公開 API 只回買家看的欄位，只帶上架中的商品 id（已下架、刪除的不公開），不含站長名稱與使用次數；訂單明細的活動 id 快照不回給買家。加購價一律由 server 依資料庫重算，前端只送商品 id 與數量，不能自己宣稱用加購價（見 [add-on.md](add-on.md)）。
 - 第三方平台的範本或匯出檔（例如蝦皮批次上架範本，含賣場 ID）不放 R2（公開 bucket）、不 commit 進 repo；需要保存時存資料庫、讀寫限 owner、回應帶 `Cache-Control: no-store`（見 [shop.md](shop.md)）；匯出內容只用售價與公開圖片網址，不帶進價、購買商家。
 - 資料庫 `public` schema 的資料表一律開啟 RLS 且不建 policy：資料只經 server API 以 Prisma（資料表擁有者連線，不受 RLS 影響）存取，前端不直接用 Supabase client 查表，避免 anon key 透過 Supabase REST 繞過 `requireOwner`。新增資料表時在建表 SQL 加 `ENABLE ROW LEVEL SECURITY`，或執行 [prisma/sql/enable-rls-all-tables.sql](../prisma/sql/enable-rls-all-tables.sql)。
@@ -45,7 +46,7 @@
 - 註冊頁用前端蜂蜜罐（隱藏欄位＋太快送出）擋簡單機器人，判斷在 [utils/botTrap.ts](../utils/botTrap.ts)；疑似機器人時假裝註冊成功、不送出。
 - 一般會員能觸發的寫入只清相關的公開快取（收藏只清模型清單與該模型，[utils/publicCachePolicy.ts](../utils/publicCachePolicy.ts) 的 `getPublicCacheKeysToClear`），避免會員連續操作就讓全站快取失效。
 - 限量優惠券在確認入帳前取消（含逾期）會退回使用次數（見 [coupon.md](coupon.md)），避免被多個帳號「下單後取消」耗光；不公開的優惠碼建議至少 8 碼隨機，降低被多帳號猜中的機會。
-- 一般會員寫入依登入帳號限制頻率（[server/utils/memberRateLimit.ts](../server/utils/memberRateLimit.ts)：收藏/取消收藏合併計次、建立訂單、買家訂單動作、優惠試算各自計次，輸入優惠碼另外限制能試幾個不同代碼（[utils/rateLimit.ts](../utils/rateLimit.ts) 的 `createDistinctRateLimiter`，同一個代碼重算不計次），防暴力猜碼；查不到的優惠碼與不宣傳的優惠碼不能用時一律回同一句，不透露代碼是否存在），超過回 429；另外每位買家尚未確認付款（`HOLDING_ORDER_STATUSES`：待付款與待確認入帳，回報匯款只是買家自述，站長確認入帳前都算）的訂單同時最多 `MAX_PENDING_ORDERS` 筆、商品合計最多 `MAX_HELD_ITEM_QUANTITY` 件，其中待付款的賣貨便最多 `MAX_PENDING_MYSHIP_ORDERS` 筆（下單時依使用者取 advisory lock，平行送出也不會超過；被擋時訊息說明原因與解除方式），待付款訂單一律有期限會自動取消（匯款看付款期限、賣貨便看開賣場期限），避免惡意鎖住庫存；計數存在伺服器記憶體（[utils/rateLimit.ts](../utils/rateLimit.ts)），serverless 多實例時各自計算，屬於基本防護。新增其他一般會員可寫入的 API 時比照加上頻率限制。
+- 一般會員寫入依登入帳號限制頻率（[server/utils/memberRateLimit.ts](../server/utils/memberRateLimit.ts)：收藏/取消收藏合併計次、建立訂單、買家訂單動作、優惠試算、修改暱稱與簡介各自計次，輸入優惠碼另外限制能試幾個不同代碼（[utils/rateLimit.ts](../utils/rateLimit.ts) 的 `createDistinctRateLimiter`，同一個代碼重算不計次），防暴力猜碼；查不到的優惠碼與不宣傳的優惠碼不能用時一律回同一句，不透露代碼是否存在），超過回 429；另外每位買家尚未確認付款（`HOLDING_ORDER_STATUSES`：待付款與待確認入帳，回報匯款只是買家自述，站長確認入帳前都算）的訂單同時最多 `MAX_PENDING_ORDERS` 筆、商品合計最多 `MAX_HELD_ITEM_QUANTITY` 件，其中待付款的賣貨便最多 `MAX_PENDING_MYSHIP_ORDERS` 筆（下單時依使用者取 advisory lock，平行送出也不會超過；被擋時訊息說明原因與解除方式），待付款訂單一律有期限會自動取消（匯款看付款期限、賣貨便看開賣場期限），避免惡意鎖住庫存；計數存在伺服器記憶體（[utils/rateLimit.ts](../utils/rateLimit.ts)），serverless 多實例時各自計算，屬於基本防護。新增其他一般會員可寫入的 API 時比照加上頻率限制。
 
 ## 待處理風險
 - 依賴套件弱點：`yarn audit` 正式依賴有嚴重/高風險弱點，執行期相關的是 `h3`（request smuggling，需 ≥1.15.5）、`sharp`/libvips（處理上傳圖片）、`@aws-sdk/client-s3` 內的 `fast-xml-parser`、`nuxt-swiper` 內的 `swiper`（prototype pollution）。需升級 `nuxt`、`@nuxt/image`、`@aws-sdk/client-s3`、`sharp`、`nuxt-swiper` 並做回歸測試。`exceljs`（蝦皮匯出）依賴的 `archiver`/`glob`/`uuid` 有中度弱點，但只在站長瀏覽器讀寫使用者自選的範本，不經伺服器、不碰檔案系統，風險低；有修正版時再升級。

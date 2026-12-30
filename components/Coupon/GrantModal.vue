@@ -30,7 +30,7 @@
             </FormSection>
             <FormSection title="輸入 Email" :columns="1">
                 <UTextarea v-model="form.emails" :rows="3" autoresize placeholder="多個 Email 用逗號、空白或換行分隔" aria-label="會員 Email" />
-                <p class="text-xs text-steel-600 dark:text-steel-300">Email 要是本站已註冊的帳號，找不到的會列出來，不會發放。</p>
+                <p class="text-xs text-steel-600 dark:text-steel-300">Email 要是本站已註冊、已驗證 Email 的帳號，找不到或未驗證的會列出來，不會發放。</p>
             </FormSection>
         </div>
     </FormModal>
@@ -39,7 +39,7 @@
 <script setup lang="ts">
 import useCouponAPI from '~/composables/api/useCouponAPI'
 import type { AdminCoupon, AdminCouponDetail, CouponBuyer, CouponGrantResult } from '~/types/coupon'
-import { COUPON_GRANT_EMAILS_MAX, parseGrantEmails } from '~/utils/coupon'
+import { COUPON_GRANT_EMAILS_MAX, formatGrantResultMessage, parseGrantEmails } from '~/utils/coupon'
 import { QUERY_TEXT_MAX_LENGTH } from '~/utils/queryState'
 
 // 發會員專屬券：買家清單與 Email 都只給站長看
@@ -87,13 +87,12 @@ async function save() {
     const result = await grantCoupon(props.coupon.id, form.value.userIds, form.value.emails)
     if (!result) return
     emit('granted', result)
-    const skipped = result.skipped ? `，${result.skipped} 位先前已發放` : ''
-    sendToast({ title: `已發放給 ${result.granted} 位會員${skipped}`, color: 'green', icon: 'i-heroicons-information-circle' })
+    sendToast({ title: formatGrantResultMessage(result), color: result.unavailableUsers ? 'ochre' : 'green', icon: 'i-heroicons-information-circle' })
     if (result.notFoundEmails.length) {
         //找不到的 Email 留在欄位裡讓站長修正
         form.value = { userIds: [], emails: result.notFoundEmails.join('\n') }
         markClean()
-        formError.value = `找不到這些 Email 的帳號，沒有發放：${result.notFoundEmails.join('、')}`
+        formError.value = `找不到這些 Email 的帳號或 Email 尚未驗證，沒有發放：${result.notFoundEmails.join('、')}`
         return
     }
     isOpen.value = false

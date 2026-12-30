@@ -24,6 +24,7 @@ const CART_NAV: SiteNavItem = { label: '購物車', to: '/shop/cart', icon: 'i-h
 
 // 頭像選單裡的會員頁面（只有登入後才會出現頭像選單）
 const MEMBER_LINKS: SiteNavItem[] = [
+  { label: '會員資料', to: '/User/Profile', icon: 'i-heroicons-user-circle-solid', authority: Authority.MEMBER },
   { label: '我的收藏', to: '/User/WishList', icon: 'i-heroicons-heart-solid', authority: Authority.MEMBER },
   { label: '我的訂單', to: '/User/Orders', icon: 'i-heroicons-receipt-percent-solid', authority: Authority.MEMBER },
   { label: '我的優惠券', to: '/User/Coupons', icon: 'i-heroicons-ticket-solid', authority: Authority.MEMBER },
@@ -54,6 +55,12 @@ const OWNER_NAV_GROUPS: SiteNavGroup[] = [
       { label: '優惠券管理', to: '/User/MyModel/Coupons', icon: 'i-heroicons-ticket-solid', authority: Authority.SUPER },
       { label: '加購活動', to: '/User/MyModel/AddOns', icon: 'i-heroicons-gift-solid', authority: Authority.SUPER },
       { label: '浮水印設定', to: '/User/MyModel/Watermark', icon: 'i-heroicons-sparkles-solid', authority: Authority.SUPER },
+    ],
+  },
+  {
+    label: '會員',
+    items: [
+      { label: '會員管理', to: '/User/MyModel/Members', icon: 'i-heroicons-users-solid', authority: Authority.SUPER },
     ],
   },
   {

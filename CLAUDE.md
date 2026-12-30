@@ -67,7 +67,7 @@ Nuxt 3 模型收藏/購入管理系統。資料庫用 Prisma，認證/儲存用 
 - 資料庫走 Supabase 交易模式連線（`pgbouncer=true`），每次 Prisma 查詢都要多等好幾趟網路往返；同一支 API 有多個彼此不相依的讀取查詢時，用 `prisma.$transaction([...])` 批次送出，不要分好幾輪查；範例：[server/api/shop/listings/[id].get.ts](server/api/shop/listings/[id].get.ts)。
 - 對所有訪客相同的公開讀取 API 要快取時用 [server/utils/publicCache.ts](server/utils/publicCache.ts) 的 `getCachedPublicData`，只放已過濾的公開資料；寫入 API 成功後會自動清掉公開快取（路徑規則在 [utils/publicCachePolicy.ts](utils/publicCachePolicy.ts)），新增會影響公開資料的寫入 API 時確認路徑有被涵蓋。
 - server API 要回給使用者看的中文錯誤訊息，`createError` 用 `message` 帶，不要放 `statusMessage`（h3 會濾掉非 ASCII 字元）。
-- server API 解析路由參數或 query 的 id 時用 [utils/parsePositiveInt.ts](utils/parsePositiveInt.ts) 的 `parsePositiveInt`，不合法就回 400/404，不要直接 `Number()` 丟給 Prisma（NaN 會變 500）；更新/刪除單筆資料要處理「不存在」回 404，不要讓 Prisma 的 P2025 變成 500。
+- server API 解析路由參數或 query 的 id 時用 [utils/parsePositiveInt.ts](utils/parsePositiveInt.ts) 的 `parsePositiveInt`，不合法就回 400/404，不要直接 `Number()` 丟給 Prisma（NaN 會變 500）；會員 id 等 UUID 先用 [utils/uuid.ts](utils/uuid.ts) 的 `isUuid` 檢查；更新/刪除單筆資料要處理「不存在」回 404，不要讓 Prisma 的 P2025 變成 500。
 
 ## 測試
 測試放在 `test/`，目錄結構鏡射 `composables/`/`utils/`（例如 `composables/useExchange.ts` → `test/composables/useExchange.test.ts`、`utils/favorite.ts` → `test/utils/favorite.test.ts`）。用 `npm run test` (vitest) 執行。新增/修改 composable 或 util 的計算邏輯時，應同步補上或更新對應測試；若邏輯依賴 `useUser`/Pinia store 等 Nuxt runtime，先拆成不依賴 runtime 的純函式放 `utils/` 再測，不要直接測需要 Nuxt context 的 composable。

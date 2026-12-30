@@ -414,10 +414,15 @@ model ModelOption {
 }
 
 // 定義 Profiles 表
+// 會員自己設定的暱稱與簡介（userId 對應 Supabase auth.users，沒設定過就沒有這筆）；規則見 docs/members.md
+// 讀寫只經 server API：本人改自己的、站長在會員管理看；資料表開啟 RLS 且不建 policy（建表 SQL：prisma/sql/member-profile.sql）
 model Profile {
-  id     String @id @default(uuid()) @map("id") @db.Uuid
-  name   String
-  userId String @unique @default(uuid()) @db.Uuid
+  id        String   @id @default(uuid()) @map("id") @db.Uuid
+  name      String // 暱稱，空字串代表沒設定（顯示登入帳號的名稱）
+  bio       String   @default("") // 簡介（純文字），只給本人與站長看
+  userId    String   @unique @default(uuid()) @db.Uuid
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 }
 
 // 優惠券：distribution 為 code（公開優惠碼，結帳輸入）、member（指定會員專屬，CouponGrant）、auto（自動套用活動）；規則與計算見 utils/coupon.ts

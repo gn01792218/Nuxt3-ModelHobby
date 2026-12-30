@@ -99,7 +99,8 @@ export declare interface CouponBuyer {
 export declare interface CouponGrantResult {
     granted: number
     skipped: number //已經發過的
-    notFoundEmails: string[]
+    notFoundEmails: string[] //找不到帳號或 Email 尚未驗證，沒有發放
+    unavailableUsers: number //勾選的會員裡帳號已刪除或 Email 尚未驗證、沒有發放的人數
     detail: AdminCouponDetail
 }
 

@@ -16,6 +16,8 @@ export const COUPON_QUOTE_RATE_LIMIT = { limit: 60, windowMs: 60_000 }
 export const COUPON_CODE_RATE_LIMIT = { limit: 10, windowMs: 10 * 60_000 }
 // 瀏覽計次與加入購物車計次（合併計算，訪客不用登入，依來源 IP 計算）：手機網路、學校、公司常有很多人共用同一個對外 IP，設寬鬆一點避免漏算真實訪客，只防單一來源狂灌
 export const PAGE_VIEW_RATE_LIMIT = { limit: 300, windowMs: 60_000 }
+// 修改自己的暱稱與簡介：正常人改幾次就好，防腳本狂打
+export const PROFILE_UPDATE_RATE_LIMIT = { limit: 10, windowMs: 10 * 60_000 }
 
 function throwTooManyRequests(event: H3Event, retryAfterMs: number): never {
     const retryAfterSeconds = Math.ceil(retryAfterMs / 1000)
@@ -47,3 +49,4 @@ export const enforceOrderActionRateLimit = createRateLimitGuard(ORDER_ACTION_RAT
 export const enforceCouponQuoteRateLimit = createRateLimitGuard(COUPON_QUOTE_RATE_LIMIT)
 export const enforceCouponCodeRateLimit = createDistinctRateLimitGuard(COUPON_CODE_RATE_LIMIT)
 export const enforcePageViewRateLimit = createRateLimitGuard(PAGE_VIEW_RATE_LIMIT)
+export const enforceProfileUpdateRateLimit = createRateLimitGuard(PROFILE_UPDATE_RATE_LIMIT)

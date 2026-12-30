@@ -3,6 +3,7 @@ import { CouponDiscountType, CouponDistribution, type CouponRule } from '~/types
 import { ModelStatus } from '~/types/model'
 import { ListingStatus } from '~/types/shop'
 import {
+    formatGrantResultMessage,
   COUPON_GRANT_EMAILS_MAX, EMPTY_COUPON_SCOPE, allocateDiscount, buildSpendProgress, calculateCouponDiscount, getCouponSpendProgress, sortBySpendShortfall, describeCouponConditions, describeCouponRule,
   formatNtd, formatPercentOff, formatPeriodText, fromCouponPeriod, getAdminCouponStatus, getCouponLimitError, getPurchasableCouponLines, toCouponPeriod, getCouponLineShares, getDiscountedUnitPrice, isLineInCouponScope, normalizeCouponCode,
   parseCouponInput, parseGrantEmails, type CouponLine, type CouponListingRow,
@@ -258,4 +259,11 @@ describe('湊單進度', () => {
     const sorted = sortBySpendShortfall([{ title: 'A', progress: progress(500) }, { title: 'B' }, { title: 'C', progress: progress(100) }])
     expect(sorted.map(item => item.title)).toEqual(['C', 'A'])
   })
+})
+
+describe('發券結果提示', () => {
+    it('只列出有發生的情況', () => {
+        expect(formatGrantResultMessage({ granted: 3, skipped: 0, unavailableUsers: 0 })).toBe('已發放給 3 位會員')
+        expect(formatGrantResultMessage({ granted: 1, skipped: 2, unavailableUsers: 1 })).toBe('已發放給 1 位會員，2 位先前已發放，1 位因帳號已刪除或 Email 未驗證而略過')
+    })
 })
