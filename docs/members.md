@@ -3,8 +3,8 @@
 ## 會員資料（會員自己改）
 - 頁面 [pages/User/Profile.vue](../pages/User/Profile.vue)（頭像選單「會員資料」，限登入）：暱稱與簡介，存在 `Profile` 資料表（建表 SQL：[prisma/sql/member-profile.sql](../prisma/sql/member-profile.sql)），沒設定過的會員沒有這筆資料。
 - 讀寫 API `GET`／`PUT /api/me/profile`：userId 只取自登入 token、只能改自己的、寫入有頻率限制（`PROFILE_UPDATE_RATE_LIMIT`）；不在公開快取的路徑底下，寫入不清快取。
-- 欄位規則在 [utils/member.ts](../utils/member.ts) 的 `parseMemberProfileInput`，前後端共用：暱稱最多 `MEMBER_NICKNAME_MAX_LENGTH` 字、不能換行；簡介是純文字，最多 `MEMBER_BIO_MAX_LENGTH` 字、可以換行；都可以留白；控制字元與零寬、雙向覆寫等看不見的格式字元一律拒絕。
-- 暱稱不能含有 `MEMBER_RESERVED_NICKNAME_WORDS`（「站長」「官方」「客服」「賣家」等）或網站名稱、簡稱（`getReservedNicknameError`；全形半形、大小寫、空白與標點都忽略後比對，網站名稱不到 2 個字不比對）；server 讀網站設定、前端讀 `useSiteSettings` 傳入。
+- 欄位規則在 [utils/member.ts](../utils/member.ts) 的 `parseMemberProfileInput`，前後端共用：暱稱最多 `MEMBER_NICKNAME_MAX_LENGTH` 字、不能換行；簡介是純文字，最多 `MEMBER_BIO_MAX_LENGTH` 字、可以換行；都可以留白；控制字元與零寬、雙向覆寫等看不見的格式字元一律拒絕（ZWJ 只在組合 emoji 中間放行），簡介裡的 Tab 轉成空白。
+- 暱稱不能含有 `MEMBER_RESERVED_NICKNAME_WORDS`（「站長」「官方」「客服」「賣家」等）或網站名稱、簡稱（`getReservedNicknameError`；全形半形、大小寫、空白與標點都忽略，外觀像英文的西里爾／希臘字母換成英文後比對；繁簡不會自動轉換，保留字要兩種寫法都列；網站名稱不到 3 個字不比對）；server 讀網站設定、前端讀 `useSiteSettings` 傳入。暱稱沒改時不重新檢查，站長改了網站名稱後會員仍能只改簡介。
 - 可見範圍：暱稱屬於公開資訊，目前顯示在頁首頭像選單與後台會員管理；之後要公開顯示（例如留言）時，公開 API 只回暱稱。簡介只給本人與站長看。
 - 會員資料頁有未儲存的修改時，換頁會先確認（[composables/useUnsavedChanges.ts](../composables/useUnsavedChanges.ts)）。
 
@@ -20,6 +20,6 @@
   - 成交訂單數與金額只算 `PAID_ORDER_STATUSES`（站長確認入帳後的狀態），金額是訂單 `total`（買家實付）。
   - 最近下單不分訂單狀態。
   - 專屬券是拿到的會員專屬券張數；用券次數包含優惠碼與自動套用等所有券，不算確認入帳前取消而退回的紀錄。
-- 詳細彈窗 [components/Member/DetailModal.vue](../components/Member/DetailModal.vue)：單筆訂單連到訂單管理的「全部」分頁並以訂單編號搜尋；「在訂單管理查看」帶 `?member=會員 id`，訂單管理只列這位會員的訂單並顯示可清除的篩選標籤（網址值不是 UUID 就忽略）。
+- 詳細彈窗 [components/Member/DetailModal.vue](../components/Member/DetailModal.vue)：訂單與收藏用 `useIncrementalList` 每批 10 筆分批顯示；單筆訂單連到訂單管理的「全部」分頁並以訂單編號搜尋；「在訂單管理查看」帶 `?member=會員 id`，訂單管理只列這位會員的訂單並顯示可清除的篩選標籤（網址值不是 UUID 就忽略）。
 - 發券：勾選會員（或在詳細彈窗按「發優惠券」）後用 [components/Member/GrantCouponModal.vue](../components/Member/GrantCouponModal.vue) 選一張可發放的會員專屬券，沿用優惠券的發券 API 與通知信（規則見 [coupon.md](coupon.md)），一次最多 `COUPON_GRANT_EMAILS_MAX` 位。
 - 發券會寄通知信、發了收不回，所以只能勾選畫面上看得到的會員（「勾選畫面上的 N 位」只勾已顯示的，換搜尋關鍵字或分頁會清掉勾選）；Email 未驗證的帳號（`auth.users.email_confirmed_at` 為空）標示「Email 未驗證」，不能勾選也不能發券，發券 API 在 server 端也只接受已驗證的帳號，略過的人數會回報在發券完成的提示（`formatGrantResultMessage`）。

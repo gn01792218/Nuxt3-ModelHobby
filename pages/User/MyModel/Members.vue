@@ -77,10 +77,11 @@ import { QUERY_TEXT_MAX_LENGTH, readQueryOption, readQueryText, tabQueryField } 
 const { getAdminMembers } = useMemberAPI()
 const members = ref<AdminMember[] | null>(null)
 const loadFailed = ref(false)
+//重新整理（例如發券後更新統計）失敗時保留目前的清單，不要讓分頁、搜尋與捲動位置跟著消失；錯誤通知由 fetchApiBase 處理
 async function load() {
     const result = await getAdminMembers()
-    loadFailed.value = !result
-    members.value = result
+    if (result) members.value = result
+    else if (!members.value) loadFailed.value = true
 }
 onMounted(load)
 

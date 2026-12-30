@@ -22,13 +22,14 @@
                     </div>
                     <p v-if="!detail.orders.length" class="text-sm text-steel-600 dark:text-steel-300">還沒有下過單</p>
                     <ul v-else class="divide-y divide-steel-200 text-sm dark:divide-steel-800">
-                        <li v-for="order in detail.orders" :key="order.orderNo" class="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
+                        <li v-for="order in shownOrders" :key="order.orderNo" class="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
                             <NuxtLink :to="orderLink(order.orderNo)" class="font-mono text-main-700 underline underline-offset-2 dark:text-main-300">{{ order.orderNo }}</NuxtLink>
                             <ShopOrderStatusBadge :status="order.status" />
                             <span class="text-steel-600 dark:text-steel-300">{{ formatOrderTime(order.createdAt) }}</span>
                             <span class="ml-auto font-bold tabular-nums">{{ formatNtd(order.total) }}</span>
                         </li>
                     </ul>
+                    <LoadMoreTrigger :has-more="hasMoreOrders" label="顯示更多訂單" @load="loadMoreOrders" />
                 </section>
 
                 <section>
@@ -62,10 +63,11 @@
                     <h3 class="mb-2 font-bold">收藏的作品（{{ detail.favorites.length }}）</h3>
                     <p v-if="!detail.favorites.length" class="text-sm text-steel-600 dark:text-steel-300">還沒有收藏作品</p>
                     <ul v-else class="grid grid-cols-3 gap-2 sm:grid-cols-5">
-                        <li v-for="model in detail.favorites" :key="model.id">
+                        <li v-for="model in shownFavorites" :key="model.id">
                             <MyModelMiniCard :model="(model as unknown as Model)" sizes="(min-width: 640px) 120px 30vw" />
                         </li>
                     </ul>
+                    <LoadMoreTrigger :has-more="hasMoreFavorites" label="顯示更多收藏" @load="loadMoreFavorites" />
                 </section>
             </template>
             <template #footer>
@@ -91,6 +93,21 @@ const isOpen = defineModel<boolean>({ default: false })
 const { getAdminMemberDetail } = useMemberAPI()
 const detail = ref<AdminMemberDetail | null>(null)
 const loadFailed = ref(false)
+
+//訂單與收藏可能很多，分批顯示；換會員時回到第一批
+const memberOrders = computed(() => detail.value?.orders ?? [])
+const memberFavorites = computed(() => detail.value?.favorites ?? [])
+const memberKey = computed(() => detail.value?.userId)
+const { visibleItems: shownOrders, hasMore: hasMoreOrders, loadMore: loadMoreOrders } = useIncrementalList(memberOrders, {
+    stateKey: 'member-detail-orders-count',
+    pageSize: 10,
+    resetOn: [memberKey],
+})
+const { visibleItems: shownFavorites, hasMore: hasMoreFavorites, loadMore: loadMoreFavorites } = useIncrementalList(memberFavorites, {
+    stateKey: 'member-detail-favorites-count',
+    pageSize: 10,
+    resetOn: [memberKey],
+})
 
 const title = computed(() => props.member ? getMemberDisplayName(props.member.nickname, props.member.accountName, '（未設定名稱）') : '會員')
 const infoItems = computed(() => {

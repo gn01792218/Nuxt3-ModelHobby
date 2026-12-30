@@ -59,7 +59,7 @@ useQuerySync({
     q: { state: keyword, defaultValue: '', fromQuery: raw => readQueryText(raw), toQuery: value => value.trim() || undefined },
     member: { state: memberId, defaultValue: '', fromQuery: (raw) => { const value = readQueryText(raw); return isUuid(value) ? value : undefined }, toQuery: value => value || undefined },
 })
-//篩選標籤顯示的 Email：取這位會員最近一筆訂單的下單帳號 Email
+//篩選標籤顯示的 Email：訂單 API 依下單時間新到舊排序，第一筆符合的就是這位會員最近一筆訂單的下單帳號 Email
 const memberEmail = computed(() => (orders.value ?? []).find(order => order.userId === memberId.value)?.receiverEmail ?? '')
 
 const filtered = computed(() => {

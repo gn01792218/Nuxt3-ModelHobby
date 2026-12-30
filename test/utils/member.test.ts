@@ -46,9 +46,10 @@ describe('parseMemberProfileInput', () => {
   })
 
   it('should reject newlines or control characters in nickname', () => {
-    expect(parseMemberProfileInput({ name: '小\n明' }).error).toBe('暱稱含有不允許的字元')
-    expect(parseMemberProfileInput({ name: 'a\u0007' }).error).toBe('暱稱含有不允許的字元')
-    expect(parseMemberProfileInput({ name: 'a', bio: 'x\ty' }).error).toBe('簡介含有不允許的字元')
+    expect(parseMemberProfileInput({ name: '小\n明' }).error).toBe('暱稱不能換行或含有控制字元')
+    expect(parseMemberProfileInput({ name: 'a\u0007' }).error).toBe('暱稱不能換行或含有控制字元')
+    expect(parseMemberProfileInput({ name: 'a', bio: 'x\u0007y' }).error).toBe('簡介含有不允許的控制字元')
+    expect(parseMemberProfileInput({ name: 'a', bio: 'x\ty' }).data?.bio).toBe('x y')
   })
 
   it('should limit length by characters', () => {
@@ -58,9 +59,12 @@ describe('parseMemberProfileInput', () => {
   })
 
   it('should reject invisible format characters', () => {
-    expect(parseMemberProfileInput({ name: '\u202E長站' }).error).toBe('暱稱含有不允許的字元')
-    expect(parseMemberProfileInput({ name: '站長\u200B' }).error).toBe('暱稱含有不允許的字元')
-    expect(parseMemberProfileInput({ bio: 'a\uFEFFb' }).error).toBe('簡介含有不允許的字元')
+    expect(parseMemberProfileInput({ name: '\u202E長站' }).error).toBe('暱稱含有看不見的特殊字元（例如零寬空白），請刪除後重新輸入')
+    expect(parseMemberProfileInput({ name: '站長\u200B' }).error).toBe('暱稱含有看不見的特殊字元（例如零寬空白），請刪除後重新輸入')
+    expect(parseMemberProfileInput({ name: '站\u200D長' }).error).toBe('暱稱含有看不見的特殊字元（例如零寬空白），請刪除後重新輸入')
+    expect(parseMemberProfileInput({ name: '塗裝人🏳️\u200D🌈' }).data?.name).toBe('塗裝人🏳️\u200D🌈')
+    expect(parseMemberProfileInput({ name: '👨\u200D👩\u200D👧' }).error).toBeUndefined()
+    expect(parseMemberProfileInput({ bio: 'a\uFEFFb' }).error).toBe('簡介含有看不見的特殊字元（例如零寬空白），請刪除後重新輸入')
   })
 
   it('should reject reserved words and site names in nickname', () => {
@@ -68,6 +72,15 @@ describe('parseMemberProfileInput', () => {
     expect(parseMemberProfileInput({ name: 'ＡＤ-Min' }).error).toBe('暱稱不能包含「admin」等容易被誤認為本站人員的字詞')
     expect(parseMemberProfileInput({ name: '模時間 小幫手' }, ['Hobby 模時間 Time', '模時間']).error).toBe('暱稱不能包含網站名稱')
     expect(parseMemberProfileInput({ name: '模型阿宅' }, ['Hobby 模時間 Time', '模']).data?.name).toBe('模型阿宅')
+    expect(parseMemberProfileInput({ name: '模型新手' }, ['模型']).data?.name).toBe('模型新手')
+    expect(parseMemberProfileInput({ name: '站长小明' }).error).toBe('暱稱不能包含「站长」等容易被誤認為本站人員的字詞')
+    expect(parseMemberProfileInput({ name: '官方卖家' }).error).toBe('暱稱不能包含「官方」等容易被誤認為本站人員的字詞')
+    expect(parseMemberProfileInput({ name: '\u0430dmin' }).error).toBe('暱稱不能包含「admin」等容易被誤認為本站人員的字詞')
+  })
+
+  it('should not recheck an unchanged nickname', () => {
+    expect(parseMemberProfileInput({ name: '模時間迷', bio: '新簡介' }, ['模時間'], '模時間迷').data).toEqual({ name: '模時間迷', bio: '新簡介' })
+    expect(parseMemberProfileInput({ name: '模時間粉' }, ['模時間'], '模時間迷').error).toBe('暱稱不能包含網站名稱')
     expect(parseMemberProfileInput({ name: '', bio: '我是站長的朋友' }).error).toBeUndefined()
   })
 

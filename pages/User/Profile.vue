@@ -52,7 +52,7 @@ import { MEMBER_BIO_MAX_LENGTH, MEMBER_NICKNAME_MAX_LENGTH, parseMemberProfileIn
 
 // 會員資料（限登入）：自己的暱稱與簡介；暱稱顯示在頁首，簡介只給本人與站長看
 const { user } = useUser()
-const { accountName, loadProfile, setProfile } = useMyProfile()
+const { profile, accountName, loadProfile, setProfile } = useMyProfile()
 const { updateMyProfile } = useMemberAPI()
 const { siteSettings } = useSiteSettings()
 const { sendToast } = useMyToast()
@@ -101,7 +101,7 @@ onBeforeUnmount(() => {
 
 async function save() {
     //送出前先在前端檢查，規則跟 server 相同
-    const input = parseMemberProfileInput(form.value, [siteSettings.value.siteName, siteSettings.value.shortName])
+    const input = parseMemberProfileInput(form.value, [siteSettings.value.siteName, siteSettings.value.shortName], profile.value?.name ?? '')
     formError.value = input.error ?? ''
     if (input.error !== undefined) return
     const result = await updateMyProfile(input.data)

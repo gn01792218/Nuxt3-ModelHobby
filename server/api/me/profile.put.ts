@@ -9,10 +9,13 @@ export default defineEventHandler(async (event): Promise<MemberProfileInput> => 
     const user = await requireUser(event)
     setNoStore(event)
     enforceProfileUpdateRateLimit(event, user.id)
-    //暱稱不能冒用網站名稱；讀不到網站設定時只檢查固定的保留字
-    const settings = await getPublicSiteSettings().catch(() => null)
+    //暱稱不能冒用網站名稱（讀不到網站設定時只檢查固定的保留字）；暱稱沒改時不重新檢查
+    const [settings, current] = await Promise.all([
+        getPublicSiteSettings().catch(() => null),
+        prisma.profile.findUnique({ where: { userId: user.id }, select: { name: true } }),
+    ])
     const siteNames = settings ? [settings.siteName, settings.shortName] : []
-    const input = requireValidInput(parseMemberProfileInput(await readBody(event).catch(() => null), siteNames))
+    const input = requireValidInput(parseMemberProfileInput(await readBody(event).catch(() => null), siteNames, current?.name ?? ''))
     const select = { name: true, bio: true } as const
     try {
         return await prisma.profile.upsert({ where: { userId: user.id }, create: { userId: user.id, ...input }, update: input, select })
