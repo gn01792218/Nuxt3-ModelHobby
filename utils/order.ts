@@ -14,6 +14,8 @@ export const MAX_ITEM_QUANTITY = 99
 export const HOLDING_ORDER_STATUSES = [OrderStatus.待付款, OrderStatus.待確認入帳]
 // 站長已確認入帳的訂單狀態（瀏覽統計的「成交」）；取消、退款與尚未確認付款的不算
 export const PAID_ORDER_STATUSES = [OrderStatus.待出貨, OrderStatus.已出貨, OrderStatus.已到店, OrderStatus.待面交, OrderStatus.已完成]
+// 已付款、等站長出貨或面交的訂單狀態（休假設定提醒休假前要處理的訂單）
+export const AWAITING_DELIVERY_ORDER_STATUSES = [OrderStatus.待出貨, OrderStatus.待面交]
 // 每位買家同時最多幾筆、合計幾件尚未確認付款的訂單，避免惡意下單鎖住庫存；其中賣貨便待付款訂單另外限制筆數（提供賣場連結後不會逾期自動取消）
 export const MAX_PENDING_ORDERS = 3
 export const MAX_HELD_ITEM_QUANTITY = 5

@@ -1,6 +1,7 @@
 <template>
     <main>
         <SectionTitle title="模型出清" icon="i-heroicons-shopping-bag" />
+        <ShopVacationNotice v-if="listVacation" class="mb-4" :active="listVacation" hint="商品仍可瀏覽，也可在商品頁加入購物車，恢復營業後即可結帳" />
         <CouponPromotionList class="mb-4" />
         <ShopAddOnZone class="mb-4" :listings="listings" />
         <ShowcasePanel>
@@ -56,6 +57,9 @@ usePageSeo(() => ({
 const { useListings } = useShopAPI()
 const { data, pending } = await useListings()
 const listings = computed(() => data.value ?? [])
+// 休假橫幅：全站休假，或列表上的商品全都是休假中的賣家（只有部分賣家休假時由商品卡片各自標示）
+const { getListingsVacation } = useShopVacation()
+const listVacation = computed(() => getListingsVacation(listings.value))
 
 // 篩選沿用 useModelFilter：先篩出符合條件的模型，再保留對應模型的商品
 const listingModels = computed(() => listings.value.map(listing => listing.model as Model))

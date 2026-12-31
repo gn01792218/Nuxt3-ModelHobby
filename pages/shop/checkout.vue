@@ -14,6 +14,10 @@
             <p class="mb-4">{{ allUnavailable ? '購物車裡的商品目前都無法購買，看看其他商品吧。' : '購物車裡沒有可購買的商品。' }}</p>
             <UButton to="/shop" color="primary" label="去逛逛商品" />
         </div>
+        <div v-else-if="vacationText" class="py-16 text-center text-steel-300">
+            <p class="mb-4">{{ vacationText }}。</p>
+            <UButton to="/shop/cart" color="primary" label="回購物車" />
+        </div>
         <div v-else-if="!allowedMethods.length" class="py-16 text-center text-steel-300">
             <p class="mb-4">{{ MEETUP_PAUSED_MESSAGE }}。</p>
             <UButton to="/shop/cart" color="primary" label="回購物車" />
@@ -142,6 +146,7 @@ import type { CheckoutRequest } from "~/types/order"
 import type { PublicListing } from "~/types/shop"
 import { COUPON_REFUND_NOTICE } from "~/utils/coupon"
 import { getShippingFee } from "~/utils/shippingFee"
+import { getVacationBlockMessage, type ShopVacation } from "~/utils/shopVacation"
 import {
     CVS_STORE_NAME_MAX_LENGTH, MEETUP_NOTE_MAX_LENGTH, ORDER_NOTE_MAX_LENGTH, RECEIVER_NAME_MAX_LENGTH,
     MEETUP_PAUSED_MESSAGE, calculateOrderAmounts, getAllowedShippingMethods, getHeldQuantityLimitMessage, getMyshipPendingLimitMessage, getPendingLimitMessage, getShippingMethodLabel, isCvsShipping, isMyshipShipping, isStorePickupShipping, parseCheckoutInput,
@@ -151,12 +156,13 @@ import {
 const { loaded, removeMany } = useCart()
 const { getCheckoutStatus, createOrder } = useOrderAPI()
 const { fetchApiBase } = useApiBase()
-const { getShippingFeeTable, getAddOnOffers } = useShopAPI()
+const { getShippingFeeTable, getAddOnOffers, getSiteVacation } = useShopAPI()
 const router = useRouter()
 
 const listings = ref<PublicListing[]>([])
 const addOnOffers = ref<AddOnOffer[]>([])
 const feeTable = ref<ShippingFeeTable | null>(null)
+const siteVacation = ref<ShopVacation | null>(null)
 const checkoutStatus = ref<Awaited<ReturnType<typeof getCheckoutStatus>>>(null)
 const dataLoaded = ref(false)
 const loadFailed = ref(false)
@@ -165,13 +171,15 @@ const ready = computed(() => loaded.value && dataLoaded.value)
 async function loadData() {
     dataLoaded.value = false
     loadFailed.value = false
-    const [result, status, fees, offers] = await Promise.all([fetchApiBase(`/api/shop/listings`, 'get'), getCheckoutStatus(), getShippingFeeTable(), getAddOnOffers()])
+    const [result, status, fees, offers, vacation] = await Promise.all([fetchApiBase(`/api/shop/listings`, 'get'), getCheckoutStatus(), getShippingFeeTable(), getAddOnOffers(), getSiteVacation()])
     //加購活動載入失敗也不顯示表單：照原價送出會跟 server 算的金額不同；結帳狀態失敗時不能誤報成「賣家尚未設定收款帳號」，一樣顯示重新載入
     loadFailed.value = !result || !fees || !offers || !status
     listings.value = (result ?? []) as PublicListing[]
     addOnOffers.value = offers ?? []
     checkoutStatus.value = status
     feeTable.value = fees
+    //全站休假設定載入失敗時當作沒休假，送出時 server 會以最新設定再檢查
+    siteVacation.value = vacation?.site ?? null
     dataLoaded.value = true
 }
 onMounted(loadData)
@@ -179,6 +187,8 @@ onMounted(loadData)
 //買不到或數量不足的商品從購物車移除或調降並提示是哪一件，結帳頁只結可買的部分（送出失敗重抓資料後也會再核對一次）
 const { reconciled, notices: adjustedNotices, allUnavailable, checking } = useCartReconcile(listings, computed(() => ready.value && !loadFailed.value))
 const lines = computed(() => reconciled.value.lines)
+//商店或賣家休假中不能結帳，改顯示原因與回購物車
+const vacationText = computed(() => getVacationBlockMessage(siteVacation.value, lines.value.map(line => line.listing), getListingTitle))
 const { pricing, pricingOf, titleOf, itemsTotal } = useAddOnPricing(lines, addOnOffers)
 //最後加購區：加入後購物車、金額與優惠券試算跟著更新
 const { groups: addOnGroups } = useCartAddOnGroups(pricing, addOnOffers, listings)

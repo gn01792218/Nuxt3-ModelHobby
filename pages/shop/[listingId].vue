@@ -55,6 +55,8 @@
                     <p class="text-xs text-steel-300">此商品僅限面交，賣家目前暫停面交，恢復後即可購買。</p>
                 </div>
                 <template v-else>
+                    <!-- 休假中仍可加入購物車與聯絡賣家，恢復營業後才能結帳 -->
+                    <ShopVacationNotice v-if="vacation" :active="vacation" hint="可先加入購物車，恢復營業後即可結帳" />
                     <ShopAddToCartButton :listing="listing" :add-on-groups="addOnGroups" />
                     <ShopContactBuyButton v-if="listing.hasContactInfo" :listing="listing" />
                     <!-- 加購活動只在瀏覽器端載入，加購區與加購價提示 SSR 都不輸出 -->
@@ -158,6 +160,9 @@ const meetupPaused = computed(() => !!listing.value?.meetupOnly && !allowedMetho
 //面交暫停時下單須知仍列面交相關條目，讓買家知道恢復後的交易方式
 const noticeMethods = computed(() => meetupPaused.value ? [ShippingMethod.面交] : allowedMethods.value)
 const available = computed(() => listing.value ? getListingAvailable(listing.value) : 0)
+// 商店或賣家休假中：購買區上方說明，加入購物車照常
+const { getListingVacation } = useShopVacation()
+const vacation = computed(() => getListingVacation(listing.value))
 // 收藏商品＝收藏對應的模型：商品 API 的 model 不帶收藏，改用 store 全部模型中同 id 的模型（toggleFavorite 也是更新 store）
 const { allModelList } = storeToRefs(useMyModelStore())
 const favoriteModel = computed(() => allModelList.value.find(model => model.id === listing.value?.modelId))

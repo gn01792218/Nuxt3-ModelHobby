@@ -11,6 +11,13 @@
                         <template #group-label="{ item }">
                             <span class="text-xs font-bold text-steel-600 dark:text-steel-300">{{ item.label }}</span>
                         </template>
+                        <template #vacation="{ item }">
+                            <UIcon :name="item.icon" class="h-5 w-5 shrink-0 self-start text-steel-500 dark:text-steel-400" />
+                            <span class="min-w-0 flex-1 text-left">
+                                <span class="block">{{ item.label }}</span>
+                                <span v-for="note in vacationNotes" :key="note.text" class="block text-xs text-ochre-700 dark:text-ochre-300">{{ note.text }}</span>
+                            </span>
+                        </template>
                         <template #shipping="{ item }">
                             <UIcon :name="item.icon" class="h-5 w-5 shrink-0 self-start text-steel-500 dark:text-steel-400" />
                             <span class="min-w-0 flex-1 text-left">
@@ -21,6 +28,7 @@
                     </UDropdown>
                 </template>
             </SectionTitle>
+            <ShopVacationAdminAlert class="mb-3" />
             <p class="mb-3 text-sm text-steel-300">狀態為未組裝、已組裝、完成品的購買紀錄可以上架，一筆購買紀錄只能有一個商品。</p>
             <!-- 可上架的購買紀錄來自站長完整版模型清單，載入前顯示骨架，避免數量先少後多 -->
             <OwnerDataGate>
@@ -358,6 +366,8 @@ const showTemplateList = ref(false)
 const showConditionText = ref(false)
 const showContactInfo = ref(false)
 const showPaymentInfo = ref(false)
+//休假模式：選單標出休假中或已排定的商店；設定由頁面上方的 ShopVacationAdminAlert 讀取，彈窗也在那裡
+const { notes: vacationNotes, showModal: showVacationModal } = useAdminVacation()
 function groupLabel(label: string) {
     return { label, slot: 'group-label', disabled: true, class: 'cursor-default opacity-100' }
 }
@@ -370,6 +380,7 @@ const shopSettingItems = computed(() => [
     ],
     [
         groupLabel('交易'),
+        { label: '休假模式', icon: 'i-heroicons-moon', slot: 'vacation', click: () => { showVacationModal.value = true } },
         { label: '取貨與運費', icon: 'i-heroicons-truck', slot: 'shipping', click: openShippingFee },
         { label: '收款帳號', icon: 'i-heroicons-building-library', click: () => { showPaymentInfo.value = true } },
         { label: '聯絡資訊', icon: 'i-heroicons-chat-bubble-left-right', click: () => { showContactInfo.value = true } },

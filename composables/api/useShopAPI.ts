@@ -4,9 +4,10 @@ import { pickFreshCache } from "~/utils/freshCache";
 import type { CartListingStatus } from "~/utils/cart";
 import type { ShippingFeeTable } from "~/data/shop";
 import type { AddOnOffer } from "~/types/addOn";
+import type { AdminVacationSetting, ShopVacation } from "~/utils/shopVacation";
 
 //公開商品列表（/api/shop/listings）的各個 key，「更多商品」可沿用其中任一份
-const LISTINGS_KEYS = ['shop-listings', 'sale-listings', 'shop-related-listings'] as const
+export const LISTINGS_KEYS = ['shop-listings', 'sale-listings', 'shop-related-listings'] as const
 const RELATED_LISTINGS_MAX_AGE = 5 * 60 * 1000
 
 export default () => {
@@ -124,6 +125,26 @@ export default () => {
     return condition as ListingConditionText | null
   }
 
+  //公開：全站休假設定（商店頁、商品頁、商品卡片、購物車都會用），同 key 共用進行中的請求、抓過就沿用；失敗時不跳通知（當作沒休假，下單時 server 會再檢查）
+  function useSiteVacation() {
+    return useFetchApi<{ site: ShopVacation | null }>(`/api/shop/vacation`, "get", undefined, {
+      key: 'shop-site-vacation',
+      silentError: true,
+      dedupe: 'defer',
+      getCachedData: (key: string, nuxtApp: any) => nuxtApp.payload.data[key] ?? nuxtApp.static.data[key],
+    })
+  }
+  //結帳頁用：每次載入都重抓最新設定；失敗不跳通知（當作沒休假，送出時 server 會再檢查）
+  async function getSiteVacation() {
+    return await fetchApiBase(`/api/shop/vacation`, "get", undefined, undefined, { silentError: true }) as { site: ShopVacation | null } | null
+  }
+  //owner：休假設定（全站與自己帳號的商店）與待處理訂單數；失敗不跳通知（頁面上方提示是背景載入，彈窗自己顯示載入失敗）
+  async function getAdminVacation() {
+    return await fetchApiBase(`/api/shop/admin/vacation`, "get", undefined, undefined, { silentError: true }) as AdminVacationSetting | null
+  }
+  async function updateVacation(target: 'site' | 'mine', vacation: ShopVacation) {
+    return await fetchApiBase(`/api/shop/admin/vacation`, "put", { target, vacation }) as ShopVacation | null
+  }
   //賣家聯絡資訊：讀取需登入（點擊時才抓，不走 SSR），儲存限 owner
   async function getContactInfo() {
     const info = await fetchApiBase(`/api/shop/contact-info`, "get")
@@ -220,6 +241,10 @@ export default () => {
     deleteShopeeExportTemplate,
     getShopeeExportSetting,
     updateShopeeExportSetting,
+    useSiteVacation,
+    getSiteVacation,
+    getAdminVacation,
+    updateVacation,
     getContactInfo,
     updateContactInfo,
     getConditionTexts,

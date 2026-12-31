@@ -2,6 +2,7 @@
     <main>
         <SectionTitle title="訂單管理" icon="i-heroicons-clipboard-document-list" />
         <p class="mb-3 text-sm text-steel-300">買家匯款後到這裡確認入帳，確認後商品對應的購買紀錄會改成已賣出；收款帳號在賣場管理的「賣場設定」設定。</p>
+        <ShopVacationAdminAlert class="mb-3" />
         <UInput v-model="keyword" class="mb-3 max-w-sm" icon="i-heroicons-magnifying-glass" placeholder="搜尋訂單編號、收件人、手機" :maxlength="QUERY_TEXT_MAX_LENGTH" />
         <!-- 從會員管理點進來時只列這位會員的訂單，可隨時清除 -->
         <div v-if="memberId" class="mb-3 flex flex-wrap items-center gap-2 text-sm">

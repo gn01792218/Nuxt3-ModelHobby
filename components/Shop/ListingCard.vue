@@ -6,7 +6,8 @@
                 <div class="relative aspect-[4/3] w-full overflow-hidden bg-olive-950">
                     <ModelCoverImage :model="listing.model" :src="getListingImages(listing)[0]" :finish-fallback="false" :alt="title" sizes="50vw sm:33vw lg:300px" />
                     <div class="absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-olive-950/95 to-transparent" />
-                    <div v-if="listing.meetupOnly || badge.isMain || badge.minAddOnPrice !== null" class="absolute top-2 left-2 flex flex-col items-start gap-1">
+                    <div v-if="vacation || listing.meetupOnly || badge.isMain || badge.minAddOnPrice !== null" class="absolute top-2 left-2 flex flex-col items-start gap-1">
+                        <span v-if="vacation" class="rounded-sm bg-ochre-300/95 px-2 py-0.5 text-xs font-bold text-earth-950">{{ vacation.kind === VacationKind.Site ? '商店休假中' : '賣家休假中' }}</span>
                         <span v-if="listing.meetupOnly" class="rounded-sm px-2 py-0.5 text-xs font-bold" :class="meetupEnabled ? 'bg-earth-600/90 text-earth-50' : 'bg-steel-700/90 text-steel-50'">{{ meetupEnabled ? '僅限面交' : '僅限面交・面交暫停中' }}</span>
                         <!-- 加購標籤：活動只在瀏覽器端載入，SSR 不輸出 -->
                         <span v-if="badge.isMain" class="rounded-sm bg-acent-700/95 px-2 py-0.5 text-xs font-bold text-acent-50">有加購優惠</span>
@@ -36,6 +37,7 @@
 
 <script setup lang="ts">
 import type { PublicListing } from "~/types/shop"
+import { VacationKind } from "~/utils/shopVacation"
 
 const props = defineProps<{
     listing: PublicListing
@@ -46,6 +48,9 @@ const available = computed(() => getListingAvailable(props.listing))
 //面交暫停時僅限面交的商品買不到，卡片上直接標出，不用點進商品頁才發現
 const { meetupEnabled } = useEnabledShippingMethods()
 const { badge } = useListingAddOnBadge(toRef(props, 'listing'))
-//卡片上直接加入購物車：已售完、面交暫停中（僅限面交）的商品不顯示按鈕
-const canAddToCart = computed(() => available.value > 0 && !(props.listing.meetupOnly && !meetupEnabled.value))
+//商店或賣家休假中：卡片標示，不用點進商品頁才發現（商品頁仍可加入購物車，恢復營業後才能結帳）
+const { getListingVacation } = useShopVacation()
+const vacation = computed(() => getListingVacation(props.listing))
+//卡片上直接加入購物車：已售完、面交暫停中（僅限面交）、休假中的商品不顯示按鈕
+const canAddToCart = computed(() => available.value > 0 && !(props.listing.meetupOnly && !meetupEnabled.value) && !vacation.value)
 </script>

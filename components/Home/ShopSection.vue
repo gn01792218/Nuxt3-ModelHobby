@@ -1,5 +1,6 @@
 <template>
     <section v-if="latestListings.length">
+        <ShopVacationNotice v-if="listVacation" class="mb-2" :active="listVacation" hint="商品仍可瀏覽，也可在商品頁加入購物車，恢復營業後即可結帳" />
         <GlowBorder class="rounded-xl">
             <div class="flex items-stretch overflow-hidden rounded-[10px] bg-main-950/70 backdrop-blur-sm">
                 <NuxtLink to="/shop" class="flex shrink-0 flex-col items-center justify-center gap-0.5 bg-acent-600 px-3 text-white transition-colors hover:bg-acent-500">
@@ -37,6 +38,9 @@ const SECONDS_PER_ITEM = 4
 const { useListings } = useShopAPI()
 const { data } = await useListings()
 const latestListings = computed(() => sortListings(data.value ?? [], ListingSort.最新上架))
+// 休假中：跑馬燈上方說明，買家一進首頁就知道暫停接單（判斷與商店列表的橫幅相同）
+const { getListingsVacation } = useShopVacation()
+const listVacation = computed(() => getListingsVacation(latestListings.value))
 const marqueeListings = computed(() => {
     const listings = latestListings.value
     if (!listings.length) return []

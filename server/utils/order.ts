@@ -9,6 +9,8 @@ import { sendOrderMails } from '@/server/utils/orderMail'
 import { findActivePaymentInfo, lockPaymentAccountsShared } from '@/server/utils/paymentAccount'
 import { applyCouponInOrder, couponListingSelect, recordCouponRedemption, releaseCouponRedemption } from '@/server/utils/coupon'
 import { loadShippingFeeTable } from '@/server/utils/shippingFee'
+import { findSellerVacation, loadVacations } from '@/server/utils/shopVacation'
+import { SITE_VACATION_SCOPE, getActiveVacation, getVacationOrderError } from '~/utils/shopVacation'
 import { getEnabledShippingMethods } from '~/utils/shippingFee'
 import { loadAddOnOffers, lockUsedAddOnPromotions } from '@/server/utils/addOn'
 import { calculateAddOnPricing } from '~/utils/addOn'
@@ -225,7 +227,7 @@ export async function createOrder(user: { id: string, email?: string | null }, i
         const listings = await tx.listing.findMany({
             where: { id: { in: input.items.map(item => item.listingId) } },
             include: {
-                model: { select: { name_zh: true, display_name: true, main_img: true, ...couponListingSelect.model.select } },
+                model: { select: { name_zh: true, display_name: true, main_img: true, userId: true, ...couponListingSelect.model.select } },
                 purchaseInfo: { select: { id: true, status: true, amount: true, finishInfo: { select: { id: true, gallery: true } } } },
             },
         })
@@ -239,6 +241,12 @@ export async function createOrder(user: { id: string, email?: string | null }, i
             return { listing, quantity: item.quantity, unitPrice: listing.price, meetupOnly: listing.meetupOnly }
         })
         const now = new Date()
+        //商店休假（全站或該商品的賣家）時不接受新訂單，以最新設定為準
+        const vacations = await loadVacations(tx)
+        for (const { listing } of baseLines) {
+            const active = getActiveVacation(vacations.get(SITE_VACATION_SCOPE), findSellerVacation(vacations, listing.model.userId), now)
+            if (active) throw createError({ statusCode: 409, message: getVacationOrderError(active, getListingTitle(listing as never)) })
+        }
         const addOnPricing = calculateAddOnPricing(
             baseLines.map(({ listing, quantity }) => ({ listingId: listing.id, price: listing.price, quantity })),
             await loadAddOnOffers(tx, now),

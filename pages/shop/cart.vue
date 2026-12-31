@@ -6,6 +6,7 @@
         <SectionTitle title="購物車" icon="i-heroicons-shopping-cart" />
         <ShopCartAdjustedNotice v-if="!checking" v-model="adjustedNotices" class="mt-4" />
         <ShopCartAdjustedNotice v-model="addOnLostNotices" class="mt-4" />
+        <ShopVacationNotice v-if="activeSiteVacation && lines.length" class="mt-4" :active="activeSiteVacation" hint="購物車會保留，恢復營業後即可結帳" />
         <CouponPromotionList v-if="lines.length" class="mt-4" title="結帳可用的優惠" />
         <!-- 購物車存在瀏覽器，讀回並核對最新商品資料前顯示載入中 -->
         <div v-if="!ready || checking" class="py-16 text-center text-steel-300">載入中…</div>
@@ -28,6 +29,7 @@
                                 <p class="text-sm text-steel-200">NT$ {{ line.listing.price.toLocaleString('en-US') }}</p>
                                 <ShopAddOnLineNote :quantity="line.quantity" :add-on-quantity="pricingOf(line.listing.id).addOnQuantity" :add-on-discount="pricingOf(line.listing.id).addOnDiscount" :add-on-title="titleOf(line.listing.id)" />
                                 <p v-if="line.listing.meetupOnly" class="text-xs" :class="meetupEnabled ? 'text-earth-200' : 'font-bold text-acent-300'">僅限面交（{{ SHOP_RULES.meetupCity }}）{{ meetupEnabled ? '' : '，面交暫停中，請先移除才能結帳' }}</p>
+                                <p v-if="sellerVacationNote(line.listing)" class="text-xs font-bold text-ochre-300">{{ sellerVacationNote(line.listing) }}</p>
                                 <div class="flex items-center gap-2">
                                     <MySelect :model-value="line.quantity" :options="quantityOptions(line.available)" size="xs" class="w-24" :aria-label="`${getListingTitle(line.listing)}的數量`"
                                         @update:model-value="(value: number) => changeCart(() => setQuantity(line.listing.id, value))" />
@@ -56,7 +58,8 @@
                 <p v-if="meetupBlocked" class="text-xs font-bold text-acent-300" role="alert">{{ MEETUP_PAUSED_MESSAGE }}。</p>
                 <p v-else-if="hasMeetupOnly" class="text-xs text-earth-200">購物車有僅限面交的商品，整筆訂單只能選面交（{{ SHOP_RULES.meetupCity }}）。</p>
                 <p v-if="quantityLimitText" class="text-xs font-bold text-acent-300" role="alert">{{ quantityLimitText }}。</p>
-                <UButton v-if="meetupBlocked || quantityLimitText" block size="lg" color="gray" icon="i-heroicons-credit-card" label="前往結帳" disabled />
+                <p v-if="vacationText" class="text-xs font-bold text-ochre-300" role="alert">{{ vacationText }}。</p>
+                <UButton v-if="meetupBlocked || quantityLimitText || vacationText" block size="lg" color="gray" icon="i-heroicons-credit-card" label="前往結帳" disabled />
                 <UButton v-else block size="lg" color="primary" icon="i-heroicons-credit-card" :label="user ? '前往結帳' : '登入後結帳'" :to="user ? '/shop/checkout' : getLoginRoute('/shop/checkout')" />
                 <p v-if="!meetupBlocked" class="text-xs text-steel-300">{{ paymentText }}，賣家確認收款後才出貨或面交。</p>
             </PanelCard>
@@ -69,6 +72,8 @@ import useShopAPI from "~/composables/api/useShopAPI"
 import { SHOP_RULES, ShippingMethod } from "~/data/shop"
 import { MAX_ITEM_QUANTITY, MEETUP_PAUSED_MESSAGE, getHeldQuantityLimitMessage } from "~/utils/order"
 import { getAddOnLostNotices } from "~/utils/addOn"
+import { VacationKind, getVacationBlockMessage, getVacationReturnText } from "~/utils/shopVacation"
+import type { PublicListing } from "~/types/shop"
 
 const { user } = useUser()
 const { loaded, setQuantity, remove } = useCart()
@@ -105,6 +110,17 @@ const { feeTable, enabledMethods, meetupEnabled } = useEnabledShippingMethods()
 //只列這筆訂單能選的取貨方式（站長啟用、且沒有僅限面交的商品擋住）；僅限面交的商品遇到面交暫停時無法結帳
 const allowedMethods = computed(() => getAllowedShippingMethods(lines.value.map(line => line.listing), enabledMethods.value))
 const meetupBlocked = computed(() => hasMeetupOnly.value && !meetupEnabled.value)
+//商店或賣家休假中：購物車照常保留，但停用結帳；全站休假在上方顯示說明，賣家休假標在各商品上
+const { siteVacation, activeSiteVacation, getListingVacation, refresh: refreshVacation } = useShopVacation()
+//全站休假設定在這次瀏覽會沿用第一次抓到的，進購物車時重抓，站長恢復營業後不用重新整理就能結帳
+onMounted(refreshVacation)
+const vacationText = computed(() => getVacationBlockMessage(siteVacation.value, lines.value.map(line => line.listing), getListingTitle))
+function sellerVacationNote(listing: PublicListing): string {
+    const active = getListingVacation(listing)
+    if (active?.kind !== VacationKind.Seller) return ''
+    const returnText = getVacationReturnText(active.vacation)
+    return `賣家休假中${returnText ? `（${returnText}）` : ''}，請先移除才能結帳`
+}
 //優惠券湊單提示：只差最低消費的券
 const { hints: couponSpendHints } = useCartCouponSpendHints(
     computed(() => lines.value.map(line => ({ listingId: line.listing.id, quantity: line.quantity }))),

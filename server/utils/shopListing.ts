@@ -27,6 +27,12 @@ export const listingInclude = {
     purchaseInfo: { select: { id: true, status: true, amount: true, finishInfo: { select: { id: true, gallery: true, videos: true, creatorId: true, authorName: true } } } },
 } as const
 
+// 公開商品 API：多取模型建立者用來對應賣家的休假設定，回傳前由 withSellerVacation 拿掉
+export const publicListingInclude = {
+    ...listingInclude,
+    model: { select: { ...listingInclude.model.select, userId: true } },
+} as const
+
 // 站長專用的商品 API（賣場管理、新增/修改商品）：模型完成資訊多帶名稱並依建立順序排列，給「對應完成資訊」下拉顯示名稱
 export const ownerListingInclude = {
     ...listingInclude,

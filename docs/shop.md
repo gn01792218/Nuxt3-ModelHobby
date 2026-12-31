@@ -172,6 +172,15 @@
 - 可用優惠券（開賣場時照折抵後的應付總額），不能追加運費；超商理賠、取貨期限等下單須知照常適用（`isStorePickupShipping`）。
 - 賣貨便的付款方式（只開線上付款、不開取貨付款）要站長在賣貨便開賣場時設定，本站只能提醒，無法強制。
 
+## 休假模式
+- 兩層設定存在 `ShopVacation`（建表 SQL：[prisma/sql/shop-vacation.sql](../prisma/sql/shop-vacation.sql)）：全站商店（`scope` 為 `site`，站長統一關閉）與賣家帳號的商店（`scope` 為帳號 userId）；商品屬於哪個賣家看模型的建立者 `MyModel.userId`，同一賣家的商品不論購買紀錄狀態一起休假，沒有建立者的模型只受全站休假影響。
+- 每組設定：開關、說明文字（留空用預設）、開始日／結束日（選填，結束日休到當天結束、隔天自動恢復營業）、預計恢復營業日（選填，只顯示不自動恢復，有結束日時不存）。判斷、顯示文字、欄位檢查與表單換算都在 [utils/shopVacation.ts](../utils/shopVacation.ts)（有測試），是否休假中一律用 `getVacationStatus`／`getActiveVacation`，全站休假優先於賣家休假。
+- 休假中只擋新下單：商品照常顯示、可收藏、可在商品頁加入購物車與聯絡賣家；已成立的訂單照常處理，逾期取消也照常。
+- 前台：休假狀態一律用 [composables/useShopVacation.ts](../composables/useShopVacation.ts)（全站設定共用 `useSiteVacation` 的 SSR 資料，賣家設定讀公開商品的 `sellerVacation`），說明區塊用 [components/Shop/VacationNotice.vue](../components/Shop/VacationNotice.vue)。商店列表與首頁商品區在全站休假、或列表商品全都是休假中賣家時顯示橫幅（`getListVacation`，不同賣家的設定不一樣時改用預設文字、不帶日期）；商品卡片標示「商店休假中／賣家休假中」並隱藏卡片上的加入購物車按鈕；商品頁在購買區上方說明；購物車在上方說明全站休假、在各商品標出賣家休假並停用結帳（`getVacationBlockMessage`，進購物車時重抓全站設定）；結帳頁每次重抓全站設定，休假中改顯示無法結帳。
+- server 下單（`createOrder`）在交易裡以最新設定再檢查一次，休假中回 409。
+- 後台：「賣場設定 → 休假模式」（[components/Shop/VacationModal.vue](../components/Shop/VacationModal.vue)，每組欄位 [VacationFields.vue](../components/Shop/VacationFields.vue)，即時顯示狀態與前台文字），只送出有修改的那一組；彈窗上方列出待付款／待確認入帳與待出貨／待面交的訂單筆數，方便休假前處理。後台狀態共用 [composables/useAdminVacation.ts](../composables/useAdminVacation.ts)：賣場設定選單標出休假中或已排定的商店，賣場管理與訂單管理頁上方用 [components/Shop/VacationAdminAlert.vue](../components/Shop/VacationAdminAlert.vue)（休假設定彈窗也放在這裡，選單改 `showModal` 打開）顯示狀態（`getVacationAdminNotes`），自動恢復前 `VACATION_REMIND_DAYS` 天內或已過預計恢復營業日仍在休假時另外提醒（`getVacationReminder`），只在後台顯示、不寄信。儲存後清掉這次瀏覽已抓過的前台商品與休假資料。
+- API：`GET /api/shop/vacation` 公開、走公開快取，只回開啟中的全站設定；公開商品列表與明細帶 `sellerVacation`（只帶開啟中的設定，模型的 `userId` 用 `publicListingInclude` 取來對應後由 `withSellerVacation` 拿掉，不對外）；`GET`／`PUT /api/shop/admin/vacation` 限站長，`target` 為 `site` 或 `mine`，`mine` 的帳號一律取自 token；讀取時一併回傳待處理訂單筆數。排定的期間由前端與下單時依日期判斷，日期到了不需要清快取。
+
 ## 取貨方式的啟用
 - 站長在「賣場設定 → 取貨與運費」勾選啟用的取貨方式（至少留一種），關閉的方式存在運費表的 `disabledMethods`（跟運費級距同一筆、同一支 API），關閉後運費設定照樣保留；沒存過這個欄位時視為全部啟用，檢查用 `parseShippingFeeTable`。
 - 啟用的方式一律用 [utils/shippingFee.ts](../utils/shippingFee.ts) 的 `getEnabledShippingMethods` 取得；前台顯示（商品頁、購物車、運費表）用 [composables/useEnabledShippingMethods.ts](../composables/useEnabledShippingMethods.ts)，運費表載入失敗時當作全部啟用。
