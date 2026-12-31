@@ -17,6 +17,7 @@
 
 <script setup lang="ts">
 import type { ModelFinishInfo } from "~/types/finishInfo"
+import type { LinkedFinishInfo } from "~/types/shop"
 import useMyModelsAPI from "~/composables/api/useMyModelsAPI"
 import { getFinishInfoOptions } from "~/utils/finishInfo"
 
@@ -27,7 +28,7 @@ const props = withDefaults(defineProps<{
     finishInfos: Pick<ModelFinishInfo, 'id' | 'title'>[] //同一款模型的完成資訊
     label?: string
 }>(), { label: '對應完成資訊：' })
-const emit = defineEmits<{ linked: [finishInfo: { id: number, gallery: string[] } | null] }>()
+const emit = defineEmits<{ linked: [finishInfo: LinkedFinishInfo | null] }>()
 
 const NONE = 0 //原生 select 無法用 null 當值，0 代表不對應
 const { linkPurchaseInfoFinishInfo } = useMyModelsAPI()

@@ -13,6 +13,15 @@ export enum ListingSort {
     價格高到低 = "價格：高→低"
 }
 
+// 購買紀錄對應的完成資訊（商品 API 與對應 API 回傳）：照片、影片給商品圖片用，作者給標題與分享文字用（getListingAuthors）
+export declare interface LinkedFinishInfo {
+    id: number
+    gallery: string[]
+    videos?: string[]
+    creatorId?: number | null
+    authorName?: string | null
+}
+
 export declare interface Listing {
     id: number
     purchaseInfoId: number
@@ -32,7 +41,7 @@ export declare interface Listing {
     updatedAt: string | Date
     model: Model
     //finishInfo：購買紀錄對應的完成資訊，沒對應時為 null
-    purchaseInfo: Pick<PurchaseInfo, 'id' | 'status' | 'amount'> & { finishInfo?: { id: number, gallery: string[], videos?: string[], creatorId?: number | null, authorName?: string | null } | null }
+    purchaseInfo: Pick<PurchaseInfo, 'id' | 'status' | 'amount'> & { finishInfo?: LinkedFinishInfo | null }
     conditionText?: string | null //只有公開明細 API 會帶，購買紀錄狀態對應的商品狀況文字
     hasContactInfo?: boolean //只有公開明細 API 會帶，賣家是否已設定聯絡資訊（不帶內容本身）
 }
@@ -152,7 +161,7 @@ export declare interface PriceRule {
 export declare interface ListingFormSource {
     model: Pick<Model, 'id' | 'name_zh' | 'display_name'> & Partial<Pick<Model, 'finish_infos'>> //有帶 finish_infos 時，表單會提醒對應完成資訊
     //對應的完成資訊：站長版購買紀錄帶 finishInfoId，商品的購買紀錄帶 finishInfo（用 getPurchaseInfoFinishInfoId 讀）
-    purchaseInfo: Pick<PurchaseInfo, 'id' | 'status' | 'amount' | 'finishInfoId'> & { finishInfo?: { id: number, gallery: string[], videos?: string[], creatorId?: number | null, authorName?: string | null } | null }
+    purchaseInfo: Pick<PurchaseInfo, 'id' | 'status' | 'amount' | 'finishInfoId'> & { finishInfo?: LinkedFinishInfo | null }
     listing?: Listing
 }
 

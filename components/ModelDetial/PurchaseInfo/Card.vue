@@ -92,7 +92,7 @@
 import type { ModelFinishInfo } from '~/types/finishInfo'
 import { ModelStatus } from '~/types/model'
 import type { PurchaseInfo } from '~/types/purchaseInfo'
-import { ListingStatus, type Listing } from '~/types/shop'
+import { ListingStatus, type LinkedFinishInfo, type Listing } from '~/types/shop'
 import { getSellableQuantity, getSellingChannelLabel } from '~/utils/shopSale'
 import { formatRoundedTWD } from '~/utils/currency'
 
@@ -109,7 +109,7 @@ const emit = defineEmits<{
     delete: []
     editListing: []
     sell: []
-    finishInfoLinked: [finishInfo: { id: number, gallery: string[] } | null]
+    finishInfoLinked: [finishInfo: LinkedFinishInfo | null]
 }>()
 
 const { isOwner } = useOwner()

@@ -1,7 +1,7 @@
 import { linkFinishInfoToPurchaseInfo } from '@/server/utils/finishInfo'
 import { parsePositiveInt } from '~/utils/parsePositiveInt'
 
-// 從購買紀錄設定對應的完成資訊（body.finishInfoId 為 null 代表取消對應）；回傳對應後的完成資訊 id 與照片
+// 從購買紀錄設定對應的完成資訊（body.finishInfoId 為 null 代表取消對應）；回傳對應後的完成資訊（LinkedFinishInfo）
 export default defineEventHandler(async (event) => {
     await requireOwner(event)
     const purchaseInfoId = parsePositiveInt(event.context.params?.Id)

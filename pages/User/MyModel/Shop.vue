@@ -208,7 +208,7 @@ import useShopAPI from "~/composables/api/useShopAPI"
 import { useMyModelStore } from "~/store/useMyModelStore"
 import { ModelStatus, type Model } from "~/types/model"
 import type { PurchaseInfo } from "~/types/purchaseInfo"
-import { ListingStatus, SalesPlatform, type Listing, type ListingFormSource } from "~/types/shop"
+import { ListingStatus, SalesPlatform, type LinkedFinishInfo, type Listing, type ListingFormSource } from "~/types/shop"
 import { ALL_SHIPPING_METHODS, type ShippingFeeTable } from "~/data/shop"
 import { replaceItemById } from "~/utils/replaceItemById"
 import { getModelAdminPath } from "~/utils/modelRoute"
@@ -406,7 +406,7 @@ function openEdit(listing: Listing) {
 }
 
 //從購買紀錄改對應完成資訊後，同步這筆購買紀錄的商品完成照，以及我的模型資料裡的購買紀錄
-function onFinishInfoLinked(modelId: number, purchaseInfoId: number, finishInfo: { id: number, gallery: string[] } | null) {
+function onFinishInfoLinked(modelId: number, purchaseInfoId: number, finishInfo: LinkedFinishInfo | null) {
     for (const listing of listings.value) {
         if (listing.purchaseInfo.id === purchaseInfoId) listing.purchaseInfo.finishInfo = finishInfo
     }

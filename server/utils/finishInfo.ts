@@ -62,7 +62,7 @@ export async function syncFinishInfoPurchaseInfos(tx: Prisma.TransactionClient, 
 export async function linkFinishInfoToPurchaseInfo(purchaseInfoId: number, finishInfoId: number | null) {
     const [purchaseInfo, finishInfo] = await prisma.$transaction([
         prisma.purchaseInfo.findUnique({ where: { id: purchaseInfoId }, select: { modelId: true } }),
-        prisma.modelFinishInfo.findUnique({ where: { id: finishInfoId ?? 0 }, select: { id: true, modelId: true, gallery: true, videos: true } }),
+        prisma.modelFinishInfo.findUnique({ where: { id: finishInfoId ?? 0 }, select: { id: true, modelId: true, gallery: true, videos: true, creatorId: true, authorName: true } }),
     ])
     if (!purchaseInfo) throw createError({ statusCode: 404, message: '找不到這筆購買紀錄' })
     if (finishInfoId !== null && (!finishInfo || finishInfo.modelId !== purchaseInfo.modelId)) {
@@ -75,5 +75,5 @@ export async function linkFinishInfoToPurchaseInfo(purchaseInfoId: number, finis
             throw error
         })
     if (count === 0) throw createError({ statusCode: 404, message: '找不到這筆購買紀錄' })
-    return finishInfo && finishInfoId !== null ? { id: finishInfo.id, gallery: finishInfo.gallery, videos: finishInfo.videos } : null
+    return finishInfo && finishInfoId !== null ? { id: finishInfo.id, gallery: finishInfo.gallery, videos: finishInfo.videos, creatorId: finishInfo.creatorId, authorName: finishInfo.authorName } : null
 }

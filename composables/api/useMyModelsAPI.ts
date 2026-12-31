@@ -1,6 +1,7 @@
 import { type Model, type ModelSize, type PurchaseInfo, type ModelFinishInfo } from "~/types/model";
 import { type CreateFinishInfoRequest, type UpdateFinishInfoRequest } from "~/types/finishInfo";
 import { type CreatePurchaseInfoRequest, type UpdatePurchaseInfoRequest, type SplitPurchaseInfoRequest, type SplitPurchaseInfoResponse } from "@/types/purchaseInfo"
+import type { LinkedFinishInfo } from "~/types/shop";
 import useApiBase from "./useApiBase";
 
 export default () => {
@@ -93,7 +94,7 @@ export default () => {
   //從購買紀錄設定對應的完成資訊（null 取消對應）；失敗回傳 null（錯誤訊息由 API 層 toast）
   async function linkPurchaseInfoFinishInfo(purchaseInfoId: number, finishInfoId: number | null) {
     const result = await fetchApiBase(`/api/myModels/PurchaseInfo/${purchaseInfoId}/finish-info`, "put", { finishInfoId });
-    return result as { finishInfo: { id: number, gallery: string[] } | null } | null;
+    return result as { finishInfo: LinkedFinishInfo | null } | null;
   }
    //ModelFinishInfo API
   async function getModelFinishInfo(modelId: number) {

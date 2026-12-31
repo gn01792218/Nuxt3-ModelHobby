@@ -51,7 +51,7 @@ import useMyModelsAPI from "~/composables/api/useMyModelsAPI"
 import useShopAPI from "~/composables/api/useShopAPI"
 import type { Model } from "~/types/model"
 import type { PurchaseInfo } from "~/types/purchaseInfo"
-import type { Listing, ListingFormSource } from "~/types/shop"
+import type { LinkedFinishInfo, Listing, ListingFormSource } from "~/types/shop"
 import { getStatusLabel } from "~/utils/modelStatus"
 import { replaceItemById, upsertItemsById } from "~/utils/replaceItemById"
 
@@ -84,7 +84,7 @@ function onListingSaved(listing: Listing) {
     else listings.value.unshift(listing)
 }
 //從購買紀錄改對應後同步本地的購買紀錄與它的商品（商品沒實拍照時改用新的完成照）
-function onFinishInfoLinked(purchaseInfoId: number, finishInfo: { id: number, gallery: string[] } | null) {
+function onFinishInfoLinked(purchaseInfoId: number, finishInfo: LinkedFinishInfo | null) {
     const purchaseInfo = purchaseInfos.value.find(info => info.id === purchaseInfoId)
     if (purchaseInfo) purchaseInfo.finishInfoId = finishInfo?.id ?? null
     const listing = getListing(purchaseInfoId)

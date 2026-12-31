@@ -65,7 +65,7 @@
 
 <script setup lang="ts">
 import useShopAPI from "~/composables/api/useShopAPI"
-import { ListingStatus, SalesPlatform, type Listing, type ListingFormRequest, type ListingFormSource } from "~/types/shop"
+import { ListingStatus, SalesPlatform, type LinkedFinishInfo, type Listing, type ListingFormRequest, type ListingFormSource } from "~/types/shop"
 import { StorageBucket } from "~/types/storage"
 import { getStatusLabel } from "~/utils/modelStatus"
 import useWatermarkImageList from "~/composables/useWatermarkImageList"
@@ -75,7 +75,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{
     saved: [listing: Listing]
-    finishInfoLinked: [finishInfo: { id: number, gallery: string[] } | null] //由父層同步本地的完成資訊與商品資料
+    finishInfoLinked: [finishInfo: LinkedFinishInfo | null] //由父層同步本地的完成資訊與商品資料
 }>()
 const isOpen = defineModel<boolean>({ default: false })
 
