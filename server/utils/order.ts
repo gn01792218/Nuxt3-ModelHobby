@@ -6,6 +6,7 @@ import { prisma } from '@/server/utils/prisma'
 import { applyListingSale } from '@/server/utils/listingSale'
 import { lockListings } from '@/server/utils/shopListing'
 import { sendOrderMails } from '@/server/utils/orderMail'
+import { grantOrderCampaignKits } from '@/server/utils/kitCampaign'
 import { findActivePaymentInfo, lockPaymentAccountsShared } from '@/server/utils/paymentAccount'
 import { applyCouponInOrder, couponListingSelect, recordCouponRedemption, releaseCouponRedemption } from '@/server/utils/coupon'
 import { loadShippingFeeTable } from '@/server/utils/shippingFee'
@@ -524,6 +525,8 @@ export async function runOrderAction(orderNo: string, userId: string, actor: Ord
     const mails = mailEvents ?? ACTION_MAILS[action] ?? []
     //站長取消時買家收到取消通知；買家自己取消時雙方都收到；跟逾期通知信同時寄
     await Promise.all([expiryMails, mails.length ? sendOrderMails(mails, updated as never) : undefined])
+    //確認入帳後送「買就送」活動的數位套件（失敗只記錄，不影響訂單操作；退款不收回）
+    if (action === OrderAction.確認入帳) await grantOrderCampaignKits(updated)
     return toAdminOrder(updated)
 }
 

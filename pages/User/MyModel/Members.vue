@@ -5,7 +5,7 @@
             <ul class="list-disc space-y-1 pl-5 text-sm text-steel-300">
                 <li>列出所有註冊帳號（含沒下過單的會員）；名稱優先顯示會員自己設定的暱稱，沒設定時顯示登入帳號的名稱。</li>
                 <li>成交只算已確認入帳的訂單（待出貨、已出貨、已到店、待面交、已完成），待付款、取消與退款不算；金額是買家實付（含運費、扣掉折抵）。</li>
-                <li>勾選會員後可以一次發會員專屬券（Email 未驗證的帳號不能發）；點會員可看訂單、專屬券、用券紀錄與收藏的作品。用券次數包含優惠碼與自動套用的券。</li>
+                <li>勾選會員後可以一次發會員專屬券或送數位套件（Email 未驗證的帳號不能發）；點會員可看訂單、專屬券、用券紀錄與收藏的作品。用券次數包含優惠碼與自動套用的券。</li>
             </ul>
         </section>
 
@@ -41,6 +41,7 @@
                     <div v-if="selectedIds.length" class="sticky top-16 z-10 my-3 flex flex-wrap items-center gap-3 rounded-xl bg-main-900/95 px-3 py-2 ring-1 ring-main-500/60">
                         <span class="text-sm">已勾選 {{ selectedIds.length }} 位</span>
                         <UButton size="sm" color="primary" icon="i-heroicons-gift" label="發優惠券" @click="openGrant(selectedMembers)" />
+                        <UButton size="sm" color="primary" variant="soft" icon="i-heroicons-cube-transparent" label="送數位套件" @click="openGrantKit(selectedMembers)" />
                         <UButton size="sm" color="gray" variant="ghost" label="取消勾選" class="ml-auto" @click="selectedIds = []" />
                     </div>
                     <div v-else-if="listedSelectable.length" class="my-2 flex">
@@ -62,6 +63,7 @@
 
         <MemberDetailModal v-model="showDetail" :member="detailMember" @grant="member => openGrant([member])" />
         <MemberGrantCouponModal v-model="showGrant" :members="grantMembers" @granted="onGranted" />
+        <MemberGrantKitModal v-model="showGrantKit" :members="grantMembers" @granted="onKitGranted" />
     </main>
 </template>
 
@@ -73,7 +75,7 @@ import { COUPON_GRANT_EMAILS_MAX, formatNtd } from "~/utils/coupon"
 import { filterMembers, MEMBER_TAB_RECENT, MEMBER_TABS, MEMBER_SORT_CODES, MEMBER_SORTS, sortMembers, summarizeMembers, type MemberSort } from "~/utils/member"
 import { QUERY_TEXT_MAX_LENGTH, readQueryOption, readQueryText, tabQueryField } from "~/utils/queryState"
 
-// 站長會員管理：所有註冊會員的成交、優惠券、收藏統計，可搜尋、排序、批次發會員專屬券
+// 站長會員管理：所有註冊會員的成交、優惠券、收藏統計，可搜尋、排序、批次發會員專屬券與送數位套件
 const { getAdminMembers } = useMemberAPI()
 const members = ref<AdminMember[] | null>(null)
 const loadFailed = ref(false)
@@ -124,7 +126,7 @@ function applyTile(tile: SummaryTile) {
     if (tile.sort) sort.value = tile.sort
 }
 
-// 勾選（批次發券）：發券會寄信、發了收不回，只能勾畫面上看得到、Email 已驗證的會員；發券 API 一次最多 COUPON_GRANT_EMAILS_MAX 位
+// 勾選（批次發券、送數位套件）：會寄信、發了收不回，只能勾畫面上看得到、Email 已驗證的會員；API 一次最多 COUPON_GRANT_EMAILS_MAX 位（送禮的 KIT_GRANT_MAX 沿用同一個值）
 const { sendToast } = useMyToast()
 const selectedIds = ref<string[]>([])
 const selectedSet = computed(() => new Set(selectedIds.value))
@@ -162,6 +164,15 @@ function openGrant(list: AdminMember[]) {
     grantMembers.value = list
     showDetail.value = false
     showGrant.value = true
+}
+const showGrantKit = ref(false)
+function openGrantKit(list: AdminMember[]) {
+    grantMembers.value = list
+    showDetail.value = false
+    showGrantKit.value = true
+}
+function onKitGranted() {
+    selectedIds.value = []
 }
 async function onGranted(result: CouponGrantResult) {
     selectedIds.value = []

@@ -7,7 +7,7 @@ import {
   getOrderActionLabel, getPaymentDeadline, isOrderExpired, isValidOrderNo, maskName, maskPhone, needsTransfer, normalizeMobilePhone, parseCartItems,
   parseCheckoutInput, parseExtraShippingFee, parseTrackingNo, parseTransferReport, resolveOrderAction,
   getPaymentMethod, isOwnerTodoOrder, isPaymentOverdue, parseMyshipUrl,
-  buildMyshipListingText, getMyshipLinkDeadline, getOwnerActionLabel, getShippingMethodLabel,
+  buildMyshipListingText, getAdminOrderPath, getMyshipLinkDeadline, getOwnerActionLabel, getShippingMethodLabel,
 } from '~/utils/order'
 import { SHOP_RULES } from '~/data/shop'
 import { buildOrder } from '../fixtures/orders'
@@ -368,5 +368,11 @@ describe('尚未確認付款的訂單上限', () => {
   it('筆數上限的說明也帶出原因', () => {
     expect(getPendingLimitMessage()).toContain('未付款而佔住')
     expect(getPendingLimitMessage()).toContain('待確認入帳')
+  })
+})
+
+describe('getAdminOrderPath', () => {
+  it('站長訂單管理用訂單編號搜尋全部分頁', () => {
+    expect(getAdminOrderPath('261226-ABC')).toBe(`/User/MyModel/Orders?tab=${encodeURIComponent('全部')}&q=261226-ABC`)
   })
 })

@@ -68,6 +68,7 @@
                         <ShopAddOnOfferList :main-listing="listing" :groups="addOnGroups" />
                     </section>
                     <ShopAddOnItemHint v-if="addOnHints.length" :hints="addOnHints" :price="listing.price" />
+                    <ShopKitGiftNotice :promotions="forListing(listing.id)" context="listing" />
                 </template>
                 <NuxtLink v-if="galleryLink" :to="galleryLink.to" class="inline-flex items-center gap-1 text-sm text-main-300 underline">
                     <UIcon name="i-heroicons-photo" /> {{ galleryLink.label }}
@@ -149,6 +150,7 @@ const { groups: addOnGroups } = useAddOnGroups(listing, allListings)
 const { hints: addOnHints } = useAddOnItemHints(listing, allListings)
 
 const title = computed(() => listing.value ? getListingTitle(listing.value) : '')
+const { forListing } = useKitGiftPromotions()
 // 頁面標題與分享文字：「名稱 by 創作者」，創作者只取這件商品對應的完成作品
 const { creators } = useCreators()
 const listingAuthors = computed(() => listing.value ? getListingAuthors(listing.value, creators.value) : [])

@@ -18,6 +18,10 @@ export const COUPON_CODE_RATE_LIMIT = { limit: 10, windowMs: 10 * 60_000 }
 export const PAGE_VIEW_RATE_LIMIT = { limit: 300, windowMs: 60_000 }
 // 修改自己的暱稱與簡介：正常人改幾次就好，防腳本狂打
 export const PROFILE_UPDATE_RATE_LIMIT = { limit: 10, windowMs: 10 * 60_000 }
+// 數位套件自動存進度：前端停手 1.5 秒才存，一分鐘內正常操作碰不到上限
+export const KIT_PROGRESS_RATE_LIMIT = { limit: 40, windowMs: 60_000 }
+// 數位套件開關公開展示頁
+export const KIT_SHARE_RATE_LIMIT = { limit: 10, windowMs: 10 * 60_000 }
 
 function throwTooManyRequests(event: H3Event, retryAfterMs: number): never {
     const retryAfterSeconds = Math.ceil(retryAfterMs / 1000)
@@ -50,3 +54,5 @@ export const enforceCouponQuoteRateLimit = createRateLimitGuard(COUPON_QUOTE_RAT
 export const enforceCouponCodeRateLimit = createDistinctRateLimitGuard(COUPON_CODE_RATE_LIMIT)
 export const enforcePageViewRateLimit = createRateLimitGuard(PAGE_VIEW_RATE_LIMIT)
 export const enforceProfileUpdateRateLimit = createRateLimitGuard(PROFILE_UPDATE_RATE_LIMIT)
+export const enforceKitProgressRateLimit = createRateLimitGuard(KIT_PROGRESS_RATE_LIMIT)
+export const enforceKitShareRateLimit = createRateLimitGuard(KIT_SHARE_RATE_LIMIT)

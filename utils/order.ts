@@ -7,6 +7,11 @@ import { COUPON_MIN_PAYABLE } from "./coupon"
 
 // 訂單（購物車結帳）共用邏輯：前端與 server 共用，計算與檢查都以 server 為準
 
+// 站長訂單管理裡找到某筆訂單的網址（全部分頁＋用訂單編號搜尋）；通知信要完整網址時在前面接上網站網址
+export function getAdminOrderPath(orderNo: string): string {
+    return `/User/MyModel/Orders?tab=${encodeURIComponent('全部')}&q=${encodeURIComponent(orderNo)}`
+}
+
 // 一筆訂單最多幾種商品、單一商品最多幾件；購物車同樣限制
 export const MAX_ORDER_ITEMS = 20
 export const MAX_ITEM_QUANTITY = 99

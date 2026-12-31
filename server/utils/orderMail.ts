@@ -1,7 +1,7 @@
 import nodemailer from 'nodemailer'
 import type { Transporter } from 'nodemailer'
 import { buildOrderMail, OrderMailEvent } from '~/utils/orderMail'
-import { isMyshipShipping } from '~/utils/order'
+import { getAdminOrderPath, isMyshipShipping } from '~/utils/order'
 import { getActivePaymentInfo } from '@/server/utils/paymentAccount'
 import { getMailBrand } from '@/server/utils/siteSetting'
 import type { Order } from '~/types/order'
@@ -70,7 +70,7 @@ async function deliver(mailer: Transporter, events: OrderMailEvent[], order: Mai
             const to = isOwner ? ownerEmail : order.receiverEmail
             if (!to) return
             const orderUrl = isOwner
-                ? `${siteUrl}/User/MyModel/Orders?tab=${encodeURIComponent('全部')}&q=${order.orderNo}`
+                ? `${siteUrl}${getAdminOrderPath(order.orderNo)}`
                 : `${siteUrl}/shop/order/${order.orderNo}`
             const { subject, text } = buildOrderMail(event, order, { orderUrl, paymentInfo, brand })
             //站長的信設 Reply-To 為買家（下單帳號的 Email，取自登入 token），站長直接回覆就能聯絡買家；買家的信不設，不讓站長 Email 外流

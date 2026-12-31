@@ -61,23 +61,6 @@ export async function getCouponBuyers(): Promise<CouponBuyer[]> {
     return rows.map(row => ({ userId: row.userId, email: row.receiverEmail, name: row.receiverName }))
 }
 
-type AuthUserRow = { id: string, email: string | null }
-
-// 依 id 或 Email 找可以發券的登入帳號（Supabase auth.users，只在 server 端查）：只取 Email 已驗證、沒被刪除的帳號，避免通知信寄到不屬於本人的信箱
-async function findAuthUsers(userIds: string[], emails: string[]): Promise<AuthUserRow[]> {
-    const [byId, byEmail] = await Promise.all([
-        userIds.length
-            ? prisma.$queryRaw<AuthUserRow[]>`SELECT "id"::text AS "id", "email" FROM auth.users WHERE "id" = ANY(${userIds}::uuid[]) AND "email_confirmed_at" IS NOT NULL AND "deleted_at" IS NULL`
-            : Promise.resolve([]),
-        emails.length
-            ? prisma.$queryRaw<AuthUserRow[]>`SELECT "id"::text AS "id", "email" FROM auth.users WHERE lower("email") = ANY(${emails}::text[]) AND "email_confirmed_at" IS NOT NULL AND "deleted_at" IS NULL`
-            : Promise.resolve([]),
-    ])
-    const users = new Map<string, AuthUserRow>()
-    for (const user of [...byId, ...byEmail]) users.set(user.id, user)
-    return [...users.values()]
-}
-
 // 已停用、已過期或已用完的券不能發放，避免寄出「可以使用」的通知信後會員卻用不了；還沒開始的可以先發（信裡會寫期間）
 function requireGrantable(coupon: Coupon) {
     const error = getCouponLimitError({ ...coupon, startsAt: null, perUserLimit: null }, 0)
@@ -95,7 +78,7 @@ export async function grantCoupon(couponId: number, rawUserIds: unknown, emails:
     if (!userIds.length && !emails.length) throw createError({ statusCode: 400, message: '請選擇會員或輸入 Email' })
     if (userIds.length > COUPON_GRANT_EMAILS_MAX) throw createError({ statusCode: 400, message: `一次最多勾選 ${COUPON_GRANT_EMAILS_MAX} 位會員` })
 
-    const users = (await findAuthUsers(userIds, emails)).filter((user): user is { id: string, email: string } => !!user.email)
+    const users = (await findGrantableAuthUsers(userIds, emails)).filter((user): user is { id: string, email: string } => !!user.email)
     const foundEmails = new Set(users.map(user => user.email.toLowerCase()))
     const notFoundEmails = emails.filter(email => !foundEmails.has(email))
     //勾選的會員裡帳號已刪除或 Email 未驗證的人數，回報給站長

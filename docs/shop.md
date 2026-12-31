@@ -126,9 +126,10 @@
     - 賣貨便：待付款 →（站長提供賣場連結）仍是待付款 →（站長在賣貨便確認付款後按確認入帳）待出貨 →（寄件編號選填）已出貨 → 已完成。
     - 約定面交時時間與地點（`Order.meetupPlace`，自由文字限 `MEETUP_PLACE_MAX_LENGTH` 字）都必填，訂單頁與通知信附用地點文字搜尋的 Google 地圖連結（`getMapSearchUrl`）；已約定過再修改時改寄「面交時間地點已更新」（`OrderMailEvent.面交已更新`）。地點只出現在買家本人訂單頁、站長訂單管理與寄給買家的信。
     - 取消：買家只能取消待付款；站長可取消待付款、待確認入帳（買家已匯款時要另外退匯）。退款：待出貨、待面交、已出貨、已到店可退款，已完成不能退。
+    - 確認入帳後依「買就送」活動送數位套件，送禮失敗不影響訂單操作，規則見 [digital-kit.md](digital-kit.md)「買就送活動」。
     - 追加運費（只限交貨便／店到店、一筆一次，賣貨便不能追加）：待付款時併入應付總額並重算匯款期限；已匯款後標記 `extraFeePaid = false`，買家回報補匯、站長確認補匯前不能出貨。
   - 付款期限 `SHOP_RULES.paymentDeadlineHours`（`getPaymentDeadline`）：匯款從下單起算，賣貨便從站長提供賣場連結起算（之前 `expiresAt` 為 null）；逾期自動取消只套用匯款訂單（`isOrderExpired`），賣貨便訂單逾期只在後台標示（`isPaymentOverdue`），由站長核對賣貨便後手動取消；待匯款（含待補運費）時才顯示收款帳號（`needsTransfer`，賣貨便訂單一律不顯示，通知信也不附）。
-  - 站長訂單管理的「待處理」用 `isOwnerTodoOrder`（含待付款的賣貨便訂單）。
+  - 站長訂單管理的「待處理」用 `isOwnerTodoOrder`（含待付款的賣貨便訂單）；其他地方要連到某筆訂單（通知信、優惠券使用紀錄、數位套件送禮紀錄）用 [utils/order.ts](../utils/order.ts) 的 `getAdminOrderPath`。
 - 庫存：server 流程在 [server/utils/order.ts](../server/utils/order.ts)，全部在 transaction 內用條件式更新，被搶先修改回 409。
   - 會讀保留數量再寫入的流程（下單、修改商品、修改或拆分已上架的購買紀錄）先用 [server/utils/shopListing.ts](../server/utils/shopListing.ts) 的 `lockListings`（或 `assertReservationKept`）鎖住商品列，避免檢查後才被其他交易加上保留；同一位買家的下單另外用 advisory lock 排隊，平行送出也不會超過待付款筆數上限。批次編輯商品用條件式更新（保留數量與購買紀錄沒變才寫入），被改過的那筆回報失敗。
   - 建立訂單時金額（含加購價與優惠折抵）由 server 依資料庫重新計算，與結帳頁送來的 `expectedTotal` 不同就回 409；每件商品用條件式加上 `reserved`（保留數量），任一件不足整筆失敗。

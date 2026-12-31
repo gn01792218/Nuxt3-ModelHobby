@@ -552,3 +552,42 @@ model SiteSetting {
   announcementEndsAt   DateTime?
   updatedAt            DateTime  @updatedAt
 }
+
+// 數位組裝套件禮物：站長送給會員的一盒套件（kitSlug 對應 server/kits/ 的套件定義，同一盒每人只送一次）；規則見 docs/digital-kit.md
+// email 是送禮當下的登入帳號 Email（寄通知信用），只給站長看；progress 是收禮者的組裝進度（utils/digitalKit.ts 的 parseKitProgress 檢查過才存）
+// shareToken 有值代表收禮者開啟了公開展示頁（只在組裝完成時有效，重組時清掉）
+// 讀寫只經 server API：送禮與收回限 owner，進度只有本人能讀寫；資料表開啟 RLS 且不建 policy（建表 SQL：prisma/sql/digital-kit-gifts.sql）
+model DigitalKitGift {
+  id          Int       @id @default(autoincrement())
+  kitSlug     String
+  userId      String    @db.Uuid
+  email       String
+  message     String    @default("")
+  progress    Json?
+  openedAt    DateTime?
+  completedAt DateTime?
+  shareToken  String?   @unique
+  campaignId  Int? // 活動送出的禮物：來源活動與訂單（站長手動送的是空的；不設外鍵，活動刪除後仍保留）
+  orderId     Int?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([kitSlug, userId])
+  @@index([userId])
+  @@index([campaignId])
+}
+
+// 數位套件「買就送」活動：期間內成立、含活動商品的訂單，站長確認入帳時送套件（每人每盒一份）
+model DigitalKitCampaign {
+  id         Int      @id @default(autoincrement())
+  kitSlug    String
+  name       String
+  title      String
+  message    String   @default("")
+  listingIds Int[]    @default([])
+  startsAt   DateTime
+  endsAt     DateTime
+  isActive   Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+}

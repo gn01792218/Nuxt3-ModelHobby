@@ -46,6 +46,7 @@
                     <CouponSpendHint :items="couponSpendHints" />
                 </PanelCard>
                 <ShopAddOnSuggestions :groups="addOnGroups" title="加購推薦" />
+                <ShopKitGiftNotice :promotions="kitGifts" context="cart" />
             </div>
             <PanelCard class="space-y-3">
                 <div class="flex justify-between text-sm"><span class="text-steel-300">商品總額</span><span class="font-bold text-steel-50">NT$ {{ itemsTotal.toLocaleString('en-US') }}</span></div>
@@ -88,6 +89,8 @@ const { reconciled, notices: adjustedNotices, allUnavailable, checking } = useCa
     computed(() => ready.value && status.value !== 'error'),
 )
 const lines = computed(() => reconciled.value.lines)
+const { forCart } = useKitGiftPromotions()
+const kitGifts = computed(() => forCart(lines.value.map(line => line.listing.id)))
 //單筆就超過尚未確認付款的件數上限時，在購物車就說明原因並擋下結帳（已有的待付款訂單件數在結帳頁另外檢查）
 const quantityLimitText = computed(() => getHeldQuantityLimitMessage(0, lines.value.reduce((sum, line) => sum + line.quantity, 0)))
 //加購價：購物車同時有活動商品與加購品時自動套用；載入失敗時照原價（結帳頁會重抓並以 server 計算為準）

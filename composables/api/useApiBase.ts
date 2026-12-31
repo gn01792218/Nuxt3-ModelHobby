@@ -41,14 +41,14 @@ export default () => {
    * @param method HTTP 方法
    * @param body 請求體
    * @param responseType 回應格式，取回檔案內容時傳 'blob'
-   * @param options silentError：失敗時只回傳 null，不跳錯誤通知、不動全站 loading（用於背景補抓的非必要資料）
+   * @param options silentError：失敗時只回傳 null，不跳錯誤通知、不動全站 loading（用於背景補抓的非必要資料）；onError：失敗時收到 HTTP 狀態碼（網路錯誤沒有狀態碼），呼叫端要依狀態決定下一步時用
    */
   async function fetchApiBase(
     url: string,
     method: 'post' | 'get' | 'delete' | 'patch' | 'put',
     body?: any,
     responseType?: 'json' | 'blob',
-    options?: { silentError?: boolean }
+    options?: { silentError?: boolean, onError?: (statusCode: number | undefined) => void }
   ): Promise<any> {
     const isFormData = body instanceof FormData;
 
@@ -65,6 +65,7 @@ export default () => {
       return data as unknown as any;
     } catch (error: any) {
       if (!options?.silentError) handleError(error);
+      options?.onError?.(error?.statusCode ?? error?.response?.status);
       return null;
     }
   }

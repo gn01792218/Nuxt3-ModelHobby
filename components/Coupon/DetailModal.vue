@@ -27,7 +27,7 @@
                     <ul v-else class="divide-y divide-steel-200 text-sm dark:divide-steel-700">
                         <li v-for="redemption in detail.redemptions" :key="redemption.id" class="flex items-center justify-between gap-3 py-2">
                             <span class="min-w-0">
-                                <NuxtLink :to="`/User/MyModel/Orders?tab=${encodeURIComponent('全部')}&q=${redemption.orderNo}`" class="text-main-700 underline dark:text-main-300">{{ redemption.orderNo }}</NuxtLink>
+                                <NuxtLink :to="getAdminOrderPath(redemption.orderNo)" class="text-main-700 underline dark:text-main-300">{{ redemption.orderNo }}</NuxtLink>
                                 <TruncateText :text="`${formatOrderTime(redemption.createdAt)}・${redemption.email}`" class="text-xs text-steel-600 dark:text-steel-300" />
                             </span>
                             <span class="flex shrink-0 items-center gap-2">
@@ -61,7 +61,7 @@
 <script setup lang="ts">
 import useCouponAPI from '~/composables/api/useCouponAPI'
 import { CouponDistribution, type AdminCoupon, type AdminCouponDetail, type AdminCouponGrant, type CouponGrantResult } from '~/types/coupon'
-import { formatOrderTime } from '~/utils/order'
+import { formatOrderTime, getAdminOrderPath } from '~/utils/order'
 
 // 站長看單張優惠券的發放名單（會員專屬券）與使用紀錄；發放、收回後通知父層更新列表的人數
 const props = defineProps<{ coupon: AdminCoupon }>()

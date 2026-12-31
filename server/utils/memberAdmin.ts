@@ -105,3 +105,20 @@ export async function getAdminMemberDetail(userId: string): Promise<AdminMemberD
         favorites: favorites.map(favorite => favorite.model),
     }
 }
+
+type AuthUserRow = { id: string, email: string | null }
+
+// 依 id 或 Email 找可以發券、送禮的登入帳號（Supabase auth.users，只在 server 端查）：只取 Email 已驗證、沒被刪除的帳號，避免通知信寄到不屬於本人的信箱
+export async function findGrantableAuthUsers(userIds: string[], emails: string[]): Promise<AuthUserRow[]> {
+    const [byId, byEmail] = await Promise.all([
+        userIds.length
+            ? prisma.$queryRaw<AuthUserRow[]>`SELECT "id"::text AS "id", "email" FROM auth.users WHERE "id" = ANY(${userIds}::uuid[]) AND "email_confirmed_at" IS NOT NULL AND "deleted_at" IS NULL`
+            : Promise.resolve([]),
+        emails.length
+            ? prisma.$queryRaw<AuthUserRow[]>`SELECT "id"::text AS "id", "email" FROM auth.users WHERE lower("email") = ANY(${emails}::text[]) AND "email_confirmed_at" IS NOT NULL AND "deleted_at" IS NULL`
+            : Promise.resolve([]),
+    ])
+    const users = new Map<string, AuthUserRow>()
+    for (const user of [...byId, ...byEmail]) users.set(user.id, user)
+    return [...users.values()]
+}

@@ -116,6 +116,7 @@
                     <p class="text-xs text-earth-200">{{ ADD_ON_CHECKOUT_NOTICE }}</p>
                     <ShopAddOnRulesButton />
                 </div>
+                <ShopKitGiftNotice :promotions="kitGifts" context="cart" />
                 <p v-if="coupon" class="text-xs text-earth-200">賣家確認收款前取消訂單或逾期未付款，優惠券會退回；確認收款後退款不退還。</p>
                 <UCheckbox v-model="form.agreeTerms">
                     <template #label>
@@ -187,6 +188,8 @@ onMounted(loadData)
 //買不到或數量不足的商品從購物車移除或調降並提示是哪一件，結帳頁只結可買的部分（送出失敗重抓資料後也會再核對一次）
 const { reconciled, notices: adjustedNotices, allUnavailable, checking } = useCartReconcile(listings, computed(() => ready.value && !loadFailed.value))
 const lines = computed(() => reconciled.value.lines)
+const { forCart } = useKitGiftPromotions()
+const kitGifts = computed(() => forCart(lines.value.map(line => line.listing.id)))
 //商店或賣家休假中不能結帳，改顯示原因與回購物車
 const vacationText = computed(() => getVacationBlockMessage(siteVacation.value, lines.value.map(line => line.listing), getListingTitle))
 const { pricing, pricingOf, titleOf, itemsTotal } = useAddOnPricing(lines, addOnOffers)
