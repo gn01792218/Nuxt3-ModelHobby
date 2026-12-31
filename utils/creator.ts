@@ -210,6 +210,16 @@ export function formatAuthorNames(authors: ResolvedAuthor[]): string {
   return authors.map(author => author.name).join('、')
 }
 
+// 標題最多列出幾位創作者，超過改寫「A 等 N 位」，避免搜尋結果的標題被截斷
+export const TITLE_MAX_AUTHORS = 2
+
+// 名稱接上創作者（頁面標題與分享文字用）：「名稱 by A、B」，超過 TITLE_MAX_AUTHORS 位寫「名稱 by A 等 3 位」；沒有作者時只回名稱
+export function withAuthorNames(name: string, authors: ResolvedAuthor[]): string {
+  if (!authors.length) return name
+  const names = authors.length > TITLE_MAX_AUTHORS ? `${authors[0].name} 等 ${authors.length} 位` : formatAuthorNames(authors)
+  return `${name} by ${names}`
+}
+
 // 頻道的作品：有完成照、且作者是這個頻道的完成作品至少一筆
 export function isCreatorModel(model: { finish_infos?: (FinishInfoAuthorFields & { gallery?: string[] })[] }, creatorId: number, creators: CreatorSummary[]): boolean {
   return (model.finish_infos ?? []).some(info => !!info.gallery?.length && resolveFinishInfoAuthor(info, creators)?.creator?.id === creatorId)

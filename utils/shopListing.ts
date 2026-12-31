@@ -2,6 +2,7 @@ import { ModelStatus, type Model } from "~/types/model"
 import type { PurchaseInfo } from "~/types/purchaseInfo"
 import { ListingSort, ListingStatus, SalesPlatform, type BatchEditListingItem, type BatchListingItem, type Listing, type ListingFormRequest, type PlatformPrice, type PlatformPriceRules } from "~/types/shop"
 import { getModelDisplayName, type ModelNameSource } from "./modelShowcase"
+import { resolveFinishInfoAuthor, type CreatorSummary, type ResolvedAuthor } from "./creator"
 import { getPlatformComparePrices, validatePlatformPriceInput } from "./platformPrice"
 
 // 可上架的購買紀錄狀態（未入庫、已賣出不能上架）；不能用 isInStatus，它的未組裝分類包含未入庫
@@ -99,6 +100,14 @@ export function toListingForm(listing: Listing): ListingFormRequest {
 export function getListingImages(listing: Pick<Listing, 'imgs' | 'purchaseInfo'>): string[] {
   if (listing.imgs.length) return listing.imgs
   return listing.purchaseInfo.finishInfo?.gallery ?? []
+}
+
+// 商品的創作者：只看購買紀錄對應、有完成照的完成資訊（同「看這件商品的完成作品」），沒對應時沒有創作者（未組裝或別台的作者不算）
+export function getListingAuthors(listing: Pick<Listing, 'purchaseInfo'>, creators: CreatorSummary[]): ResolvedAuthor[] {
+  const linked = listing.purchaseInfo.finishInfo
+  if (!linked?.gallery.length) return []
+  const author = resolveFinishInfoAuthor(linked, creators)
+  return author ? [author] : []
 }
 
 // 商品影片：規則同 getListingImages，商品自己沒掛影片時用購買紀錄對應的完成資訊影片

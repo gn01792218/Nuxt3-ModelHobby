@@ -14,6 +14,7 @@ import {
   getListingStatusBadgeColor,
   toPublicListing,
   getListingImages,
+  getListingAuthors,
   getListingVideos,
   toBatchEditListingForm,
   getLowestPriceListingByModel,
@@ -204,6 +205,32 @@ describe('shopListing', () => {
       const listing = buildListing({ imgs: [] })
       listing.model.finish_infos = [{ id: 9, gallery: ['other.webp'] }] as any
       expect(getListingImages(listing)).toEqual([])
+    })
+  })
+
+  describe('getListingAuthors', () => {
+    const creators = [{ id: 1, slug: 'main', name: '站長', avatarUrl: '', bannerUrl: '' }, { id: 2, slug: 'guest', name: '客座', avatarUrl: '', bannerUrl: '' }]
+
+    it('uses the author of the linked finish info', () => {
+      const listing = buildListing()
+      listing.purchaseInfo.finishInfo = { id: 1, gallery: ['finish.webp'], creatorId: 2, authorName: null }
+      expect(getListingAuthors(listing, creators).map(author => author.name)).toEqual(['客座'])
+      listing.purchaseInfo.finishInfo = { id: 1, gallery: ['finish.webp'], creatorId: null, authorName: '委託上色' }
+      expect(getListingAuthors(listing, creators).map(author => author.name)).toEqual(['委託上色'])
+    })
+
+    it('falls back to the default creator when the linked finish info has no author', () => {
+      const listing = buildListing()
+      listing.purchaseInfo.finishInfo = { id: 1, gallery: ['finish.webp'] }
+      expect(getListingAuthors(listing, creators).map(author => author.name)).toEqual(['站長'])
+    })
+
+    it('has no author when not linked or the linked finish info has no photos', () => {
+      const listing = buildListing()
+      listing.model.finish_infos = [{ id: 9, gallery: ['other.webp'], creatorId: 2 }] as any
+      expect(getListingAuthors(listing, creators)).toEqual([])
+      listing.purchaseInfo.finishInfo = { id: 1, gallery: [], creatorId: 2 }
+      expect(getListingAuthors(listing, creators)).toEqual([])
     })
   })
 

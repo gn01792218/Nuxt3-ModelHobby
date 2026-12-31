@@ -4,7 +4,7 @@
             <h1 class="text-center text-primary-100 font-bold text-xl">
                 {{ getModelDisplayName(currentModel) }}
             </h1>
-            <ShareButton :name="getModelDisplayName(currentModel)" />
+            <ShareButton :name="pageTitle" />
             <FavoriteButton :model="currentModel" />
         </div>
         <AuthorLinks class="text-center text-xs text-primary-500 mb-3" :authors="authors" />
@@ -121,12 +121,14 @@ import { useMyModelStore } from '~/store/useMyModelStore'
 import useMyModelsAPI from '~/composables/api/useMyModelsAPI'
 import { ModelStatus, type Model } from '~/types/model'
 import { isAllInStatus } from '~/utils/modelStatus'
-import { formatAuthorNames } from '~/utils/creator'
+import { formatAuthorNames, withAuthorNames } from '~/utils/creator'
 
 const NuxtLink = resolveComponent('NuxtLink')
 const { modelId, showcaseReadyModels } = useMyModel()
 const { modelAuthors, finishInfoAuthor } = useCreators()
 const authors = computed(() => currentModel.value ? modelAuthors(currentModel.value) : [])
+// 頁面標題與分享文字：「名稱 by 創作者」
+const pageTitle = computed(() => currentModel.value ? withAuthorNames(getModelDisplayName(currentModel.value), authors.value) : '')
 const authorCreators = computed(() => authors.value.flatMap(author => author.creator ? [author.creator] : []))
 const { usePublicModel } = useMyModelsAPI()
 const { allModelList } = storeToRefs(useMyModelStore())
@@ -177,7 +179,7 @@ usePageSeo(() => {
     const tags = infoTags.value.map(tag => tag.value).join('、')
     const coverImg = model.finish_infos[0]?.gallery[0]
     return {
-        title: name,
+        title: pageTitle.value,
         description: `${name}的模型完成作品${tags ? `（${tags}）` : ''}${authors.value.length ? `，創作者：${formatAuthorNames(authors.value)}` : ''}。`,
         image: coverImg ? getModelFinishImagePublicUrl(coverImg) : model.main_img ? getModelMainImagePublicUrl(model.main_img) : undefined,
     }

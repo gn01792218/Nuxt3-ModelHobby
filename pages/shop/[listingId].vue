@@ -25,7 +25,7 @@
                     <h1 class="text-xl sm:text-2xl font-black text-steel-50">{{ title }}</h1>
                     <!-- 商店頁的模型列表只在瀏覽器端載入（見 app.vue），收藏按鈕只在瀏覽器端渲染，避免 SSR 與水合結果不一致 -->
                     <div class="flex shrink-0 items-center gap-3 pt-1">
-                        <ShareButton :name="title" />
+                        <ShareButton :name="titleWithAuthors" />
                         <ClientOnly><FavoriteButton v-if="favoriteModel" class="text-steel-100" :model="favoriteModel" /></ClientOnly>
                     </div>
                 </div>
@@ -127,6 +127,8 @@ import { useMyModelStore } from "~/store/useMyModelStore"
 import { SHOP_RULES, ShippingMethod } from "~/data/shop"
 import type { Model } from "~/types/model"
 import type { ListingCategoryField } from "~/utils/relatedListings"
+import { formatAuthorNames, withAuthorNames } from "~/utils/creator"
+import { getListingAuthors } from "~/utils/shopListing"
 
 const listingId = Number(useRoute().params.listingId)
 const { useListing, useRelatedListings } = useShopAPI()
@@ -145,6 +147,10 @@ const { groups: addOnGroups } = useAddOnGroups(listing, allListings)
 const { hints: addOnHints } = useAddOnItemHints(listing, allListings)
 
 const title = computed(() => listing.value ? getListingTitle(listing.value) : '')
+// 頁面標題與分享文字：「名稱 by 創作者」，創作者只取這件商品對應的完成作品
+const { creators } = useCreators()
+const listingAuthors = computed(() => listing.value ? getListingAuthors(listing.value, creators.value) : [])
+const titleWithAuthors = computed(() => listing.value ? withAuthorNames(title.value, listingAuthors.value) : '')
 // 取貨方式只列站長啟用的；僅限面交的商品在面交關閉時暫時不能購買
 const { enabledMethods } = useEnabledShippingMethods()
 const allowedMethods = computed(() => listing.value ? getAllowedShippingMethods([listing.value], enabledMethods.value) : [])
@@ -196,8 +202,9 @@ const sliderVideos = computed(() => listing.value ? getListingVideos(listing.val
 // SEO：分享預覽圖用輪播第一張（實拍照或對應完成照），沒有就用模型主圖
 const { getModelFinishImagePublicUrl, getModelMainImagePublicUrl } = useMyModelImg()
 usePageSeo(() => ({
-    title: title.value ? `${title.value} | 模型出清` : '模型出清',
-    description: title.value ? `${title.value}，售價 NT$ ${listing.value?.price}。` : undefined,
+    title: title.value ? `${titleWithAuthors.value} | 模型出清` : '模型出清',
+    // 描述不放售價：分享預覽會長期留在聊天與貼文裡，改價後會變成錯的價格
+    description: title.value ? `${title.value}的模型出清商品${listingAuthors.value.length ? `，創作者：${formatAuthorNames(listingAuthors.value)}` : ''}。` : undefined,
     image: sliderImages.value[0]
         ? getModelFinishImagePublicUrl(sliderImages.value[0])
         : listing.value?.model.main_img ? getModelMainImagePublicUrl(listing.value.model.main_img) : undefined,

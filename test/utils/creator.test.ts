@@ -16,6 +16,7 @@ import {
   parseFinishInfoAuthor,
   resolveFinishInfoAuthor,
   toCreator,
+  withAuthorNames,
   type CreatorSummary,
 } from '~/utils/creator'
 
@@ -63,6 +64,14 @@ describe('模型的作者', () => {
     const authors = getModelAuthors(model, CREATORS)
     expect(authors.map(author => author.name)).toEqual(['委託上色', '洪夢澤'])
     expect(formatAuthorNames(authors)).toBe('委託上色、洪夢澤')
+  })
+  it('名稱接上創作者；沒有作者時只回名稱', () => {
+    expect(withAuthorNames('鋼彈', getModelAuthors(model, CREATORS))).toBe('鋼彈 by 委託上色、洪夢澤')
+    expect(withAuthorNames('鋼彈', [])).toBe('鋼彈')
+  })
+  it('超過兩位創作者時寫「A 等 N 位」', () => {
+    const authors = [{ name: 'A', creator: null }, { name: 'B', creator: null }, { name: 'C', creator: null }]
+    expect(withAuthorNames('鋼彈', authors)).toBe('鋼彈 by A 等 3 位')
   })
   it('沒有完成作品時是預設頻道', () => {
     expect(getModelAuthors({ finish_infos: [] }, CREATORS)).toEqual([{ name: '洪夢澤', creator: MAIN }])
