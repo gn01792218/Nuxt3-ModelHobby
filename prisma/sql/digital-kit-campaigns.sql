@@ -7,6 +7,9 @@ CREATE TABLE IF NOT EXISTS "DigitalKitCampaign" (
     "title" TEXT NOT NULL,
     "message" TEXT NOT NULL DEFAULT '',
     "listingIds" INTEGER[] DEFAULT ARRAY[]::INTEGER[],
+    "perOrder" INTEGER NOT NULL DEFAULT 1,
+    "perItem" BOOLEAN NOT NULL DEFAULT false,
+    "perUserLimit" INTEGER,
     "startsAt" TIMESTAMP(3) NOT NULL,
     "endsAt" TIMESTAMP(3) NOT NULL,
     "isActive" BOOLEAN NOT NULL DEFAULT true,
@@ -19,6 +22,12 @@ CREATE TABLE IF NOT EXISTS "DigitalKitCampaign" (
 ALTER TABLE "DigitalKitGift" ADD COLUMN IF NOT EXISTS "campaignId" INTEGER;
 ALTER TABLE "DigitalKitGift" ADD COLUMN IF NOT EXISTS "orderId" INTEGER;
 CREATE INDEX IF NOT EXISTS "DigitalKitGift_campaignId_idx" ON "DigitalKitGift"("campaignId");
+CREATE INDEX IF NOT EXISTS "DigitalKitGift_orderId_idx" ON "DigitalKitGift"("orderId");
+
+-- 送幾盒的設定（舊資料表補欄位）：每張訂單幾盒、是否依活動商品件數倍增、每人上限
+ALTER TABLE "DigitalKitCampaign" ADD COLUMN IF NOT EXISTS "perOrder" INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE "DigitalKitCampaign" ADD COLUMN IF NOT EXISTS "perItem" BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE "DigitalKitCampaign" ADD COLUMN IF NOT EXISTS "perUserLimit" INTEGER;
 
 -- 只經 server API（Prisma）存取，開啟 RLS 且不建 policy，擋掉 Supabase REST 直接讀寫
 ALTER TABLE "DigitalKitCampaign" ENABLE ROW LEVEL SECURITY;

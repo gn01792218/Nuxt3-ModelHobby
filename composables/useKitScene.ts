@@ -5,25 +5,30 @@ import { DecalGeometry } from 'three/examples/jsm/geometries/DecalGeometry.js'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import type { Ref } from 'vue'
 import type { DigitalKit, KitDecal, KitFinish, KitPart, KitPiece, KitPlacedDecal, KitProgress, KitRunner, KitShape, KitStage, KitVec3 } from '~/types/digitalKit'
-import { computeKitGateSegment, gateKey, isPartFree } from '~/utils/digitalKit'
+import { computeKitGateSegment, gateKey, getKitPaint, isPartFree } from '~/utils/digitalKit'
 import { createKitDecalCanvas } from '~/utils/kitDecalArt'
 
-// 數位套件的 3D 畫面（Three.js，只在瀏覽器端建立）：剪零件時顯示板件，其他階段顯示組裝中的模型
-// 畫面只負責呈現與回報點擊，進度的判斷與儲存由工作台元件（components/DigitalKit/Workshop.vue）處理
+// 數位套件的 3D 畫面（Three.js，只在瀏覽器端建立）：組裝階段可切換板件／模型，其他階段顯示模型
+// 畫面只負責呈現與回報點擊、拖曳，進度的判斷與儲存由工作台元件（components/DigitalKit/Workshop.vue）處理
 
 export interface KitSceneHandlers {
     onGateCut?: (key: string) => void
+    onRunnerPartPick?: (partId: string) => void // 點到板件上的零件本體（不是湯口）
     onGhostPick?: (partId: string) => void
-    onPartPick?: (partId: string | null) => void
+    onPartPick?: (partId: string | null, zone: string | null) => void
     onSurfacePick?: (hit: { partId: string, piece: number, position: KitVec3, normal: KitVec3 }) => void
     onDecalPick?: (uid: string | null) => void
     onNubPick?: (partId: string) => void
+    onPoseChange?: (partId: string, angle: number) => void
 }
 
 export interface KitSceneState {
     stage: KitStage
     progress: KitProgress
-    selectedPart: string | null // 組裝：要裝的零件；上色：要上色的零件
+    view?: 'runner' | 'model' // 組裝階段顯示板件或模型，其他階段一律是模型
+    focusPart?: string | null // 引導下一步要剪的零件：板件上它的湯口會閃爍
+    selectedPart: string | null // 組裝：顯示安裝位置的零件；上色、擺姿勢：選取的零件
+    selectedZone?: string | null // 上色時選取的塗裝區，null 是整個零件
     selectedDecal: string | null
     showGhost: boolean // 組裝階段要不要顯示選取零件的安裝位置（零件可以裝時才顯示）
 }
@@ -37,6 +42,8 @@ const NUB_RADIUS = 0.045
 const NUB_HIT_RADIUS = 0.16
 const HIGHLIGHT = 0xf0c419
 const ANIMATION_MS = 480
+const POSE_DEGREES_PER_PIXEL = 0.5
+const GHOST_DROP_MARGIN = 48 // 拖曳零件放開時，離安裝位置多近（像素）算放對
 // 完成圖的背景：跟工作台 3D 畫面的漸層相同（tailwind 的 steel-800 → steel-900 → earth-950）
 const CAPTURE_GRADIENT = ['#3a424b', '#2f363d', '#241a10']
 
@@ -54,13 +61,22 @@ interface Tween {
     done?: () => void
 }
 
+interface ModelPart {
+    group: THREE.Group
+    materials: Map<string, THREE.MeshPhysicalMaterial> // 塗裝區 id → 材質（沒有分區的零件用 ''）
+    meshes: THREE.Mesh[]
+}
+
 const easeOut = (t: number) => 1 - (1 - t) ** 3
 const toRadians = (rotation?: KitVec3) => new THREE.Euler(...(rotation ?? [0, 0, 0]).map(value => value * DEG) as KitVec3)
+const zoneOf = (piece: KitPiece) => piece.fixedColor ? null : piece.zone ?? ''
 
 export class KitScene {
     private renderer: THREE.WebGLRenderer
     private scene = new THREE.Scene()
+    private snapScene = new THREE.Scene() // 零件縮圖、說明書插圖用的另一個場景
     private camera = new THREE.PerspectiveCamera(35, 1, 0.1, 200)
+    private snapCamera = new THREE.PerspectiveCamera(30, 1, 0.1, 200)
     private controls: OrbitControls
     private raycaster = new THREE.Raycaster()
     private pointer = new THREE.Vector2()
@@ -69,29 +85,37 @@ export class KitScene {
     private dirty = true
     private tweens: Tween[] = []
     private dropping = new Set<string>() // 正在從板件掉下來的零件（動畫結束才隱藏）
+    private attaching = new Set<string>() // 正在飛到安裝位置的零件
     private reducedMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
     private disposables: { dispose: () => void }[] = []
     private geometryCache = new Map<string, THREE.BufferGeometry>()
     private decalTextures = new Map<string, THREE.Texture>()
+    private imageCache = new Map<string, string>()
 
     private runnerRoot = new THREE.Group()
     private modelRoot = new THREE.Group()
     private runnerGroups = new Map<string, THREE.Group>()
     private runnerParts = new Map<string, THREE.Group>()
-    private gates = new Map<string, { visual: THREE.Mesh, hit: THREE.Mesh, stub: THREE.Mesh }>()
-    private modelParts = new Map<string, { group: THREE.Group, paintMaterial: THREE.MeshPhysicalMaterial, meshes: THREE.Mesh[] }>()
-    private decalMeshes = new Map<string, { mesh: THREE.Mesh, signature: string }>()
+    private gates = new Map<string, { visual: THREE.Mesh, hit: THREE.Mesh, stub: THREE.Mesh, runner: KitRunner, cutPoint: THREE.Vector3 }>()
+    private modelParts = new Map<string, ModelPart>()
+    private placements = new Map<string, { position: THREE.Vector3, quaternion: THREE.Quaternion }>()
+    private decalMeshes = new Map<string, { mesh: THREE.Mesh, signature: string, partId: string }>()
     private nubs = new Map<string, THREE.Group>() // 組裝後零件上的湯口痕（沒打磨時顯示）
     private ghost: { partId: string, group: THREE.Group, material: THREE.MeshBasicMaterial } | null = null
+    private ghostHot = false
     private ground: THREE.Mesh
 
     private state: KitSceneState | null = null
     private view: 'runner' | 'model' | null = null
     private stacked: boolean | null = null
     private hoveredGate: string | null = null
+    private focusGates = new Set<string>()
     private pointerDown: { x: number, y: number } | null = null
+    private poseDrag: { partId: string, pointerId: number, startX: number, startY: number, startAngle: number, angle: number } | null = null
     private plasticMaterials = new Map<string, THREE.MeshPhysicalMaterial>()
     private highlightMaterial = new THREE.MeshStandardMaterial({ color: HIGHLIGHT, emissive: HIGHLIGHT, emissiveIntensity: 0.4 })
+    private focusMaterial = new THREE.MeshStandardMaterial({ color: HIGHLIGHT, emissive: HIGHLIGHT, emissiveIntensity: 0.6 })
+    private stepMaterial = new THREE.MeshPhysicalMaterial({ color: HIGHLIGHT, emissive: 0x6b4f00, emissiveIntensity: 0.6, roughness: 0.45 })
 
     constructor(private container: HTMLElement, private kit: DigitalKit, private handlers: KitSceneHandlers) {
         this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true })
@@ -107,7 +131,8 @@ export class KitScene {
         const pmrem = new THREE.PMREMGenerator(this.renderer)
         const environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
         this.scene.environment = environment
-        this.disposables.push(environment, pmrem)
+        this.snapScene.environment = environment
+        this.disposables.push(environment, pmrem, this.stepMaterial, this.focusMaterial)
 
         this.scene.add(new THREE.HemisphereLight(0xffffff, 0x3a3226, 0.6))
         const sun = new THREE.DirectionalLight(0xffffff, 1.6)
@@ -119,6 +144,9 @@ export class KitScene {
         sun.shadow.camera.top = 6
         sun.shadow.camera.bottom = -2
         this.scene.add(sun)
+        const snapSun = new THREE.DirectionalLight(0xffffff, 1.5)
+        snapSun.position.set(4, 9, 6)
+        this.snapScene.add(new THREE.HemisphereLight(0xffffff, 0x3a3226, 0.8), snapSun)
 
         this.ground = new THREE.Mesh(new THREE.CircleGeometry(3.2, 48), new THREE.ShadowMaterial({ opacity: 0.28 }))
         this.ground.rotation.x = -Math.PI / 2
@@ -128,6 +156,7 @@ export class KitScene {
         this.scene.add(this.runnerRoot, this.modelRoot)
         this.buildRunners()
         this.buildModel()
+        this.applyPlacements({})
 
         this.controls = new OrbitControls(this.camera, this.renderer.domElement)
         this.controls.enableDamping = !this.reducedMotion
@@ -137,8 +166,10 @@ export class KitScene {
         this.controls.addEventListener('change', () => { this.dirty = true })
 
         const canvas = this.renderer.domElement
-        canvas.addEventListener('pointerdown', this.handlePointerDown)
+        //擺姿勢的拖曳要比鏡頭控制先判斷，所以掛在外層容器的捕獲階段
+        container.addEventListener('pointerdown', this.handlePointerDown, true)
         canvas.addEventListener('pointerup', this.handlePointerUp)
+        canvas.addEventListener('pointercancel', this.handlePointerUp)
         canvas.addEventListener('pointermove', this.handlePointerMove)
         canvas.addEventListener('pointerleave', this.handlePointerLeave)
         this.resizeObserver = new ResizeObserver(() => this.resize())
@@ -195,16 +226,21 @@ export class KitScene {
         return material
     }
 
-    // 依零件的形狀組出一組網格；paintMaterial 套在可上色的部分
-    private buildPartGroup(part: KitPart, paintMaterial: THREE.Material) {
+    private runnerOf(part: KitPart) {
+        return this.kit.runners.find(item => item.id === part.runner) ?? this.kit.runners[0]!
+    }
+
+    // 依零件的形狀組出一組網格；paintMaterial 依塗裝區決定可上色部分用哪個材質，fixedColor 的部分用固定顏色
+    private buildPartGroup(part: KitPart, paintMaterial: (zone: string) => THREE.Material) {
         const group = new THREE.Group()
         const meshes: THREE.Mesh[] = []
         part.pieces.forEach((piece, index) => {
-            const mesh = new THREE.Mesh(this.geometryFor(piece.shape), piece.fixedColor ? this.fixedMaterial(piece) : paintMaterial)
+            const zone = zoneOf(piece)
+            const mesh = new THREE.Mesh(this.geometryFor(piece.shape), zone === null ? this.fixedMaterial(piece) : paintMaterial(zone))
             mesh.position.set(...(piece.position ?? [0, 0, 0]))
             mesh.rotation.copy(toRadians(piece.rotation))
             mesh.castShadow = true
-            mesh.userData = { partId: part.id, piece: index }
+            mesh.userData = { partId: part.id, piece: index, zone }
             group.add(mesh)
             meshes.push(mesh)
         })
@@ -236,7 +272,7 @@ export class KitScene {
             group.add(this.createLabel(runner.id, 0.7, new THREE.Vector3(-width / 2 + 0.05, height / 2 + 0.42, 0), '#f2f1ec'))
 
             for (const part of this.kit.parts.filter(item => item.runner === runner.id)) {
-                const { group: partGroup } = this.buildPartGroup(part, material)
+                const { group: partGroup } = this.buildPartGroup(part, () => material)
                 partGroup.position.set(part.runnerPosition[0], part.runnerPosition[1], 0)
                 partGroup.rotation.copy(toRadians(part.runnerRotation))
                 group.add(partGroup)
@@ -261,7 +297,7 @@ export class KitScene {
                     const stub = this.cylinderBetween(end, end.clone().add(direction.multiplyScalar(0.12)), GATE_RADIUS * 1.2, material)
                     stub.visible = false
                     group.add(visual, hit, stub)
-                    this.gates.set(key, { visual, hit, stub })
+                    this.gates.set(key, { visual, hit, stub, runner, cutPoint: start.clone() })
                 })
             }
             this.runnerRoot.add(group)
@@ -307,16 +343,23 @@ export class KitScene {
 
     private buildModel() {
         for (const part of this.kit.parts) {
-            const runner = this.kit.runners.find(item => item.id === part.runner)
-            const paintMaterial = new THREE.MeshPhysicalMaterial({ color: runner?.color ?? '#cccccc', ...FINISH_SETTINGS.plastic })
-            this.disposables.push(paintMaterial)
-            const { group, meshes } = this.buildPartGroup(part, paintMaterial)
-            group.position.set(...part.attach.position)
-            group.rotation.copy(toRadians(part.attach.rotation))
+            const color = this.runnerOf(part).color
+            const materials = new Map<string, THREE.MeshPhysicalMaterial>()
+            const materialFor = (zone: string) => {
+                let material = materials.get(zone)
+                if (!material) {
+                    material = new THREE.MeshPhysicalMaterial({ color, ...FINISH_SETTINGS.plastic })
+                    this.disposables.push(material)
+                    materials.set(zone, material)
+                }
+                return material
+            }
+            const { group, meshes } = this.buildPartGroup(part, materialFor)
             group.visible = false
-            group.add(this.buildNubs(part, paintMaterial))
+            //湯口痕跟零件的主要顏色（第一個塗裝區）
+            group.add(this.buildNubs(part, materials.values().next().value ?? materialFor('')))
             this.modelRoot.add(group)
-            this.modelParts.set(part.id, { group, paintMaterial, meshes })
+            this.modelParts.set(part.id, { group, materials, meshes })
         }
     }
 
@@ -341,13 +384,74 @@ export class KitScene {
         return group
     }
 
+    // ---------- 擺姿勢：每個零件實際的位置 = 往上各層關節的旋轉 × 組裝位置 ----------
+
+    private jointMatrix(part: KitPart, angle: number) {
+        const joint = part.joint!
+        const [px, py, pz] = joint.pivot ?? part.attach.position
+        const axis = new THREE.Vector3(...joint.axis).normalize()
+        return new THREE.Matrix4().makeTranslation(px, py, pz)
+            .multiply(new THREE.Matrix4().makeRotationAxis(axis, angle * DEG))
+            .multiply(new THREE.Matrix4().makeTranslation(-px, -py, -pz))
+    }
+
+    private placementMatrix(part: KitPart, poses: Record<string, number>) {
+        const chain: KitPart[] = []
+        let current: KitPart | undefined = part
+        while (current && chain.length <= this.kit.parts.length) {
+            chain.unshift(current)
+            const parentId: string | null = current.attach.parent
+            current = parentId ? this.kit.parts.find(item => item.id === parentId) : undefined
+        }
+        const matrix = new THREE.Matrix4()
+        for (const item of chain) {
+            const angle = poses[item.id] ?? 0
+            if (item.joint && angle) matrix.multiply(this.jointMatrix(item, angle))
+        }
+        const rest = new THREE.Matrix4().compose(
+            new THREE.Vector3(...part.attach.position),
+            new THREE.Quaternion().setFromEuler(toRadians(part.attach.rotation)),
+            new THREE.Vector3(1, 1, 1),
+        )
+        return matrix.multiply(rest)
+    }
+
+    private currentPoses(): Record<string, number> {
+        const poses = { ...(this.state?.progress.poses ?? {}) }
+        if (this.poseDrag) poses[this.poseDrag.partId] = this.poseDrag.angle
+        return poses
+    }
+
+    private applyPlacements(poses: Record<string, number>) {
+        for (const part of this.kit.parts) {
+            const position = new THREE.Vector3()
+            const quaternion = new THREE.Quaternion()
+            this.placementMatrix(part, poses).decompose(position, quaternion, new THREE.Vector3())
+            this.placements.set(part.id, { position, quaternion })
+            const group = this.modelParts.get(part.id)?.group
+            if (!group) continue
+            group.quaternion.copy(quaternion)
+            if (!this.attaching.has(part.id)) group.position.copy(position)
+        }
+        if (this.ghost) this.placeAt(this.ghost.group, this.ghost.partId)
+        this.dirty = true
+    }
+
+    private placeAt(group: THREE.Object3D, partId: string) {
+        const placement = this.placements.get(partId)
+        if (!placement) return
+        group.position.copy(placement.position)
+        group.quaternion.copy(placement.quaternion)
+    }
+
     // ---------- 依狀態更新 ----------
 
     update(state: KitSceneState) {
         const previous = this.state
         this.state = state
         const animate = !!previous && !this.reducedMotion
-        const view = state.stage === 'cut' ? 'runner' : 'model'
+        const view = state.stage === 'build' ? state.view ?? 'model' : 'model'
+        this.applyPlacements(this.currentPoses())
         if (view !== this.view) {
             this.view = view
             this.runnerRoot.visible = view === 'runner'
@@ -356,13 +460,18 @@ export class KitScene {
         }
 
         const cut = new Set(state.progress.cutGates)
+        const wasCut = new Set(previous?.progress.cutGates ?? state.progress.cutGates)
         for (const [key, gate] of this.gates) {
             const isCut = cut.has(key)
+            if (isCut && !wasCut.has(key) && animate && view === 'runner') this.animateGateCut(gate)
             gate.visual.visible = !isCut
             gate.hit.visible = !isCut
             gate.stub.visible = isCut
         }
-        if (this.hoveredGate && cut.has(this.hoveredGate)) this.setHoveredGate(null)
+        if (this.hoveredGate && cut.has(this.hoveredGate)) this.hoveredGate = null
+        const focus = state.stage === 'build' && state.focusPart ? this.kit.parts.find(part => part.id === state.focusPart) : null
+        this.focusGates = new Set(focus ? focus.gates.map((_, index) => gateKey(focus.id, index)).filter(key => !cut.has(key)) : [])
+        this.refreshGateMaterials()
 
         for (const part of this.kit.parts) {
             const runnerPart = this.runnerParts.get(part.id)
@@ -380,7 +489,7 @@ export class KitScene {
                 model.group.visible = assembled
                 const nubs = this.nubs.get(part.id)
                 if (nubs) nubs.visible = !(state.progress.sanded ?? []).includes(part.id)
-                this.applyPaint(part, model.paintMaterial, state)
+                this.applyPaint(part, model, state)
             }
         }
 
@@ -390,15 +499,27 @@ export class KitScene {
         this.dirty = true
     }
 
-    private applyPaint(part: KitPart, material: THREE.MeshPhysicalMaterial, state: KitSceneState) {
-        const paint = state.progress.paints[part.id]
-        const color = paint ? this.kit.palette.find(item => item.id === paint.color)?.hex : null
-        const runner = this.kit.runners.find(item => item.id === part.runner)
-        material.color.set(color ?? runner?.color ?? '#cccccc')
-        material.setValues(FINISH_SETTINGS[paint ? paint.finish : 'plastic'])
-        const selected = state.stage === 'paint' && state.selectedPart === part.id
-        material.emissive.set(selected ? 0x4a3a10 : 0x000000)
-        material.needsUpdate = true
+    private applyPaint(part: KitPart, model: ModelPart, state: KitSceneState) {
+        const runnerColor = this.runnerOf(part).color
+        const partSelected = (state.stage === 'paint' || state.stage === 'pose') && state.selectedPart === part.id
+        for (const [zone, material] of model.materials) {
+            const paint = getKitPaint(state.progress.paints, part.id, zone || null)
+            const color = paint ? this.kit.palette.find(item => item.id === paint.color)?.hex : null
+            material.color.set(color ?? runnerColor)
+            material.setValues(FINISH_SETTINGS[paint ? paint.finish : 'plastic'])
+            const selected = partSelected && (state.stage === 'pose' || !state.selectedZone || state.selectedZone === zone)
+            material.emissive.set(selected ? 0x4a3a10 : 0x000000)
+            material.needsUpdate = true
+        }
+    }
+
+    private refreshGateMaterials() {
+        for (const [key, gate] of this.gates) {
+            gate.visual.material = key === this.hoveredGate
+                ? this.highlightMaterial
+                : this.focusGates.has(key) ? this.focusMaterial : this.plasticMaterial(gate.runner)
+        }
+        this.dirty = true
     }
 
     private syncGhost(state: KitSceneState) {
@@ -412,14 +533,13 @@ export class KitScene {
         const part = partId ? this.kit.parts.find(item => item.id === partId) : null
         if (!part) return
         const material = new THREE.MeshBasicMaterial({ color: HIGHLIGHT, transparent: true, opacity: 0.45, depthWrite: false })
-        const { group, meshes } = this.buildPartGroup(part, material)
+        const { group, meshes } = this.buildPartGroup(part, () => material)
         for (const mesh of meshes) {
             mesh.material = material
             mesh.castShadow = false
             mesh.userData = { ghost: part.id }
         }
-        group.position.set(...part.attach.position)
-        group.rotation.copy(toRadians(part.attach.rotation))
+        this.placeAt(group, part.id)
         group.renderOrder = 5
         this.modelRoot.add(group)
         this.ghost = { partId: part.id, group, material }
@@ -435,12 +555,13 @@ export class KitScene {
         return texture
     }
 
+    // 水貼掛在零件底下，擺姿勢時跟著零件動
     private syncDecals(state: KitSceneState) {
         const wanted = new Map(state.progress.decals.map(decal => [decal.uid, decal]))
         for (const [uid, entry] of this.decalMeshes) {
             const decal = wanted.get(uid)
             if (!decal || JSON.stringify(decal) !== entry.signature) {
-                this.modelRoot.remove(entry.mesh)
+                entry.mesh.removeFromParent()
                 entry.mesh.geometry.dispose()
                 ;(entry.mesh.material as THREE.Material).dispose()
                 this.decalMeshes.delete(uid)
@@ -449,18 +570,14 @@ export class KitScene {
         this.modelRoot.updateMatrixWorld(true)
         for (const decal of wanted.values()) {
             if (!this.decalMeshes.has(decal.uid)) {
-                const mesh = this.createDecalMesh(decal)
-                if (mesh) {
-                    this.modelRoot.add(mesh)
-                    this.decalMeshes.set(decal.uid, { mesh, signature: JSON.stringify(decal) })
-                }
+                const created = this.createDecalMesh(decal)
+                if (created) this.decalMeshes.set(decal.uid, { mesh: created, signature: JSON.stringify(decal), partId: decal.partId })
             }
             const entry = this.decalMeshes.get(decal.uid)
             if (entry) {
                 const material = entry.mesh.material as THREE.MeshStandardMaterial
                 const selected = state.stage === 'decal' && state.selectedDecal === decal.uid
                 material.emissive.set(selected ? 0x554400 : 0x000000)
-                entry.mesh.visible = state.progress.assembled.includes(decal.partId)
             }
         }
     }
@@ -478,6 +595,8 @@ export class KitScene {
         helper.rotateZ(placed.angle * DEG)
         const depth = Math.min(placed.size * 0.6, 0.5)
         const geometry = new DecalGeometry(target, position, helper.rotation, new THREE.Vector3(placed.size * decal.aspect, placed.size, depth))
+        //DecalGeometry 產生的是世界座標，換成零件座標後掛到零件底下
+        geometry.applyMatrix4(model.group.matrixWorld.clone().invert())
         const material = new THREE.MeshStandardMaterial({
             map: this.decalTexture(decal),
             transparent: true,
@@ -490,6 +609,7 @@ export class KitScene {
         const mesh = new THREE.Mesh(geometry, material)
         mesh.userData = { decalUid: placed.uid }
         mesh.renderOrder = 2
+        model.group.add(mesh)
         return mesh
     }
 
@@ -518,18 +638,66 @@ export class KitScene {
         })
     }
 
+    // 剪斷湯口：剪口冒出火花，被剪下的那截湯口彈飛淡出
+    private animateGateCut(gate: { visual: THREE.Mesh, cutPoint: THREE.Vector3 }) {
+        const parent = gate.visual.parent
+        if (!parent) return
+        const pieceMaterial = (gate.visual.material as THREE.Material).clone()
+        pieceMaterial.transparent = true
+        const piece = new THREE.Mesh(gate.visual.geometry, pieceMaterial)
+        piece.position.copy(gate.visual.position)
+        piece.quaternion.copy(gate.visual.quaternion)
+        const sparkMaterial = new THREE.MeshBasicMaterial({ color: HIGHLIGHT, transparent: true, depthTest: false })
+        const sparkGeometry = new THREE.OctahedronGeometry(0.05)
+        const flash = new THREE.Mesh(new THREE.SphereGeometry(0.12, 16, 10), sparkMaterial)
+        flash.position.copy(gate.cutPoint)
+        flash.renderOrder = 11
+        const sparks = Array.from({ length: 8 }, (_, index) => {
+            const spark = new THREE.Mesh(sparkGeometry, sparkMaterial)
+            spark.position.copy(gate.cutPoint)
+            spark.renderOrder = 11
+            const angle = (index / 8) * Math.PI * 2 + Math.random() * 0.4
+            return { spark, velocity: new THREE.Vector3(Math.cos(angle), Math.sin(angle), 0.6).multiplyScalar(0.5 + Math.random() * 0.4) }
+        })
+        parent.add(piece, flash, ...sparks.map(item => item.spark))
+        const start = piece.position.clone()
+        const startQuaternion = piece.quaternion.clone()
+        const spin = (Math.random() - 0.5) * 6
+        this.tweens.push({
+            start: performance.now(),
+            duration: 620,
+            update: (t) => {
+                piece.position.set(start.x + t * 0.35, start.y + t * 0.5 - t * t * 1.6, start.z + t * 0.9)
+                piece.quaternion.copy(startQuaternion).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), spin * t))
+                pieceMaterial.opacity = 1 - t
+                flash.scale.setScalar(1 + t * 3)
+                sparkMaterial.opacity = 1 - easeOut(t)
+                for (const { spark, velocity } of sparks) spark.position.copy(gate.cutPoint).addScaledVector(velocity, easeOut(t))
+            },
+            done: () => {
+                parent.remove(piece, flash, ...sparks.map(item => item.spark))
+                pieceMaterial.dispose()
+                sparkMaterial.dispose()
+                sparkGeometry.dispose()
+                flash.geometry.dispose()
+            },
+        })
+    }
+
     private animateAttach(part: KitPart, group: THREE.Group) {
-        const target = new THREE.Vector3(...part.attach.position)
-        const from = target.clone().add(new THREE.Vector3(0, 1.4, 2.2))
+        const target = () => this.placements.get(part.id)?.position ?? new THREE.Vector3(...part.attach.position)
+        const from = target().clone().add(new THREE.Vector3(0, 1.4, 2.2))
+        this.attaching.add(part.id)
         this.tweens.push({
             start: performance.now(),
             duration: ANIMATION_MS,
             update: (t) => {
-                group.position.lerpVectors(from, target, easeOut(t))
+                group.position.lerpVectors(from, target(), easeOut(t))
                 group.scale.setScalar(0.7 + 0.3 * easeOut(t))
             },
             done: () => {
-                group.position.copy(target)
+                this.attaching.delete(part.id)
+                group.position.copy(target())
                 group.scale.setScalar(1)
             },
         })
@@ -554,19 +722,26 @@ export class KitScene {
         return true
     }
 
+    // 整個模型（含還沒裝上的零件）的範圍，鏡頭依這個對焦，組裝過程中畫面不會一直跳
+    private modelBox() {
+        const box = new THREE.Box3()
+        for (const part of this.kit.parts) {
+            const group = this.modelParts.get(part.id)?.group
+            if (!group) continue
+            const wasVisible = group.visible
+            group.visible = true
+            box.expandByObject(group)
+            group.visible = wasVisible
+        }
+        return box
+    }
+
     private fitView() {
         const box = new THREE.Box3()
         if (this.view === 'runner') {
             for (const group of this.runnerGroups.values()) box.expandByObject(group)
         } else {
-            for (const part of this.kit.parts) {
-                const group = this.modelParts.get(part.id)?.group
-                if (!group) continue
-                const wasVisible = group.visible
-                group.visible = true
-                box.expandByObject(group)
-                group.visible = wasVisible
-            }
+            box.copy(this.modelBox())
         }
         if (box.isEmpty()) return
         const center = box.getCenter(new THREE.Vector3())
@@ -597,12 +772,16 @@ export class KitScene {
         this.fitView()
     }
 
-    // ---------- 點擊 ----------
+    // ---------- 點擊與拖曳 ----------
 
-    private intersect(event: PointerEvent, objects: THREE.Object3D[]) {
+    private setPointer(clientX: number, clientY: number) {
         const rect = this.renderer.domElement.getBoundingClientRect()
-        this.pointer.set(((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1)
+        this.pointer.set(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1)
         this.raycaster.setFromCamera(this.pointer, this.camera)
+    }
+
+    private intersect(event: { clientX: number, clientY: number }, objects: THREE.Object3D[]) {
+        this.setPointer(event.clientX, event.clientY)
         return this.raycaster.intersectObjects(objects, true).filter(hit => this.isShown(hit.object))
     }
 
@@ -615,44 +794,106 @@ export class KitScene {
         return true
     }
 
+    private modelMeshes() {
+        return [...this.modelParts.values()].flatMap(model => model.meshes)
+    }
+
+    // 擺姿勢：點到的零件自己沒有關節時，往上找最近有關節的零件（例如拖步槍會帶動手臂）
+    private jointPartAt(event: { clientX: number, clientY: number }) {
+        const hit = this.intersect(event, this.modelMeshes())[0]
+        let part = this.kit.parts.find(item => item.id === hit?.object.userData.partId)
+        while (part && !part.joint) {
+            const parentId: string | null = part.attach.parent
+            part = parentId ? this.kit.parts.find(item => item.id === parentId) : undefined
+        }
+        return part ?? null
+    }
+
     private handlePointerDown = (event: PointerEvent) => {
+        if (event.target !== this.renderer.domElement) return
         this.pointerDown = { x: event.clientX, y: event.clientY }
+        if (this.state?.stage !== 'pose' || this.poseDrag || !event.isPrimary) return
+        const part = this.jointPartAt(event)
+        if (!part) return
+        const angle = this.state.progress.poses[part.id] ?? 0
+        this.poseDrag = { partId: part.id, pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, startAngle: angle, angle }
+        //先關掉鏡頭控制，這次拖曳只轉關節
+        this.controls.enabled = false
+        this.renderer.domElement.setPointerCapture(event.pointerId)
+        this.renderer.domElement.style.cursor = 'grabbing'
     }
 
     private handlePointerUp = (event: PointerEvent) => {
+        const drag = this.poseDrag
+        if (drag && drag.pointerId === event.pointerId) {
+            this.poseDrag = null
+            this.controls.enabled = true
+            this.renderer.domElement.style.cursor = ''
+            if (this.renderer.domElement.hasPointerCapture(event.pointerId)) this.renderer.domElement.releasePointerCapture(event.pointerId)
+            if (drag.angle !== drag.startAngle) {
+                this.handlers.onPoseChange?.(drag.partId, drag.angle)
+                this.pointerDown = null
+                return
+            }
+        }
         const down = this.pointerDown
         this.pointerDown = null
-        if (!down || Math.hypot(event.clientX - down.x, event.clientY - down.y) > TAP_MAX_MOVE) return
+        if (event.type === 'pointercancel' || !down || Math.hypot(event.clientX - down.x, event.clientY - down.y) > TAP_MAX_MOVE) return
         this.handleTap(event)
     }
 
     private handlePointerMove = (event: PointerEvent) => {
-        if (event.pointerType !== 'mouse' || this.state?.stage !== 'cut' || this.pointerDown) return
-        const hit = this.intersect(event, [...this.gates.values()].map(gate => gate.hit))[0]
-        this.setHoveredGate((hit?.object.userData.gateKey as string | undefined) ?? null)
+        const drag = this.poseDrag
+        if (drag && drag.pointerId === event.pointerId) {
+            const part = this.kit.parts.find(item => item.id === drag.partId)
+            const joint = part?.joint
+            if (!joint) return
+            //繞垂直軸的關節左右拖，其他上下拖
+            const vertical = Math.abs(joint.axis[1]) >= Math.max(Math.abs(joint.axis[0]), Math.abs(joint.axis[2]))
+            const delta = vertical ? event.clientX - drag.startX : drag.startY - event.clientY
+            const angle = Math.round(Math.min(joint.max, Math.max(joint.min, drag.startAngle + delta * POSE_DEGREES_PER_PIXEL)) * 10) / 10
+            if (angle !== drag.angle) {
+                drag.angle = angle
+                this.applyPlacements(this.currentPoses())
+                this.handlers.onPoseChange?.(drag.partId, angle)
+            }
+            return
+        }
+        if (event.pointerType !== 'mouse' || this.pointerDown) return
+        if (this.view === 'runner' && this.state?.stage === 'build') {
+            const hit = this.intersect(event, [...this.gates.values()].map(gate => gate.hit))[0]
+            this.setHoveredGate((hit?.object.userData.gateKey as string | undefined) ?? null)
+        } else if (this.state?.stage === 'pose') {
+            this.renderer.domElement.style.cursor = this.jointPartAt(event) ? 'grab' : ''
+        }
     }
 
-    private handlePointerLeave = () => this.setHoveredGate(null)
+    private handlePointerLeave = () => {
+        if (!this.poseDrag) this.setHoveredGate(null)
+    }
 
     private setHoveredGate(key: string | null) {
         if (key === this.hoveredGate) return
-        const previous = this.hoveredGate ? this.gates.get(this.hoveredGate) : null
-        if (previous && this.hoveredGate) {
-            const runnerId = this.kit.parts.find(part => this.hoveredGate?.startsWith(`${part.id}:`))?.runner
-            const runner = this.kit.runners.find(item => item.id === runnerId)
-            if (runner) previous.visual.material = this.plasticMaterial(runner)
-        }
         this.hoveredGate = key
-        const next = key ? this.gates.get(key) : null
-        if (next) next.visual.material = this.highlightMaterial
+        this.refreshGateMaterials()
         this.renderer.domElement.style.cursor = key ? 'pointer' : ''
-        this.dirty = true
     }
 
     private handleTap(event: PointerEvent) {
         const state = this.state
         if (!state) return
-        const modelMeshes = [...this.modelParts.values()].flatMap(model => model.meshes)
+        if (state.stage === 'build' && this.view === 'runner') {
+            const hit = this.intersect(event, [...this.gates.values()].map(gate => gate.hit))[0]
+            const key = hit?.object.userData.gateKey as string | undefined
+            if (key) {
+                this.handlers.onGateCut?.(key)
+                return
+            }
+            const partHit = this.intersect(event, [...this.runnerParts.values()])[0]
+            const partId = partHit?.object.userData.partId as string | undefined
+            if (partId) this.handlers.onRunnerPartPick?.(partId)
+            return
+        }
         //組裝後的階段：點到湯口痕就打磨（優先於其他操作）
         if (state.stage === 'build' || state.stage === 'paint' || state.stage === 'decal') {
             const nubHit = this.intersect(event, [...this.nubs.values()])[0]
@@ -663,20 +904,20 @@ export class KitScene {
             }
         }
         switch (state.stage) {
-            case 'cut': {
-                const hit = this.intersect(event, [...this.gates.values()].map(gate => gate.hit))[0]
-                const key = hit?.object.userData.gateKey as string | undefined
-                if (key) this.handlers.onGateCut?.(key)
-                break
-            }
             case 'build': {
                 const hit = this.ghost ? this.intersect(event, [this.ghost.group])[0] : undefined
                 if (hit && this.ghost) this.handlers.onGhostPick?.(this.ghost.partId)
                 break
             }
-            case 'paint': {
-                const hit = this.intersect(event, modelMeshes)[0]
-                this.handlers.onPartPick?.((hit?.object.userData.partId as string | undefined) ?? null)
+            case 'paint':
+            case 'pose': {
+                const hit = this.intersect(event, this.modelMeshes())[0]
+                if (state.stage === 'pose') {
+                    const part = this.jointPartAt(event)
+                    this.handlers.onPartPick?.(part?.id ?? null, null)
+                    break
+                }
+                this.handlers.onPartPick?.((hit?.object.userData.partId as string | undefined) ?? null, (hit?.object.userData.zone as string | null | undefined) || null)
                 break
             }
             case 'decal': {
@@ -685,7 +926,7 @@ export class KitScene {
                     this.handlers.onDecalPick?.(decalHit.object.userData.decalUid as string)
                     break
                 }
-                const hit = this.intersect(event, modelMeshes)[0]
+                const hit = this.intersect(event, this.modelMeshes())[0]
                 const partId = hit?.object.userData.partId as string | undefined
                 const model = partId ? this.modelParts.get(partId) : null
                 if (!hit || !partId || !model || !hit.face) {
@@ -707,6 +948,37 @@ export class KitScene {
         }
     }
 
+    // 從畫面外（零件列）拖零件進來：游標是否在安裝位置附近（螢幕上安裝位置的範圍再放寬一些）
+    isNearGhost(clientX: number, clientY: number) {
+        if (!this.ghost || this.view !== 'model') return false
+        if (this.intersect({ clientX, clientY }, [this.ghost.group]).length) return true
+        const box = new THREE.Box3().setFromObject(this.ghost.group)
+        if (box.isEmpty()) return false
+        const rect = this.renderer.domElement.getBoundingClientRect()
+        let [left, right, top, bottom] = [Infinity, -Infinity, Infinity, -Infinity]
+        for (const x of [box.min.x, box.max.x]) {
+            for (const y of [box.min.y, box.max.y]) {
+                for (const z of [box.min.z, box.max.z]) {
+                    const point = new THREE.Vector3(x, y, z).project(this.camera)
+                    const screenX = rect.left + (point.x + 1) / 2 * rect.width
+                    const screenY = rect.top + (1 - point.y) / 2 * rect.height
+                    left = Math.min(left, screenX)
+                    right = Math.max(right, screenX)
+                    top = Math.min(top, screenY)
+                    bottom = Math.max(bottom, screenY)
+                }
+            }
+        }
+        return clientX >= left - GHOST_DROP_MARGIN && clientX <= right + GHOST_DROP_MARGIN && clientY >= top - GHOST_DROP_MARGIN && clientY <= bottom + GHOST_DROP_MARGIN
+    }
+
+    // 拖曳中游標靠近安裝位置時，安裝位置變亮提示「放開就會裝上」
+    setGhostHot(hot: boolean) {
+        if (hot === this.ghostHot) return
+        this.ghostHot = hot
+        this.dirty = true
+    }
+
     // ---------- 繪製 ----------
 
     private loop = () => {
@@ -721,8 +993,13 @@ export class KitScene {
             })
             this.dirty = true
         }
+        const pulse = 0.5 + 0.5 * Math.sin(now / 260)
         if (this.ghost) {
-            this.ghost.material.opacity = this.reducedMotion ? 0.45 : 0.3 + 0.25 * (0.5 + 0.5 * Math.sin(now / 260))
+            this.ghost.material.opacity = this.ghostHot ? 0.8 : this.reducedMotion ? 0.45 : 0.3 + 0.25 * pulse
+            if (!this.reducedMotion || this.ghostHot) this.dirty = true
+        }
+        if (this.focusGates.size && this.view === 'runner' && !this.reducedMotion) {
+            this.focusMaterial.emissiveIntensity = 0.2 + 0.9 * pulse
             this.dirty = true
         }
         if (this.controls.update() || this.controls.autoRotate) this.dirty = true
@@ -731,10 +1008,135 @@ export class KitScene {
         this.renderer.render(this.scene, this.camera)
     }
 
+    // 把 scene 從 camera 拍成指定大小的圖：畫在畫布左下角後立刻複製出來，再畫回原本的畫面（同一個工作內完成，畫面不會閃）
+    private renderToCanvas(scene: THREE.Scene, camera: THREE.PerspectiveCamera, width: number, height: number) {
+        const source = this.renderer.domElement
+        const ratio = this.renderer.getPixelRatio()
+        const scale = Math.min(1, source.width / width, source.height / height)
+        const w = Math.max(1, Math.floor(width * scale))
+        const h = Math.max(1, Math.floor(height * scale))
+        camera.aspect = width / height
+        camera.updateProjectionMatrix()
+        this.renderer.setViewport(0, 0, w / ratio, h / ratio)
+        this.renderer.setScissor(0, 0, w / ratio, h / ratio)
+        this.renderer.setScissorTest(true)
+        this.renderer.render(scene, camera)
+        const output = document.createElement('canvas')
+        output.width = width
+        output.height = height
+        output.getContext('2d')?.drawImage(source, 0, source.height - h, w, h, 0, 0, width, height)
+        this.renderer.setScissorTest(false)
+        this.renderer.setViewport(0, 0, source.width / ratio, source.height / ratio)
+        this.renderer.render(this.scene, this.camera)
+        return output
+    }
+
+    private aimCamera(camera: THREE.PerspectiveCamera, box: THREE.Box3, direction: KitVec3, aspect: number, margin = 1.08) {
+        const center = box.getCenter(new THREE.Vector3())
+        const radius = box.getSize(new THREE.Vector3()).length() / 2
+        const halfFov = (camera.fov * DEG) / 2
+        const fit = Math.min(halfFov, Math.atan(Math.tan(halfFov) * aspect))
+        const distance = (radius / Math.sin(fit)) * margin
+        camera.position.copy(center).add(new THREE.Vector3(...direction).normalize().multiplyScalar(distance))
+        camera.near = Math.max(0.05, distance - radius * 2)
+        camera.far = distance + radius * 2
+        camera.lookAt(center)
+    }
+
+    private snapshot(objects: THREE.Object3D[], direction: KitVec3, width: number, height: number, fitBox?: THREE.Box3) {
+        this.snapScene.add(...objects)
+        const box = fitBox ?? new THREE.Box3()
+        if (!fitBox) for (const object of objects) box.expandByObject(object)
+        this.aimCamera(this.snapCamera, box, direction, width / height)
+        const url = this.renderToCanvas(this.snapScene, this.snapCamera, width, height).toDataURL('image/png')
+        this.snapScene.remove(...objects)
+        return url
+    }
+
+    // 零件列的縮圖：塑膠原色、組裝時的方向
+    renderPartThumbnail(partId: string, size = 160): string | null {
+        const key = `thumb:${partId}:${size}`
+        const cached = this.imageCache.get(key)
+        if (cached) return cached
+        const part = this.kit.parts.find(item => item.id === partId)
+        if (!part) return null
+        const plastic = this.plasticMaterial(this.runnerOf(part))
+        const { group } = this.buildPartGroup(part, () => plastic)
+        group.rotation.copy(toRadians(part.attach.rotation))
+        const url = this.snapshot([group], [0.55, 0.45, 1], size, size)
+        this.imageCache.set(key, url)
+        return url
+    }
+
+    // 說明書插圖：parts 是這一步要用的零件並排，after 是裝完這一步的模型（這一步的零件標亮），都用塑膠原色與初始姿勢
+    renderStepImages(stepIndex: number, width = 360, height = 270): { parts: string, after: string } | null {
+        const key = `step:${stepIndex}:${width}x${height}`
+        const cached = this.imageCache.get(key)
+        if (cached) return JSON.parse(cached) as { parts: string, after: string }
+        const step = this.kit.steps[stepIndex]
+        if (!step) return null
+        const stepParts = this.kit.parts.filter(part => step.partIds.includes(part.id))
+
+        const laidOut: THREE.Group[] = []
+        let cursor = 0
+        for (const part of stepParts) {
+            const plastic = this.plasticMaterial(this.runnerOf(part))
+            const { group } = this.buildPartGroup(part, () => plastic)
+            group.rotation.copy(toRadians(part.attach.rotation))
+            const box = new THREE.Box3().setFromObject(group)
+            group.position.x = cursor - box.min.x
+            cursor += box.max.x - box.min.x + 0.4
+            laidOut.push(group)
+        }
+        const offset = (cursor - 0.4) / 2
+        for (const group of laidOut) group.position.x -= offset
+        const parts = this.snapshot(laidOut, [0.3, 0.4, 1], width, height)
+
+        const builtIds = new Set(this.kit.steps.slice(0, stepIndex + 1).flatMap(item => item.partIds))
+        const built: THREE.Group[] = []
+        for (const part of this.kit.parts.filter(item => builtIds.has(item.id))) {
+            const isNew = step.partIds.includes(part.id)
+            const plastic = this.plasticMaterial(this.runnerOf(part))
+            const { group, meshes } = this.buildPartGroup(part, () => isNew ? this.stepMaterial : plastic)
+            if (isNew) for (const mesh of meshes) mesh.material = this.stepMaterial
+            const placement = this.placementMatrix(part, {})
+            placement.decompose(group.position, group.quaternion, group.scale)
+            built.push(group)
+        }
+        //每一步都用整個模型的範圍對焦，前後步驟的大小一致
+        const after = this.snapshot(built, [0.45, 0.35, 1], width, height, this.restModelBox())
+        const result = { parts, after }
+        this.imageCache.set(key, JSON.stringify(result))
+        return result
+    }
+
+    private restModelBox() {
+        const box = new THREE.Box3()
+        for (const part of this.kit.parts) {
+            const { group } = this.buildPartGroup(part, () => this.stepMaterial)
+            this.placementMatrix(part, {}).decompose(group.position, group.quaternion, group.scale)
+            group.updateMatrixWorld(true)
+            box.expandByObject(group)
+        }
+        return box
+    }
+
+    // 產品封繪用：目前狀態的完整模型，從指定方向拍（透明背景）
+    renderModelCanvas(width: number, height: number, direction: KitVec3): HTMLCanvasElement {
+        const ghostVisible = this.ghost?.group.visible
+        if (this.ghost) this.ghost.group.visible = false
+        const camera = this.snapCamera.clone()
+        this.modelRoot.updateMatrixWorld(true)
+        this.aimCamera(camera, this.modelBox(), direction, width / height, 1.02)
+        const canvas = this.renderToCanvas(this.scene, camera, width, height)
+        if (this.ghost && ghostVisible !== undefined) this.ghost.group.visible = ghostVisible
+        return canvas
+    }
+
     // 完成圖：用目前角度重畫一張（不含選取的高亮），疊在跟畫面相同的漸層背景上（3D 畫布本身是透明的）
     capture(): string {
         const state = this.state
-        if (state) this.update({ ...state, selectedPart: null, selectedDecal: null, showGhost: false })
+        if (state) this.update({ ...state, selectedPart: null, selectedDecal: null, showGhost: false, focusPart: null })
         this.renderer.render(this.scene, this.camera)
         const source = this.renderer.domElement
         const output = document.createElement('canvas')
@@ -757,8 +1159,9 @@ export class KitScene {
         cancelAnimationFrame(this.frame)
         this.resizeObserver.disconnect()
         const canvas = this.renderer.domElement
-        canvas.removeEventListener('pointerdown', this.handlePointerDown)
+        this.container.removeEventListener('pointerdown', this.handlePointerDown, true)
         canvas.removeEventListener('pointerup', this.handlePointerUp)
+        canvas.removeEventListener('pointercancel', this.handlePointerUp)
         canvas.removeEventListener('pointermove', this.handlePointerMove)
         canvas.removeEventListener('pointerleave', this.handlePointerLeave)
         this.controls.dispose()
@@ -778,9 +1181,10 @@ export class KitScene {
     }
 }
 
-// 在元件掛載後建立 3D 畫面、卸載時釋放；瀏覽器不支援 WebGL 時 error 會有值
+// 在元件掛載後建立 3D 畫面、卸載時釋放；瀏覽器不支援 WebGL 時 error 會有值；ready 在畫面建好後變成 true
 export function useKitScene(container: Ref<HTMLElement | null>, kit: () => DigitalKit, handlers: KitSceneHandlers) {
     const error = ref('')
+    const ready = ref(false)
     let scene: KitScene | null = null
     let pending: KitSceneState | null = null
 
@@ -789,6 +1193,7 @@ export function useKitScene(container: Ref<HTMLElement | null>, kit: () => Digit
         try {
             scene = new KitScene(container.value, kit(), handlers)
             if (pending) scene.update(pending)
+            ready.value = true
         } catch (cause) {
             console.error('[useKitScene] 建立 3D 畫面失敗', cause)
             error.value = '這個瀏覽器無法顯示 3D 畫面，請改用新版的 Chrome、Safari 或 Edge。'
@@ -797,15 +1202,21 @@ export function useKitScene(container: Ref<HTMLElement | null>, kit: () => Digit
     onBeforeUnmount(() => {
         scene?.dispose()
         scene = null
+        ready.value = false
     })
 
     return {
         error,
+        ready,
         update(state: KitSceneState) {
             pending = state
             scene?.update(state)
         },
         capture: () => scene?.capture() ?? null,
         resetView: () => scene?.resetView(),
+        renderPartThumbnail: (partId: string) => scene?.renderPartThumbnail(partId) ?? null,
+        renderStepImages: (stepIndex: number) => scene?.renderStepImages(stepIndex) ?? null,
+        isNearGhost: (clientX: number, clientY: number) => scene?.isNearGhost(clientX, clientY) ?? false,
+        setGhostHot: (hot: boolean) => scene?.setGhostHot(hot),
     }
 }

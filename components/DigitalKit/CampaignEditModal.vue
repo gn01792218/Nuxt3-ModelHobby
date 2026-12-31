@@ -33,7 +33,7 @@
                 <DateField v-model="form.endDate" label="結束日（用到當天結束）" />
             </FormSection>
 
-            <FormSection title="活動商品" hint="訂單含任一件活動商品，站長按「確認入帳」時就送；每個帳號每盒只送一份，退款不收回" :columns="1">
+            <FormSection title="活動商品" hint="訂單含任一件活動商品，站長按「確認入帳」時就送；退款不收回" :columns="1">
                 <MyFormGroup label="活動商品">
                     <USelectMenu v-model="form.listingIds" :options="listingOptions" value-attribute="value" option-attribute="label" multiple searchable searchable-placeholder="輸入商品名稱或編號" placeholder="請選擇" aria-label="活動商品" :loading="listingsLoading">
                         <template #label>{{ form.listingIds.length ? `已選 ${form.listingIds.length} 個` : '請選擇' }}</template>
@@ -47,6 +47,17 @@
                 </ul>
                 <p v-if="hasStale" class="text-xs text-acent-700 dark:text-acent-300" role="note">標示為已下架、已售完或已刪除的商品前台不會宣傳，建議移除或換成其他商品。</p>
             </FormSection>
+
+            <FormSection title="送幾盒" hint="同一張訂單重複確認入帳不會多送；套件有限量時送完為止（在「數位套件」設定）">
+                <MyFormGroup :label="`每張訂單送幾盒（1～${KIT_CAMPAIGN_PER_ORDER_MAX}）`">
+                    <UInput v-model="form.perOrder" type="number" inputmode="numeric" :min="1" :max="KIT_CAMPAIGN_PER_ORDER_MAX" aria-label="每張訂單送幾盒" />
+                </MyFormGroup>
+                <MyFormGroup :label="`每人最多送幾盒（選填，1～${KIT_CAMPAIGN_PER_USER_MAX}）`">
+                    <UInput v-model="form.perUserLimit" type="number" inputmode="numeric" :min="1" :max="KIT_CAMPAIGN_PER_USER_MAX" placeholder="不限" aria-label="每人最多送幾盒" />
+                </MyFormGroup>
+                <UCheckbox v-model="form.perItem" label="依活動商品件數倍增（例如每買 1 件送 1 盒，買 3 件送 3 盒）" class="sm:col-span-full" />
+                <p class="text-xs text-steel-600 dark:text-steel-300 sm:col-span-full" aria-live="polite">買家會看到：{{ quantityPreview }}</p>
+            </FormSection>
         </div>
     </FormModal>
 </template>
@@ -57,7 +68,7 @@ import useShopAPI from '~/composables/api/useShopAPI'
 import type { AdminKitCampaign, DigitalKitSummary } from '~/types/digitalKit'
 import { ListingStatus, type Listing } from '~/types/shop'
 import { useMyModelStore } from '~/store/useMyModelStore'
-import { KIT_CAMPAIGN_MESSAGE_MAX_LENGTH, KIT_CAMPAIGN_NAME_MAX_LENGTH, KIT_CAMPAIGN_TITLE_MAX_LENGTH, parseKitCampaignInput } from '~/utils/kitCampaign'
+import { KIT_CAMPAIGN_MESSAGE_MAX_LENGTH, KIT_CAMPAIGN_NAME_MAX_LENGTH, KIT_CAMPAIGN_PER_ORDER_MAX, KIT_CAMPAIGN_PER_USER_MAX, KIT_CAMPAIGN_TITLE_MAX_LENGTH, describeKitCampaignQuantity, parseKitCampaignInput } from '~/utils/kitCampaign'
 import { fromCouponPeriod, toCouponPeriod } from '~/utils/coupon'
 import { getListingTitle } from '~/utils/shopListing'
 
@@ -84,11 +95,24 @@ function createForm(source: AdminKitCampaign | null) {
         startDate: period.startDate as Date | null,
         endDate: period.endDate as Date | null,
         listingIds: [...(source?.listingIds ?? [])],
+        perOrder: (source?.perOrder ?? 1) as number | string,
+        perItem: source?.perItem ?? false,
+        perUserLimit: (source?.perUserLimit ?? '') as number | string,
     }
 }
 const form = ref(createForm(null))
 const { isDirty, markClean } = useFormDirty(() => form.value)
 const formError = ref('')
+//輸入中數字不合法時預覽沿用 1 盒、不限
+const quantityPreview = computed(() => {
+    const perOrder = Number(form.value.perOrder)
+    const perUserLimit = Number(form.value.perUserLimit)
+    return describeKitCampaignQuantity({
+        perOrder: Number.isInteger(perOrder) && perOrder >= 1 ? perOrder : 1,
+        perItem: form.value.perItem,
+        perUserLimit: form.value.perUserLimit !== '' && Number.isInteger(perUserLimit) && perUserLimit >= 1 ? perUserLimit : null,
+    })
+})
 const kitOptions = computed(() => props.kits.map(kit => ({ value: kit.slug, label: kit.title })))
 
 const listings = ref<Listing[]>([])

@@ -17,6 +17,22 @@ export interface KitPiece {
     rotation?: KitVec3
     fixedColor?: string
     glow?: boolean // 固定顏色的部分是否微微發光（例如眼睛）
+    zone?: string // 塗裝區：零件有 zones 時，可上色的部分都要指定屬於哪一區
+}
+
+// 零件的塗裝區（分色上色）：上色時可以整個零件一起塗，或只塗其中一區
+export interface KitPaintZone {
+    id: string
+    name: string
+}
+
+// 可動關節：完成後可以擺姿勢；繞著 pivot（模型座標，預設是零件的組裝位置）沿 axis 旋轉，角度單位是度，往下層零件一起帶動
+export interface KitJoint {
+    label: string // 例如「砲塔旋轉」
+    axis: KitVec3
+    pivot?: KitVec3
+    min: number
+    max: number
 }
 
 // 板件：零件透過湯口連在框架上（剪零件畫面依螢幕寬度自動並排或上下排）；bars 是框架內的橫（h）／直（v）料架，湯口往指定方向延伸到最近的料架或外框
@@ -48,6 +64,8 @@ export interface KitPart {
     gates: KitGate[]
     // 組裝後的位置；parent 是要先裝上的零件（例如手臂要先有身體），null 代表可以直接放
     attach: { parent: string | null, position: KitVec3, rotation?: KitVec3 }
+    zones?: KitPaintZone[]
+    joint?: KitJoint
 }
 
 export interface KitStep {
@@ -78,10 +96,24 @@ export interface KitDecal {
     art: KitDecalArt
 }
 
+// 產品封繪：用套件本身的 3D 模型畫出完成品，疊上背景與盒繪標示（utils/kitBoxArt.ts），由 npm run kit:box-art 產生靜態圖檔
+export interface KitBoxArt {
+    seriesNo: string // 例如「No.01」
+    tagline: string // 標題下方的一句話
+    features: string[] // 盒子上的特色標示，例如「免膠水」「分色零件」
+    colors: { top: string, bottom: string, burst: string, accent: string }
+    view: KitVec3 // 鏡頭方向（從模型中心往鏡頭）
+    paints: Record<string, KitPaint>
+    poses: Record<string, number>
+    decals: Omit<KitPlacedDecal, 'uid'>[]
+}
+
 export interface DigitalKit {
     slug: string
     title: string
     summary: string
+    difficulty: number // 難度 1～5 顆星
+    boxArt: KitBoxArt
     runners: KitRunner[]
     parts: KitPart[]
     steps: KitStep[]
@@ -95,6 +127,7 @@ export interface DigitalKitSummary {
     slug: string
     title: string
     summary: string
+    difficulty: number
     partCount: number
 }
 
@@ -104,7 +137,8 @@ export type KitFinish = typeof KIT_FINISHES[number]
 export const KIT_MODES = ['free', 'manual'] as const
 export type KitMode = typeof KIT_MODES[number]
 
-export const KIT_STAGES = ['cut', 'build', 'paint', 'decal', 'done'] as const
+// 剪零件與組裝在同一個階段（畫面可以切換板件／模型）；擺姿勢只在有可動關節的套件出現
+export const KIT_STAGES = ['build', 'paint', 'decal', 'pose', 'done'] as const
 export type KitStage = typeof KIT_STAGES[number]
 
 export interface KitPaint {
@@ -130,14 +164,18 @@ export interface KitProgress {
     cutGates: string[] // 「零件 id:湯口序號」
     sanded: string[] // 已打磨掉湯口痕的零件（選做，沒打磨的零件組裝後看得到小凸點）
     assembled: string[]
-    paints: Record<string, KitPaint>
+    paints: Record<string, KitPaint> // key 是零件 id（整個零件）或「零件 id/塗裝區 id」（只塗這一區，優先於整個零件）
     decals: KitPlacedDecal[]
+    poses: Record<string, number> // 可動關節的角度（度），沒有的關節是 0
 }
 
-// 收禮者的禮物清單
+// 收禮者的禮物清單：同一盒可以有好幾份，copyNo 是依收到順序的第幾份、copies 是這盒總共幾份
 export interface MyKitGift {
     id: number
     kit: DigitalKitSummary
+    title: string // 收禮者自己取的作品名稱，沒取是空字串
+    copyNo: number
+    copies: number
     message: string
     campaignTitle: string | null // 「買就送」活動送出的：買家看到的活動名稱
     createdAt: string
@@ -177,16 +215,16 @@ export interface AdminKitGift {
 
 export interface AdminDigitalKit extends DigitalKitSummary {
     retired: boolean // 已從 server/kits 移除（不能試玩，只能收回禮物）
+    stockLimit: number | null // 限量總數（手動送與所有活動合計），null 不限
     gifts: AdminKitGift[]
 }
 
 export interface KitGrantResult {
     granted: number
-    skipped: number
     unavailableUsers: number
 }
 
-// 「買就送」活動：期間內成立、含任一活動商品的訂單，站長確認入帳時送套件（每人每盒一份，退款不收回）
+// 「買就送」活動：期間內成立、含任一活動商品的訂單，站長確認入帳時送套件（退款不收回）；盒數規則見 utils/kitCampaign.ts 的 getKitCampaignGrantCount
 export interface KitCampaignInput {
     kitSlug: string
     name: string // 只有站長看得到
@@ -196,6 +234,9 @@ export interface KitCampaignInput {
     startsAt: string // 開始時間（含）
     endsAt: string // 結束時間（不含）
     listingIds: number[]
+    perOrder: number // 每張符合的訂單送幾盒
+    perItem: boolean // 依訂單裡活動商品的件數倍增
+    perUserLimit: number | null // 同一位買家在這個活動最多拿幾盒，null 不限
 }
 
 export interface AdminKitCampaign extends KitCampaignInput {
@@ -206,13 +247,16 @@ export interface AdminKitCampaign extends KitCampaignInput {
     createdAt: string
 }
 
-// 前台宣傳用：只帶買家看得到的欄位與上架中的活動商品
+// 前台宣傳用：只帶買家看得到的欄位與上架中的活動商品（套件送完的活動不宣傳）
 export interface KitPromotion {
     id: number
     title: string
     kitSlug: string
     kitTitle: string
     listingIds: number[]
+    perOrder: number
+    perItem: boolean
+    perUserLimit: number | null
     startsAt: string
     endsAt: string
 }

@@ -2,6 +2,15 @@ import { describe, it, expect } from 'vitest'
 import { buildKitGiftMail } from '~/utils/digitalKitMail'
 
 describe('buildKitGiftMail', () => {
+    it('HTML 版：附封繪與拆禮物按鈕，文字經過跳脫', () => {
+        const mail = buildKitGiftMail('<b>小鋼丸</b>', '謝謝<script>', { giftsUrl: 'https://example.com/User/Gifts', brand: '模型店', boxArtUrl: 'https://example.com/kits/box-art/mini.jpg' })
+        expect(mail.html).toContain('<img src="https://example.com/kits/box-art/mini.jpg"')
+        expect(mail.html).toContain('href="https://example.com/User/Gifts"')
+        expect(mail.html).toContain('&lt;b&gt;小鋼丸&lt;/b&gt;')
+        expect(mail.html).toContain('祝福：謝謝&lt;script&gt;')
+        expect(mail.html).not.toContain('<script>')
+        expect(buildKitGiftMail('小鋼丸', '', { giftsUrl: 'https://example.com/User/Gifts' }).html).not.toContain('<img')
+    })
     it('主旨帶套件名稱、內文帶祝福與連結', () => {
         const mail = buildKitGiftMail('小鋼丸', '謝謝支持', { giftsUrl: 'https://example.com/User/Gifts', brand: '模型店' })
         expect(mail.subject).toBe('【模型店】您收到一份數位組裝模型禮物：小鋼丸')
@@ -14,6 +23,7 @@ describe('buildKitGiftMail', () => {
         expect(mail.text).not.toContain('祝福：')
     })
     it('活動送出的禮物：內文說明是哪個活動', () => {
+        expect(buildKitGiftMail('小鋼丸', '', { giftsUrl: 'https://example.com/User/Gifts', brand: '模型店', campaignTitle: '新年買就送', count: 3 }).text).toContain('送您 3 盒數位組裝模型')
         const mail = buildKitGiftMail('小鋼丸', '', { giftsUrl: 'https://example.com/User/Gifts', brand: '模型店', campaignTitle: '新年買就送' })
         expect(mail.text).toContain('感謝您參加「新年買就送」活動，模型店 送您一盒數位組裝模型「小鋼丸」！')
     })

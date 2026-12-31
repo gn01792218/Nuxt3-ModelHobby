@@ -2,11 +2,26 @@ import { describe, it, expect } from 'vitest'
 import { ALL_TEST_GATES, testKit } from '../fixtures/digitalKit'
 import {
     KIT_DECALS_MAX,
+    applyKitPaint,
+    describeKitNextAction,
+    getKitJointParts,
+    getKitNextAction,
+    getKitPaint,
+    getKitStages,
+    kitPaintKey,
     KIT_GIFT_MESSAGE_MAX_LENGTH,
     cloneKitProgress,
     computeKitGateSegment,
     createInitialKitProgress,
     formatKitGrantResult,
+    KIT_GIFT_TITLE_MAX_LENGTH,
+    KIT_STOCK_LIMIT_MAX,
+    getKitGiftCopyLabel,
+    groupKitGifts,
+    getKitStockRemaining,
+    numberKitGiftCopies,
+    parseKitGiftTitle,
+    parseKitStockLimit,
     getCurrentKitStep,
     getKitAttachBlocker,
     getKitPartStatus,
@@ -85,6 +100,7 @@ describe('parseKitProgress', () => {
         assembled: ['body', 'head'],
         paints: { body: { color: 'red', finish: 'gloss' } },
         decals: [{ uid: 'd1', decalId: 'star', partId: 'body', piece: 0, position: [0, 0, 0.5], normal: [0, 0, 1], size: 0.3, angle: 15 }],
+        poses: { arm: 30 },
     }
     it('合法的進度原樣接受', () => {
         expect(parseKitProgress(valid, testKit)).toEqual({ data: valid })
@@ -121,6 +137,22 @@ describe('parseKitProgress', () => {
         expect(result.data?.paints).toEqual({ head: { color: 'blue', finish: 'matte' } })
         expect(result.data?.decals).toEqual([])
     })
+    it('舊進度的剪零件階段併進組裝、沒有姿勢欄位當成都是 0', () => {
+        expect(parseKitProgress({ ...valid, stage: 'cut' }, testKit).data?.stage).toBe('build')
+        const { poses: _, ...legacy } = valid
+        expect(parseKitProgress(legacy, testKit).data?.poses).toEqual({})
+    })
+    it('分色：只收零件有的塗裝區', () => {
+        const paints = { 'head/face': { color: 'red', finish: 'gloss' }, 'head/nose': { color: 'red', finish: 'gloss' }, 'body/face': { color: 'red', finish: 'gloss' } }
+        expect(parseKitProgress({ ...valid, paints }, testKit).data?.paints).toEqual({ 'head/face': { color: 'red', finish: 'gloss' } })
+    })
+    it('姿勢：只收有關節的零件，角度夾在範圍內、0 不存', () => {
+        const poses = { arm: 999, head: 10, body: 5, ghost: 1, stand: 'x' }
+        expect(parseKitProgress({ ...valid, poses }, testKit).data?.poses).toEqual({ arm: 90 })
+        expect(parseKitProgress({ ...valid, poses: { arm: 0 } }, testKit).data?.poses).toEqual({})
+        expect(parseKitProgress({ ...valid, poses: { arm: 12.345 } }, testKit).data?.poses).toEqual({ arm: 12.3 })
+        expect(parseKitProgress({ ...valid, poses: [] }, testKit).error).toBeTruthy()
+    })
     it('組裝依規則修正：沒剪下或上一層沒裝的不算，順序依零件排列', () => {
         expect(parseKitProgress({ ...valid, cutGates: ['head:0'], assembled: ['head'] }, testKit).data?.assembled).toEqual([])
         expect(parseKitProgress({ ...valid, assembled: ['head', 'body'] }, testKit).data?.assembled).toEqual(['body', 'head'])
@@ -155,8 +187,53 @@ describe('其他', () => {
         expect(original.paints.body!.color).toBe('red')
     })
     it('formatKitGrantResult', () => {
-        expect(formatKitGrantResult({ granted: 2, skipped: 0, unavailableUsers: 0 })).toBe('已送給 2 位會員')
-        expect(formatKitGrantResult({ granted: 1, skipped: 1, unavailableUsers: 1 })).toBe('已送給 1 位會員，1 位先前已收過，1 位因帳號已刪除或 Email 未驗證而略過')
+        expect(formatKitGrantResult({ granted: 2, unavailableUsers: 0 })).toBe('已送給 2 位會員')
+        expect(formatKitGrantResult({ granted: 1, unavailableUsers: 1 })).toBe('已送給 1 位會員，1 位因帳號已刪除或 Email 未驗證而略過')
+    })
+})
+
+describe('同一盒重複送：編號、作品名稱、限量', () => {
+    it('依收到時間編號，各套件分開算', () => {
+        const copies = numberKitGiftCopies([
+            { id: 3, kitSlug: 'a', createdAt: '2026-01-03T00:00:00.000Z' },
+            { id: 1, kitSlug: 'a', createdAt: '2026-01-01T00:00:00.000Z' },
+            { id: 2, kitSlug: 'b', createdAt: '2026-01-02T00:00:00.000Z' },
+            { id: 4, kitSlug: 'a', createdAt: '2026-01-03T00:00:00.000Z' },
+        ])
+        expect(copies.get(1)).toEqual({ copyNo: 1, copies: 3 })
+        expect(copies.get(3)).toEqual({ copyNo: 2, copies: 3 })
+        expect(copies.get(4)).toEqual({ copyNo: 3, copies: 3 })
+        expect(copies.get(2)).toEqual({ copyNo: 1, copies: 1 })
+    })
+    it('我的禮物依套件分組：組依第一次出現排序，組內維持原順序', () => {
+        const gifts = [{ id: 5, kit: { slug: 'b' } }, { id: 4, kit: { slug: 'a' } }, { id: 3, kit: { slug: 'b' } }, { id: 1, kit: { slug: 'a' } }]
+        expect(groupKitGifts(gifts).map(group => [group.slug, group.gifts.map(gift => gift.id)])).toEqual([['b', [5, 3]], ['a', [4, 1]]])
+        expect(groupKitGifts([])).toEqual([])
+    })
+    it('稱呼：有取名用名稱，好幾份時用第幾盒，只有一份不標', () => {
+        expect(getKitGiftCopyLabel({ title: '紅色版', copyNo: 1, copies: 1 })).toBe('紅色版')
+        expect(getKitGiftCopyLabel({ title: '', copyNo: 2, copies: 3 })).toBe('第 2 盒')
+        expect(getKitGiftCopyLabel({ title: '', copyNo: 1, copies: 1 })).toBe('')
+    })
+    it('作品名稱：去空白、可清空、限長度與字元', () => {
+        expect(parseKitGiftTitle('  紅色版 ')).toEqual({ data: '紅色版' })
+        expect(parseKitGiftTitle('')).toEqual({ data: '' })
+        expect(parseKitGiftTitle(undefined)).toEqual({ data: '' })
+        expect(parseKitGiftTitle('字'.repeat(KIT_GIFT_TITLE_MAX_LENGTH)).data).toBe('字'.repeat(KIT_GIFT_TITLE_MAX_LENGTH))
+        expect(parseKitGiftTitle('字'.repeat(KIT_GIFT_TITLE_MAX_LENGTH + 1)).error).toBeTruthy()
+        expect(parseKitGiftTitle('a').error).toBeTruthy()
+        expect(parseKitGiftTitle(12).error).toBeTruthy()
+    })
+    it('限量：剩餘盒數與輸入檢查', () => {
+        expect(getKitStockRemaining(null, 99)).toBeNull()
+        expect(getKitStockRemaining(10, 3)).toBe(7)
+        expect(getKitStockRemaining(5, 8)).toBe(0)
+        expect(parseKitStockLimit('')).toEqual({ data: null })
+        expect(parseKitStockLimit(null)).toEqual({ data: null })
+        expect(parseKitStockLimit('20')).toEqual({ data: 20 })
+        expect(parseKitStockLimit(0).error).toBeTruthy()
+        expect(parseKitStockLimit(1.5).error).toBeTruthy()
+        expect(parseKitStockLimit(KIT_STOCK_LIMIT_MAX + 1).error).toBeTruthy()
     })
 })
 
@@ -174,5 +251,50 @@ describe('自動存檔失敗與禮物狀態', () => {
         expect(getKitGiftStatus({ openedAt: null, completedAt: null })).toBe('unopened')
         expect(getKitGiftStatus({ openedAt: '2026-01-01', completedAt: null })).toBe('building')
         expect(getKitGiftStatus({ openedAt: '2026-01-01', completedAt: '2026-01-02' })).toBe('completed')
+    })
+})
+
+describe('分色上色', () => {
+    const red = { color: 'red', finish: 'gloss' as const }
+    const blue = { color: 'blue', finish: 'matte' as const }
+    it('塗裝區的 key 與實際顏色：一區沒自己塗就沿用整個零件', () => {
+        expect(kitPaintKey('head', 'face')).toBe('head/face')
+        expect(kitPaintKey('head', null)).toBe('head')
+        expect(getKitPaint({ head: red }, 'head', 'face')).toEqual(red)
+        expect(getKitPaint({ 'head': red, 'head/face': blue }, 'head', 'face')).toEqual(blue)
+        expect(getKitPaint({ 'head/face': blue }, 'head', 'hat')).toBeNull()
+    })
+    it('整個零件換色會清掉各區自己的顏色，只塗一區不影響其他區', () => {
+        expect(applyKitPaint({ 'head/face': blue, 'body': blue }, 'head', null, red)).toEqual({ head: red, body: blue })
+        expect(applyKitPaint({ head: red }, 'head', 'hat', blue)).toEqual({ 'head': red, 'head/hat': blue })
+        expect(applyKitPaint({ 'head': red, 'head/hat': blue }, 'head', 'hat', null)).toEqual({ head: red })
+    })
+})
+
+describe('擺姿勢與階段', () => {
+    it('有可動關節才有擺姿勢階段', () => {
+        expect(getKitJointParts(testKit).map(item => item.id)).toEqual(['arm'])
+        expect(getKitStages(testKit)).toEqual(['build', 'paint', 'decal', 'pose', 'done'])
+        const noJoint = { ...testKit, parts: testKit.parts.map(({ joint: _, ...rest }) => rest) }
+        expect(getKitStages(noJoint)).toEqual(['build', 'paint', 'decal', 'done'])
+    })
+})
+
+describe('下一步引導', () => {
+    it('說明書模式：照目前步驟，剪下的零件優先去裝', () => {
+        expect(getKitNextAction(testKit, progress({ mode: 'manual' }))).toEqual({ kind: 'cut', partId: 'body', remainingGates: 2 })
+        expect(getKitNextAction(testKit, progress({ mode: 'manual', cutGates: ['body:0'] }))).toEqual({ kind: 'cut', partId: 'body', remainingGates: 1 })
+        expect(getKitNextAction(testKit, progress({ mode: 'manual', cutGates: ['stand:0'] }))).toEqual({ kind: 'attach', partId: 'stand' })
+        expect(getKitNextAction(testKit, progress({ mode: 'manual', cutGates: ALL_TEST_GATES, assembled: ['body', 'stand'] }))).toEqual({ kind: 'attach', partId: 'head' })
+    })
+    it('自由模式：上一層沒裝的不會被引導', () => {
+        expect(getKitNextAction(testKit, progress({ mode: 'free', cutGates: ['head:0'] }))).toEqual({ kind: 'cut', partId: 'body', remainingGates: 2 })
+    })
+    it('全部裝完是 done，引導文字帶零件編號與名稱', () => {
+        expect(getKitNextAction(testKit, progress({ mode: 'free', cutGates: ALL_TEST_GATES, assembled: ['body', 'head', 'arm', 'stand'] }))).toEqual({ kind: 'done' })
+        expect(describeKitNextAction(testKit, { kind: 'cut', partId: 'body', remainingGates: 2 })).toContain('A1「身體」')
+        expect(describeKitNextAction(testKit, { kind: 'cut', partId: 'body', remainingGates: 2 })).toContain('還剩 2 個')
+        expect(describeKitNextAction(testKit, { kind: 'attach', partId: 'head' })).toContain('拖到模型上')
+        expect(describeKitNextAction(testKit, { kind: 'done' })).toContain('上色')
     })
 })

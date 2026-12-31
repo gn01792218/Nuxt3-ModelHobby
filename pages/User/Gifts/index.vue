@@ -7,28 +7,45 @@
             <UIcon name="i-heroicons-gift" class="mx-auto mb-3 h-10 w-10 text-steel-400" aria-hidden="true" />
             <p>目前還沒有禮物，收到時會寄信通知你。</p>
         </div>
-        <ul v-else class="space-y-3">
-            <li v-for="gift in gifts" :key="gift.id">
-                <component :is="gift.openedAt ? 'div' : GlowBorder" v-bind="gift.openedAt ? {} : { tone: 'gold' }" class="rounded-[19px]">
-                    <NuxtLink
-                        :to="`/User/Gifts/${gift.id}`"
-                        class="flex items-center gap-4 rounded-2xl bg-olive-900 p-4 ring-1 ring-white/10 transition hover:bg-olive-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-acent-300 motion-reduce:transition-none"
-                    >
-                        <span class="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl" :class="gift.openedAt ? 'bg-white/10' : 'bg-acent-600'" aria-hidden="true">
-                            <UIcon :name="gift.completedAt ? 'i-heroicons-trophy' : gift.openedAt ? 'i-heroicons-wrench-screwdriver' : 'i-heroicons-gift'" class="h-7 w-7 text-ochre-300" />
-                        </span>
-                        <span class="min-w-0 flex-1">
-                            <span class="flex flex-wrap items-center gap-2">
-                                <TruncateText :text="gift.kit.title" class="font-bold text-steel-50" />
-                                <DigitalKitGiftStatusBadge :gift="gift" />
-                            </span>
-                            <span v-if="gift.campaignTitle" class="mt-1 block text-xs font-bold text-ochre-300">參加「{{ gift.campaignTitle }}」活動獲得</span>
-                            <span class="mt-1 block text-sm text-steel-300">{{ gift.message || gift.kit.summary }}</span>
-                            <span class="mt-1 block text-xs text-steel-300">收到時間：{{ formatMemberDate(gift.createdAt) }}・{{ gift.kit.partCount }} 個零件</span>
-                        </span>
-                        <UIcon name="i-heroicons-chevron-right" class="h-5 w-5 shrink-0 text-steel-300" aria-hidden="true" />
-                    </NuxtLink>
-                </component>
+        <ul v-else class="space-y-5">
+            <!-- 同一盒有好幾份時放在同一組，標出共幾盒 -->
+            <li v-for="group in groups" :key="group.slug">
+                <section :class="group.gifts.length > 1 ? 'rounded-3xl bg-white/5 p-2 ring-1 ring-white/10 sm:p-3' : ''">
+                    <h2 v-if="group.gifts.length > 1" class="mb-2 flex items-center gap-2 px-1 text-sm font-bold text-steel-100">
+                        <UIcon name="i-heroicons-square-3-stack-3d" class="h-5 w-5 text-ochre-300" aria-hidden="true" />
+                        <TruncateText :text="group.gifts[0]!.kit.title" />
+                        <span class="shrink-0 rounded bg-main-700 px-2 py-0.5 text-xs text-white">共 {{ group.gifts.length }} 盒</span>
+                    </h2>
+                    <ul class="space-y-3">
+                        <li v-for="gift in group.gifts" :key="gift.id">
+                            <component :is="gift.openedAt ? 'div' : GlowBorder" v-bind="gift.openedAt ? {} : { tone: 'gold' }" class="rounded-[19px]">
+                                <NuxtLink
+                                    :to="`/User/Gifts/${gift.id}`"
+                                    class="flex items-center gap-4 rounded-2xl bg-olive-900 p-4 ring-1 ring-white/10 transition hover:bg-olive-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-acent-300 motion-reduce:transition-none"
+                                >
+                                    <span class="relative w-24 shrink-0 sm:w-32">
+                                        <DigitalKitBoxArt :slug="gift.kit.slug" :title="gift.kit.title" decorative class="w-full rounded-lg" />
+                                        <span class="absolute -right-2 -top-2 flex h-8 w-8 items-center justify-center rounded-full ring-2 ring-olive-900" :class="gift.openedAt ? 'bg-olive-700' : 'bg-acent-600'" aria-hidden="true">
+                                            <UIcon :name="gift.completedAt ? 'i-heroicons-trophy' : gift.openedAt ? 'i-heroicons-wrench-screwdriver' : 'i-heroicons-gift'" class="h-4 w-4 text-ochre-300" />
+                                        </span>
+                                    </span>
+                                    <span class="min-w-0 flex-1">
+                                        <span class="flex flex-wrap items-center gap-2">
+                                            <TruncateText :text="gift.kit.title" class="font-bold text-steel-50" />
+                                            <span v-if="getKitGiftCopyLabel(gift)" class="rounded bg-main-700 px-2 py-0.5 text-xs font-bold text-white">{{ getKitGiftCopyLabel(gift) }}</span>
+                                            <DigitalKitGiftStatusBadge :gift="gift" />
+                                        </span>
+                                        <DigitalKitDifficulty :value="gift.kit.difficulty" class="mt-1" />
+                                        <span v-if="gift.campaignTitle" class="mt-1 block text-xs font-bold text-ochre-300">參加「{{ gift.campaignTitle }}」活動獲得</span>
+                                        <span class="mt-1 block text-sm text-steel-300">{{ gift.message || gift.kit.summary }}</span>
+                                        <span class="mt-1 block text-xs text-steel-300">收到時間：{{ formatMemberDate(gift.createdAt) }}・{{ gift.kit.partCount }} 個零件</span>
+                                    </span>
+                                    <UIcon name="i-heroicons-chevron-right" class="h-5 w-5 shrink-0 text-steel-300" aria-hidden="true" />
+                                </NuxtLink>
+                            </component>
+                        </li>
+                    </ul>
+                </section>
             </li>
         </ul>
     </main>
@@ -39,12 +56,14 @@ import { GlowBorder } from '#components'
 import useDigitalKitAPI from '~/composables/api/useDigitalKitAPI'
 import type { MyKitGift } from '~/types/digitalKit'
 import { formatMemberDate } from '~/utils/member'
+import { getKitGiftCopyLabel, groupKitGifts } from '~/utils/digitalKit'
 
-// 我的禮物（限登入）：站長送的數位組裝模型，未拆封的用發光外框標示
+// 我的禮物（限登入）：站長送的數位組裝模型，未拆封的用發光外框標示；同一盒有好幾份時放在同一組並標出作品名稱或第幾盒
 const { getMyGifts } = useDigitalKitAPI()
 const { setGiftNotice } = useGiftNotice()
 const gifts = ref<MyKitGift[] | null>(null)
 const loadFailed = ref(false)
+const groups = computed(() => groupKitGifts(gifts.value ?? []))
 onMounted(async () => {
     const result = await getMyGifts()
     loadFailed.value = !result

@@ -3,8 +3,9 @@
         <section>
             <SectionTitle title="數位套件" icon="i-heroicons-cube-transparent" />
             <ul class="list-disc space-y-1 pl-5 text-sm text-steel-300">
-                <li>買就送：在下方「買就送活動」設定套件、期間與活動商品；期間內成立、含活動商品的訂單，你按「確認入帳」時自動送出並寄通知信（每人每盒一份，退款不收回），商品頁與購物車會顯示活動。</li>
-                <li>送禮：到<NuxtLink to="/User/MyModel/Members" class="text-main-300 underline">會員管理</NuxtLink>勾選會員後按「送數位套件」，可附一句祝福，收禮者會收到通知信；同一盒每人只能收到一次。</li>
+                <li>買就送：在下方「買就送活動」設定套件、期間與活動商品；期間內成立、含活動商品的訂單，你按「確認入帳」時自動送出並寄通知信（盒數依活動設定，退款不收回），商品頁與購物車會顯示活動。</li>
+                <li>送禮：到<NuxtLink to="/User/MyModel/Members" class="text-main-300 underline">會員管理</NuxtLink>勾選會員後按「送數位套件」，可附一句祝福，收禮者會收到通知信；同一盒可以重複送給同一位會員（每份各自組裝、塗裝），送出前會列出每人已有幾盒。</li>
+                <li>限量：每盒可設限量總數（手動送與所有活動合計），送完就不能再送、前台也不再宣傳買就送；收回的禮物會還回名額。</li>
                 <li>試玩不會留下進度；收回禮物會一併刪除收禮者的組裝進度與公開展示頁。</li>
                 <li>套件內容寫在程式裡（server/kits/），新增一盒的步驟見 docs/digital-kit.md。</li>
             </ul>
@@ -23,9 +24,10 @@
                     <div class="min-w-0 flex-1">
                         <TruncateText :text="campaign.name" class="font-bold text-steel-50" />
                         <p class="text-xs text-steel-300">
-                            送「{{ campaign.kitTitle ?? '已下架的套件' }}」・買家看到「{{ campaign.title }}」・{{ formatPeriodText(campaign.startsAt, campaign.endsAt, formatDateYYYYMMDD) }}・活動商品 {{ campaign.listingIds.length }} 個（上架中 {{ campaign.listedCount }} 個）・已送出 {{ campaign.grantedCount }} 份
+                            送「{{ campaign.kitTitle ?? '已下架的套件' }}」・買家看到「{{ campaign.title }}」・{{ formatPeriodText(campaign.startsAt, campaign.endsAt, formatDateYYYYMMDD) }}・{{ describeKitCampaignQuantity(campaign) }}・活動商品 {{ campaign.listingIds.length }} 個（上架中 {{ campaign.listedCount }} 個）・已送出 {{ campaign.grantedCount }} 份
                         </p>
                         <p v-if="listingWarning(campaign)" class="mt-0.5 text-xs font-bold text-ochre-300" role="note">{{ listingWarning(campaign) }}</p>
+                        <p v-if="stockWarning(campaign)" class="mt-0.5 text-xs font-bold text-ochre-300" role="note">{{ stockWarning(campaign) }}</p>
                     </div>
                     <span class="rounded px-2 py-0.5 text-xs font-bold" :class="getKitCampaignStatus(campaign).active ? 'bg-olive-500 text-white' : 'bg-steel-600 text-white'">{{ getKitCampaignStatus(campaign).label }}</span>
                     <UButton size="xs" color="gray" variant="soft" icon="i-heroicons-pencil-square" label="編輯" @click="openCampaign(campaign)" />
@@ -37,13 +39,18 @@
         <p v-if="kits === null" class="py-16 text-center text-steel-300" role="status">{{ loadFailed ? '讀取失敗，請重新整理頁面再試一次' : '讀取中…' }}</p>
         <PanelCard v-for="kit in kits ?? []" :key="kit.slug" class="space-y-4">
             <div class="flex flex-wrap items-start gap-3">
-                <div class="min-w-0 flex-1">
+                <DigitalKitBoxArt v-if="!kit.retired" :slug="kit.slug" :title="kit.title" decorative class="w-32 shrink-0 rounded sm:w-40" />
+                <div class="min-w-0 flex-1 space-y-1">
                     <h2 class="text-lg font-bold text-steel-50">{{ kit.title }}</h2>
-                    <p class="mt-1 text-sm text-steel-300">{{ kit.summary }}</p>
+                    <DigitalKitDifficulty :value="kit.difficulty" />
+                    <p class="text-sm text-steel-300">{{ kit.summary }}</p>
                 </div>
-                <UButton v-if="!kit.retired" :to="`/User/MyModel/DigitalKits/${kit.slug}`" color="primary" icon="i-heroicons-play" label="試玩" />
+                <div v-if="!kit.retired" class="flex flex-wrap gap-2">
+                    <UButton color="gray" variant="soft" icon="i-heroicons-archive-box" label="設定限量" @click="stockTarget = kit" />
+                    <UButton :to="`/User/MyModel/DigitalKits/${kit.slug}`" color="primary" icon="i-heroicons-play" label="試玩" />
+                </div>
             </div>
-            <dl class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <dl class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
                 <InfoItem v-for="stat in statsOf(kit)" :key="stat.label" :label="stat.label">
                     <span class="text-xl font-bold tabular-nums text-steel-50">{{ stat.value }}</span>
                 </InfoItem>
@@ -69,6 +76,7 @@
             </ul>
         </PanelCard>
 
+        <DigitalKitStockModal :kit="stockTarget" @close="stockTarget = null" @saved="value => kits = value" />
         <DigitalKitCampaignEditModal v-model="showCampaign" :source="editingCampaign" :kits="kits ?? []" @saved="value => campaigns = value" />
         <ConfirmModal
             :model-value="!!deleteTarget"
@@ -98,10 +106,11 @@ import useDigitalKitAPI from '~/composables/api/useDigitalKitAPI'
 import type { AdminDigitalKit, AdminKitCampaign, AdminKitGift } from '~/types/digitalKit'
 import { formatMemberDate } from '~/utils/member'
 import { formatPeriodText } from '~/utils/coupon'
-import { getKitCampaignListingWarning, getKitCampaignStatus } from '~/utils/kitCampaign'
+import { describeKitCampaignQuantity, getKitCampaignListingWarning, getKitCampaignStatus, getKitCampaignStockWarning } from '~/utils/kitCampaign'
+import { getKitStockRemaining } from '~/utils/digitalKit'
 import { getAdminOrderPath } from '~/utils/order'
 
-// 站長：數位套件清單、試玩入口、每盒送給誰與拆封／完成狀態、收回送錯的禮物
+// 站長：數位套件清單、試玩入口、限量設定、每盒送給誰與拆封／完成狀態、收回送錯的禮物
 const { getAdminKits, revokeKitGift, getKitCampaigns, deleteKitCampaign } = useDigitalKitAPI()
 const { formatDateYYYYMMDD } = useDate()
 const kits = ref<AdminDigitalKit[] | null>(null)
@@ -124,6 +133,11 @@ function openCampaign(campaign: AdminKitCampaign | null) {
     showCampaign.value = true
 }
 const listingWarning = (campaign: AdminKitCampaign) => getKitCampaignListingWarning(campaign)
+//套件限量送完或快送完：送禮、收回、改限量後 kits 會更新，提醒跟著變
+function stockWarning(campaign: AdminKitCampaign) {
+    const kit = kits.value?.find(item => item.slug === campaign.kitSlug)
+    return kit ? getKitCampaignStockWarning(campaign, getKitStockRemaining(kit.stockLimit, kit.gifts.length)) : null
+}
 const campaignName = (id: number) => campaigns.value ? campaigns.value.find(campaign => campaign.id === id)?.name ?? '已刪除的活動' : '…'
 const deleteTarget = ref<AdminKitCampaign | null>(null)
 const deleting = ref(false)
@@ -137,9 +151,12 @@ async function removeCampaign() {
     deleteTarget.value = null
 }
 
+const stockTarget = ref<AdminDigitalKit | null>(null)
 const statsOf = (kit: AdminDigitalKit) => [
     { label: '零件數', value: kit.partCount },
+    { label: '限量', value: kit.stockLimit ?? '不限' },
     { label: '已送出', value: kit.gifts.length },
+    { label: '剩餘', value: getKitStockRemaining(kit.stockLimit, kit.gifts.length) ?? '不限' },
     { label: '已拆封', value: kit.gifts.filter(gift => gift.openedAt).length },
     { label: '已完成', value: kit.gifts.filter(gift => gift.completedAt).length },
 ]

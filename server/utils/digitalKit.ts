@@ -8,7 +8,7 @@ import { findGrantableAuthUsers } from '@/server/utils/memberAdmin'
 import { requireUser } from '@/server/utils/order'
 import { findKit, listKits } from '@/server/kits'
 import type { AdminDigitalKit, DigitalKit, KitGrantResult, KitProgress, MyKitGift } from '~/types/digitalKit'
-import { KIT_GRANT_MAX, parseKitProgress, toKitSummary } from '~/utils/digitalKit'
+import { KIT_GRANT_MAX, getKitBoxArtMailUrl, getKitStockRemaining, parseKitProgress, toKitSummary } from '~/utils/digitalKit'
 import { buildKitGiftMail } from '~/utils/digitalKitMail'
 import { parsePositiveInt } from '~/utils/parsePositiveInt'
 import { isUuid } from '~/utils/uuid'
@@ -33,10 +33,12 @@ export async function listAdminKits(): Promise<AdminDigitalKit[]> {
     })
     const userIds = [...new Set(gifts.map(gift => gift.userId))]
     const orderIds = [...new Set(gifts.flatMap(gift => gift.orderId ? [gift.orderId] : []))]
-    const [profiles, orders] = await prisma.$transaction([
+    const [profiles, orders, settings] = await prisma.$transaction([
         prisma.profile.findMany({ where: { userId: { in: userIds } }, select: { userId: true, name: true } }),
         prisma.order.findMany({ where: { id: { in: orderIds } }, select: { id: true, orderNo: true } }),
+        prisma.digitalKitSetting.findMany({ select: { kitSlug: true, stockLimit: true } }),
     ])
+    const stockLimits = new Map(settings.map(setting => [setting.kitSlug, setting.stockLimit]))
     const orderNos = new Map(orders.map(order => [order.id, order.orderNo]))
     const nicknames = new Map(profiles.map(profile => [profile.userId, profile.name]))
     //已從 server/kits 移除的套件：收禮者看不到，但資料還在，列出來讓站長能收回
@@ -44,10 +46,11 @@ export async function listAdminKits(): Promise<AdminDigitalKit[]> {
     const retiredSlugs = [...new Set(gifts.map(gift => gift.kitSlug))].filter(slug => !kits.some(kit => kit.slug === slug))
     const summaries = [
         ...kits.map(kit => ({ ...toKitSummary(kit), retired: false })),
-        ...retiredSlugs.map(slug => ({ slug, title: `已下架的套件（${slug}）`, summary: '這盒套件已從程式移除，收禮者看不到；可以收回刪除這些禮物的資料。', partCount: 0, retired: true })),
+        ...retiredSlugs.map(slug => ({ slug, title: `已下架的套件（${slug}）`, summary: '這盒套件已從程式移除，收禮者看不到；可以收回刪除這些禮物的資料。', difficulty: 0, partCount: 0, retired: true })),
     ]
     return summaries.map(kit => ({
         ...kit,
+        stockLimit: stockLimits.get(kit.slug) ?? null,
         gifts: gifts.filter(gift => gift.kitSlug === kit.slug).map(gift => ({
             id: gift.id,
             userId: gift.userId,
@@ -64,7 +67,17 @@ export async function listAdminKits(): Promise<AdminDigitalKit[]> {
     }))
 }
 
-// 站長：送一盒套件給勾選的會員；只送給 Email 已驗證的帳號，已經送過的略過，新收到的寄信通知（寄信失敗不影響送禮）
+// 套件的限量與已送出份數（收回的禮物已刪除，會還回名額）；剩下幾盒用 getKitStockRemaining 算
+export async function getKitStock(slug: string): Promise<{ stockLimit: number | null, given: number }> {
+    const [setting, given] = await prisma.$transaction([
+        prisma.digitalKitSetting.findUnique({ where: { kitSlug: slug }, select: { stockLimit: true } }),
+        prisma.digitalKitGift.count({ where: { kitSlug: slug } }),
+    ])
+    return { stockLimit: setting?.stockLimit ?? null, given }
+}
+
+// 站長：送一盒套件給勾選的會員（每人一盒，已經有這盒的照樣再送一份）；只送給 Email 已驗證的帳號並寄信通知（寄信失敗不影響送禮）
+// 有限量時剩下的盒數不夠送給所有人就整批不送，請站長減少人數
 export async function grantKit(kit: DigitalKit, rawUserIds: unknown, message: string): Promise<KitGrantResult> {
     if (!Array.isArray(rawUserIds) || !rawUserIds.length) throw createError({ statusCode: 400, message: '請選擇要送禮的會員' })
     const userIds = rawUserIds.filter(isUuid)
@@ -73,28 +86,28 @@ export async function grantKit(kit: DigitalKit, rawUserIds: unknown, message: st
 
     const users = (await findGrantableAuthUsers([...new Set(userIds)], [])).filter((user): user is { id: string, email: string } => !!user.email)
     const unavailableUsers = new Set(userIds).size - users.length
-    //一次批次建立，已經有的（含同時送出兩次）靠唯一鍵略過；只寄信給這次真的建立的
-    const rows = users.length
-        ? await prisma.digitalKitGift.createManyAndReturn({
-            data: users.map(user => ({ kitSlug: kit.slug, userId: user.id, email: user.email, message })),
-            skipDuplicates: true,
-            select: { userId: true },
-        })
-        : []
-    const createdIds = new Set(rows.map(row => row.userId))
-    const created = users.filter(user => createdIds.has(user.id))
-
-    const { public: { siteUrl } } = useRuntimeConfig()
-    const mail = buildKitGiftMail(kit.title, message, { giftsUrl: `${siteUrl}/User/Gifts`, brand: await getMailBrand() })
-    await sendUserMails(created.map(user => user.email), mail)
-    return { granted: created.length, skipped: users.length - created.length, unavailableUsers }
+    if (users.length) {
+        const { stockLimit, given } = await getKitStock(kit.slug)
+        const remaining = getKitStockRemaining(stockLimit, given)
+        if (remaining !== null && users.length > remaining) {
+            throw createError({ statusCode: 409, message: remaining ? `這盒限量 ${stockLimit} 盒，只剩 ${remaining} 盒，請減少送禮人數` : `這盒限量 ${stockLimit} 盒，已經送完了` })
+        }
+        await prisma.digitalKitGift.createMany({ data: users.map(user => ({ kitSlug: kit.slug, userId: user.id, email: user.email, message })) })
+        const { public: { siteUrl } } = useRuntimeConfig()
+        const mail = buildKitGiftMail(kit.title, message, { giftsUrl: `${siteUrl}/User/Gifts`, brand: await getMailBrand(), boxArtUrl: `${siteUrl}${getKitBoxArtMailUrl(kit.slug)}` })
+        await sendUserMails(users.map(user => user.email), mail)
+    }
+    return { granted: users.length, unavailableUsers }
 }
 
-// campaignTitle：活動送出的禮物帶買家看到的活動名稱（活動已刪除或站長手動送的是 null）
-export function toMyKitGift(gift: DigitalKitGift, kit: DigitalKit, campaignTitle: string | null = null): MyKitGift {
+// campaignTitle：活動送出的禮物帶買家看到的活動名稱（活動已刪除或站長手動送的是 null）；copy 是同一盒的第幾份與總份數（numberKitGiftCopies）
+export function toMyKitGift(gift: DigitalKitGift, kit: DigitalKit, campaignTitle: string | null, copy: { copyNo: number, copies: number }): MyKitGift {
     return {
         id: gift.id,
         kit: toKitSummary(kit),
+        title: gift.title,
+        copyNo: copy.copyNo,
+        copies: copy.copies,
         message: gift.message,
         campaignTitle,
         createdAt: gift.createdAt.toISOString(),

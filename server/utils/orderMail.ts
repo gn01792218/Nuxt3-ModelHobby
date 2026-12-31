@@ -105,9 +105,10 @@ export async function sendOwnerMail(mail: { subject: string, text: string }) {
 }
 
 // 同一封信寄給多位會員（例如收到專屬優惠券）：收件者一律是會員登入帳號的 Email，由 server 查出，不採用使用者輸入的地址
+// 可另外帶 HTML 版（內容要跟純文字版相同，使用者輸入的文字一律先經 escapeHtml），收信端不顯示 HTML 時看純文字版
 // 每批 MAIL_BATCH_SIZE 封避免一次開太多 SMTP 連線；整批最多等 MAIL_WAIT_MS 就先回應，其餘在背景繼續寄，失敗只記錄錯誤
 const MAIL_BATCH_SIZE = 5
-export async function sendUserMails(recipients: string[], mail: { subject: string, text: string }) {
+export async function sendUserMails(recipients: string[], mail: { subject: string, text: string, html?: string }) {
     const mailer = getTransporter()
     const { gmailUser } = useRuntimeConfig()
     const targets = recipients.filter(Boolean)
@@ -116,7 +117,7 @@ export async function sendUserMails(recipients: string[], mail: { subject: strin
     const task = (async () => {
         for (let index = 0; index < targets.length; index += MAIL_BATCH_SIZE) {
             const results = await Promise.allSettled(targets.slice(index, index + MAIL_BATCH_SIZE)
-                .map(to => mailer.sendMail({ from: { name: brand, address: gmailUser as string }, to, subject: mail.subject, text: mail.text })))
+                .map(to => mailer.sendMail({ from: { name: brand, address: gmailUser as string }, to, subject: mail.subject, text: mail.text, html: mail.html })))
             for (const result of results) {
                 if (result.status === 'rejected') console.error('[orderMail] 寄送會員通知信失敗', result.reason)
             }

@@ -22,6 +22,8 @@ export const PROFILE_UPDATE_RATE_LIMIT = { limit: 10, windowMs: 10 * 60_000 }
 export const KIT_PROGRESS_RATE_LIMIT = { limit: 40, windowMs: 60_000 }
 // 數位套件開關公開展示頁
 export const KIT_SHARE_RATE_LIMIT = { limit: 10, windowMs: 10 * 60_000 }
+// 數位套件改作品名稱
+export const KIT_TITLE_RATE_LIMIT = { limit: 10, windowMs: 10 * 60_000 }
 
 function throwTooManyRequests(event: H3Event, retryAfterMs: number): never {
     const retryAfterSeconds = Math.ceil(retryAfterMs / 1000)
@@ -56,3 +58,4 @@ export const enforcePageViewRateLimit = createRateLimitGuard(PAGE_VIEW_RATE_LIMI
 export const enforceProfileUpdateRateLimit = createRateLimitGuard(PROFILE_UPDATE_RATE_LIMIT)
 export const enforceKitProgressRateLimit = createRateLimitGuard(KIT_PROGRESS_RATE_LIMIT)
 export const enforceKitShareRateLimit = createRateLimitGuard(KIT_SHARE_RATE_LIMIT)
+export const enforceKitTitleRateLimit = createRateLimitGuard(KIT_TITLE_RATE_LIMIT)

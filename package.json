@@ -11,7 +11,8 @@
     "postinstall": "nuxt prepare",
     "test": "vitest",
     "test:ui": "vitest --ui",
-    "test:coverage": "vitest --coverage"
+    "test:coverage": "vitest --coverage",
+    "kit:box-art": "node scripts/kit-box-art.mjs"
   },
   "devDependencies": {
     "@nuxt/devtools": "latest",

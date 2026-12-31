@@ -8,7 +8,9 @@ import { findGrantableAuthUsers } from '@/server/utils/memberAdmin'
 import { findKit } from '@/server/kits'
 import { ListingStatus } from '~/types/shop'
 import type { AdminKitCampaign, KitCampaignInput, KitPromotion } from '~/types/digitalKit'
-import { isKitCampaignActive, matchKitCampaigns } from '~/utils/kitCampaign'
+import { getKitCampaignGrantCount, isKitCampaignActive, matchKitCampaigns } from '~/utils/kitCampaign'
+import { getKitBoxArtMailUrl, getKitStockRemaining } from '~/utils/digitalKit'
+import { getKitStock } from '@/server/utils/digitalKit'
 import { buildKitGiftMail } from '~/utils/digitalKitMail'
 import { parsePositiveInt } from '~/utils/parsePositiveInt'
 
@@ -29,6 +31,9 @@ function toAdminKitCampaign(row: DigitalKitCampaign, grantedCount: number, liste
         startsAt: row.startsAt.toISOString(),
         endsAt: row.endsAt.toISOString(),
         listingIds: row.listingIds,
+        perOrder: row.perOrder,
+        perItem: row.perItem,
+        perUserLimit: row.perUserLimit,
         listedCount: row.listingIds.filter(id => listed.has(id)).length,
         grantedCount,
         createdAt: row.createdAt.toISOString(),
@@ -71,7 +76,8 @@ export function toKitCampaignData(input: KitCampaignInput) {
 }
 
 // 前台公開：進行中的活動，只帶買家看得到的欄位與上架中的活動商品；不含站長名稱、祝福與送出份數
-// 走公開快取，快取裡保留尚未開始的活動，回應前再依目前時間過濾；活動、商品與訂單的寫入（都在 /api/shop 底下）會清掉公開快取
+// 套件限量送完的活動不宣傳
+// 走公開快取，快取裡保留尚未開始的活動，回應前再依目前時間過濾；活動、商品與訂單的寫入（都在 /api/shop 底下）與數位套件管理會清掉這個快取
 export async function getPublicKitPromotions(): Promise<KitPromotion[]> {
     const cached = await getCachedPublicData('kit-promotions', loadPublicKitPromotions)
     const now = new Date()
@@ -80,21 +86,33 @@ export async function getPublicKitPromotions(): Promise<KitPromotion[]> {
 
 async function loadPublicKitPromotions(): Promise<KitPromotion[]> {
     const rows = await prisma.digitalKitCampaign.findMany({ where: { isActive: true, endsAt: { gt: new Date() } }, orderBy: { id: 'asc' } })
+    if (!rows.length) return []
     const ids = [...new Set(rows.flatMap(row => row.listingIds))]
-    const listed = ids.length
-        ? new Set((await prisma.listing.findMany({ where: { id: { in: ids }, status: ListingStatus.上架中 }, select: { id: true } })).map(listing => listing.id))
-        : new Set<number>()
+    const slugs = [...new Set(rows.map(row => row.kitSlug))]
+    const [listings, settings, counts] = await prisma.$transaction([
+        prisma.listing.findMany({ where: { id: { in: ids }, status: ListingStatus.上架中 }, select: { id: true } }),
+        prisma.digitalKitSetting.findMany({ where: { kitSlug: { in: slugs } }, select: { kitSlug: true, stockLimit: true } }),
+        prisma.digitalKitGift.groupBy({ by: ['kitSlug'], where: { kitSlug: { in: slugs } }, _count: { _all: true }, orderBy: { kitSlug: 'asc' } }),
+    ])
+    const listed = new Set(listings.map(listing => listing.id))
+    const limits = new Map(settings.map(setting => [setting.kitSlug, setting.stockLimit]))
+    const given = new Map(counts.map(row => [row.kitSlug, (row._count as { _all: number })._all]))
     return rows.flatMap((row) => {
         const kit = findKit(row.kitSlug)
         const listingIds = row.listingIds.filter(id => listed.has(id))
-        if (!kit || !listingIds.length) return []
-        return [{ id: row.id, title: row.title, kitSlug: kit.slug, kitTitle: kit.title, listingIds, startsAt: row.startsAt.toISOString(), endsAt: row.endsAt.toISOString() }]
+        if (!kit || !listingIds.length || getKitStockRemaining(limits.get(kit.slug) ?? null, given.get(kit.slug) ?? 0) === 0) return []
+        return [{
+            id: row.id, title: row.title, kitSlug: kit.slug, kitTitle: kit.title, listingIds,
+            perOrder: row.perOrder, perItem: row.perItem, perUserLimit: row.perUserLimit,
+            startsAt: row.startsAt.toISOString(), endsAt: row.endsAt.toISOString(),
+        }]
     })
 }
 
-// 站長確認入帳後：依訂單送符合活動的套件（每人每盒一份，已有就略過）並寄通知信
-// 帳號已刪除或 Email 未驗證時不送（跟站長手動送禮相同）；不回傳錯誤給呼叫端，送禮失敗不影響訂單操作
-export async function grantOrderCampaignKits(order: { id: number, userId: string, createdAt: Date | string, items: { listingId: number | null }[] }) {
+// 站長確認入帳後：依訂單送符合活動的套件（盒數依活動設定，受每人上限與套件限量限制，見 getKitCampaignGrantCount）並寄一封通知信
+// 同一張訂單已經送過這個活動就不再送（重複確認入帳不會多送）；帳號已刪除或 Email 未驗證時不送（跟站長手動送禮相同）
+// 不回傳錯誤給呼叫端，送禮失敗不影響訂單操作
+export async function grantOrderCampaignKits(order: { id: number, userId: string, createdAt: Date | string, items: { listingId: number | null, quantity: number }[] }) {
     try {
         const listingIds = order.items.flatMap(item => item.listingId ? [item.listingId] : [])
         if (!listingIds.length) return
@@ -108,21 +126,25 @@ export async function grantOrderCampaignKits(order: { id: number, userId: string
             .filter((campaign, index, list) => findKit(campaign.kitSlug) && list.findIndex(item => item.kitSlug === campaign.kitSlug) === index)
         if (!campaigns.length) return
         const [user] = await findGrantableAuthUsers([order.userId], [])
-        if (!user?.email) return
+        const email = user?.email
+        if (!user || !email) return
 
         const brand = await getMailBrand()
         const { public: { siteUrl } } = useRuntimeConfig()
         for (const campaign of campaigns) {
             const kit = findKit(campaign.kitSlug)!
-            try {
-                await prisma.digitalKitGift.create({
-                    data: { kitSlug: kit.slug, userId: user.id, email: user.email, message: campaign.message, campaignId: campaign.id, orderId: order.id },
-                })
-            } catch (error) {
-                if ((error as { code?: string })?.code === 'P2002') continue //已經有這盒（站長送過或之前的訂單送過）
-                throw error
-            }
-            await sendUserMails([user.email], buildKitGiftMail(kit.title, campaign.message, { giftsUrl: `${siteUrl}/User/Gifts`, brand, campaignTitle: campaign.title }))
+            const [sameOrder, received] = await prisma.$transaction([
+                prisma.digitalKitGift.count({ where: { campaignId: campaign.id, orderId: order.id } }),
+                prisma.digitalKitGift.count({ where: { campaignId: campaign.id, userId: user.id } }),
+            ])
+            if (sameOrder) continue
+            const { stockLimit, given } = await getKitStock(kit.slug)
+            const count = getKitCampaignGrantCount(campaign, order.items, received, getKitStockRemaining(stockLimit, given))
+            if (!count) continue
+            await prisma.digitalKitGift.createMany({
+                data: Array.from({ length: count }, () => ({ kitSlug: kit.slug, userId: user.id, email, message: campaign.message, campaignId: campaign.id, orderId: order.id })),
+            })
+            await sendUserMails([email], buildKitGiftMail(kit.title, campaign.message, { giftsUrl: `${siteUrl}/User/Gifts`, brand, campaignTitle: campaign.title, count, boxArtUrl: `${siteUrl}${getKitBoxArtMailUrl(kit.slug)}` }))
         }
     } catch (error) {
         console.error('[kit-campaign] 確認入帳送數位套件失敗', order.id, error)

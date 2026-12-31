@@ -31,6 +31,10 @@ export default () => {
   async function openGift(id: number) {
     return await fetchApiBase(`/api/me/gifts/${id}/open`, "post", undefined, undefined, { silentError: true }) as { openedAt: string } | null
   }
+  //作品名稱：同一盒有好幾份時區分用
+  async function setGiftTitle(id: number, title: string) {
+    return await fetchApiBase(`/api/me/gifts/${id}/title`, "put", { title }) as { title: string } | null
+  }
   async function setGiftShare(id: number, enabled: boolean) {
     return await fetchApiBase(`/api/me/gifts/${id}/share`, "put", { enabled }) as { shareToken: string | null } | null
   }
@@ -47,6 +51,10 @@ export default () => {
   }
   async function grantKit(slug: string, userIds: string[], message: string) {
     return await fetchApiBase(`/api/admin/digital-kits/${encodeURIComponent(slug)}/gifts`, "post", { userIds, message }) as KitGrantResult | null
+  }
+  //限量總數（null 不限）
+  async function setKitStockLimit(slug: string, stockLimit: number | null) {
+    return await fetchApiBase(`/api/admin/digital-kits/${encodeURIComponent(slug)}/settings`, "put", { stockLimit }) as AdminDigitalKit[] | null
   }
   async function revokeKitGift(id: number) {
     return await fetchApiBase(`/api/admin/digital-kits/gifts/${id}`, "delete") as AdminDigitalKit[] | null
@@ -78,5 +86,5 @@ export default () => {
     })
   }
 
-  return { openGift, getKitCampaigns, createKitCampaign, updateKitCampaign, deleteKitCampaign, useKitPromotions, getMyGifts, getUnopenedGiftCount, getMyGift, saveGiftProgress, setGiftShare, getShowcase, getAdminKits, getAdminKit, grantKit, revokeKitGift }
+  return { openGift, getKitCampaigns, createKitCampaign, updateKitCampaign, deleteKitCampaign, useKitPromotions, getMyGifts, getUnopenedGiftCount, getMyGift, saveGiftProgress, setGiftShare, getShowcase, getAdminKits, getAdminKit, grantKit, revokeKitGift, setGiftTitle, setKitStockLimit }
 }

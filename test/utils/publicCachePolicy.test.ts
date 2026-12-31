@@ -62,6 +62,12 @@ describe('getPublicCacheKeysToClear', () => {
     expect(getPublicCacheKeysToClear('DELETE', '/api/site-settings/image')).toBeNull()
     expect(getPublicCacheKeysToClear('GET', '/api/site-settings')).toBeNull()
   })
+  it('數位套件管理只清買就送宣傳的快取', () => {
+    expect(getPublicCacheKeysToClear('POST', '/api/admin/digital-kits/mini/gifts')).toEqual(['kit-promotions'])
+    expect(getPublicCacheKeysToClear('PUT', '/api/admin/digital-kits/mini/settings')).toEqual(['kit-promotions'])
+    expect(getPublicCacheKeysToClear('DELETE', '/api/admin/digital-kits/gifts/3')).toEqual(['kit-promotions'])
+    expect(getPublicCacheKeysToClear('GET', '/api/admin/digital-kits')).toBeNull()
+  })
   it('讀取與無關的寫入不清', () => {
     expect(getPublicCacheKeysToClear('GET', '/api/favorites/7')).toBeNull()
     expect(getPublicCacheKeysToClear('POST', '/api/shop/coupon-quote')).toBeNull()

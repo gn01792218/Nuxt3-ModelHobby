@@ -3,7 +3,7 @@
 - 資安是開發流程的最高指導原則（見 [CLAUDE.md](../CLAUDE.md)「最高指導原則：資安優先」），本文件記錄具體規則；開發中發現的新風險一律加進「待處理風險」，處理完就從清單刪除並把作法寫進對應規則章節。
 
 ## 權限與身分
-- 所有寫入 API（含 R2 上傳/刪除）第一行呼叫 `requireOwner`；開放一般會員寫入的例外只有收藏（見 [favorites.md](favorites.md)）、下單／買家訂單動作（見 [shop.md](shop.md)「購物車與訂單」）、結帳的優惠試算（見 [coupon.md](coupon.md)）、修改自己的暱稱／簡介（見 [members.md](members.md)）與數位套件的進度及公開展示頁開關（見 [digital-kit.md](digital-kit.md)）：userId 一律取自登入 token、查詢都加上本人條件（別人的資料回 404）、加頻率限制。
+- 所有寫入 API（含 R2 上傳/刪除）第一行呼叫 `requireOwner`；開放一般會員寫入的例外只有收藏（見 [favorites.md](favorites.md)）、下單／買家訂單動作（見 [shop.md](shop.md)「購物車與訂單」）、結帳的優惠試算（見 [coupon.md](coupon.md)）、修改自己的暱稱／簡介（見 [members.md](members.md)）與數位套件的進度、作品名稱及公開展示頁開關（見 [digital-kit.md](digital-kit.md)）：userId 一律取自登入 token、查詢都加上本人條件（別人的資料回 404）、加頻率限制。
 - 唯一開放未登入訪客寫入的是瀏覽統計的計次（`POST /api/analytics/view`、`POST /api/analytics/cart`，見 [analytics.md](analytics.md)）：只收白名單欄位、不存 IP 與 User-Agent、依 IP 限制頻率、不清公開快取；統計結果的讀取 API 限站長，瀏覽次數與轉換數字不出現在公開 API 與 SSR 輸出。
 - 模型選項（品牌／比例／題材）的清單讀取公開（只有名稱），新增、改名、刪除、排序與含使用數量的後台清單限站長；名稱在 server 端檢查長度、控制字元與格式（見 [model-options.md](model-options.md)）。
 - 站長 email 只放在 server 端的 `runtimeConfig.ownerEmail`（環境變數 `OWNER_EMAIL`），不准放進 `runtimeConfig.public`；server 判斷用 [server/utils/requireOwner.ts](../server/utils/requireOwner.ts) 的 `isOwnerRequest`/`requireOwner`。
@@ -34,6 +34,7 @@
 - 網站設定（[docs/site-settings.md](site-settings.md)）全部是公開資料，公開讀取只回 `toSiteSettings` 明確挑的欄位；寫入與上傳圖片限站長。圖片只收 PNG/JPG/WebP（不收 SVG，避免夾帶腳本），server 用 sharp 檢查實際格式並重新縮放轉檔、檔名由 server 產生；儲存時圖片網址必須是本站 R2 `images` bucket、網站設定前綴（`site_`）的檔案，不接受外部網址；公告連結只接受站內路徑（拒絕 `//`、`/\` 開頭）或 https 網址（`isSafeAnnouncementLink`），前台輸出前再檢查一次。
 - 作者頻道（[docs/creators.md](creators.md)）全部是公開資料，公開讀取只回 `toCreator`／`toCreatorSummary` 明確挑的欄位；寫入與上傳圖片限站長，圖片檢查與網站設定相同（頻道前綴 `creator_`）；簡介前後端經 `sanitizeDescriptionHtml` 清洗；社群連結只接受 https，指定平台要是該平台網域，不接受帶帳密的網址；前台連結加 `rel="noopener noreferrer nofollow"`；代稱限小寫英數字與 `-`，格式不對不查資料庫。
 - 富文本一律經 [utils/sanitizeDescriptionHtml.ts](../utils/sanitizeDescriptionHtml.ts) 前後端都清洗，`v-html` 只透過 `RichTextViewer` 輸出。
+- HTML 通知信裡的文字（套件名稱、活動名稱、祝福等）一律經 [utils/escapeHtml.ts](../utils/escapeHtml.ts) 的 `escapeHtml` 當純文字放進去，網址屬性也要跳脫；同一封信保留內容相同的純文字版。
 - R2 相關 API 收到的 bucket 名稱一律經 [utils/r2Cleanup.ts](../utils/r2Cleanup.ts) 的 `resolveR2BucketName` 白名單轉換，只接受 `StorageBucket` 的兩個 bucket；不可逆的 R2 刪除只刪 server 自己判斷符合條件的檔案（見 [r2-cleanup.md](r2-cleanup.md)）。
 - 從 R2 取回檔案內容給瀏覽器的 API（`GET /api/S3/object`，浮水印補加用）限站長，只接受白名單 bucket、單層檔名（不含斜線與控制字元），只回傳圖片並禁止快取（見 [watermark.md](watermark.md)）；不要做成開放給訪客的代理。
 - 浮水印在上傳前就合成進圖片，R2 上不保留沒有浮水印的原圖；補加浮水印時舊圖在儲存成功後立刻刪除，但已經被瀏覽器或圖片 CDN 快取的舊網址可能還會存在一段時間。

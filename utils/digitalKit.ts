@@ -1,5 +1,5 @@
 import type {
-    DigitalKit, DigitalKitSummary, KitFinish, KitGate, KitMode, KitPaint, KitPart, KitPlacedDecal, KitProgress, KitRunner, KitStage, KitVec2, KitVec3,
+    DigitalKit, DigitalKitSummary, KitFinish, KitGate, KitGrantResult, KitMode, KitPaint, KitPart, KitPlacedDecal, KitProgress, KitRunner, KitStage, KitVec2, KitVec3, MyKitGift,
 } from '~/types/digitalKit'
 import { KIT_FINISHES, KIT_MODES, KIT_STAGES } from '~/types/digitalKit'
 import { COUPON_GRANT_EMAILS_MAX } from './coupon'
@@ -15,15 +15,86 @@ export const KIT_DECALS_MAX = 40
 const KIT_COORD_LIMIT = 50
 
 export const KIT_MODE_LABELS: Record<KitMode, string> = { free: '自由模式', manual: '說明書模式' }
-export const KIT_STAGE_LABELS: Record<KitStage, string> = { cut: '剪零件', build: '組裝', paint: '上色', decal: '水貼', done: '完成' }
+export const KIT_STAGE_LABELS: Record<KitStage, string> = { build: '剪下與組裝', paint: '上色', decal: '水貼', pose: '擺姿勢', done: '完成' }
 export const KIT_FINISH_LABELS: Record<KitFinish, string> = { matte: '消光', gloss: '亮面', metal: '金屬' }
 
 export function toKitSummary(kit: DigitalKit): DigitalKitSummary {
-    return { slug: kit.slug, title: kit.title, summary: kit.summary, partCount: kit.parts.length }
+    return { slug: kit.slug, title: kit.title, summary: kit.summary, difficulty: kit.difficulty, partCount: kit.parts.length }
+}
+
+// 產品封繪的靜態圖檔（npm run kit:box-art 產生，放在 public/kits/box-art/），只有圖片、不含套件內容，公開頁面也能用
+export function getKitBoxArtUrl(slug: string): string {
+    return `/kits/box-art/${encodeURIComponent(slug)}.webp`
+}
+// 通知信用的封繪小圖（JPG，跟網頁用的一起由 npm run kit:box-art 產生）
+export function getKitBoxArtMailUrl(slug: string): string {
+    return `/kits/box-art/${encodeURIComponent(slug)}.jpg`
 }
 
 export function createInitialKitProgress(): KitProgress {
-    return { mode: null, stage: 'cut', cutGates: [], sanded: [], assembled: [], paints: {}, decals: [] }
+    return { mode: null, stage: 'build', cutGates: [], sanded: [], assembled: [], paints: {}, decals: [], poses: {} }
+}
+
+// 上色的 key：整個零件是零件 id，只塗一區是「零件 id/塗裝區 id」
+export function kitPaintKey(partId: string, zoneId?: string | null): string {
+    return zoneId ? `${partId}/${zoneId}` : partId
+}
+
+// 零件某一區實際的塗裝：這一區自己塗過就用這一區的，否則用整個零件的；都沒塗回傳 null（塑膠原色）
+export function getKitPaint(paints: Record<string, KitPaint>, partId: string, zoneId?: string | null): KitPaint | null {
+    return (zoneId ? paints[kitPaintKey(partId, zoneId)] : undefined) ?? paints[partId] ?? null
+}
+
+// 上色後的新 paints：整個零件換色時清掉各區自己的顏色（paint 為 null 是還原塑膠原色）
+export function applyKitPaint(paints: Record<string, KitPaint>, partId: string, zoneId: string | null, paint: KitPaint | null): Record<string, KitPaint> {
+    const next = { ...paints }
+    if (!zoneId) {
+        for (const key of Object.keys(next)) if (key.startsWith(`${partId}/`)) delete next[key]
+    }
+    const key = kitPaintKey(partId, zoneId)
+    if (paint) next[key] = paint
+    else delete next[key]
+    return next
+}
+
+// 有可動關節的零件（擺姿勢階段用）
+export function getKitJointParts(kit: DigitalKit): KitPart[] {
+    return kit.parts.filter(part => part.joint)
+}
+
+// 這個套件要顯示哪些階段：沒有可動關節就不出現擺姿勢
+export function getKitStages(kit: DigitalKit): KitStage[] {
+    return KIT_STAGES.filter(stage => stage !== 'pose' || getKitJointParts(kit).length > 0)
+}
+
+// 組裝階段下一步要做什麼（畫面上方的引導文字與要標亮的零件）：
+// 說明書模式找目前步驟還沒裝的零件，自由模式找第一個上一層已裝好、自己還沒裝的零件；還在板件上就是去剪，剪下了就是去裝
+export type KitNextAction =
+    | { kind: 'cut', partId: string, remainingGates: number }
+    | { kind: 'attach', partId: string }
+    | { kind: 'done' }
+export function getKitNextAction(kit: DigitalKit, progress: Pick<KitProgress, 'mode' | 'cutGates' | 'assembled'>): KitNextAction {
+    const done = new Set(progress.assembled)
+    const stepIndex = progress.mode === 'manual' ? getCurrentKitStep(kit, progress.assembled) : -1
+    const candidates = stepIndex >= 0
+        ? kit.parts.filter(part => kit.steps[stepIndex]!.partIds.includes(part.id))
+        : kit.parts
+    const next = candidates.find(part => !done.has(part.id) && (!part.attach.parent || done.has(part.attach.parent)))
+    if (!next) return { kind: 'done' }
+    const cut = new Set(progress.cutGates)
+    //同一步裡已經剪下、可以直接裝的零件優先
+    const ready = candidates.find(part => !done.has(part.id) && (!part.attach.parent || done.has(part.attach.parent)) && isPartFree(part, cut))
+    if (ready) return { kind: 'attach', partId: ready.id }
+    return { kind: 'cut', partId: next.id, remainingGates: next.gates.filter((_, index) => !cut.has(gateKey(next.id, index))).length }
+}
+
+// 引導文字：告訴使用者現在要做的動作（零件名稱用「編號 名稱」）
+export function describeKitNextAction(kit: DigitalKit, action: KitNextAction): string {
+    if (action.kind === 'done') return '組裝完成！按上方的「上色」幫作品塗裝'
+    const part = kit.parts.find(item => item.id === action.partId)
+    const label = part ? `${part.code}「${part.name}」` : '零件'
+    if (action.kind === 'cut') return `在板件上點 ${label} 旁的湯口（細條）剪下來，還剩 ${action.remainingGates} 個`
+    return `把下方零件列的 ${label} 拖到模型上發光的位置`
 }
 
 export function gateKey(partId: string, index: number): string {
@@ -162,7 +233,8 @@ export function parseKitProgress(raw: unknown, kit: DigitalKit): InputResult<Kit
         if (!raw || typeof raw !== 'object' || Array.isArray(raw)) fail()
         const source = raw as Record<string, unknown>
         const mode = source.mode === null || source.mode === undefined ? null : KIT_MODES.includes(source.mode as KitMode) ? source.mode as KitMode : fail()
-        const stage = KIT_STAGES.includes(source.stage as KitStage) ? source.stage as KitStage : fail()
+        //舊進度的「剪零件」階段已併進組裝
+        const stage = source.stage === 'cut' ? 'build' : KIT_STAGES.includes(source.stage as KitStage) ? source.stage as KitStage : fail()
 
         const partIds = new Set(kit.parts.map(part => part.id))
         const validGates = new Set(kit.parts.flatMap(part => part.gates.map((_, index) => gateKey(part.id, index))))
@@ -187,13 +259,15 @@ export function parseKitProgress(raw: unknown, kit: DigitalKit): InputResult<Kit
         }
 
         const paletteIds = new Set(kit.palette.map(color => color.id))
+        //上色的 key：零件 id，或「零件 id/這個零件有的塗裝區 id」
+        const paintKeys = new Set(kit.parts.flatMap(part => [part.id, ...(part.zones ?? []).map(zone => kitPaintKey(part.id, zone.id))]))
         const paints: Record<string, KitPaint> = {}
         if (source.paints !== undefined) {
             if (!source.paints || typeof source.paints !== 'object' || Array.isArray(source.paints)) fail()
             const entries = Object.entries(source.paints as Record<string, unknown>)
-            if (entries.length > kit.parts.length + 10) fail()
+            if (entries.length > paintKeys.size + 10) fail()
             for (const [partId, value] of entries) {
-                if (!partIds.has(partId) || !value || typeof value !== 'object') continue
+                if (!paintKeys.has(partId) || !value || typeof value !== 'object') continue
                 const { color, finish } = value as Record<string, unknown>
                 if (typeof color !== 'string' || !paletteIds.has(color)) continue
                 paints[partId] = { color, finish: KIT_FINISHES.includes(finish as KitFinish) ? finish as KitFinish : 'matte' }
@@ -226,7 +300,21 @@ export function parseKitProgress(raw: unknown, kit: DigitalKit): InputResult<Kit
             })
         }
 
-        return { data: { mode, stage, cutGates, sanded, assembled, paints, decals } }
+        //擺姿勢：只收有關節的零件，角度夾在關節範圍內，0 不存
+        const poses: Record<string, number> = {}
+        if (source.poses !== undefined) {
+            if (!source.poses || typeof source.poses !== 'object' || Array.isArray(source.poses)) fail()
+            const entries = Object.entries(source.poses as Record<string, unknown>)
+            if (entries.length > kit.parts.length + 10) fail()
+            for (const [partId, value] of entries) {
+                const joint = kit.parts.find(part => part.id === partId)?.joint
+                if (!joint || typeof value !== 'number' || !Number.isFinite(value)) continue
+                const angle = Math.round(Math.min(joint.max, Math.max(joint.min, value)) * 10) / 10
+                if (angle !== 0) poses[partId] = angle
+            }
+        }
+
+        return { data: { mode, stage, cutGates, sanded, assembled, paints, decals, poses } }
     } catch (error) {
         if (error instanceof ProgressError) return { error: error.message }
         throw error
@@ -249,9 +337,64 @@ export function cloneKitProgress(progress: KitProgress): KitProgress {
 }
 
 // 送禮完成的提示
-export function formatKitGrantResult(result: { granted: number, skipped: number, unavailableUsers: number }): string {
+export function formatKitGrantResult(result: KitGrantResult): string {
     const parts = [`已送給 ${result.granted} 位會員`]
-    if (result.skipped) parts.push(`${result.skipped} 位先前已收過`)
     if (result.unavailableUsers) parts.push(`${result.unavailableUsers} 位因帳號已刪除或 Email 未驗證而略過`)
     return parts.join('，')
+}
+
+// 作品名稱：收禮者幫同一盒的不同份取名（例如「紅色版」），純文字、限長度
+export const KIT_GIFT_TITLE_MAX_LENGTH = 20
+export function parseKitGiftTitle(raw: unknown): InputResult<string> {
+    if (raw === undefined || raw === null) return { data: '' }
+    if (typeof raw !== 'string') return { error: '作品名稱格式不正確' }
+    const text = raw.trim()
+    // eslint-disable-next-line no-control-regex
+    if (/[\u0000-\u001F\u007F]/.test(text)) return { error: '作品名稱含有不允許的字元' }
+    if (Array.from(text).length > KIT_GIFT_TITLE_MAX_LENGTH) return { error: `作品名稱最多 ${KIT_GIFT_TITLE_MAX_LENGTH} 字` }
+    return { data: text }
+}
+
+// 同一盒有好幾份時的稱呼：有取名用名稱，沒取用「第 N 盒」；只有一份時不用另外標
+export function getKitGiftCopyLabel(gift: Pick<MyKitGift, 'title' | 'copyNo' | 'copies'>): string {
+    if (gift.title) return gift.title
+    return gift.copies > 1 ? `第 ${gift.copyNo} 盒` : ''
+}
+
+// 依收到順序幫同一位會員的禮物編號：回傳禮物 id → 這盒的第幾份與總份數
+export function numberKitGiftCopies(gifts: { id: number, kitSlug: string, createdAt: Date | string }[]): Map<number, { copyNo: number, copies: number }> {
+    const sorted = [...gifts].sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime() || a.id - b.id)
+    const counts = new Map<string, number>()
+    for (const gift of sorted) counts.set(gift.kitSlug, (counts.get(gift.kitSlug) ?? 0) + 1)
+    const seen = new Map<string, number>()
+    const result = new Map<number, { copyNo: number, copies: number }>()
+    for (const gift of sorted) {
+        const copyNo = (seen.get(gift.kitSlug) ?? 0) + 1
+        seen.set(gift.kitSlug, copyNo)
+        result.set(gift.id, { copyNo, copies: counts.get(gift.kitSlug)! })
+    }
+    return result
+}
+
+// 我的禮物清單依套件分組：組的順序跟著清單裡第一次出現的位置（清單新的在前，最近收到的套件排前面），組內維持原順序
+export function groupKitGifts<T extends { kit: { slug: string } }>(gifts: T[]): { slug: string, gifts: T[] }[] {
+    const groups = new Map<string, T[]>()
+    for (const gift of gifts) {
+        const list = groups.get(gift.kit.slug)
+        if (list) list.push(gift)
+        else groups.set(gift.kit.slug, [gift])
+    }
+    return [...groups].map(([slug, list]) => ({ slug, gifts: list }))
+}
+
+// 限量：還能送幾盒（null 是不限量）
+export const KIT_STOCK_LIMIT_MAX = 100000
+export function getKitStockRemaining(stockLimit: number | null, given: number): number | null {
+    return stockLimit === null ? null : Math.max(0, stockLimit - given)
+}
+export function parseKitStockLimit(raw: unknown): InputResult<number | null> {
+    if (raw === null || raw === undefined || raw === '') return { data: null }
+    const value = Number(raw)
+    if (!Number.isInteger(value) || value < 1 || value > KIT_STOCK_LIMIT_MAX) return { error: `限量要是 1～${KIT_STOCK_LIMIT_MAX} 的整數，不限量請留空` }
+    return { data: value }
 }

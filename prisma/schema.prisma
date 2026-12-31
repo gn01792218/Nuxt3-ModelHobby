@@ -563,6 +563,7 @@ model DigitalKitGift {
   userId      String    @db.Uuid
   email       String
   message     String    @default("")
+  title       String    @default("") // 收禮者自己取的作品名稱（同一盒有好幾份時區分用）
   progress    Json?
   openedAt    DateTime?
   completedAt DateTime?
@@ -572,22 +573,33 @@ model DigitalKitGift {
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
-  @@unique([kitSlug, userId])
+  @@index([kitSlug, userId])
   @@index([userId])
   @@index([campaignId])
+  @@index([orderId])
 }
 
-// 數位套件「買就送」活動：期間內成立、含活動商品的訂單，站長確認入帳時送套件（每人每盒一份）
+// 數位套件「買就送」活動：期間內成立、含活動商品的訂單，站長確認入帳時送套件（盒數依每張訂單幾盒、是否依件數倍增、每人上限與套件限量計算）
 model DigitalKitCampaign {
-  id         Int      @id @default(autoincrement())
-  kitSlug    String
-  name       String
-  title      String
-  message    String   @default("")
-  listingIds Int[]    @default([])
-  startsAt   DateTime
-  endsAt     DateTime
-  isActive   Boolean  @default(true)
-  createdAt  DateTime @default(now())
+  id           Int      @id @default(autoincrement())
+  kitSlug      String
+  name         String
+  title        String
+  message      String   @default("")
+  listingIds   Int[]    @default([])
+  perOrder     Int      @default(1) // 每張符合的訂單送幾盒
+  perItem      Boolean  @default(false) // 依訂單裡活動商品的件數倍增
+  perUserLimit Int? // 同一位買家在這個活動最多拿幾盒，空值不限
+  startsAt     DateTime
+  endsAt       DateTime
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+// 數位套件的站長設定（套件內容寫在 server/kits/，這裡只放可以在後台調整的部分）
+model DigitalKitSetting {
+  kitSlug    String   @id
+  stockLimit Int? // 限量總數：手動送與所有活動合計，送完為止；空值不限（收回的禮物會還回名額）
   updatedAt  DateTime @updatedAt
 }

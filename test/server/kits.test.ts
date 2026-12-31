@@ -1,6 +1,7 @@
+import { existsSync } from 'node:fs'
 import { describe, it, expect } from 'vitest'
 import { listKits } from '~/server/kits'
-import { computeKitGateSegment } from '~/utils/digitalKit'
+import { computeKitGateSegment, getKitBoxArtMailUrl, getKitBoxArtUrl, kitPaintKey } from '~/utils/digitalKit'
 
 // 所有套件定義的基本檢查：新增或修改套件時這裡要全部通過
 describe.each(listKits().map(kit => [kit.slug, kit] as const))('套件 %s', (_, kit) => {
@@ -54,6 +55,53 @@ describe.each(listKits().map(kit => [kit.slug, kit] as const))('套件 %s', (_, 
             if (!part.attach.parent) continue
             expect(order.indexOf(part.attach.parent), `${part.id} 的上一層要先裝`).toBeLessThan(order.indexOf(part.id))
         }
+    })
+
+    it('塗裝區：有分區的零件，每塊可上色的形狀都屬於存在的區，每區都有用到', () => {
+        for (const part of kit.parts) {
+            if (!part.zones?.length) {
+                expect(part.pieces.every(piece => !piece.zone), `${part.id} 沒有 zones 卻指定了 zone`).toBe(true)
+                continue
+            }
+            const zoneIds = part.zones.map(zone => zone.id)
+            expect(new Set(zoneIds).size, part.id).toBe(zoneIds.length)
+            for (const piece of part.pieces.filter(item => !item.fixedColor)) expect(zoneIds, part.id).toContain(piece.zone)
+            for (const zoneId of zoneIds) expect(part.pieces.some(piece => piece.zone === zoneId), `${part.id}/${zoneId} 沒有形狀`).toBe(true)
+        }
+    })
+
+    it('可動關節範圍合理、包含 0（初始姿勢）', () => {
+        for (const part of kit.parts.filter(item => item.joint)) {
+            const joint = part.joint!
+            expect(joint.min, part.id).toBeLessThan(joint.max)
+            expect(joint.min, part.id).toBeLessThanOrEqual(0)
+            expect(joint.max, part.id).toBeGreaterThanOrEqual(0)
+            expect(Math.hypot(...joint.axis), part.id).toBeGreaterThan(0)
+        }
+    })
+
+    it('產品封繪：塗裝、姿勢、水貼都對得上套件，且已產生圖檔（npm run kit:box-art）', () => {
+        const paintKeys = new Set(kit.parts.flatMap(part => [part.id, ...(part.zones ?? []).map(zone => kitPaintKey(part.id, zone.id))]))
+        for (const [key, paint] of Object.entries(kit.boxArt.paints)) {
+            expect(paintKeys.has(key), key).toBe(true)
+            expect(kit.palette.some(color => color.id === paint.color), key).toBe(true)
+        }
+        for (const [partId, angle] of Object.entries(kit.boxArt.poses)) {
+            const joint = kit.parts.find(part => part.id === partId)?.joint
+            expect(joint, partId).toBeTruthy()
+            expect(angle).toBeGreaterThanOrEqual(joint!.min)
+            expect(angle).toBeLessThanOrEqual(joint!.max)
+        }
+        for (const decal of kit.boxArt.decals) {
+            expect(kit.decals.some(item => item.id === decal.decalId), decal.decalId).toBe(true)
+            expect(kit.parts.find(part => part.id === decal.partId)?.pieces[decal.piece], decal.partId).toBeTruthy()
+        }
+        expect(existsSync(`public${getKitBoxArtUrl(kit.slug)}`), '封繪圖檔').toBe(true)
+        expect(existsSync(`public${getKitBoxArtMailUrl(kit.slug)}`), '通知信用的封繪圖檔').toBe(true)
+    })
+
+    it('難度是 1～5 的整數', () => {
+        expect(Number.isInteger(kit.difficulty) && kit.difficulty >= 1 && kit.difficulty <= 5).toBe(true)
     })
 
     it('色盤與水貼設定合理', () => {

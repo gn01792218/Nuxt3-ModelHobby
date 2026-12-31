@@ -29,6 +29,7 @@
             <div class="flex flex-wrap gap-2">
                 <UButton size="sm" color="gray" variant="soft" icon="i-heroicons-swatch" label="改配色" @click="emit('goStage', 'paint')" />
                 <UButton size="sm" color="gray" variant="soft" icon="i-heroicons-sparkles" label="改水貼" @click="emit('goStage', 'decal')" />
+                <UButton v-if="getKitJointParts(kit).length" size="sm" color="gray" variant="soft" icon="i-heroicons-hand-raised" label="改姿勢" @click="emit('goStage', 'pose')" />
             </div>
         </template>
         <p v-else class="rounded-lg bg-white/5 p-3 text-sm text-steel-100">
@@ -41,9 +42,9 @@
 
 <script setup lang="ts">
 import type { DigitalKit, KitProgress, KitStage } from '~/types/digitalKit'
-import { isKitComplete } from '~/utils/digitalKit'
+import { getKitJointParts, isKitComplete } from '~/utils/digitalKit'
 
-// 完成面板：下載完成圖、開關公開展示頁、回去改配色與水貼、重組
+// 完成面板：下載完成圖、開關公開展示頁、回去改配色、水貼與姿勢、重組
 const props = defineProps<{ kit: DigitalKit, progress: KitProgress, shareable: boolean, shareToken: string | null, shareBusy: boolean }>()
 const emit = defineEmits<{ download: [], shareImage: [], sand: [partIds: string[]], share: [enabled: boolean], reset: [], goStage: [stage: KitStage] }>()
 
