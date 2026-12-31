@@ -2,7 +2,7 @@
     <!-- 選取中的水貼：外框＋旋轉、縮放、撕掉三個把手，直接在 3D 畫面上操作（移動是按住水貼拖，由 3D 畫面處理）；疊在提示列與工具列之上 -->
     <div ref="root" class="pointer-events-none absolute inset-0 z-10" aria-label="調整選取的水貼" role="group">
         <div
-            class="absolute rounded-full border-2 border-dashed border-ochre-300/90 shadow-[0_0_0_1px_rgba(0,0,0,0.35)]"
+            class="absolute rounded-full border-2 border-dashed border-ochre-300/90 ring-1 ring-earth-950/35"
             :style="{ left: `${screen.x - screen.radius}px`, top: `${screen.y - screen.radius}px`, width: `${screen.radius * 2}px`, height: `${screen.radius * 2}px` }"
             aria-hidden="true"
         />

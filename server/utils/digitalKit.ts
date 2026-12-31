@@ -69,6 +69,9 @@ export async function listAdminKits(): Promise<AdminDigitalKit[]> {
 
 // 送出套件一律包在這裡：同一盒的送禮依序進行（交易內的 advisory lock），讀剩下的盒數到寫入之間不會被同時送出的請求插隊，限量不會超送
 // task 拿到交易用的 client 與剩下的盒數（null 不限量；收回的禮物已刪除，會還回名額），在同一個交易裡寫入
+// 同一盒的送禮會排隊等鎖（例如站長連續確認多筆買就送訂單），交易模式連線每次查詢都要多趟往返；放寬 Prisma 預設的 2 秒等待／5 秒逾時，避免排隊的送禮逾時失敗
+const KIT_STOCK_LOCK_TRANSACTION = { maxWait: 15_000, timeout: 30_000 }
+
 export async function withKitStockLock<T>(slug: string, task: (tx: Prisma.TransactionClient, stock: { stockLimit: number | null, remaining: number | null }) => Promise<T>): Promise<T> {
     return await prisma.$transaction(async (tx) => {
         await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtext(${`digital-kit-stock:${slug}`}))`
@@ -76,7 +79,7 @@ export async function withKitStockLock<T>(slug: string, task: (tx: Prisma.Transa
         const stockLimit = setting?.stockLimit ?? null
         const given = stockLimit === null ? 0 : await tx.digitalKitGift.count({ where: { kitSlug: slug } })
         return await task(tx, { stockLimit, remaining: getKitStockRemaining(stockLimit, given) })
-    })
+    }, KIT_STOCK_LOCK_TRANSACTION)
 }
 
 // 站長：送一盒套件給勾選的會員（每人一盒，已經有這盒的照樣再送一份）；只送給 Email 已驗證的帳號並寄信通知（寄信失敗不影響送禮）

@@ -41,6 +41,9 @@ export interface KitSceneState {
     showGhost: boolean // 組裝階段要不要顯示選取零件的安裝位置（零件可以裝時才顯示）
 }
 
+// 拖動中的水貼：offset 是按住位置到水貼中心的距離；pending 是還沒換算的最新指標位置，frame 是排定的畫面更新
+interface DecalDrag { uid: string, pointerId: number, startX: number, startY: number, offsetX: number, offsetY: number, moved: boolean, pending: { clientX: number, clientY: number } | null, frame: number }
+
 const DEG = Math.PI / 180
 const TAP_MAX_MOVE = 6
 const DECAL_HIT_TOLERANCE = 0.02
@@ -124,7 +127,8 @@ export class KitScene {
     private focusGates = new Set<string>()
     private pointerDown: { x: number, y: number } | null = null
     private poseDrag: { partId: string, pointerId: number, startX: number, startY: number, startAngle: number, angle: number } | null = null
-    private decalDrag: { uid: string, pointerId: number, startX: number, startY: number, offsetX: number, offsetY: number, moved: boolean } | null = null
+    // pending 是還沒送出的最新指標位置：拖動時每一格畫面最多換算一次（每次移動都會重建水貼網格），放開時補送最後的位置
+    private decalDrag: DecalDrag | null = null
     private plasticMaterials = new Map<string, THREE.MeshPhysicalMaterial>()
     private highlightMaterial = new THREE.MeshStandardMaterial({ color: HIGHLIGHT, emissive: HIGHLIGHT, emissiveIntensity: 0.4 })
     private focusMaterial = new THREE.MeshStandardMaterial({ color: HIGHLIGHT, emissive: HIGHLIGHT, emissiveIntensity: 0.6 })
@@ -551,8 +555,11 @@ export class KitScene {
         const meshes: { mesh: THREE.Mesh, material: THREE.Material | THREE.Material[] }[] = []
         for (const child of group.children) {
             if (!(child instanceof THREE.Mesh)) continue
-            meshes.push({ mesh: child, material: child.material })
-            child.material = body
+            // 只有板件塑膠色的部分換成發光材質，固定顏色的部分（眼睛、護目鏡、燈）維持原色
+            if (child.userData.zone !== null) {
+                meshes.push({ mesh: child, material: child.material })
+                child.material = body
+            }
             // 外殼往外撐固定厚度（依各軸尺寸換算縮放），細長零件的光暈也一樣粗
             const geometry = child.geometry as THREE.BufferGeometry
             if (!geometry.boundingBox) geometry.computeBoundingBox()
@@ -971,7 +978,7 @@ export class KitScene {
         const rect = this.renderer.domElement.getBoundingClientRect()
         const offsetX = screen ? rect.left + screen.x - event.clientX : 0
         const offsetY = screen ? rect.top + screen.y - event.clientY : 0
-        this.decalDrag = { uid: state.selectedDecal, pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, offsetX, offsetY, moved: false }
+        this.decalDrag = { uid: state.selectedDecal, pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, offsetX, offsetY, moved: false, pending: null, frame: 0 }
         this.controls.enabled = false
         this.renderer.domElement.setPointerCapture(event.pointerId)
         this.renderer.domElement.style.cursor = 'grabbing'
@@ -981,6 +988,8 @@ export class KitScene {
     private endDecalDrag(event: PointerEvent) {
         const drag = this.decalDrag
         if (!drag || drag.pointerId !== event.pointerId) return false
+        cancelAnimationFrame(drag.frame)
+        this.flushDecalMove(drag)
         this.decalDrag = null
         this.controls.enabled = true
         this.renderer.domElement.style.cursor = ''
@@ -988,6 +997,13 @@ export class KitScene {
         if (!drag.moved) return false
         this.pointerDown = null
         return true
+    }
+
+    private flushDecalMove(drag: DecalDrag) {
+        const pending = drag.pending
+        drag.pending = null
+        const hit = pending ? this.surfaceAt(pending) : null
+        if (hit) this.handlers.onDecalMove?.(drag.uid, hit)
     }
 
     private handlePointerUp = (event: PointerEvent) => {
@@ -1015,8 +1031,13 @@ export class KitScene {
         if (decalDrag && decalDrag.pointerId === event.pointerId) {
             if (!decalDrag.moved && Math.hypot(event.clientX - decalDrag.startX, event.clientY - decalDrag.startY) <= TAP_MAX_MOVE) return
             decalDrag.moved = true
-            const hit = this.surfaceAt({ clientX: event.clientX + decalDrag.offsetX, clientY: event.clientY + decalDrag.offsetY })
-            if (hit) this.handlers.onDecalMove?.(decalDrag.uid, hit)
+            decalDrag.pending = { clientX: event.clientX + decalDrag.offsetX, clientY: event.clientY + decalDrag.offsetY }
+            if (!decalDrag.frame) {
+                decalDrag.frame = requestAnimationFrame(() => {
+                    decalDrag.frame = 0
+                    this.flushDecalMove(decalDrag)
+                })
+            }
             return
         }
         const drag = this.poseDrag
@@ -1334,6 +1355,7 @@ export class KitScene {
         canvas.removeEventListener('pointercancel', this.handlePointerUp)
         canvas.removeEventListener('pointermove', this.handlePointerMove)
         canvas.removeEventListener('pointerleave', this.handlePointerLeave)
+        if (this.decalDrag) cancelAnimationFrame(this.decalDrag.frame)
         this.controls.dispose()
         this.ghost?.material.dispose()
         for (const entry of this.decalMeshes.values()) {

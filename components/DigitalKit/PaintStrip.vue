@@ -1,7 +1,6 @@
 <template>
-    <div class="pointer-events-auto rounded-2xl bg-earth-950/85 p-2 ring-1 ring-white/15 backdrop-blur-sm">
-        <div class="mb-1 flex items-center gap-1 px-1 text-xs text-steel-200">
-            <UIcon name="i-heroicons-paint-brush" class="h-4 w-4 shrink-0" aria-hidden="true" />
+    <DigitalKitStripShell icon="i-heroicons-paint-brush" next-label="去貼水貼" @next="emit('next')">
+        <template #header>
             <template v-if="selected">
                 <span class="shrink-0 font-mono font-bold text-ochre-300">{{ selected.code }}</span>
                 <TruncateText :text="selected.name" tag="span" class="min-w-0 flex-1 font-bold text-steel-50" :touch-lines="1" />
@@ -10,10 +9,7 @@
                 </button>
             </template>
             <TruncateText v-else text="先點模型上的零件，色盤就能用" tag="span" class="min-w-0 flex-1" :touch-lines="1" />
-            <button type="button" class="flex shrink-0 items-center gap-0.5 rounded-full bg-ochre-400 px-2.5 py-1 font-bold text-earth-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-acent-300" @click="emit('next')">
-                去貼水貼<UIcon name="i-heroicons-arrow-right-16-solid" class="h-4 w-4" aria-hidden="true" />
-            </button>
-        </div>
+        </template>
 
         <!-- 分色：零件有塗裝區時可以只塗其中一區 -->
         <DigitalKitZoneChips v-if="selected?.zones?.length" class="mb-1.5 px-1" compact :part="selected" :selected-zone="selectedZone" :zone-hex="zoneHex" @select="zoneId => emit('select', selected!.id, zoneId)" />
@@ -38,7 +34,7 @@
                 </button>
             </div>
         </fieldset>
-    </div>
+    </DigitalKitStripShell>
 </template>
 
 <script setup lang="ts">

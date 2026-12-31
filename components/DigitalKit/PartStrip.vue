@@ -1,9 +1,9 @@
 <template>
-    <div class="pointer-events-auto rounded-2xl bg-earth-950/85 p-2 ring-1 ring-white/15 backdrop-blur-sm">
-        <p class="mb-1 flex items-center gap-1 px-1 text-xs font-bold text-steel-200">
-            <UIcon name="i-heroicons-cube" class="h-4 w-4" aria-hidden="true" />零件列
-            <span class="font-normal text-steel-300">・按住拖到模型上，或點一下再點發光處</span>
-        </p>
+    <DigitalKitStripShell icon="i-heroicons-cube">
+        <template #header>
+            <span class="font-bold">零件列</span>
+            <span class="text-steel-300">・按住拖到模型上，或點一下再點發光處</span>
+        </template>
         <p v-if="!parts.length" class="px-1 py-3 text-center text-sm text-steel-200">{{ emptyText }}</p>
         <TransitionGroup v-else tag="ul" name="strip" class="flex gap-2 overflow-x-auto pb-1" aria-label="已剪下、還沒裝上的零件">
             <li v-for="part in parts" :key="part.id" class="shrink-0">
@@ -31,7 +31,7 @@
                 </button>
             </li>
         </TransitionGroup>
-    </div>
+    </DigitalKitStripShell>
 </template>
 
 <script setup lang="ts">

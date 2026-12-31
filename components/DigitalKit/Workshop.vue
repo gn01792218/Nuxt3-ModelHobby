@@ -603,6 +603,7 @@ function paintPart(partId: string, zoneId: string | null, paint: KitPaint | null
     update({ paints: applyKitPaint(progress.value.paints, partId, zoneId, paint) })
 }
 function paintAll(paint: KitPaint) {
+    lastPaint.value = paint
     let paints = progress.value.paints
     for (const partId of progress.value.assembled) paints = applyKitPaint(paints, partId, null, paint)
     update({ paints })
@@ -721,6 +722,9 @@ watch(showSavePreview, (open) => {
     if (open || !savePreview.value) return
     URL.revokeObjectURL(savePreview.value.url)
     savePreview.value = null
+})
+onBeforeUnmount(() => {
+    if (savePreview.value) URL.revokeObjectURL(savePreview.value.url)
 })
 
 // 下載完成圖：觸控裝置顯示圖片讓使用者存到相簿（iOS 的下載只會存到「檔案」），電腦直接下載
