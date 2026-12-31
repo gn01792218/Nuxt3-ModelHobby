@@ -45,6 +45,17 @@ export function getKitPaint(paints: Record<string, KitPaint>, partId: string, zo
     return (zoneId ? paints[kitPaintKey(partId, zoneId)] : undefined) ?? paints[partId] ?? null
 }
 
+// 塗裝區顯示的顏色（色票顯示用）：有塗就是塗料色，沒塗就是零件板件的塑膠色
+export function getKitZoneHex(kit: DigitalKit, paints: Record<string, KitPaint>, part: KitPart, zoneId: string | null): string | undefined {
+    const paint = getKitPaint(paints, part.id, zoneId)
+    return paint ? kit.palette.find(color => color.id === paint.color)?.hex : kit.runners.find(runner => runner.id === part.runner)?.color
+}
+
+// 「套用上一個顏色」要不要顯示：有上一個顏色，且跟目前選到範圍的塗裝（顏色或質感）不同
+export function canReuseKitPaint(current: KitPaint | null, last: KitPaint | null): last is KitPaint {
+    return !!last && (current?.color !== last.color || current?.finish !== last.finish)
+}
+
 // 上色後的新 paints：整個零件換色時清掉各區自己的顏色（paint 為 null 是還原塑膠原色）
 export function applyKitPaint(paints: Record<string, KitPaint>, partId: string, zoneId: string | null, paint: KitPaint | null): Record<string, KitPaint> {
     const next = { ...paints }
@@ -88,10 +99,14 @@ export function getKitNextAction(kit: DigitalKit, progress: Pick<KitProgress, 'm
     return { kind: 'cut', partId: next.id, remainingGates: next.gates.filter((_, index) => !cut.has(gateKey(next.id, index))).length }
 }
 
-// 引導文字：告訴使用者現在要做的動作（零件名稱用「編號 名稱」）
-export function describeKitNextAction(kit: DigitalKit, action: KitNextAction): string {
-    if (action.kind === 'done') return '組裝完成！按上方的「上色」幫作品塗裝'
+// 引導文字：告訴使用者現在要做的動作（零件名稱用「編號 名稱」）；short 是手機版提示列用的精簡版（手機一行約 12 個字，零件名稱較長也盡量不換行）
+export function describeKitNextAction(kit: DigitalKit, action: KitNextAction, short = false): string {
+    if (action.kind === 'done') return short ? '組裝完成！去上色吧' : '組裝完成！按上方的「上色」幫作品塗裝'
     const part = kit.parts.find(item => item.id === action.partId)
+    if (short) {
+        const name = part ? `${part.code} ${part.name}` : '零件'
+        return action.kind === 'cut' ? `剪 ${name}・湯口剩 ${action.remainingGates}` : `${name} 拖到發光處`
+    }
     const label = part ? `${part.code}「${part.name}」` : '零件'
     if (action.kind === 'cut') return `在板件上點 ${label} 旁的湯口（細條）剪下來，還剩 ${action.remainingGates} 個`
     return `把下方零件列的 ${label} 拖到模型上發光的位置`

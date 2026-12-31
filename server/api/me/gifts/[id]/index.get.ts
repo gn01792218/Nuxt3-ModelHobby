@@ -1,6 +1,6 @@
 import { prisma } from '@/server/utils/prisma'
 import { setNoStore } from '@/server/utils/order'
-import { findCampaignTitles, readStoredProgress, requireMyGift, toMyKitGift } from '@/server/utils/digitalKit'
+import { readStoredProgress, requireMyGift, toMyKitGift } from '@/server/utils/digitalKit'
 import type { MyKitGiftDetail } from '~/types/digitalKit'
 import { numberKitGiftCopies } from '~/utils/digitalKit'
 
@@ -9,12 +9,12 @@ export default defineEventHandler(async (event): Promise<MyKitGiftDetail> => {
     const { gift, kit } = await requireMyGift(event)
     setNoStore(event)
     //同一盒的其他份：算這份是第幾盒
-    const [titles, siblings] = await Promise.all([
-        findCampaignTitles([gift.campaignId]),
+    const [campaign, siblings] = await prisma.$transaction([
+        prisma.digitalKitCampaign.findMany({ where: { id: gift.campaignId ?? -1 }, select: { title: true } }),
         prisma.digitalKitGift.findMany({ where: { userId: gift.userId, kitSlug: gift.kitSlug }, select: { id: true, kitSlug: true, createdAt: true } }),
     ])
     return {
-        ...toMyKitGift(gift, kit, gift.campaignId ? titles.get(gift.campaignId) ?? null : null, numberKitGiftCopies(siblings).get(gift.id) ?? { copyNo: 1, copies: 1 }),
+        ...toMyKitGift(gift, kit, campaign[0]?.title ?? null, numberKitGiftCopies(siblings).get(gift.id) ?? { copyNo: 1, copies: 1 }),
         kitDefinition: kit,
         progress: readStoredProgress(gift, kit),
         shareToken: gift.shareToken,

@@ -7,7 +7,7 @@ import {
 const START = '2026-01-01T00:00:00.000Z'
 const END = '2026-02-01T00:00:00.000Z'
 const campaign = (overrides: Record<string, unknown> = {}) => ({ id: 1, kitSlug: 'mini', isActive: true, startsAt: START, endsAt: END, listingIds: [10, 11], ...overrides })
-const promotion = (overrides: Partial<KitPromotion> = {}): KitPromotion => ({ id: 1, title: '新年買就送', kitSlug: 'mini', kitTitle: '小鋼丸', listingIds: [10, 11], perOrder: 1, perItem: false, perUserLimit: null, startsAt: START, endsAt: END, ...overrides })
+const promotion = (overrides: Partial<KitPromotion> = {}): KitPromotion => ({ id: 1, title: '新年買就送', kitSlug: 'mini', kitTitle: '小鋼丸', listingIds: [10, 11], perOrder: 1, perItem: false, perUserLimit: null, limited: false, startsAt: START, endsAt: END, ...overrides })
 const MID = new Date('2026-01-15T00:00:00.000Z')
 
 describe('活動期間與狀態', () => {
@@ -43,9 +43,9 @@ describe('前台宣傳', () => {
         expect(getListingKitPromotions([promotion()], 12, MID)).toHaveLength(0)
         expect(getListingKitPromotions([promotion()], 10, new Date(END))).toHaveLength(0)
     })
-    it('購物車：同一盒套件只列一次（依 kitSlug，跟 server 一樣取最早建立的）', () => {
-        const list = [promotion(), promotion({ id: 2, title: '另一個活動', listingIds: [12] }), promotion({ id: 3, kitSlug: 'other', kitTitle: '小鋼丸', listingIds: [12] })]
-        expect(getCartKitPromotions(list, [10, 12], MID).map(item => item.id)).toEqual([1, 3])
+    it('購物車：符合的活動都列出（同一盒有多個活動時各自計算，跟 server 相同）', () => {
+        const list = [promotion(), promotion({ id: 2, title: '另一個活動', listingIds: [12] }), promotion({ id: 3, kitSlug: 'other', kitTitle: '小鋼丸', listingIds: [13] })]
+        expect(getCartKitPromotions(list, [10, 12], MID).map(item => item.id)).toEqual([1, 2])
         expect(getCartKitPromotions(list, [99], MID)).toEqual([])
     })
 })

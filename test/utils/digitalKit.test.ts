@@ -3,6 +3,8 @@ import { ALL_TEST_GATES, testKit } from '../fixtures/digitalKit'
 import {
     KIT_DECALS_MAX,
     applyKitPaint,
+    canReuseKitPaint,
+    getKitZoneHex,
     describeKitNextAction,
     getKitJointParts,
     getKitNextAction,
@@ -264,6 +266,19 @@ describe('分色上色', () => {
         expect(getKitPaint({ 'head': red, 'head/face': blue }, 'head', 'face')).toEqual(blue)
         expect(getKitPaint({ 'head/face': blue }, 'head', 'hat')).toBeNull()
     })
+    it('塗裝區色票：有塗用塗料色，沒塗用板件塑膠色', () => {
+        const head = testKit.parts.find(part => part.id === 'head')!
+        expect(getKitZoneHex(testKit, {}, head, 'face')).toBe('#ffffff')
+        expect(getKitZoneHex(testKit, { head: red }, head, 'face')).toBe('#ff0000')
+        expect(getKitZoneHex(testKit, { 'head': red, 'head/hat': blue }, head, 'hat')).toBe('#0000ff')
+    })
+    it('套用上一個顏色：沒有上一個或跟目前一樣時不顯示', () => {
+        expect(canReuseKitPaint(red, null)).toBe(false)
+        expect(canReuseKitPaint(red, red)).toBe(false)
+        expect(canReuseKitPaint(null, red)).toBe(true)
+        expect(canReuseKitPaint(blue, red)).toBe(true)
+        expect(canReuseKitPaint({ color: 'red', finish: 'matte' }, red)).toBe(true)
+    })
     it('整個零件換色會清掉各區自己的顏色，只塗一區不影響其他區', () => {
         expect(applyKitPaint({ 'head/face': blue, 'body': blue }, 'head', null, red)).toEqual({ head: red, body: blue })
         expect(applyKitPaint({ head: red }, 'head', 'hat', blue)).toEqual({ 'head': red, 'head/hat': blue })
@@ -296,5 +311,8 @@ describe('下一步引導', () => {
         expect(describeKitNextAction(testKit, { kind: 'cut', partId: 'body', remainingGates: 2 })).toContain('還剩 2 個')
         expect(describeKitNextAction(testKit, { kind: 'attach', partId: 'head' })).toContain('拖到模型上')
         expect(describeKitNextAction(testKit, { kind: 'done' })).toContain('上色')
+        expect(describeKitNextAction(testKit, { kind: 'cut', partId: 'body', remainingGates: 2 }, true)).toBe('剪 A1 身體・湯口剩 2')
+        expect(describeKitNextAction(testKit, { kind: 'attach', partId: 'head' }, true)).toMatch(/^A\d .+ 拖到發光處$/)
+        expect(describeKitNextAction(testKit, { kind: 'done' }, true)).toContain('上色')
     })
 })

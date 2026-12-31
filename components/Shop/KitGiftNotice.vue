@@ -14,7 +14,7 @@
                     <template v-else>
                         符合「{{ promotion.title }}」：賣家確認收款後送你數位組裝模型「{{ promotion.kitTitle }}」。
                     </template>
-                    <span class="mt-0.5 block text-xs font-bold text-ochre-200">{{ describeKitCampaignQuantity(promotion) }}，送完為止</span>
+                    <span class="mt-0.5 block text-xs font-bold text-ochre-200">{{ describeKitCampaignQuantity(promotion) }}<template v-if="promotion.limited">，數量有限、送完為止</template></span>
                 </span>
             </li>
         </ul>

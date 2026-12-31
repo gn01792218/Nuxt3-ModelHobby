@@ -26,16 +26,17 @@
 
 ## 組裝規則（[utils/digitalKit.ts](../utils/digitalKit.ts)）
 - 流程：剪下與組裝 → 上色 → 水貼 → 擺姿勢（只有套件有可動關節時出現）→ 完成（`getKitStages`），階段可以隨時來回切換；全部裝上時只提示，不自動換階段。
-- 剪下與組裝在同一個畫面，用「板件／模型」切換 3D 畫面；畫面上方的引導列用文字說明下一步要做什麼（`getKitNextAction`、`describeKitNextAction`），並在畫面上標出下一個要剪的湯口或零件。
+- 剪下與組裝在同一個畫面，用「板件／模型」切換 3D 畫面；畫面上方的引導列用文字說明下一步要做什麼（`getKitNextAction`、`describeKitNextAction`），並在畫面上標出下一個要剪的零件：板件上的零件有橘紅色光暈外框、整件呼吸發光、上方有浮動箭頭，湯口黃色閃爍（減少動態效果時改成靜態），要裝的零件在模型上的位置發光。
 - 剪零件：零件的湯口全部剪斷才算取下（`isPartFree`），剪斷時有零件彈開動畫與剪刀音效（[composables/useKitSound.ts](../composables/useKitSound.ts)，可關閉）；點板件上還沒剪下的零件會提示要先剪湯口。清單上的「剪下」一次剪完一個零件，給點不到湯口或用鍵盤的人。
 - 打磨（選做）：取下的零件在湯口位置留著小凸點（湯口痕），點模型上的凸點或按清單上的「打磨」磨掉，可一次全部打磨；沒磨也能完成，完成面板會提醒還有幾個零件沒磨。進度存在 `sanded`，只接受已取下的零件，舊進度沒有這個欄位時當成都沒打磨。
-- 組裝（`getKitAttachBlocker`）：要先取下、上一層零件要先裝上；說明書模式另外只能裝目前步驟（`getCurrentKitStep`）的零件，說明書圖由 3D 模型自動畫（這一步的零件、裝好後新零件發亮）。操作是把畫面下方零件列（[components/DigitalKit/PartStrip.vue](../components/DigitalKit/PartStrip.vue)）的零件拖到模型上發光的位置放開，或點零件再點發光的位置；放錯位置會彈回並說明原因。
+- 組裝（`getKitAttachBlocker`）：要先取下、上一層零件要先裝上；說明書模式另外只能裝目前步驟（`getCurrentKitStep`）的零件，主要靠畫面引導（提示列寫出步驟、零件列標「這一步」、安裝位置發光）；步驟說明與對照圖（由 3D 模型自動畫，這一步的零件 → 裝好後新零件發亮）收在 3D 畫面右下的「說明書」按鈕（[components/DigitalKit/StepGuide.vue](../components/DigitalKit/StepGuide.vue)），需要時才打開。操作是把畫面下方零件列（[components/DigitalKit/PartStrip.vue](../components/DigitalKit/PartStrip.vue)）的零件拖到模型上發光的位置放開，或點零件再點發光的位置；放錯位置會彈回並說明原因。
 - 第一次進工作台先選自由／說明書模式（之後可以切換），接著跳出三頁操作教學（[components/DigitalKit/TutorialModal.vue](../components/DigitalKit/TutorialModal.vue)，記在瀏覽器只跳一次）；3D 畫面的「手勢」按鈕隨時可看手機／電腦的旋轉、縮放、移動畫面操作（[components/DigitalKit/GestureGuide.vue](../components/DigitalKit/GestureGuide.vue)）。
-- 手機版的操作面板是可以拉高、收起的底部面板。
+- 手機版的操作面板是底部面板，有收起／一般／拉高三段（往上下拉或點把手切換），收起時 3D 畫面拉高。剪下與組裝、上色、水貼時工具直接放在 3D 畫面底部，面板預設不顯示：組裝是零件列（[components/DigitalKit/PartStrip.vue](../components/DigitalKit/PartStrip.vue)），提示列縮成一行（`describeKitNextAction` 的精簡版）；上色是色盤（[components/DigitalKit/PaintStrip.vue](../components/DigitalKit/PaintStrip.vue)，點模型選零件後選塗裝區、顏色、質感）；水貼是水貼紙列（[components/DigitalKit/DecalStrip.vue](../components/DigitalKit/DecalStrip.vue)）；較少用的功能（進度、零件清單、同色套用到全部等）收在畫面上的清單按鈕，打開完整面板，從清單裝上零件或選了水貼紙後自動收回。
 - 上色：選零件後選整個零件或某個塗裝區（也可以直接點模型上的那一區），換成色盤顏色，質感分消光／亮面／金屬；可還原塑膠原色或同色套用到全部已組裝零件。顏色存在 `paints`，key 是零件 id 或「零件 id:塗裝區」（`kitPaintKey`）；塗裝區沒有自己的顏色時沿用整個零件的顏色（`getKitPaint`），舊進度整個零件的顏色會套到所有塗裝區。
-- 水貼：選水貼紙再點模型表面貼上（位置存零件座標），可調大小、角度、撕掉；每份最多 `KIT_DECALS_MAX` 張，只能貼在已組裝零件上。
+- 上色面板與畫面上的色盤共用 [composables/useKitPaintPicker.ts](../composables/useKitPaintPicker.ts)（目前塗裝、質感沿用規則，上一次選的質感由工作台提供一份兩邊共用），色票、塗裝範圍、質感標籤共用 [components/DigitalKit/PaletteSwatch.vue](../components/DigitalKit/PaletteSwatch.vue)、[ZoneChips.vue](../components/DigitalKit/ZoneChips.vue)、[OptionChip.vue](../components/DigitalKit/OptionChip.vue)（`compact` 是畫面上的小尺寸）；工作台記住上一次塗的顏色＋質感，選到別的範圍時兩邊都有「套用上一個」按鈕（[components/DigitalKit/LastPaintButton.vue](../components/DigitalKit/LastPaintButton.vue)），水貼紙縮圖共用 [composables/useKitDecalThumbnails.ts](../composables/useKitDecalThumbnails.ts)。
+- 水貼：選水貼紙再點模型表面貼上（位置存零件座標），選中的水貼在 3D 畫面上有外框與把手，可直接按住拖動換位置、拖把手旋轉／縮放、按叉叉撕掉（[components/DigitalKit/DecalHandles.vue](../components/DigitalKit/DecalHandles.vue)，把手與水貼保持最小距離，水貼很小時也不會蓋住水貼、彼此不重疊，超出畫面或進到底部工具列時往內收；按住的位置跟水貼中心的距離拖動時不變；被模型擋住（貼在背面）的水貼點不到也拖不到，已選好新水貼紙時按住舊水貼不會拖動它；把手支援方向鍵；位置由 `useKitScene` 的 `getDecalScreen` 畫面重畫時換算），面板上的滑桿也能調；每份最多 `KIT_DECALS_MAX` 張，只能貼在已組裝零件上。
 - 擺姿勢：用滑桿或直接在 3D 畫面拖動零件調整關節角度（[components/DigitalKit/PosePanel.vue](../components/DigitalKit/PosePanel.vue)），存在 `poses`（夾在關節範圍內、取到小數一位，0 不存）；完成圖與公開展示頁都照姿勢呈現。
-- 完成：全部零件裝上（`isKitComplete`）；完成圖用目前視角重畫並疊上工作台的漸層背景；「分享完成圖」在支援分享檔案的裝置叫出系統分享，不支援時改成下載；重組會清空所有進度並關閉公開展示頁。
+- 完成：全部零件裝上（`isKitComplete`）；完成圖用目前視角重畫並疊上工作台的漸層背景；「下載完成圖」在觸控裝置改顯示圖片預覽（[components/DigitalKit/SaveImageModal.vue](../components/DigitalKit/SaveImageModal.vue)），長按存到相簿或用系統分享（iOS 的下載只會存到「檔案」），電腦直接下載；「分享完成圖」在支援分享檔案的裝置叫出系統分享，不支援時改成下載；重組會清空所有進度並關閉公開展示頁。
 
 ## 進度儲存
 - 收禮者的進度存在 `DigitalKitGift.progress`，[composables/useKitAutosave.ts](../composables/useKitAutosave.ts) 停手 1.5 秒自動存、關閉分頁前有未存變動會提醒；網路或伺服器錯誤、逾時、頻率限制稍後重試，禮物被收回、登入過期等重試也不會成功的錯誤（`isKitSaveRetryable`）就停止自動存檔並在畫面上說明原因。
@@ -55,12 +56,13 @@
 - 站長在後台「數位套件」頁的「買就送活動」新增（[components/DigitalKit/CampaignEditModal.vue](../components/DigitalKit/CampaignEditModal.vue)）：要送的套件、只有站長看得到的名稱、買家看到的活動名稱、祝福、期間（開始日與結束日都必填）、活動商品（新加入的要上架中）、送幾盒。
 - 送幾盒（`getKitCampaignGrantCount`）：每張訂單送 `perOrder` 盒；勾選依件數倍增（`perItem`）時乘上訂單裡活動商品的件數；單張訂單最多 `KIT_CAMPAIGN_ORDER_GRANT_MAX` 盒；再受每人上限（`perUserLimit`，算這位買家在這個活動已拿到的份數）與套件剩下的限量限制。買家看到的說明用 `describeKitCampaignQuantity`。
 - 送禮時機：站長對訂單按「確認入帳」後（[server/utils/order.ts](../server/utils/order.ts) 的 `runOrderAction` 呼叫 [server/utils/kitCampaign.ts](../server/utils/kitCampaign.ts) 的 `grantOrderCampaignKits`），訂單成立時間在期間內、含任一活動商品、活動目前仍啟用就送（`matchKitCampaigns`）；期間內下單、活動結束後才確認入帳的照樣送。
-- 同一張訂單已經送過這個活動就不再送；同一盒有多個活動符合時只算最早建立的；帳號已刪除或 Email 未驗證不送。送出的禮物記下 `campaignId`、`orderId`，一張訂單寄一封通知信，說明是哪個活動與送幾盒。
+- 同一張訂單已經送過這個活動就不再送；同一盒有多個活動符合時各自計算（各有自己的盒數與每人上限），依建立順序送；帳號已刪除或 Email 未驗證不送。送出的禮物記下 `campaignId`、`orderId`，每個活動寄一封通知信，說明是哪個活動與送幾盒。
+- 限量不超送：手動送禮與活動送禮都經 [server/utils/digitalKit.ts](../server/utils/digitalKit.ts) 的 `withKitStockLock`，同一盒的送禮在交易內依序進行，讀剩下的盒數、檢查是否送過與寫入不會被同時送出的請求插隊；新增送出套件的流程一律用它。
 - 送禮失敗只記錄在 server log，不影響確認入帳；退款、取消不收回已送的禮物（要收回就在後台手動收回）。
 - 停用或刪除活動後，之後確認入帳的訂單不再送，前台也不再宣傳；已送出的禮物保留。
 - 後台活動列表顯示盒數規則、活動商品有幾個還在上架；進行中或尚未開始的活動有商品下架時提醒，全部下架時警告前台不會宣傳（`getKitCampaignListingWarning`）；套件限量送完或只剩 `KIT_STOCK_LOW_THRESHOLD` 盒以下時也提醒（`getKitCampaignStockWarning`）。送禮紀錄標出來源活動與訂單編號，點了到訂單管理找到那筆訂單。
 - 收禮者的「我的禮物」標示「參加「活動名稱」活動獲得」，只帶買家看到的活動名稱（活動刪除後不顯示）。
-- 前台宣傳（[composables/useKitGiftPromotions.ts](../composables/useKitGiftPromotions.ts)，只在瀏覽器端載入，同一個請求共用，超過 5 分鐘換頁時重抓）：商品卡片顯示「買就送數位模型」標籤，商品頁、購物車與結帳頁用 [components/Shop/KitGiftNotice.vue](../components/Shop/KitGiftNotice.vue) 說明會送哪一盒與盒數（附封繪，購物車同一盒只列一次）；套件限量送完的活動不宣傳。
+- 前台宣傳（[composables/useKitGiftPromotions.ts](../composables/useKitGiftPromotions.ts)，只在瀏覽器端載入，同一個請求共用，超過 5 分鐘換頁時重抓）：商品卡片顯示「買就送數位模型」標籤，商品頁、購物車與結帳頁用 [components/Shop/KitGiftNotice.vue](../components/Shop/KitGiftNotice.vue) 說明會送哪一盒與盒數（附封繪，符合的活動都列出；套件有設限量時才寫「數量有限、送完為止」）；套件限量送完的活動不宣傳。
 
 ## 公開展示頁
 - 收禮者完成後自己開關；網址 `/kit/<代碼>`，代碼是 server 產生的亂數（`createShareToken`），關閉後舊網址失效。
@@ -71,7 +73,7 @@
 - 收禮者（userId 取自 token，不是自己的禮物一律 404）：`GET /api/me/gifts`、`GET /api/me/gifts/[id]`（只讀）、`POST /api/me/gifts/[id]/open`（拆禮盒時記拆封時間）、`PUT /api/me/gifts/[id]/progress`、`PUT /api/me/gifts/[id]/share`、`PUT /api/me/gifts/[id]/title`（作品名稱）；寫入有頻率限制（拆封與存進度共用 `KIT_PROGRESS_RATE_LIMIT`、展示頁 `KIT_SHARE_RATE_LIMIT`、作品名稱 `KIT_TITLE_RATE_LIMIT`），先檢查頻率再查禮物，查不到的 id 也會計次。
 - 收禮者另有 `GET /api/me/gifts/unopened`（未拆封數，頭像紅點用）。
 - 買就送活動（站長，第一行 `requireOwner`）：`GET`／`POST /api/shop/kit-campaigns`、`PUT`／`DELETE /api/shop/kit-campaigns/[id]`；放在 `/api/shop` 底下，寫入成功後公開快取自動清除。
-- 公開：`GET /api/kit-showcase/[token]`；`GET /api/shop/kit-promotions`（進行中的活動，走公開快取 `kit-promotions`，只回活動名稱、套件、盒數規則、期間與上架中的活動商品，不含站長名稱、祝福、送出份數與剩下的限量）。
+- 公開：`GET /api/kit-showcase/[token]`；`GET /api/shop/kit-promotions`（進行中的活動，走公開快取 `kit-promotions`，只回活動名稱、套件、盒數規則、有沒有設限量、期間與上架中的活動商品，不含站長名稱、祝福、送出份數與剩下幾盒）。
 - 資料表 `DigitalKitGift`、`DigitalKitCampaign`、`DigitalKitSetting` 開啟 RLS 不建 policy（SQL：[prisma/sql/digital-kit-gifts.sql](../prisma/sql/digital-kit-gifts.sql)、[prisma/sql/digital-kit-campaigns.sql](../prisma/sql/digital-kit-campaigns.sql)、[prisma/sql/digital-kit-settings.sql](../prisma/sql/digital-kit-settings.sql)，依序執行，可重複執行）。
 
 ## 畫面

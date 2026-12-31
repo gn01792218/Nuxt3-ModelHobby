@@ -257,6 +257,7 @@ export interface KitPromotion {
     perOrder: number
     perItem: boolean
     perUserLimit: number | null
+    limited: boolean // 套件有沒有設限量（只說有沒有，不公開剩下幾盒）
     startsAt: string
     endsAt: string
 }

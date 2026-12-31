@@ -49,7 +49,6 @@
 <script setup lang="ts">
 import type { DigitalKit, KitPlacedDecal, KitProgress, KitStage } from '~/types/digitalKit'
 import { KIT_DECALS_MAX } from '~/utils/digitalKit'
-import { createKitDecalCanvas } from '~/utils/kitDecalArt'
 
 // 水貼面板：水貼紙（選一張再點模型表面貼上）＋已貼水貼的大小、角度調整與撕掉
 const props = defineProps<{ kit: DigitalKit, progress: KitProgress, selectedDecal: string | null }>()
@@ -60,10 +59,7 @@ const emit = defineEmits<{
 }>()
 const pendingDecal = defineModel<string | null>('pendingDecal', { default: null })
 
-const thumbnails = ref<Record<string, string>>({})
-onMounted(() => {
-    thumbnails.value = Object.fromEntries(props.kit.decals.map(decal => [decal.id, createKitDecalCanvas(decal, 96).toDataURL()]))
-})
+const thumbnails = useKitDecalThumbnails(() => props.kit)
 
 const selected = computed(() => props.progress.decals.find(decal => decal.uid === props.selectedDecal) ?? null)
 const decalLabel = (decalId: string) => props.kit.decals.find(decal => decal.id === decalId)?.label ?? '水貼'

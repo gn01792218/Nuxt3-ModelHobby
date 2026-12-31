@@ -16,31 +16,43 @@ export interface KitSceneHandlers {
     onRunnerPartPick?: (partId: string) => void // 點到板件上的零件本體（不是湯口）
     onGhostPick?: (partId: string) => void
     onPartPick?: (partId: string | null, zone: string | null) => void
-    onSurfacePick?: (hit: { partId: string, piece: number, position: KitVec3, normal: KitVec3 }) => void
+    onSurfacePick?: (hit: KitSurfaceHit) => void
     onDecalPick?: (uid: string | null) => void
     onNubPick?: (partId: string) => void
     onPoseChange?: (partId: string, angle: number) => void
+    onDecalMove?: (uid: string, hit: KitSurfaceHit) => void // 拖動選取中的水貼到模型表面的新位置
+    onRender?: () => void // 畫面重畫後（鏡頭轉動、模型變化），給工作台更新疊在畫面上的把手位置
 }
+
+export type KitSurfaceHit = { partId: string, piece: number, position: KitVec3, normal: KitVec3 }
+
+// 選取中水貼在畫面上的位置（容器座標，像素）：中心、外框半徑、水貼上方在畫面上的方向（度，0 是朝右、順時針為正）；轉到背面時 null
+export interface KitDecalScreen { x: number, y: number, radius: number, upAngle: number }
 
 export interface KitSceneState {
     stage: KitStage
     progress: KitProgress
     view?: 'runner' | 'model' // 組裝階段顯示板件或模型，其他階段一律是模型
-    focusPart?: string | null // 引導下一步要剪的零件：板件上它的湯口會閃爍
+    focusPart?: string | null // 引導下一步要剪的零件：板件上整個零件有光暈外框並呼吸發光、上方有浮動箭頭，湯口閃爍
     selectedPart: string | null // 組裝：顯示安裝位置的零件；上色、擺姿勢：選取的零件
     selectedZone?: string | null // 上色時選取的塗裝區，null 是整個零件
     selectedDecal: string | null
+    placingDecal?: boolean // 已選好新水貼紙、等著點模型貼上：這時按住舊水貼不會拖動它
     showGhost: boolean // 組裝階段要不要顯示選取零件的安裝位置（零件可以裝時才顯示）
 }
 
 const DEG = Math.PI / 180
 const TAP_MAX_MOVE = 6
+const DECAL_HIT_TOLERANCE = 0.02
 const BAR_THICKNESS = 0.12
 const GATE_RADIUS = 0.05
 const GATE_HIT_RADIUS = 0.3
 const NUB_RADIUS = 0.045
 const NUB_HIT_RADIUS = 0.16
 const HIGHLIGHT = 0xf0c419
+// 下一步要剪的零件用橘紅色標示（跟黃色湯口、零件編號區隔）：內圈清楚的外框＋外圈較淡的光暈（往外撐的厚度），上方再加浮動箭頭
+const FOCUS_GLOW = 0xff5a1f
+const GLOW_LAYERS = [{ thickness: 0.09, soft: false }, { thickness: 0.24, soft: true }] as const
 const ANIMATION_MS = 480
 const POSE_DEGREES_PER_PIXEL = 0.5
 const GHOST_DROP_MARGIN = 48 // 拖曳零件放開時，離安裝位置多近（像素）算放對
@@ -112,9 +124,16 @@ export class KitScene {
     private focusGates = new Set<string>()
     private pointerDown: { x: number, y: number } | null = null
     private poseDrag: { partId: string, pointerId: number, startX: number, startY: number, startAngle: number, angle: number } | null = null
+    private decalDrag: { uid: string, pointerId: number, startX: number, startY: number, offsetX: number, offsetY: number, moved: boolean } | null = null
     private plasticMaterials = new Map<string, THREE.MeshPhysicalMaterial>()
     private highlightMaterial = new THREE.MeshStandardMaterial({ color: HIGHLIGHT, emissive: HIGHLIGHT, emissiveIntensity: 0.4 })
     private focusMaterial = new THREE.MeshStandardMaterial({ color: HIGHLIGHT, emissive: HIGHLIGHT, emissiveIntensity: 0.6 })
+    // 下一步要剪的零件：外面套一層稍大的背面外殼當光暈外框，零件本身換成會發光的材質（都跟著呼吸明暗）
+    private glowMaterial = new THREE.MeshBasicMaterial({ color: FOCUS_GLOW, side: THREE.BackSide, transparent: true, opacity: 0.85, depthWrite: false, toneMapped: false })
+    private glowSoftMaterial = new THREE.MeshBasicMaterial({ color: FOCUS_GLOW, side: THREE.BackSide, transparent: true, opacity: 0.3, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false })
+    private arrowMaterial = new THREE.MeshBasicMaterial({ color: FOCUS_GLOW, toneMapped: false })
+    private focusArrowGeometry = { head: new THREE.ConeGeometry(0.26, 0.42, 24), shaft: new THREE.CylinderGeometry(0.09, 0.09, 0.4, 16) }
+    private focusGlow: { partId: string, hull: THREE.Group, arrow: THREE.Group, arrowY: number, body: THREE.MeshPhysicalMaterial, meshes: { mesh: THREE.Mesh, material: THREE.Material | THREE.Material[] }[] } | null = null
     private stepMaterial = new THREE.MeshPhysicalMaterial({ color: HIGHLIGHT, emissive: 0x6b4f00, emissiveIntensity: 0.6, roughness: 0.45 })
 
     constructor(private container: HTMLElement, private kit: DigitalKit, private handlers: KitSceneHandlers) {
@@ -472,6 +491,7 @@ export class KitScene {
         const focus = state.stage === 'build' && state.focusPart ? this.kit.parts.find(part => part.id === state.focusPart) : null
         this.focusGates = new Set(focus ? focus.gates.map((_, index) => gateKey(focus.id, index)).filter(key => !cut.has(key)) : [])
         this.refreshGateMaterials()
+        this.syncFocusGlow(focus && !isPartFree(focus, cut) ? focus : null)
 
         for (const part of this.kit.parts) {
             const runnerPart = this.runnerParts.get(part.id)
@@ -511,6 +531,71 @@ export class KitScene {
             material.emissive.set(selected ? 0x4a3a10 : 0x000000)
             material.needsUpdate = true
         }
+    }
+
+    private syncFocusGlow(part: KitPart | null) {
+        if ((this.focusGlow?.partId ?? null) === (part?.id ?? null)) return
+        if (this.focusGlow) {
+            for (const { mesh, material } of this.focusGlow.meshes) mesh.material = material
+            this.focusGlow.hull.removeFromParent()
+            this.focusGlow.arrow.removeFromParent()
+            this.focusGlow.body.dispose()
+            this.focusGlow = null
+        }
+        const group = part ? this.runnerParts.get(part.id) : null
+        if (!part || !group) return
+        const body = this.plasticMaterial(this.runnerOf(part)).clone()
+        body.emissive.set(FOCUS_GLOW)
+        body.emissiveIntensity = 0.35
+        const hull = new THREE.Group()
+        const meshes: { mesh: THREE.Mesh, material: THREE.Material | THREE.Material[] }[] = []
+        for (const child of group.children) {
+            if (!(child instanceof THREE.Mesh)) continue
+            meshes.push({ mesh: child, material: child.material })
+            child.material = body
+            // 外殼往外撐固定厚度（依各軸尺寸換算縮放），細長零件的光暈也一樣粗
+            const geometry = child.geometry as THREE.BufferGeometry
+            if (!geometry.boundingBox) geometry.computeBoundingBox()
+            const size = geometry.boundingBox!.getSize(new THREE.Vector3())
+            for (const layer of GLOW_LAYERS) {
+                const shell = new THREE.Mesh(geometry, layer.soft ? this.glowSoftMaterial : this.glowMaterial)
+                shell.position.copy(child.position)
+                shell.rotation.copy(child.rotation)
+                const grow = (length: number) => 1 + layer.thickness * 2 / Math.max(length, 0.01)
+                shell.scale.set(grow(size.x), grow(size.y), grow(size.z))
+                shell.renderOrder = layer.soft ? -2 : -1
+                shell.raycast = () => {} // 光暈不擋點擊湯口
+                hull.add(shell)
+            }
+        }
+        group.add(hull)
+        // 箭頭放在板件上（不跟零件一起旋轉，永遠朝下指），位置在零件正上方
+        const runnerGroup = group.parent!
+        runnerGroup.updateMatrixWorld(true)
+        const box = new THREE.Box3().setFromObject(group)
+        const top = runnerGroup.worldToLocal(new THREE.Vector3((box.min.x + box.max.x) / 2, box.max.y, box.max.z))
+        const arrow = this.createFocusArrow()
+        const arrowY = top.y + 0.18
+        arrow.position.set(top.x, arrowY, top.z + 0.15)
+        runnerGroup.add(arrow)
+        this.focusGlow = { partId: part.id, hull, arrow, arrowY, body, meshes }
+        this.dirty = true
+    }
+
+    // 朝下的箭頭（三角錐＋短柄），尖端在原點；不參與點擊判定
+    private createFocusArrow() {
+        const arrow = new THREE.Group()
+        const head = new THREE.Mesh(this.focusArrowGeometry.head, this.arrowMaterial)
+        head.rotation.x = Math.PI
+        head.position.y = 0.21
+        const shaft = new THREE.Mesh(this.focusArrowGeometry.shaft, this.arrowMaterial)
+        shaft.position.y = 0.6
+        for (const mesh of [head, shaft]) {
+            mesh.raycast = () => {}
+            mesh.renderOrder = 2
+            arrow.add(mesh)
+        }
+        return arrow
     }
 
     private refreshGateMaterials() {
@@ -794,6 +879,58 @@ export class KitScene {
         return true
     }
 
+    // 指標下的模型表面：零件、形狀與零件座標的位置、法線（貼水貼、移動水貼用）
+    private surfaceAt(event: { clientX: number, clientY: number }): KitSurfaceHit | null {
+        const hit = this.intersect(event, this.modelMeshes())[0]
+        const partId = hit?.object.userData.partId as string | undefined
+        const model = partId ? this.modelParts.get(partId) : null
+        if (!hit || !partId || !model || !hit.face) return null
+        const local = model.group.worldToLocal(hit.point.clone())
+        const worldNormal = hit.face.normal.clone().transformDirection(hit.object.matrixWorld)
+        const localNormal = worldNormal.transformDirection(model.group.matrixWorld.clone().invert()).normalize()
+        const round = (value: number) => Math.round(value * 10000) / 10000
+        return {
+            partId,
+            piece: hit.object.userData.piece as number,
+            position: [round(local.x), round(local.y), round(local.z)],
+            normal: [round(localNormal.x), round(localNormal.y), round(localNormal.z)],
+        }
+    }
+
+    // 選取中水貼在畫面上的位置，給工作台畫縮放、旋轉的把手；水貼轉到背面或不存在時 null
+    getDecalScreen(uid: string): KitDecalScreen | null {
+        const placed = this.state?.progress.decals.find(decal => decal.uid === uid)
+        const decal = placed ? this.kit.decals.find(item => item.id === placed.decalId) : null
+        const model = placed ? this.modelParts.get(placed.partId) : null
+        if (!placed || !decal || !model) return null
+        const center = model.group.localToWorld(new THREE.Vector3(...placed.position))
+        const normal = new THREE.Vector3(...placed.normal).transformDirection(model.group.matrixWorld).normalize()
+        if (normal.dot(this.camera.position.clone().sub(center)) <= 0) return null
+        const helper = new THREE.Object3D()
+        helper.position.copy(center)
+        helper.lookAt(center.clone().add(normal))
+        helper.rotateZ(placed.angle * DEG)
+        const up = new THREE.Vector3(0, 1, 0).applyQuaternion(helper.quaternion)
+        const edge = center.clone().addScaledVector(up, (placed.size * Math.max(decal.aspect, 1)) / 2)
+        const size = this.renderer.getSize(new THREE.Vector2())
+        const toScreen = (point: THREE.Vector3) => {
+            const ndc = point.clone().project(this.camera)
+            return { x: (ndc.x + 1) / 2 * size.x, y: (1 - ndc.y) / 2 * size.y }
+        }
+        const c = toScreen(center)
+        const e = toScreen(edge)
+        return { x: c.x, y: c.y, radius: Math.max(14, Math.hypot(e.x - c.x, e.y - c.y)), upAngle: Math.atan2(e.y - c.y, e.x - c.x) / DEG }
+    }
+
+    // 指標下看得到的水貼：被模型擋住（貼在背面）的不算；水貼網格跟模型表面同一個平面，距離容許一點誤差
+    private visibleDecalAt(event: { clientX: number, clientY: number }) {
+        const decalHit = this.intersect(event, [...this.decalMeshes.values()].map(entry => entry.mesh))[0]
+        if (!decalHit) return null
+        const modelHit = this.intersect(event, this.modelMeshes())[0]
+        if (modelHit && modelHit.distance < decalHit.distance - DECAL_HIT_TOLERANCE) return null
+        return decalHit.object.userData.decalUid as string
+    }
+
     private modelMeshes() {
         return [...this.modelParts.values()].flatMap(model => model.meshes)
     }
@@ -812,6 +949,7 @@ export class KitScene {
     private handlePointerDown = (event: PointerEvent) => {
         if (event.target !== this.renderer.domElement) return
         this.pointerDown = { x: event.clientX, y: event.clientY }
+        if (this.startDecalDrag(event)) return
         if (this.state?.stage !== 'pose' || this.poseDrag || !event.isPrimary) return
         const part = this.jointPartAt(event)
         if (!part) return
@@ -823,7 +961,37 @@ export class KitScene {
         this.renderer.domElement.style.cursor = 'grabbing'
     }
 
+    // 水貼：按住選取中的水貼拖動就移動位置（這次拖曳不轉鏡頭）
+    private startDecalDrag(event: PointerEvent) {
+        const state = this.state
+        if (state?.stage !== 'decal' || !state.selectedDecal || state.placingDecal || this.decalDrag || !event.isPrimary) return false
+        if (this.visibleDecalAt(event) !== state.selectedDecal) return false
+        // 記住按住的位置跟水貼中心的距離，拖動時水貼不會跳到手指正下方
+        const screen = this.getDecalScreen(state.selectedDecal)
+        const rect = this.renderer.domElement.getBoundingClientRect()
+        const offsetX = screen ? rect.left + screen.x - event.clientX : 0
+        const offsetY = screen ? rect.top + screen.y - event.clientY : 0
+        this.decalDrag = { uid: state.selectedDecal, pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, offsetX, offsetY, moved: false }
+        this.controls.enabled = false
+        this.renderer.domElement.setPointerCapture(event.pointerId)
+        this.renderer.domElement.style.cursor = 'grabbing'
+        return true
+    }
+
+    private endDecalDrag(event: PointerEvent) {
+        const drag = this.decalDrag
+        if (!drag || drag.pointerId !== event.pointerId) return false
+        this.decalDrag = null
+        this.controls.enabled = true
+        this.renderer.domElement.style.cursor = ''
+        if (this.renderer.domElement.hasPointerCapture(event.pointerId)) this.renderer.domElement.releasePointerCapture(event.pointerId)
+        if (!drag.moved) return false
+        this.pointerDown = null
+        return true
+    }
+
     private handlePointerUp = (event: PointerEvent) => {
+        if (this.endDecalDrag(event)) return
         const drag = this.poseDrag
         if (drag && drag.pointerId === event.pointerId) {
             this.poseDrag = null
@@ -843,6 +1011,14 @@ export class KitScene {
     }
 
     private handlePointerMove = (event: PointerEvent) => {
+        const decalDrag = this.decalDrag
+        if (decalDrag && decalDrag.pointerId === event.pointerId) {
+            if (!decalDrag.moved && Math.hypot(event.clientX - decalDrag.startX, event.clientY - decalDrag.startY) <= TAP_MAX_MOVE) return
+            decalDrag.moved = true
+            const hit = this.surfaceAt({ clientX: event.clientX + decalDrag.offsetX, clientY: event.clientY + decalDrag.offsetY })
+            if (hit) this.handlers.onDecalMove?.(decalDrag.uid, hit)
+            return
+        }
         const drag = this.poseDrag
         if (drag && drag.pointerId === event.pointerId) {
             const part = this.kit.parts.find(item => item.id === drag.partId)
@@ -921,28 +1097,14 @@ export class KitScene {
                 break
             }
             case 'decal': {
-                const decalHit = this.intersect(event, [...this.decalMeshes.values()].map(entry => entry.mesh))[0]
-                if (decalHit) {
-                    this.handlers.onDecalPick?.(decalHit.object.userData.decalUid as string)
+                const decalUid = this.visibleDecalAt(event)
+                if (decalUid) {
+                    this.handlers.onDecalPick?.(decalUid)
                     break
                 }
-                const hit = this.intersect(event, this.modelMeshes())[0]
-                const partId = hit?.object.userData.partId as string | undefined
-                const model = partId ? this.modelParts.get(partId) : null
-                if (!hit || !partId || !model || !hit.face) {
-                    this.handlers.onDecalPick?.(null)
-                    break
-                }
-                const local = model.group.worldToLocal(hit.point.clone())
-                const worldNormal = hit.face.normal.clone().transformDirection(hit.object.matrixWorld)
-                const localNormal = worldNormal.transformDirection(model.group.matrixWorld.clone().invert()).normalize()
-                const round = (value: number) => Math.round(value * 10000) / 10000
-                this.handlers.onSurfacePick?.({
-                    partId,
-                    piece: hit.object.userData.piece as number,
-                    position: [round(local.x), round(local.y), round(local.z)],
-                    normal: [round(localNormal.x), round(localNormal.y), round(localNormal.z)],
-                })
+                const surface = this.surfaceAt(event)
+                if (surface) this.handlers.onSurfacePick?.(surface)
+                else this.handlers.onDecalPick?.(null)
                 break
             }
         }
@@ -1002,10 +1164,18 @@ export class KitScene {
             this.focusMaterial.emissiveIntensity = 0.2 + 0.9 * pulse
             this.dirty = true
         }
+        if (this.focusGlow && this.view === 'runner' && !this.reducedMotion) {
+            this.glowMaterial.opacity = 0.75 + 0.25 * pulse
+            this.glowSoftMaterial.opacity = 0.25 + 0.4 * pulse
+            this.focusGlow.body.emissiveIntensity = 0.25 + 0.5 * pulse
+            this.focusGlow.arrow.position.y = this.focusGlow.arrowY + 0.2 * pulse
+            this.dirty = true
+        }
         if (this.controls.update() || this.controls.autoRotate) this.dirty = true
         if (!this.dirty || document.hidden) return
         this.dirty = false
         this.renderer.render(this.scene, this.camera)
+        this.handlers.onRender?.()
     }
 
     // 把 scene 從 camera 拍成指定大小的圖：畫在畫布左下角後立刻複製出來，再畫回原本的畫面（同一個工作內完成，畫面不會閃）
@@ -1174,6 +1344,12 @@ export class KitScene {
         for (const texture of this.decalTextures.values()) texture.dispose()
         for (const item of this.disposables) item.dispose()
         this.highlightMaterial.dispose()
+        this.glowMaterial.dispose()
+        this.glowSoftMaterial.dispose()
+        this.arrowMaterial.dispose()
+        this.focusArrowGeometry.head.dispose()
+        this.focusArrowGeometry.shaft.dispose()
+        this.focusGlow?.body.dispose()
         ;(this.ground.material as THREE.Material).dispose()
         this.ground.geometry.dispose()
         this.renderer.dispose()
@@ -1218,5 +1394,6 @@ export function useKitScene(container: Ref<HTMLElement | null>, kit: () => Digit
         renderStepImages: (stepIndex: number) => scene?.renderStepImages(stepIndex) ?? null,
         isNearGhost: (clientX: number, clientY: number) => scene?.isNearGhost(clientX, clientY) ?? false,
         setGhostHot: (hot: boolean) => scene?.setGhostHot(hot),
+        getDecalScreen: (uid: string) => scene?.getDecalScreen(uid) ?? null,
     }
 }

@@ -84,15 +84,9 @@ export function getListingKitPromotions(promotions: KitPromotion[], listingId: n
     return promotions.filter(promotion => isKitCampaignActive(promotion, now) && promotion.listingIds.includes(listingId))
 }
 
-// 購物車／結帳：購物車裡的商品符合哪些進行中活動（同一盒套件只列一次、取最早建立的，跟 server 確認入帳時的規則相同）
+// 購物車／結帳：購物車裡的商品符合哪些進行中活動（同一盒有多個活動時各自列出，跟 server 確認入帳時各自計算的規則相同）
 export function getCartKitPromotions(promotions: KitPromotion[], listingIds: number[], now = new Date()): KitPromotion[] {
-    const seen = new Set<string>()
-    return promotions.filter((promotion) => {
-        if (!isKitCampaignActive(promotion, now) || !promotion.listingIds.some(id => listingIds.includes(id))) return false
-        if (seen.has(promotion.kitSlug)) return false
-        seen.add(promotion.kitSlug)
-        return true
-    })
+    return promotions.filter(promotion => isKitCampaignActive(promotion, now) && promotion.listingIds.some(id => listingIds.includes(id)))
 }
 
 function readText(value: unknown, label: string, maxLength: number): InputResult<string> {

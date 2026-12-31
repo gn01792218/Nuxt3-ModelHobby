@@ -29,7 +29,7 @@ const emit = defineEmits<{ choose: [mode: KitMode] }>()
 const isOpen = defineModel<boolean>({ default: false })
 
 const OPTIONS: { mode: KitMode, icon: string, description: string }[] = [
-    { mode: 'manual', icon: 'i-heroicons-book-open', description: '照說明書的步驟一步一步來，每一步會標出要剪、要裝的零件，第一次組裝推薦。' },
+    { mode: 'manual', icon: 'i-heroicons-book-open', description: '照說明書的步驟一步一步來，畫面會標出這一步要剪、要裝的零件，需要時按說明書按鈕看對照圖，第一次組裝推薦。' },
     { mode: 'free', icon: 'i-heroicons-puzzle-piece', description: '不限順序，想先裝哪個就裝哪個；只要零件接得上（例如手臂要先有身體）就能裝。' },
 ]
 </script>

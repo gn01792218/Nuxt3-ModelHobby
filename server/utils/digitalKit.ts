@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import type { H3Event } from 'h3'
-import type { DigitalKitGift } from '@prisma/client'
+import type { DigitalKitGift, Prisma } from '@prisma/client'
 import { prisma } from '@/server/utils/prisma'
 import { sendUserMails } from '@/server/utils/orderMail'
 import { getMailBrand } from '@/server/utils/siteSetting'
@@ -67,13 +67,16 @@ export async function listAdminKits(): Promise<AdminDigitalKit[]> {
     }))
 }
 
-// 套件的限量與已送出份數（收回的禮物已刪除，會還回名額）；剩下幾盒用 getKitStockRemaining 算
-export async function getKitStock(slug: string): Promise<{ stockLimit: number | null, given: number }> {
-    const [setting, given] = await prisma.$transaction([
-        prisma.digitalKitSetting.findUnique({ where: { kitSlug: slug }, select: { stockLimit: true } }),
-        prisma.digitalKitGift.count({ where: { kitSlug: slug } }),
-    ])
-    return { stockLimit: setting?.stockLimit ?? null, given }
+// 送出套件一律包在這裡：同一盒的送禮依序進行（交易內的 advisory lock），讀剩下的盒數到寫入之間不會被同時送出的請求插隊，限量不會超送
+// task 拿到交易用的 client 與剩下的盒數（null 不限量；收回的禮物已刪除，會還回名額），在同一個交易裡寫入
+export async function withKitStockLock<T>(slug: string, task: (tx: Prisma.TransactionClient, stock: { stockLimit: number | null, remaining: number | null }) => Promise<T>): Promise<T> {
+    return await prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtext(${`digital-kit-stock:${slug}`}))`
+        const setting = await tx.digitalKitSetting.findUnique({ where: { kitSlug: slug }, select: { stockLimit: true } })
+        const stockLimit = setting?.stockLimit ?? null
+        const given = stockLimit === null ? 0 : await tx.digitalKitGift.count({ where: { kitSlug: slug } })
+        return await task(tx, { stockLimit, remaining: getKitStockRemaining(stockLimit, given) })
+    })
 }
 
 // 站長：送一盒套件給勾選的會員（每人一盒，已經有這盒的照樣再送一份）；只送給 Email 已驗證的帳號並寄信通知（寄信失敗不影響送禮）
@@ -87,12 +90,12 @@ export async function grantKit(kit: DigitalKit, rawUserIds: unknown, message: st
     const users = (await findGrantableAuthUsers([...new Set(userIds)], [])).filter((user): user is { id: string, email: string } => !!user.email)
     const unavailableUsers = new Set(userIds).size - users.length
     if (users.length) {
-        const { stockLimit, given } = await getKitStock(kit.slug)
-        const remaining = getKitStockRemaining(stockLimit, given)
-        if (remaining !== null && users.length > remaining) {
-            throw createError({ statusCode: 409, message: remaining ? `這盒限量 ${stockLimit} 盒，只剩 ${remaining} 盒，請減少送禮人數` : `這盒限量 ${stockLimit} 盒，已經送完了` })
-        }
-        await prisma.digitalKitGift.createMany({ data: users.map(user => ({ kitSlug: kit.slug, userId: user.id, email: user.email, message })) })
+        await withKitStockLock(kit.slug, async (tx, { stockLimit, remaining }) => {
+            if (remaining !== null && users.length > remaining) {
+                throw createError({ statusCode: 409, message: remaining ? `這盒限量 ${stockLimit} 盒，只剩 ${remaining} 盒，請減少送禮人數` : `這盒限量 ${stockLimit} 盒，已經送完了` })
+            }
+            await tx.digitalKitGift.createMany({ data: users.map(user => ({ kitSlug: kit.slug, userId: user.id, email: user.email, message })) })
+        })
         const { public: { siteUrl } } = useRuntimeConfig()
         const mail = buildKitGiftMail(kit.title, message, { giftsUrl: `${siteUrl}/User/Gifts`, brand: await getMailBrand(), boxArtUrl: `${siteUrl}${getKitBoxArtMailUrl(kit.slug)}` })
         await sendUserMails(users.map(user => user.email), mail)

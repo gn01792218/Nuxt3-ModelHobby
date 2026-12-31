@@ -11,6 +11,8 @@ export default defineEventHandler(async (event) => {
     const { gift } = await requireMyGift(event, user)
     const body = await readBody(event).catch(() => null)
     const title = requireValidInput(parseKitGiftTitle(body?.title))
-    await prisma.digitalKitGift.update({ where: { id: gift.id }, data: { title } })
+    //禮物在讀取後被收回時不會更新到任何資料，回 404 而不是 500
+    const { count } = await prisma.digitalKitGift.updateMany({ where: { id: gift.id, userId: user.id }, data: { title } })
+    if (!count) throw createError({ statusCode: 404, message: '找不到這份禮物，可能已被收回' })
     return { title }
 })

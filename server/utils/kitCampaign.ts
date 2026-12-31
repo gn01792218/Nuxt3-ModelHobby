@@ -10,7 +10,7 @@ import { ListingStatus } from '~/types/shop'
 import type { AdminKitCampaign, KitCampaignInput, KitPromotion } from '~/types/digitalKit'
 import { getKitCampaignGrantCount, isKitCampaignActive, matchKitCampaigns } from '~/utils/kitCampaign'
 import { getKitBoxArtMailUrl, getKitStockRemaining } from '~/utils/digitalKit'
-import { getKitStock } from '@/server/utils/digitalKit'
+import { withKitStockLock } from '@/server/utils/digitalKit'
 import { buildKitGiftMail } from '~/utils/digitalKitMail'
 import { parsePositiveInt } from '~/utils/parsePositiveInt'
 
@@ -75,7 +75,7 @@ export function toKitCampaignData(input: KitCampaignInput) {
     return { ...input, startsAt: new Date(input.startsAt), endsAt: new Date(input.endsAt) }
 }
 
-// 前台公開：進行中的活動，只帶買家看得到的欄位與上架中的活動商品；不含站長名稱、祝福與送出份數
+// 前台公開：進行中的活動，只帶買家看得到的欄位與上架中的活動商品與套件有沒有設限量；不含站長名稱、祝福、送出份數與剩下幾盒
 // 套件限量送完的活動不宣傳
 // 走公開快取，快取裡保留尚未開始的活動，回應前再依目前時間過濾；活動、商品與訂單的寫入（都在 /api/shop 底下）與數位套件管理會清掉這個快取
 export async function getPublicKitPromotions(): Promise<KitPromotion[]> {
@@ -103,14 +103,14 @@ async function loadPublicKitPromotions(): Promise<KitPromotion[]> {
         if (!kit || !listingIds.length || getKitStockRemaining(limits.get(kit.slug) ?? null, given.get(kit.slug) ?? 0) === 0) return []
         return [{
             id: row.id, title: row.title, kitSlug: kit.slug, kitTitle: kit.title, listingIds,
-            perOrder: row.perOrder, perItem: row.perItem, perUserLimit: row.perUserLimit,
+            perOrder: row.perOrder, perItem: row.perItem, perUserLimit: row.perUserLimit, limited: (limits.get(kit.slug) ?? null) !== null,
             startsAt: row.startsAt.toISOString(), endsAt: row.endsAt.toISOString(),
         }]
     })
 }
 
-// 站長確認入帳後：依訂單送符合活動的套件（盒數依活動設定，受每人上限與套件限量限制，見 getKitCampaignGrantCount）並寄一封通知信
-// 同一張訂單已經送過這個活動就不再送（重複確認入帳不會多送）；帳號已刪除或 Email 未驗證時不送（跟站長手動送禮相同）
+// 站長確認入帳後：依訂單送符合活動的套件（盒數依活動設定，受每人上限與套件限量限制，見 getKitCampaignGrantCount），每個活動寄一封通知信
+// 同一盒有多個活動符合時各自計算（各有自己的盒數與每人上限），依建立順序送；同一張訂單已經送過這個活動就不再送（重複確認入帳不會多送）；帳號已刪除或 Email 未驗證時不送（跟站長手動送禮相同）
 // 不回傳錯誤給呼叫端，送禮失敗不影響訂單操作
 export async function grantOrderCampaignKits(order: { id: number, userId: string, createdAt: Date | string, items: { listingId: number | null, quantity: number }[] }) {
     try {
@@ -121,9 +121,7 @@ export async function grantOrderCampaignKits(order: { id: number, userId: string
             where: { isActive: true, startsAt: { lte: createdAt }, endsAt: { gt: createdAt }, listingIds: { hasSome: listingIds } },
             orderBy: { id: 'asc' },
         })
-        //同一盒套件有多個活動符合時只算最早建立的那個
-        const campaigns = matchKitCampaigns(rows, { createdAt, listingIds })
-            .filter((campaign, index, list) => findKit(campaign.kitSlug) && list.findIndex(item => item.kitSlug === campaign.kitSlug) === index)
+        const campaigns = matchKitCampaigns(rows, { createdAt, listingIds }).filter(campaign => findKit(campaign.kitSlug))
         if (!campaigns.length) return
         const [user] = await findGrantableAuthUsers([order.userId], [])
         const email = user?.email
@@ -133,17 +131,20 @@ export async function grantOrderCampaignKits(order: { id: number, userId: string
         const { public: { siteUrl } } = useRuntimeConfig()
         for (const campaign of campaigns) {
             const kit = findKit(campaign.kitSlug)!
-            const [sameOrder, received] = await prisma.$transaction([
-                prisma.digitalKitGift.count({ where: { campaignId: campaign.id, orderId: order.id } }),
-                prisma.digitalKitGift.count({ where: { campaignId: campaign.id, userId: user.id } }),
-            ])
-            if (sameOrder) continue
-            const { stockLimit, given } = await getKitStock(kit.slug)
-            const count = getKitCampaignGrantCount(campaign, order.items, received, getKitStockRemaining(stockLimit, given))
-            if (!count) continue
-            await prisma.digitalKitGift.createMany({
-                data: Array.from({ length: count }, () => ({ kitSlug: kit.slug, userId: user.id, email, message: campaign.message, campaignId: campaign.id, orderId: order.id })),
+            //檢查是否送過、已拿幾盒、剩下的限量與寫入都在同一個鎖裡，同時確認入帳不會重複送或超送
+            const count = await withKitStockLock(kit.slug, async (tx, { remaining }) => {
+                const sameOrder = await tx.digitalKitGift.count({ where: { campaignId: campaign.id, orderId: order.id } })
+                if (sameOrder) return 0
+                const received = campaign.perUserLimit === null ? 0 : await tx.digitalKitGift.count({ where: { campaignId: campaign.id, userId: user.id } })
+                const granted = getKitCampaignGrantCount(campaign, order.items, received, remaining)
+                if (granted) {
+                    await tx.digitalKitGift.createMany({
+                        data: Array.from({ length: granted }, () => ({ kitSlug: kit.slug, userId: user.id, email, message: campaign.message, campaignId: campaign.id, orderId: order.id })),
+                    })
+                }
+                return granted
             })
+            if (!count) continue
             await sendUserMails([email], buildKitGiftMail(kit.title, campaign.message, { giftsUrl: `${siteUrl}/User/Gifts`, brand, campaignTitle: campaign.title, count, boxArtUrl: `${siteUrl}${getKitBoxArtMailUrl(kit.slug)}` }))
         }
     } catch (error) {
