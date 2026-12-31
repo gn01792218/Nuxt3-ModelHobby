@@ -8,6 +8,8 @@
             <div v-if="pending" class="py-10 text-center text-earth-100">載入中...</div>
             <div v-else-if="!listings.length" class="py-10 text-center text-earth-100">目前沒有商品</div>
             <template v-else>
+            <!-- 分頁只切換下方商品卡片；數量依目前篩選條件計算 -->
+            <CountTabs v-model="tabIndex" :items="tabItems" :content="false" tone="olive" class="mb-2" />
             <ModelFilterPanel
                 v-model:brand="selectedBrand"
                 v-model:type="selectedType"
@@ -21,6 +23,15 @@
                 @reset="reSetFilter"
             >
                 <template #actions>
+                    <!-- 完成品分頁的快速篩選：直接套用類型篩選（記在網址、算進篩選條件數、重置時一起清掉） -->
+                    <ToggleChip
+                        v-if="currentTab === 'finished' && typeOptions.includes(ModelType.公仔手辦)"
+                        :active="selectedType === ModelType.公仔手辦"
+                        :aria-pressed="selectedType === ModelType.公仔手辦"
+                        @click="toggleFigureOnly"
+                    >
+                        只看公仔手辦
+                    </ToggleChip>
                     <!-- 排序常駐在搜尋框旁，不收進篩選條件 -->
                     <MySelect
                         v-model="selectedSort"
@@ -31,7 +42,7 @@
                 </template>
             </ModelFilterPanel>
 
-            <div v-if="!displayListings.length" class="py-10 text-center text-earth-100">目前沒有符合條件的商品</div>
+            <div v-if="!displayListings.length" class="py-10 text-center text-earth-100">這個分頁目前沒有符合條件的商品</div>
             <CardGrid v-else>
                 <ShopListingCard v-for="listing in displayListings" :key="listing.id" :listing="listing" />
             </CardGrid>
@@ -46,8 +57,9 @@
 <script setup lang="ts">
 import useShopAPI from "~/composables/api/useShopAPI"
 import { ListingSort } from "~/types/shop"
-import type { Model } from "~/types/model"
+import { ModelType, type Model } from "~/types/model"
 import { readQueryCode, toQueryCode } from "~/utils/queryState"
+import { SHOP_TABS, countShopTabs, isInShopTab } from "~/utils/shopCategory"
 
 usePageSeo(() => ({
     title: '模型出清',
@@ -61,8 +73,14 @@ const listings = computed(() => data.value ?? [])
 const { getListingsVacation } = useShopVacation()
 const listVacation = computed(() => getListingsVacation(listings.value))
 
-// 篩選沿用 useModelFilter：先篩出符合條件的模型，再保留對應模型的商品
+// 分頁：全部／組裝模型／完成品模型/公仔／場景與配件，網址存英文代碼
+const tabIndex = ref(0)
+const TAB_QUERY_CODES = Object.fromEntries(SHOP_TABS.map((tab, index) => [tab.code, index]))
+const currentTab = computed(() => SHOP_TABS[tabIndex.value]?.code ?? 'all')
+
+// 篩選沿用 useModelFilter：先篩出符合條件的模型，再保留對應模型的商品；下拉選項只列目前分頁有的值
 const listingModels = computed(() => listings.value.map(listing => listing.model as Model))
+const tabModels = computed(() => listings.value.filter(listing => isInShopTab(listing, currentTab.value)).map(listing => listing.model as Model))
 const {
     brandOptions,
     scaleOptions,
@@ -75,7 +93,7 @@ const {
     selectedKeyword,
     filteredModels,
     reSetFilter: reSetOptionFilter,
-} = useModelFilter(listingModels, { optionsSource: 'models', query: {} })
+} = useModelFilter(listingModels, { optionsSource: 'models', optionsModels: tabModels, query: {} })
 
 const sortOptions = Object.values(ListingSort)
 const selectedSort = ref<ListingSort>(ListingSort.最新上架)
@@ -87,11 +105,28 @@ const SORT_QUERY_CODES: Record<string, ListingSort> = {
 }
 useQuerySync({
     sort: { state: selectedSort, defaultValue: ListingSort.最新上架, fromQuery: raw => readQueryCode(raw, SORT_QUERY_CODES), toQuery: value => toQueryCode(value, SORT_QUERY_CODES) },
+    tab: { state: tabIndex, defaultValue: 0, fromQuery: raw => readQueryCode(raw, TAB_QUERY_CODES), toQuery: index => toQueryCode(index, TAB_QUERY_CODES) },
 })
 
-const displayListings = computed(() => {
+// 符合篩選條件的商品（不分分頁），分頁數量與目前分頁的卡片都從這裡取
+const filteredListings = computed(() => {
     const modelIds = new Set(filteredModels.value.map(model => model.id))
-    return sortListings(listings.value.filter(listing => modelIds.has(listing.modelId)), selectedSort.value)
+    return listings.value.filter(listing => modelIds.has(listing.modelId))
+})
+const tabItems = computed(() => {
+    const counts = countShopTabs(filteredListings.value)
+    return SHOP_TABS.map(tab => ({ label: tab.label, count: counts[tab.code] }))
+})
+const displayListings = computed(() =>
+    sortListings(filteredListings.value.filter(listing => isInShopTab(listing, currentTab.value)), selectedSort.value)
+)
+
+function toggleFigureOnly() {
+    selectedType.value = selectedType.value === ModelType.公仔手辦 ? '' : ModelType.公仔手辦
+}
+// 「只看公仔手辦」只屬於完成品分頁，切到其他分頁時取消，避免其他分頁被篩成只剩公仔
+watch(currentTab, (tab) => {
+    if (tab !== 'finished' && selectedType.value === ModelType.公仔手辦) selectedType.value = ''
 })
 
 function reSetFilter() {

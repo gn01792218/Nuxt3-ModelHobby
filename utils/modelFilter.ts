@@ -25,6 +25,11 @@ export function presentOptions(models: Model[], field: ModelFilterField, allOpti
   return allOptions.filter((option) => present.has(option))
 }
 
+// 選項清單會隨來源縮小（例如切換分頁）時，保留目前已選的值，避免下拉選單顯示空白、使用者看不出還套著條件
+export function withSelectedOption(options: string[], selected: string): string[] {
+  return !selected || options.includes(selected) ? options : [...options, selected]
+}
+
 // 從選項清單中排除指定值，用於篩選面板不想讓使用者選到的選項（例如非模型創作的類型）
 export function excludeOptions(options: string[], excluded: string[]): string[] {
   if (!excluded.length) return options

@@ -81,7 +81,9 @@
 - SSR 頁面需要隨機時，用 `useState` 產生隨機種子（伺服器產生、隨頁面傳到瀏覽器）再用 `seededPick` 洗牌，不要直接 `Math.random()` 排序，避免伺服器與瀏覽器結果不一致。
 - 商品要顯示收藏或依收藏數處理時，用 `getListingFavoriteModel` 取 store 中帶收藏的模型，不要各自重寫查找邏輯。
 - 展示頁的販售中按鈕用 [components/Shop/SaleButton.vue](../components/Shop/SaleButton.vue)。
-- 商品卡片 [components/Shop/ListingCard.vue](../components/Shop/ListingCard.vue) 用於 `/shop` 列表；列表篩選沿用 `useModelFilter`（先篩模型再保留對應商品，選項只列上架商品實際有的值），排序用 `sortListings`；完全沒有商品時隱藏篩選區，只顯示「目前沒有商品」。商店頁（`/shop` 開頭）不顯示頁首的「藝廊搜尋」，商品搜尋只用篩選區的關鍵字，見 [components/MyHeader/index.vue](../components/MyHeader/index.vue)。
+- 商品卡片 [components/Shop/ListingCard.vue](../components/Shop/ListingCard.vue) 用於 `/shop` 列表；列表篩選沿用 `useModelFilter`（先篩模型再保留對應商品，選項只列目前分頁上架商品實際有的值），排序用 `sortListings`；完全沒有商品時隱藏篩選區，只顯示「目前沒有商品」。
+- `/shop` 列表分成全部、組裝模型、完成品模型/公仔、場景與配件四個分頁（`CountTabs`，放在商品框內篩選區上方，只切換商品卡片），分類一律用 [utils/shopCategory.ts](../utils/shopCategory.ts) 的 `getListingCategory`：模型類型是場景與配件／工具／顏料一律歸場景與配件；其餘購買紀錄狀態是已組裝／完成品、或類型是成品模型／公仔手辦歸完成品；剩下的是組裝模型。分頁數量依目前篩選條件計算（`countShopTabs`），分頁記在網址 `tab`（英文代碼 `kit`／`finished`／`accessory`，全部不寫進網址）。完成品分頁在篩選區有「只看公仔手辦」快速篩選，直接套用類型篩選（分頁裡沒有公仔手辦時不顯示），切到其他分頁時自動取消。
+- 商店頁（`/shop` 開頭）不顯示頁首的「藝廊搜尋」，商品搜尋只用篩選區的關鍵字，見 [components/MyHeader/index.vue](../components/MyHeader/index.vue)。
 - 實拍照上傳到 `StorageBucket.model_finish_info_images`（檔名前綴 `shop_listing_img`），顯示用 `getModelFinishImagePublicUrl`。刪除商品或移除照片時一併清 R2（含描述內嵌圖）。
 - 商品圖片一律用 [utils/shopListing.ts](../utils/shopListing.ts) 的 `getListingImages`：實拍照 → 購買紀錄對應的完成資訊照片；都沒有時代表圖退回模型主圖 → 佔位圖（`ModelCoverImage` 傳 `finish-fallback="false"`），不准用模型的其他完成作品（`finish_infos[0]`），避免未組裝或別台的完成照被當成這件商品。商品 API 與對應 API（`PUT /api/myModels/PurchaseInfo/{id}/finish-info`）回傳的對應完成資訊都是 `LinkedFinishInfo`（[types/shop.ts](../types/shop.ts)）：id、照片、影片，以及給標題與分享文字用的作者（`creatorId`、`authorName`，規則見 [creators.md](creators.md)）；後台對應成功後用回傳值整筆換掉本地商品的 `finishInfo`。
 - 完成資訊與購買紀錄一對多：對應記在購買紀錄的 `PurchaseInfo.finishInfoId`（可不填、完成資訊刪除時自動清空），同一件完成作品的多件拆成多筆購買紀錄各自記賣價時，都對應同一筆完成資訊；拆分時新紀錄沿用原紀錄的對應。前端讀對應一律用 [utils/finishInfo.ts](../utils/finishInfo.ts) 的 `getPurchaseInfoFinishInfoId`（站長版購買紀錄帶 `finishInfoId`，商品的購買紀錄帶 `finishInfo`）。

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { filterModelsByCriteria, presentOptions, excludeOptions } from '@/utils/modelFilter'
+import { filterModelsByCriteria, presentOptions, excludeOptions, withSelectedOption } from '@/utils/modelFilter'
 import type { Model } from '~/types/model'
 
 function buildModel(overrides: Partial<Model> = {}): Model {
@@ -74,5 +74,15 @@ describe('modelFilter', () => {
     it('should ignore excluded values that are not present', () => {
       expect(excludeOptions(['戰車', '飛機'], ['工具'])).toEqual(['戰車', '飛機'])
     })
+  })
+})
+
+describe('withSelectedOption', () => {
+  it('已選的值不在清單裡時補在最後', () => {
+    expect(withSelectedOption(['A', 'B'], 'C')).toEqual(['A', 'B', 'C'])
+  })
+  it('已在清單裡或沒有選擇時維持原清單', () => {
+    expect(withSelectedOption(['A', 'B'], 'A')).toEqual(['A', 'B'])
+    expect(withSelectedOption(['A', 'B'], '')).toEqual(['A', 'B'])
   })
 })
