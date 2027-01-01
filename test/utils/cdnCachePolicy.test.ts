@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { readFileSync, readdirSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { CDN_CACHE_ROUTES, CDN_CACHE_TAGS, buildCdnCacheHeaders, getCdnCacheTag, getCdnTagsToPurge } from '@/utils/cdnCachePolicy'
+import { CDN_CACHE_ROUTES, CDN_CACHE_TAGS, CDN_IGNORE_QUERY_KEY, buildCdnCacheHeaders, getCdnCacheTag, getCdnTagsToPurge } from '@/utils/cdnCachePolicy'
 
 // 白名單路徑對應的 handler 檔案：新增白名單時要一起加進來，讓下面的防呆檢查涵蓋
 const HANDLER_FILES: Record<keyof typeof CDN_CACHE_ROUTES, string> = {
@@ -68,7 +68,9 @@ describe('cdnCachePolicy', () => {
     expect(headers['Netlify-CDN-Cache-Control']).toBe('public, durable, max-age=60, stale-while-revalidate=300')
     expect(headers['Netlify-Cache-Tag']).toBe('site-settings')
     expect(headers['Cache-Control']).toBe('public, max-age=0, must-revalidate')
-    expect(headers['Netlify-Vary']).toBeUndefined()
+    // 不讀 query 的路徑：亂加參數也共用同一份快取
+    expect(headers['Netlify-Vary']).toBe(`query=${CDN_IGNORE_QUERY_KEY}`)
+    expect(buildCdnCacheHeaders('/api/myModels?x=1')!['Netlify-Vary']).toBe(`query=${CDN_IGNORE_QUERY_KEY}`)
     expect(buildCdnCacheHeaders('/api/shop/listings?modelId=1')!['Netlify-Vary']).toBe('query=modelId')
     expect(buildCdnCacheHeaders('/api/me/profile')).toBeNull()
   })
