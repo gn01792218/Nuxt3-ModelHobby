@@ -6,6 +6,9 @@
         :class="[dense ? 'gap-1 px-2.5 sm:gap-1.5 sm:px-3.5' : 'gap-1.5 px-3.5', active ? 'bg-acent-300/20 text-acent-50 ring-1 ring-inset ring-acent-300/50' : 'text-main-50 hover:bg-main-50/10']">
         <UIcon :name="item.icon" class="h-4 w-4 shrink-0" :class="{ 'max-[399px]:hidden': dense }" aria-hidden="true" />
         <span>{{ item.label }}</span>
+        <!-- 紅點：acent-400 在深藍底上作為圖形對比 3:1 以上，文字改由 sr-only 報讀 -->
+        <span v-if="item.dot" class="relative -ml-0.5 -mt-3 h-2 w-2 shrink-0 rounded-full bg-acent-400 ring-2 ring-main-900" aria-hidden="true" />
+        <span v-if="item.dot" class="sr-only">（{{ item.dot }}）</span>
     </NuxtLink>
 </template>
 

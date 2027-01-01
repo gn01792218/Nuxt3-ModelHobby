@@ -11,4 +11,11 @@
 
 <script setup lang="ts">
 const { mainNavs, isActive } = useSiteNav()
+const { refreshPokeNavDot } = usePokeNavDot()
+const route = useRoute()
+// 洞洞樂紅點：開頁與換頁時在瀏覽器端讀（有節流）
+onMounted(() => {
+    void refreshPokeNavDot()
+    watch(() => route.path, () => void refreshPokeNavDot())
+})
 </script>

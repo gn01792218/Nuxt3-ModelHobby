@@ -54,6 +54,8 @@
                 <ShopOrderItemList :items="order!.items" />
                 <ShopOrderAmountSummary :items-total="order!.itemsTotal" :add-on-saving="getOrderAddOnSaving(order!.items)" :shipping-fee="order!.shippingFee" :shipping-method="order!.shippingMethod"
                     :discount="order!.discount" :coupon-title="order!.couponTitle" :extra-shipping-fee="order!.extraShippingFee" :extra-fee-note="order!.extraFeeNote" :total="order!.total" />
+                <PokeOrderChanceHint :amount="order!.itemsTotal - order!.discount" :paid="!!order!.paidAt || order!.status === OrderStatus.已取消" :awarded="detail?.pokeChances" />
+                <PokeOrderPrizeList :prizes="detail?.pokePrizes ?? []" :title="pokePrizeTitle" />
             </PanelCard>
 
             <PanelCard class="space-y-3">
@@ -75,6 +77,7 @@
 import useOrderAPI from "~/composables/api/useOrderAPI"
 import { OrderAction, OrderStatus, type OrderActionRequest, type OrderDetailResponse } from "~/types/order"
 import { KIT_NO_REFUND_NOTICE } from "~/utils/kitShop"
+import { describeOrderPokePrizes } from "~/utils/pokeGame"
 
 // 買家的訂單明細（限下單者本人）：待匯款時顯示收款帳號、賣貨便待付款時顯示賣場連結，可回報匯款、取消待付款訂單、確認收貨
 const orderNo = String(useRoute().params.orderNo)
@@ -83,6 +86,7 @@ const { getOrder, runBuyerOrderAction } = useOrderAPI()
 const detail = ref<OrderDetailResponse | null>(null)
 const loading = ref(true)
 const order = computed(() => detail.value?.order)
+const pokePrizeTitle = computed(() => order.value ? describeOrderPokePrizes(order.value.status) : '')
 const digital = computed(() => !!order.value && isDigitalOrder(order.value))
 const actions = computed(() => order.value ? getAvailableOrderActions(order.value, 'buyer') : [])
 
@@ -98,8 +102,10 @@ const confirmOpen = computed({
     get: () => confirmAction.value !== null,
     set: (open) => { if (!open) confirmAction.value = null },
 })
+//附上洞洞樂獎品的訂單：取消前明講獎品會作廢，避免買家以為會退回
+const attachedPrizeCount = computed(() => detail.value?.pokePrizes.length ?? 0)
 const confirmText = computed(() => confirmAction.value === OrderAction.買家取消
-    ? { title: '取消訂單', description: `取消後保留的${digital.value ? '套件' : '商品'}會釋出給其他買家，確定要取消嗎？若已經匯款，請改為聯絡賣家處理。`, label: '取消訂單' }
+    ? { title: '取消訂單', description: `取消後保留的${digital.value ? '套件' : '商品'}會釋出給其他買家${attachedPrizeCount.value ? `，這筆附上的 ${attachedPrizeCount.value} 個洞洞樂獎品也會作廢、不會退回` : ''}，確定要取消嗎？若已經匯款，請改為聯絡賣家處理。`, label: '取消訂單' }
     : { title: '確認收貨', description: '確認已收到商品後，訂單會標記為完成。', label: '確認收貨' })
 
 const acting = ref(false)

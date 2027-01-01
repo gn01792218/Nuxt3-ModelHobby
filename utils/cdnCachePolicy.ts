@@ -8,6 +8,7 @@ export const CDN_CACHE_ROUTES = {
   '/api/creators': 'creators',
   '/api/shop/listings': 'listings',
   '/api/shop/kits': 'shop-kits',
+  '/api/poke/status': 'poke-board',
 } as const
 
 export type CdnCacheTag = typeof CDN_CACHE_ROUTES[keyof typeof CDN_CACHE_ROUTES]

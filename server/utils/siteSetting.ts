@@ -10,6 +10,7 @@ import {
     toSiteSettings,
     type SiteImageKind,
     type SiteSettings,
+    type SiteSettingsInput,
 } from '~/utils/siteSetting'
 
 // 網站設定（全站一筆，id 固定為 1）的讀寫與圖片處理
@@ -35,7 +36,7 @@ export function getPublicSiteSettings() {
 }
 
 // 儲存後才刪除換掉的舊圖（只刪網站設定自己上傳的檔案）；圖片網址必須是本站 R2 的單層檔名（parseSiteSettingsInput 另外檢查前綴）
-export async function saveSiteSettings(input: SiteSettings): Promise<SiteSettings> {
+export async function saveSiteSettings(input: SiteSettingsInput): Promise<SiteSettings> {
     assertOwnManagedImageUrl(input.logoUrl)
     assertOwnManagedImageUrl(input.faviconUrl)
     assertOwnManagedImageUrl(input.ogImageUrl)

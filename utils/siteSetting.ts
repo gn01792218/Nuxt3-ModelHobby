@@ -29,7 +29,12 @@ export interface SiteSettings {
   announcementTone: AnnouncementTone
   announcementStartsAt: string | null //開始日 00:00（ISO），null 代表即日起
   announcementEndsAt: string | null //結束日隔天 00:00（ISO，不含），null 代表不限
+  pokeGameEnabled: boolean //洞洞樂是否開放（後台「洞洞樂」頁設定，網站設定表單不改）
+  pokeSpendPerChance: number | null //訂單商品金額每滿幾元送 1 次戳洞機會，null 代表不送
 }
+
+// 網站設定表單能改的欄位（洞洞樂的兩欄在「洞洞樂」頁另外改）
+export type SiteSettingsInput = Omit<SiteSettings, 'pokeGameEnabled' | 'pokeSpendPerChance'>
 
 export const SITE_NAME_MAX_LENGTH = 40
 export const SITE_SHORT_NAME_MAX_LENGTH = 12
@@ -63,6 +68,8 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   announcementTone: AnnouncementTone.Info,
   announcementStartsAt: null,
   announcementEndsAt: null,
+  pokeGameEnabled: false,
+  pokeSpendPerChance: null,
 }
 
 // 公告右側按鈕的文字：沒填用預設「前往」
@@ -146,7 +153,7 @@ function readDate(value: unknown, label: string): InputResult<string | null> {
 }
 
 // 站長儲存網站設定的欄位白名單檢查（前端送出前與 server 共用）
-export function parseSiteSettingsInput(body: unknown): InputResult<SiteSettings> {
+export function parseSiteSettingsInput(body: unknown): InputResult<SiteSettingsInput> {
   const source = (body ?? {}) as Record<string, unknown>
   const siteName = readLine(source.siteName, '網站名稱', SITE_NAME_MAX_LENGTH, true)
   if (siteName.error !== undefined) return siteName
@@ -231,6 +238,8 @@ export function toSiteSettings(row: Record<string, unknown> | null): SiteSetting
     announcementTone: tone,
     announcementStartsAt: date(row.announcementStartsAt),
     announcementEndsAt: date(row.announcementEndsAt),
+    pokeGameEnabled: row.pokeGameEnabled === true,
+    pokeSpendPerChance: typeof row.pokeSpendPerChance === 'number' && row.pokeSpendPerChance > 0 ? row.pokeSpendPerChance : null,
   }
 }
 

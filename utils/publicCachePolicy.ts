@@ -16,6 +16,8 @@ const SITE_SETTINGS_IMAGE_PATH = '/api/site-settings/image'
 const DIGITAL_KIT_ADMIN_PATH = '/api/admin/digital-kits'
 // 節慶禮管理只影響首頁與商店的節慶禮橫幅（key 與 server/utils/festivalGift.ts 的 FESTIVAL_GIFTS_CACHE_KEY 相同）；會員領取只在領走最後一盒時由領取流程自己清
 const FESTIVAL_GIFT_ADMIN_PATH = '/api/admin/festival-gifts'
+// 洞洞樂的開放設定存在網站設定那一筆（主選單入口、結帳提示都讀網站設定），只清網站設定的快取；盤面的快取由洞洞樂流程自己清（server/utils/pokeGame.ts 的 notifyPokeBoardChanged）
+const POKE_SETTINGS_PATH = '/api/admin/poke/settings'
 
 function matchesPrefix(path: string, prefix: string): boolean {
   return path === prefix || path.startsWith(`${prefix}/`)
@@ -26,7 +28,7 @@ export function getPublicCacheKeysToClear(method: string, path: string): 'all' |
   if (!WRITE_METHODS.has(method.toUpperCase())) return null
   const cleanPath = path.split('?')[0]
   if (cleanPath === SITE_SETTINGS_IMAGE_PATH) return null
-  if (cleanPath === SITE_SETTINGS_PATH) return ['site-settings']
+  if (cleanPath === SITE_SETTINGS_PATH || cleanPath === POKE_SETTINGS_PATH) return ['site-settings']
   if (matchesPrefix(cleanPath, DIGITAL_KIT_ADMIN_PATH)) return ['kit-promotions', 'festival-gifts', 'shop-kits']
   if (matchesPrefix(cleanPath, FESTIVAL_GIFT_ADMIN_PATH)) return ['festival-gifts']
   if (NON_PUBLIC_PATH_PREFIXES.some(prefix => matchesPrefix(cleanPath, prefix))) return null

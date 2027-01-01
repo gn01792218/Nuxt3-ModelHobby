@@ -7,18 +7,10 @@
             <UIcon :name="TONE_ICONS[announcement.announcementTone]" class="announcement-icon h-5 w-5 shrink-0 sm:h-6 sm:w-6" aria-hidden="true" />
             <!-- 有連結時文字與右側按鈕是同一個連結（鍵盤只停一次），按鈕固定不跟著跑馬燈移動 -->
             <component :is="safeLink ? linkTag : 'div'" v-bind="safeLink ? linkAttrs : {}"
-                class="announcement-hover group flex min-w-0 items-center gap-2 focus-visible:outline-none">
+                class="group group/marquee flex min-w-0 items-center gap-2 focus-visible:outline-none">
                 <!-- 報讀只讀一次全文與按鈕文字；畫面上的文字（跑馬燈會有兩份）與按鈕不報讀 -->
                 <span class="sr-only">{{ announcement.announcementText }}<template v-if="safeLink">，{{ buttonText }}</template><template v-if="external">（在新分頁開啟）</template></span>
-                <span ref="viewportRef" class="relative block min-w-0 overflow-hidden whitespace-nowrap" aria-hidden="true">
-                    <!-- 量文字寬度用，不顯示 -->
-                    <span ref="measureRef" class="invisible absolute left-0 top-0">{{ announcement.announcementText }}</span>
-                    <span v-if="scrolling" class="announcement-track inline-flex" :style="{ animationDuration: `${duration}s` }">
-                        <span class="pr-16">{{ announcement.announcementText }}</span>
-                        <span class="pr-16">{{ announcement.announcementText }}</span>
-                    </span>
-                    <TruncateText v-else :text="announcement.announcementText" tag="span" :touch-lines="1" class="block" />
-                </span>
+                <MarqueeText :text="announcement.announcementText" />
                 <span v-if="safeLink" aria-hidden="true"
                     class="inline-flex shrink-0 items-center gap-0.5 rounded-full px-3 py-1 text-xs shadow-md transition-transform group-hover:scale-105 group-focus-visible:ring-2 group-focus-visible:ring-current group-focus-visible:ring-offset-1 motion-reduce:transition-none sm:text-sm"
                     :class="BUTTON_CLASSES[announcement.announcementTone]">
@@ -60,9 +52,6 @@ const TONE_ICONS: Record<AnnouncementTone, string> = {
     [AnnouncementTone.Info]: 'i-heroicons-megaphone',
     [AnnouncementTone.Warning]: 'i-heroicons-exclamation-triangle',
 }
-const MARQUEE_PX_PER_SECOND = 60
-const MARQUEE_GAP_PX = 64 // 對應 pr-16，兩份文字之間的間距
-
 const { isShown, dismiss } = useAnnouncementDismissal()
 const dismissible = computed(() => !props.preview)
 const visible = computed(() => props.preview ? !!props.announcement.announcementText : isShown(props.announcement))
@@ -75,55 +64,9 @@ const linkTag = computed(() => external.value ? 'a' : NuxtLink)
 const linkAttrs = computed(() => external.value
     ? { href: props.announcement.announcementLink, target: '_blank', rel: 'noopener noreferrer' }
     : { to: props.announcement.announcementLink })
-
-// 文字比可用寬度長才跑馬燈；SSR 與量測前先顯示截斷的一行（高度相同，不會跳動）
-const viewportRef = ref<HTMLElement | null>(null)
-const measureRef = ref<HTMLElement | null>(null)
-const scrolling = ref(false)
-const duration = ref(0)
-let resizeObserver: ResizeObserver | null = null
-let reducedMotion: MediaQueryList | null = null
-
-function updateScrolling() {
-    const viewport = viewportRef.value
-    const measure = measureRef.value
-    if (!viewport || !measure) return
-    const textWidth = measure.offsetWidth
-    scrolling.value = !reducedMotion?.matches && textWidth > viewport.clientWidth
-    duration.value = (textWidth + MARQUEE_GAP_PX) / MARQUEE_PX_PER_SECOND
-}
-
-onMounted(() => {
-    reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
-    reducedMotion.addEventListener('change', updateScrolling)
-    resizeObserver = new ResizeObserver(updateScrolling)
-    watch([visible, () => props.announcement.announcementText], async () => {
-        await nextTick()
-        resizeObserver?.disconnect()
-        if (viewportRef.value) resizeObserver?.observe(viewportRef.value)
-        updateScrolling()
-    }, { immediate: true })
-})
-onBeforeUnmount(() => {
-    resizeObserver?.disconnect()
-    reducedMotion?.removeEventListener('change', updateScrolling)
-})
 </script>
 
 <style scoped>
-/* 跑馬燈：兩份相同文字接在一起，移動一份的寬度剛好無縫循環；滑鼠移入、鍵盤聚焦時暫停 */
-.announcement-track {
-    animation: announcement-marquee linear infinite;
-}
-.announcement-hover:hover .announcement-track,
-.announcement-hover:focus-visible .announcement-track {
-    animation-play-state: paused;
-}
-@keyframes announcement-marquee {
-    from { transform: translateX(0); }
-    to { transform: translateX(-50%); }
-}
-
 /* 流光每 4 秒掃過一次 */
 .announcement-shine {
     background: linear-gradient(100deg, transparent 0%, rgb(255 255 255 / 0.15) 50%, transparent 100%);
@@ -149,6 +92,6 @@ onBeforeUnmount(() => {
 
 @media (prefers-reduced-motion: reduce) {
     .announcement-shine { display: none; }
-    .announcement-icon, .announcement-track { animation: none; }
+    .announcement-icon { animation: none; }
 }
 </style>

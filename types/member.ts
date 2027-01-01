@@ -1,5 +1,6 @@
 import type { OrderStatus } from './order'
 import type { MyFestivalGiftNotice } from './festivalGift'
+import type { PokePendingPrizes } from './pokeGame'
 
 // 會員自己的暱稱與簡介（會員資料頁）
 export declare interface MemberProfileInput {
@@ -13,6 +14,8 @@ export declare interface MemberSummary {
     unopenedGifts: number
     usableCoupons: number //我的優惠券裡目前可以用的張數（countUsableMyCoupons）
     festivalGifts: MyFestivalGiftNotice
+    pokeChances: number | null //洞洞樂剩餘次數（可能是負數），功能沒開放時為 null
+    pokePendingPrizes: PokePendingPrizes | null //等著跟下一筆訂單一起寄的洞洞樂實體獎品，功能沒開放時為 null
 }
 
 // 站長會員管理：清單的一列（Email 等個資只回給站長）

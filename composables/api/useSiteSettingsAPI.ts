@@ -1,4 +1,4 @@
-import type { SiteImageKind, SiteSettings } from "~/utils/siteSetting";
+import type { SiteImageKind, SiteSettings, SiteSettingsInput } from "~/utils/siteSetting";
 import useApiBase from "./useApiBase";
 
 export default () => {
@@ -8,7 +8,7 @@ export default () => {
   async function getSiteSettings() {
     return await fetchApiBase(`/api/site-settings`, "get") as SiteSettings | null
   }
-  async function saveSiteSettings(payload: SiteSettings) {
+  async function saveSiteSettings(payload: SiteSettingsInput) {
     return await fetchApiBase(`/api/site-settings`, "put", payload) as SiteSettings | null
   }
   async function uploadSiteImage(kind: SiteImageKind, file: Blob, fileName: string) {

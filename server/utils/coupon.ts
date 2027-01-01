@@ -22,6 +22,13 @@ import { withAddOnDiscounts } from '~/utils/addOn'
 
 type CouponDbClient = Prisma.TransactionClient | typeof prisma
 
+// 券能不能自動發給會員（節慶禮、洞洞樂）：要是會員專屬，且沒停用、沒過期、沒用完（還沒開始的可以，跟站長手動發券相同）
+export function getCouponGrantIssue(coupon: Coupon | null | undefined): string | null {
+    if (!coupon) return '優惠券已刪除'
+    if (coupon.distribution !== CouponDistribution.會員專屬) return '不是「指定會員專屬」的優惠券'
+    return getCouponLimitError({ ...coupon, startsAt: null, perUserLimit: null }, 0)
+}
+
 export function toCouponRule(coupon: Coupon): CouponRule {
     return {
         discountType: coupon.discountType as CouponDiscountType,

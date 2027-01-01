@@ -9,6 +9,10 @@ import { sendOrderMails } from '@/server/utils/orderMail'
 import { grantOrderCampaignKits } from '@/server/utils/kitCampaign'
 import { KIT_STOCK_LOCK_TRANSACTION } from '@/server/utils/digitalKit'
 import { dispatchOrderKits, sendKitDispatchMails } from '@/server/utils/kitShop'
+import {
+    attachPendingPokePrizes, awardOrderPokeChances, getOrderPokeChances, listOrderPokePrizes, orderPokeHolesRelation, releaseOrderPokePrizes, revokeOrderPokeChances,
+    shipOrderPokePrizes, toOrderPokePrizes,
+} from '@/server/utils/pokeGame'
 import { findActivePaymentInfo, lockPaymentAccountsShared } from '@/server/utils/paymentAccount'
 import { applyCouponInOrder, couponListingSelect, recordCouponRedemption, releaseCouponRedemption } from '@/server/utils/coupon'
 import { loadShippingFeeTable } from '@/server/utils/shippingFee'
@@ -60,13 +64,16 @@ export const adminOrderSelect = {
         select: { ...orderItemSelect, sourcePurchaseInfoId: true, soldPurchaseInfoId: true, discountShare: true, listing: { select: { alsoOnShopee: true } } },
         orderBy: { id: 'asc' },
     },
+    pokeHoles: orderPokeHolesRelation, //隨單一起寄出的洞洞樂獎品（出貨時提醒打包）
 } as const
 
 type AdminOrderRow = Prisma.OrderGetPayload<{ select: typeof adminOrderSelect }>
 export function toAdminOrder(row: AdminOrderRow): AdminOrder {
+    const { pokeHoles, ...rest } = row
     return {
-        ...row,
+        ...rest,
         items: row.items.map(({ listing, ...item }) => ({ ...item, alsoOnShopee: listing?.alsoOnShopee ?? false })),
+        pokePrizes: toOrderPokePrizes(pokeHoles),
     } as unknown as AdminOrder
 }
 
@@ -99,7 +106,10 @@ export async function getOrderDetailResponse(orderNo: string, userId: string) {
     if (!order) throw createError({ statusCode: 404, message: '找不到這筆訂單' })
     const result = order as unknown as Order
     const showPayment = isOrderOpen(result.status) && needsTransfer(result)
-    return { order: result, paymentInfo: showPayment ? normalizePaymentInfo(paymentInfo) : null }
+    //確認入帳後才可能送過洞洞樂次數，沒入帳的不多查一次；附上的洞洞樂獎品（取消前要警告會作廢）
+    const orderId = (order as { id: number }).id
+    const [pokeChances, pokePrizes] = await Promise.all([result.paidAt ? getOrderPokeChances(orderId) : null, listOrderPokePrizes(orderId)])
+    return { order: result, paymentInfo: showPayment ? normalizePaymentInfo(paymentInfo) : null, pokeChances, pokePrizes }
 }
 
 // 買家尚未確認付款（HOLDING_ORDER_STATUSES）的訂單筆數、待付款的賣貨便筆數與商品合計件數的查詢（回傳 Prisma 查詢本身，可放進 prisma.$transaction([...]) 跟其他讀取一起批次送出），結果用 toUserHoldStatus 整理
@@ -185,6 +195,8 @@ async function cancelExpiredOrders(now: Date): Promise<{ count: number, mails: P
                 if (!count) return false
                 await releaseReservations(tx, order.items)
                 await releaseCouponRedemption(tx, order.id, now)
+                //匯款逾期未付款算買家放棄，附上的洞洞樂獎品作廢；賣貨便是站長沒開賣場，獎品退回等下一筆訂單
+                await releaseOrderPokePrizes(tx, order.id, myship ? 'return' : 'forfeit')
                 return true
             }, { timeout: 15000 }).catch((error) => {
                 console.error('[order] 逾期訂單取消失敗', order.orderNo, error)
@@ -339,6 +351,8 @@ export async function createOrder(user: { id: string, email?: string | null }, i
             select: mailOrderSelect,
         })
         if (applied) await recordCouponRedemption(tx, applied.coupon.id, user.id, order.id, applied.discount)
+        //洞洞樂：等著寄的實體獎品附到這筆訂單一起寄出
+        await attachPendingPokePrizes(tx, user.id, order.id, now)
         return order
     }, { timeout: 15000 }).catch(async (error) => {
         //下單失敗也要等逾期通知信寄完再回應：serverless 函式回應後可能立刻被凍結
@@ -444,6 +458,7 @@ export async function runOrderAction(orderNo: string, userId: string, actor: Ord
 
     let mailEvents: OrderMailEvent[] | undefined //依訂單現況改寄的通知（沒設定就用 ACTION_MAILS）
     let dispatched: Awaited<ReturnType<typeof dispatchOrderKits>> = [] //確認入帳時派發的數位套件
+    let pokeChances = 0 //確認入帳時送的洞洞樂次數（寫進通知信）
     const updated = await prisma.$transaction(async (tx) => {
         const order = await tx.order.findUnique({ where: { orderNo }, include: { items: true } })
         if (!order || (actor === 'buyer' && order.userId !== userId)) throw createError({ statusCode: 404, message: '找不到這筆訂單' })
@@ -530,12 +545,22 @@ export async function runOrderAction(orderNo: string, userId: string, actor: Ord
         if (releasesReservation(action)) {
             await releaseReservations(tx, order.items)
             await releaseCouponRedemption(tx, order.id, now)
+            //附上的洞洞樂獎品：買家自己取消就作廢（取消前已警告），站長取消退回等下一筆訂單
+            await releaseOrderPokePrizes(tx, order.id, action === OrderAction.買家取消 ? 'forfeit' : 'return')
         }
+        if (action === OrderAction.出貨 || action === OrderAction.面交完成 || action === OrderAction.標記完成) await shipOrderPokePrizes(tx, order.id, now)
         if (action === OrderAction.確認入帳) {
             await confirmOrderPayment(tx, order.items, now)
             dispatched = await dispatchOrderKits(tx, order, order.items)
+            //洞洞樂：依商品金額送戳洞次數（功能開放且有設定滿額條件時）
+            pokeChances = await awardOrderPokeChances(tx, order)
         }
-        if (action === OrderAction.退款) await refundOrderItems(tx, order.items)
+        if (action === OrderAction.退款) {
+            await refundOrderItems(tx, order.items)
+            //收回這筆送的戳洞次數，已經用掉的扣成負數；還沒寄出的獎品退回等下一筆訂單
+            await revokeOrderPokeChances(tx, order)
+            await releaseOrderPokePrizes(tx, order.id, 'return')
+        }
 
         return await tx.order.findUniqueOrThrow({ where: { id: order.id }, select: { ...adminOrderSelect } })
     }, KIT_STOCK_LOCK_TRANSACTION).catch(async (error) => {
@@ -545,7 +570,7 @@ export async function runOrderAction(orderNo: string, userId: string, actor: Ord
 
     const mails = mailEvents ?? ACTION_MAILS[action] ?? []
     //站長取消時買家收到取消通知；買家自己取消時雙方都收到；跟逾期通知信同時寄
-    await Promise.all([expiryMails, mails.length ? sendOrderMails(mails, updated as never) : undefined, sendKitDispatchMails(updated, dispatched)])
+    await Promise.all([expiryMails, mails.length ? sendOrderMails(mails, updated as never, { pokeChances }) : undefined, sendKitDispatchMails(updated, dispatched)])
     //確認入帳後送「買就送」活動的數位套件（失敗只記錄，不影響訂單操作；退款不收回）
     if (action === OrderAction.確認入帳) await grantOrderCampaignKits(updated)
     return toAdminOrder(updated)

@@ -58,6 +58,9 @@ describe('getPublicCacheKeysToClear', () => {
   })
   it('網站設定只清自己的快取，上傳/刪除圖片不清', () => {
     expect(getPublicCacheKeysToClear('PUT', '/api/site-settings')).toEqual(['site-settings'])
+    expect(getPublicCacheKeysToClear('PUT', '/api/admin/poke/settings')).toEqual(['site-settings'])
+    expect(getPublicCacheKeysToClear('POST', '/api/admin/poke/boards')).toBeNull()
+    expect(getPublicCacheKeysToClear('POST', '/api/me/poke/holes')).toBeNull()
     expect(getPublicCacheKeysToClear('POST', '/api/site-settings/image')).toBeNull()
     expect(getPublicCacheKeysToClear('DELETE', '/api/site-settings/image')).toBeNull()
     expect(getPublicCacheKeysToClear('GET', '/api/site-settings')).toBeNull()

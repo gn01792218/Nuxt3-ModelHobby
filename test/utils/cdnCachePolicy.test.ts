@@ -11,6 +11,7 @@ const HANDLER_FILES: Record<keyof typeof CDN_CACHE_ROUTES, string> = {
   '/api/creators': 'server/api/creators/index.get.ts',
   '/api/shop/listings': 'server/api/shop/listings/index.get.ts',
   '/api/shop/kits': 'server/api/shop/kits/index.get.ts',
+  '/api/poke/status': 'server/api/poke/status.get.ts',
 }
 
 // 這些呼叫代表 handler 會依登入者回不同內容，不能被 CDN 快取
@@ -27,7 +28,7 @@ function readSource(relativePath: string) {
 }
 
 describe('cdnCachePolicy', () => {
-  it('白名單只有這 6 支所有訪客內容相同的公開 API', () => {
+  it('白名單只有這 7 支所有訪客內容相同的公開 API', () => {
     expect(CDN_CACHE_ROUTES).toEqual({
       '/api/myModels': 'models',
       '/api/site-settings': 'site-settings',
@@ -35,6 +36,7 @@ describe('cdnCachePolicy', () => {
       '/api/creators': 'creators',
       '/api/shop/listings': 'listings',
       '/api/shop/kits': 'shop-kits',
+      '/api/poke/status': 'poke-board',
     })
   })
 

@@ -35,6 +35,8 @@ export type OrderMailContext = {
   orderUrl: string //買家訂單頁或站長訂單管理頁網址
   paymentInfo?: ShopPaymentInfo | null
   brand?: string //主旨開頭用的網站簡稱（網站設定），沒給用預設
+  pokeChances?: number //確認入帳時送的洞洞樂次數（0 或沒給就不提）
+  pokeUrl?: string //洞洞樂頁網址
 }
 
 const money = (value: number) => `NT$ ${value.toLocaleString('en-US')}`
@@ -179,6 +181,7 @@ export function buildOrderMail(event: OrderMailEvent, order: MailOrder, context:
       return body(`已確認收到您的${paidBy}`, [
         `已確認收到您的${paidBy}，商品會盡快為您安排。`,
         order.shippingMethod === ShippingMethod.面交 ? '賣家會與您聯繫約定面交時間地點。' : '出貨後會再寄信通知。',
+        ...(context.pokeChances ? ['', `這筆訂單另外送您 ${context.pokeChances} 次洞洞樂機會，快去戳戳看：${context.pokeUrl ?? ''}`] : []),
         '',
         ...itemsBlock(order),
       ])

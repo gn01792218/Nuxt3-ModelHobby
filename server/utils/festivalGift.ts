@@ -3,7 +3,7 @@ import type { Coupon, FestivalGift } from '@prisma/client'
 import { prisma } from '@/server/utils/prisma'
 import { getCachedPublicData, clearPublicCacheKeys } from '@/server/utils/publicCache'
 import { findGrantableAuthUsers } from '@/server/utils/memberAdmin'
-import { lockCoupon, toCouponRule } from '@/server/utils/coupon'
+import { getCouponGrantIssue, lockCoupon, toCouponRule } from '@/server/utils/coupon'
 import { KIT_STOCK_LOCK_TRANSACTION, kitStockQueries, lockKitStock, toKitStock, type KitStock } from '@/server/utils/digitalKit'
 import { findKit, listKits } from '@/server/kits'
 import { SHOP_KITS_CACHE_KEY } from '@/server/utils/kitShop'
@@ -12,7 +12,7 @@ import type {
     AdminFestivalGift, AdminFestivalGiftClaim, FestivalGiftBanner, FestivalGiftClaimResult, FestivalGiftDetail, FestivalGiftInput,
     FestivalGiftMode, FestivalGiftOption, FestivalGiftOptionKey, MyFestivalGiftNotice, MyFestivalGiftStatus,
 } from '~/types/festivalGift'
-import { getCouponLimitError, toCouponSummary } from '~/utils/coupon'
+import { toCouponSummary } from '~/utils/coupon'
 import { toKitSummary } from '~/utils/digitalKit'
 import { buildMyFestivalGiftNotice, getFestivalGiftPhase, isFestivalGiftActive, isFestivalGiftSlug, listFestivalGiftOptionKeys, pickFestivalGiftClaim, toCouponOptionKey, toKitOptionKey } from '~/utils/festivalGift'
 import { parsePositiveInt } from '~/utils/parsePositiveInt'
@@ -22,13 +22,6 @@ import { parsePositiveInt } from '~/utils/parsePositiveInt'
 
 const NOT_FOUND = '找不到這個活動，可能已結束或被刪除'
 export const FESTIVAL_GIFTS_CACHE_KEY = 'festival-gifts'
-
-// 券能不能當成節慶禮發：要是會員專屬，且沒停用、沒過期、沒用完（還沒開始的可以，跟站長手動發券相同）
-function getCouponGrantIssue(coupon: Coupon | undefined): string | null {
-    if (!coupon) return '優惠券已刪除'
-    if (coupon.distribution !== CouponDistribution.會員專屬) return '不是「指定會員專屬」的優惠券'
-    return getCouponLimitError({ ...coupon, startsAt: null, perUserLimit: null }, 0)
-}
 
 function toSummary(coupon: Coupon) {
     return toCouponSummary({ ...coupon, ...toCouponRule(coupon), distribution: coupon.distribution as CouponDistribution })

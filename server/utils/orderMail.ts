@@ -1,6 +1,7 @@
 import nodemailer from 'nodemailer'
 import type { Transporter } from 'nodemailer'
-import { buildOrderMail, OrderMailEvent } from '~/utils/orderMail'
+import { buildOrderMail, OrderMailEvent, type OrderMailContext } from '~/utils/orderMail'
+import { POKE_PAGE_PATH } from '~/utils/pokeGame'
 import { getAdminOrderPath, isMyshipShipping } from '~/utils/order'
 import { getActivePaymentInfo } from '@/server/utils/paymentAccount'
 import { getMailBrand } from '@/server/utils/siteSetting'
@@ -51,13 +52,14 @@ const PAYMENT_EVENTS = new Set([OrderMailEvent.下單, OrderMailEvent.追加運�
 
 type MailOrder = Parameters<typeof buildOrderMail>[1] & Pick<Order, 'receiverEmail'>
 
-export async function sendOrderMails(events: OrderMailEvent[], order: MailOrder) {
+// extra：只有買家的信會用到的附加資訊（例如確認入帳時送的洞洞樂次數）
+export async function sendOrderMails(events: OrderMailEvent[], order: MailOrder, extra: Pick<OrderMailContext, 'pokeChances'> = {}) {
     const mailer = getTransporter()
     if (!mailer || !events.length) return
-    await waitForMail(deliver(mailer, events, order), order.orderNo)
+    await waitForMail(deliver(mailer, events, order, extra), order.orderNo)
 }
 
-async function deliver(mailer: Transporter, events: OrderMailEvent[], order: MailOrder) {
+async function deliver(mailer: Transporter, events: OrderMailEvent[], order: MailOrder, extra: Pick<OrderMailContext, 'pokeChances'>) {
     const { gmailUser, ownerEmail, public: { siteUrl } } = useRuntimeConfig()
     try {
         //賣貨便訂單在賣貨便付款，信裡不放收款帳號
@@ -72,7 +74,7 @@ async function deliver(mailer: Transporter, events: OrderMailEvent[], order: Mai
             const orderUrl = isOwner
                 ? `${siteUrl}${getAdminOrderPath(order.orderNo)}`
                 : `${siteUrl}/shop/order/${order.orderNo}`
-            const { subject, text } = buildOrderMail(event, order, { orderUrl, paymentInfo, brand })
+            const { subject, text } = buildOrderMail(event, order, { orderUrl, paymentInfo, brand, ...(isOwner ? {} : { pokeChances: extra.pokeChances, pokeUrl: `${siteUrl}${POKE_PAGE_PATH}` }) })
             //站長的信設 Reply-To 為買家（下單帳號的 Email，取自登入 token），站長直接回覆就能聯絡買家；買家的信不設，不讓站長 Email 外流
             const replyTo = isOwner && order.receiverEmail ? order.receiverEmail : undefined
             await mailer.sendMail({ from: { name: brand, address: gmailUser as string }, to: to as string, subject, text, replyTo })

@@ -5,6 +5,7 @@ import { getCachedPublicListings } from '@/server/utils/publicListings'
 import { getPublicShippingFeeTable } from '@/server/utils/shippingFee'
 import { getPublicAddOnOffers } from '@/server/utils/addOn'
 import { getPublicSiteVacation } from '@/server/utils/shopVacation'
+import { listPendingPokePrizes } from '@/server/utils/pokeGame'
 import { buildCheckoutStatus, toUserHoldStatus } from '~/utils/order'
 import { isPaymentInfoConfigured } from '~/utils/shopPaymentInfo'
 import type { CheckoutData, CheckoutStatus } from '~/types/order'
@@ -22,7 +23,7 @@ export async function getCheckoutStatus(userId: string): Promise<CheckoutStatus>
 // 公開資料走 getCachedPublicData，快取未命中才查資料庫，沒辦法併進同一個 $transaction，改用 Promise.all 同時進行
 export async function getCheckoutData(userId: string): Promise<CheckoutData> {
     await releaseExpiredOrders({ throttle: true })
-    const [listings, status, feeTable, addOnOffers, vacation] = await Promise.all([
+    const [listings, status, feeTable, addOnOffers, vacation, pokePrizes] = await Promise.all([
         getCachedPublicListings(),
         getCheckoutStatus(userId),
         getPublicShippingFeeTable(),
@@ -32,7 +33,9 @@ export async function getCheckoutData(userId: string): Promise<CheckoutData> {
             console.error('[checkout] 讀取全站休假設定失敗', error)
             return { site: null }
         }),
+        //洞洞樂等著寄的實體獎品：下單時會附到這筆訂單，結帳頁先列出來
+        listPendingPokePrizes(userId),
     ])
     //公開商品已經過 toPublicListing 過濾（拿掉建立者 userId），只是 Prisma 推導的型別跟前端型別寫法不同
-    return { listings: listings as unknown as PublicListingSummary[], status, feeTable, addOnOffers, siteVacation: vacation.site }
+    return { listings: listings as unknown as PublicListingSummary[], status, feeTable, addOnOffers, siteVacation: vacation.site, pokePrizes }
 }

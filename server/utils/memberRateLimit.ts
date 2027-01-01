@@ -26,6 +26,8 @@ export const KIT_SHARE_RATE_LIMIT = { limit: 10, windowMs: 10 * 60_000 }
 export const KIT_TITLE_RATE_LIMIT = { limit: 10, windowMs: 10 * 60_000 }
 // 領取節慶禮：每人每個活動只能領一次，這裡只防腳本狂打
 export const FESTIVAL_GIFT_CLAIM_RATE_LIMIT = { limit: 10, windowMs: 10 * 60_000 }
+// 洞洞樂戳洞：次數與每人上限另在交易裡檢查，這裡只防腳本狂打（連戳幾洞的正常玩法碰不到）
+export const POKE_RATE_LIMIT = { limit: 30, windowMs: 60_000 }
 
 function throwTooManyRequests(event: H3Event, retryAfterMs: number): never {
     const retryAfterSeconds = Math.ceil(retryAfterMs / 1000)
@@ -62,3 +64,4 @@ export const enforceKitProgressRateLimit = createRateLimitGuard(KIT_PROGRESS_RAT
 export const enforceKitShareRateLimit = createRateLimitGuard(KIT_SHARE_RATE_LIMIT)
 export const enforceKitTitleRateLimit = createRateLimitGuard(KIT_TITLE_RATE_LIMIT)
 export const enforceFestivalGiftClaimRateLimit = createRateLimitGuard(FESTIVAL_GIFT_CLAIM_RATE_LIMIT)
+export const enforcePokeRateLimit = createRateLimitGuard(POKE_RATE_LIMIT)

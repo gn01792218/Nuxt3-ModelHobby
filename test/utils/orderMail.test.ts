@@ -33,6 +33,12 @@ describe('buildOrderMail', () => {
     const { subject } = buildOrderMail(OrderMailEvent.確認入帳, order, { orderUrl: '' })
     expect(subject).not.toMatch(/[\r\n]/)
   })
+  it('確認入帳有送洞洞樂次數時附上次數與網址，沒送就不提', () => {
+    const withChances = buildOrderMail(OrderMailEvent.確認入帳, buildOrder(), { orderUrl: '', pokeChances: 3, pokeUrl: 'https://example.com/poke' }).text
+    expect(withChances).toContain('3 次洞洞樂機會')
+    expect(withChances).toContain('https://example.com/poke')
+    expect(buildOrderMail(OrderMailEvent.確認入帳, buildOrder(), { orderUrl: '', pokeChances: 0 }).text).not.toContain('洞洞樂')
+  })
   it('已付款後追加運費只要求補匯追加的金額', () => {
     const order = buildOrder({ status: OrderStatus.待出貨, extraShippingFee: 60, extraFeeNote: '需分 2 箱', extraFeePaid: false, total: 1120 })
     const { text } = buildOrderMail(OrderMailEvent.追加運費, order, { orderUrl: '', paymentInfo })

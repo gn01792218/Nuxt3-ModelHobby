@@ -21,10 +21,11 @@ function storage() {
 }
 
 // 有快取就直接回傳，沒有或過期才執行 loader 並寫回；loader 回傳 null/undefined（查無資料）不寫入；快取讀寫失敗時退回直接查詢，不讓快取問題擋住頁面
-export async function getCachedPublicData<T>(key: string, loader: () => Promise<T>): Promise<T> {
+// maxAgeMs：變動很頻繁的資料（例如洞洞樂盤面）改用較短的存活時間，清除與重新寫入交錯時最多舊這麼久
+export async function getCachedPublicData<T>(key: string, loader: () => Promise<T>, maxAgeMs = MAX_AGE_MS): Promise<T> {
     try {
         const entry = await storage().getItem<CacheEntry<T>>(key)
-        if (entry && Date.now() - entry.cachedAt < MAX_AGE_MS) return entry.value
+        if (entry && Date.now() - entry.cachedAt < maxAgeMs) return entry.value
     } catch (error) {
         console.error('[publicCache] 讀取快取失敗', error)
     }

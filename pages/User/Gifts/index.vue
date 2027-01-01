@@ -53,6 +53,7 @@
         <div v-if="gifts?.length" class="mt-6 text-center">
             <DigitalKitShopSuggest variant="link" title="想再組一盒？到商店看數位套件" />
         </div>
+        <PokeMyWinList class="mt-8" />
     </main>
 </template>
 

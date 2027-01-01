@@ -4,6 +4,7 @@
 - 存在資料表 `SiteSetting`（全站一筆，id 固定為 1，建表 SQL：[prisma/sql/site-settings.sql](../prisma/sql/site-settings.sql)）；沒有資料時用 [utils/siteSetting.ts](../utils/siteSetting.ts) 的 `DEFAULT_SITE_SETTINGS`（與原本寫死的站名、頁首文字、描述相同）。
 - 欄位、長度上限、檢查（`parseSiteSettingsInput`，前端送出前與 server 共用）、轉換（`toSiteSettings`）都在 [utils/siteSetting.ts](../utils/siteSetting.ts)，有測試。
 - 全部是公開資料，不要在 `SiteSettings` 加只給站長看的欄位。
+- 洞洞樂的開關與滿額條件（`pokeGameEnabled`、`pokeSpendPerChance`）也存在這一筆，但只從洞洞樂後台改（見 [poke-game.md](poke-game.md)），網站設定表單與 API 不帶這兩欄（`SiteSettingsInput`）。
 
 ## 前台套用
 - 一律透過 [composables/useSiteSettings.ts](../composables/useSiteSettings.ts) 取得（固定 key、共用請求，抓不到時用預設值不跳通知），不要寫死站名或另外呼叫 API。

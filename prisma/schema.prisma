@@ -220,6 +220,7 @@ model Order {
   couponRedemption   CouponRedemption?
   createdAt          DateTime          @default(now())
   updatedAt          DateTime          @updatedAt
+  pokeHoles          PokeHole[] // 隨這筆訂單一起寄出的洞洞樂實體獎品
 
   @@index([userId])
   @@index([status])
@@ -540,24 +541,26 @@ model ShopVacation {
 // 全部是公開資料，公開讀取經 /api/site-settings（走公開快取），寫入限 owner；資料表開啟 RLS 且不建 policy（建表 SQL：prisma/sql/site-settings.sql）
 // 圖片網址只接受網站設定自己上傳的 R2 檔案（檔名前綴 site_），換掉的舊圖在儲存成功後刪除
 model SiteSetting {
-  id                   Int       @id @default(1)
-  siteName             String
-  shortName            String    @default("")
-  headerTitle          String    @default("")
-  headerTitleAccent    String    @default("")
-  headerSubtitle       String    @default("")
-  description          String
-  logoUrl              String    @default("")
-  faviconUrl           String    @default("")
-  ogImageUrl           String    @default("")
-  announcementEnabled  Boolean   @default(false)
-  announcementText     String    @default("")
-  announcementLink     String    @default("")
-  announcementButtonText String  @default("")
-  announcementTone     String    @default("info")
-  announcementStartsAt DateTime?
-  announcementEndsAt   DateTime?
-  updatedAt            DateTime  @updatedAt
+  id                     Int       @id @default(1)
+  siteName               String
+  shortName              String    @default("")
+  headerTitle            String    @default("")
+  headerTitleAccent      String    @default("")
+  headerSubtitle         String    @default("")
+  description            String
+  logoUrl                String    @default("")
+  faviconUrl             String    @default("")
+  ogImageUrl             String    @default("")
+  announcementEnabled    Boolean   @default(false)
+  announcementText       String    @default("")
+  announcementLink       String    @default("")
+  announcementButtonText String    @default("")
+  announcementTone       String    @default("info")
+  announcementStartsAt   DateTime?
+  announcementEndsAt     DateTime?
+  pokeGameEnabled        Boolean   @default(false) // 洞洞樂是否對會員開放（後台「洞洞樂」頁設定，網站設定表單不改這兩欄）
+  pokeSpendPerChance     Int? // 訂單商品金額每滿幾元送 1 次戳洞機會，空值代表不送
+  updatedAt              DateTime  @updatedAt
 }
 
 // 數位組裝套件禮物：站長送給會員的一盒套件（kitSlug 對應 server/kits/ 的套件定義，同一盒每人只送一次）；規則見 docs/digital-kit.md
@@ -649,5 +652,94 @@ model FestivalGiftClaim {
   createdAt      DateTime     @default(now())
 
   @@unique([festivalGiftId, userId])
+  @@index([userId])
+}
+
+// 洞洞樂盤面：站長設定獎品後開盤（status: draft → open → closed），開盤時 server 隨機把獎品放進洞裡（PokeHole），全站會員共用同一盤；規則見 docs/poke-game.md
+// 同時最多一盤 open；name 只給站長看；posterUrl 是站長上傳的海報（R2，檔名前綴 poke_poster_），空字串用內建版型
+// 讀寫只經 server API：管理限 owner，公開 API 只回已戳開的洞與剩餘獎品數，不回還沒戳的洞裡是什麼；資料表開啟 RLS 且不建 policy（建表 SQL：prisma/sql/poke-game.sql）
+model PokeBoard {
+  id           Int         @id @default(autoincrement())
+  name         String
+  title        String
+  description  String      @default("")
+  posterUrl    String      @default("")
+  holeCount    Int
+  perUserLimit Int? // 每人這一盤最多戳幾洞，空值不限
+  status       String // types/pokeGame.ts 的 PokeBoardStatus
+  openedAt     DateTime?
+  closedAt     DateTime?
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+  prizes       PokePrize[]
+  holes        PokeHole[]
+}
+
+// 洞洞樂獎項：type 為 coupon（會員專屬券，couponId）、kit（數位套件，kitSlug）、physical（實體獎品，站長寄出）；沒放獎品的洞是銘謝惠顧
+model PokePrize {
+  id         Int        @id @default(autoincrement())
+  boardId    Int
+  board      PokeBoard  @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  sort       Int
+  tier       String // 獎項名稱，例如「頭獎」
+  type       String // types/pokeGame.ts 的 PokePrizeType
+  name       String // 會員看到的獎品名稱
+  couponId   Int? // 不設外鍵：券刪除後戳中時改成待站長處理
+  kitSlug    String?
+  quantity   Int
+  redeemBy   DateTime? // 實體獎品的兌換期限（這個時間之前下單才附上寄出，不含當下）；null 為不限期
+  redeemNote String     @default("") // 實體獎品給中獎者看的說明（例如期限原因、尺寸）
+  isGrand    Boolean    @default(false) // 大獎：主選單紅點與後台「大獎已抽完」提醒依這個判斷
+  isBoost    Boolean    @default(false) // 開盤後加碼的獎項（放進還沒戳開的銘謝惠顧洞）
+  isLastHole Boolean    @default(false) // 最後一洞獎：不排進洞裡，戳開最後一洞的人另外得到（記成 position 為 -1 的虛擬洞）
+  holes      PokeHole[]
+
+  @@index([boardId])
+}
+
+// 洞：開盤時建立，prizeId 為空代表銘謝惠顧；position -1 是最後一洞獎的虛擬洞（發獎時才建立，不在盤面上）；戳開後記下誰（userId、當下 Email 只給站長）、何時
+// 有獎的洞另外記發獎狀態 prizeStatus（types/pokeGame.ts 的 PokeWinStatus）：自動發出、實體獎品待寄出／已寄出、自動發獎失敗待站長處理
+model PokeHole {
+  id          Int        @id @default(autoincrement())
+  boardId     Int
+  board       PokeBoard  @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  position    Int
+  prizeId     Int?
+  prize       PokePrize? @relation(fields: [prizeId], references: [id], onDelete: Restrict)
+  userId      String?    @db.Uuid
+  email       String?
+  pokedAt     DateTime?
+  prizeStatus String?
+  issue       String? // 自動發獎失敗的原因（只給站長）
+  kitGiftId   Int? // 送出的數位套件禮物
+  resolvedAt  DateTime? // 站長標記寄出／處理完成的時間
+  orderId     Int? // 實體獎品附在哪一筆訂單一起寄出（買家下一筆實體訂單自動附上）
+  order       Order?     @relation(fields: [orderId], references: [id], onDelete: SetNull)
+
+  @@unique([boardId, position])
+  @@index([boardId, userId])
+  @@index([userId])
+  @@index([orderId])
+}
+
+// 會員的戳洞次數：訂單確認入帳時依金額送、退款時收回（已用掉的扣成負數，之後送的先抵扣）、戳一洞扣 1；不過期、跨盤沿用
+model PokeChance {
+  userId    String   @id @db.Uuid
+  balance   Int      @default(0)
+  updatedAt DateTime @updatedAt
+}
+
+// 戳洞次數的異動紀錄：reason 為 types/pokeGame.ts 的 PokeChanceReason；同一筆訂單送次數只記一次（orderId＋reason 唯一）
+model PokeChanceLog {
+  id        Int      @id @default(autoincrement())
+  userId    String   @db.Uuid
+  delta     Int
+  reason    String
+  orderId   Int?
+  holeId    Int?
+  note      String   @default("")
+  createdAt DateTime @default(now())
+
+  @@unique([orderId, reason])
   @@index([userId])
 }

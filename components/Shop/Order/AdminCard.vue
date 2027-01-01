@@ -5,6 +5,7 @@
                 <span class="font-bold text-steel-50">{{ order.orderNo }}</span>
                 <ShopOrderStatusBadge :status="order.status" />
                 <ShopOrderDigitalBadge v-if="digital" />
+                <UBadge v-if="hasAttachedPokePrize" color="primary" variant="subtle" label="附洞洞樂獎品" />
                 <UBadge v-if="!order.extraFeePaid" color="ochre" variant="subtle" :label="order.extraTransferLast5 ? '補匯已回報' : '待補運費'" />
                 <!-- 賣貨便逾期不自動取消：提醒站長到賣貨便核對，沒付款再手動取消 -->
                 <UBadge v-if="isMyshipShipping(order.shippingMethod) && order.myshipUrl && isPaymentOverdue(order)" color="ochre" variant="subtle" label="付款已逾期，請到賣貨便核對" />
@@ -19,6 +20,8 @@
         </ShopOrderItemList>
         <ShopOrderAmountSummary :items-total="order.itemsTotal" :add-on-saving="getOrderAddOnSaving(order.items)" :shipping-fee="order.shippingFee" :shipping-method="order.shippingMethod"
             :discount="order.discount" :coupon-title="order.couponTitle" :extra-shipping-fee="order.extraShippingFee" :extra-fee-note="order.extraFeeNote" :total="order.total" />
+
+        <PokeOrderPrizeList :prizes="order.pokePrizes" :title="describeOrderPokePrizes(order.status, true)" />
 
         <div class="space-y-2 rounded-xl bg-steel-950/40 p-3">
             <div class="flex items-center justify-between">
@@ -45,6 +48,7 @@
 
 <script setup lang="ts">
 import { OrderAction, OrderStatus, type AdminOrder } from "~/types/order"
+import { describeOrderPokePrizes, isOrderPokePrizeToShip } from "~/utils/pokeGame"
 
 // 站長訂單管理的訂單卡片：個資預設遮罩，可切換顯示完整；按鈕依目前狀態列出可執行的動作
 const props = defineProps<{ order: AdminOrder }>()
@@ -52,6 +56,8 @@ const emit = defineEmits<{ action: [action: OrderAction] }>()
 
 const showFull = ref(false)
 const digital = computed(() => isDigitalOrder(props.order))
+//還沒寄出的洞洞樂獎品：標題旁提醒出貨時一起包
+const hasAttachedPokePrize = computed(() => props.order.pokePrizes.length > 0 && isOrderPokePrizeToShip(props.order.status))
 const hasExtraInfo = computed(() => props.order.status === OrderStatus.待付款 || !!(props.order.transferLast5 || props.order.extraTransferLast5 || props.order.cancelReason || props.order.adminNote))
 const mainActions = computed(() => getAvailableOrderActions(props.order, 'owner').filter(action => action !== OrderAction.站長備註))
 function isDanger(action: OrderAction) {

@@ -7,6 +7,7 @@
         <ShopCartAdjustedNotice v-if="!checking" v-model="adjustedNotices" class="mt-4" />
         <ShopCartAdjustedNotice v-model="addOnLostNotices" class="mt-4" />
         <ShopVacationNotice v-if="activeSiteVacation && lines.length" class="mt-4" :active="activeSiteVacation" hint="購物車會保留，恢復營業後即可結帳" />
+        <PokePendingPrizeBanner class="mt-4" />
         <CouponPromotionList v-if="lines.length" class="mt-4" title="結帳可用的優惠" />
         <!-- 購物車存在瀏覽器，讀回並核對最新商品資料前顯示載入中 -->
         <div v-if="!ready || checking" class="py-16 text-center text-steel-300">載入中…</div>

@@ -117,6 +117,8 @@
                     <ShopAddOnRulesButton />
                 </div>
                 <ShopKitGiftNotice :promotions="kitGifts" context="cart" />
+                <PokeOrderChanceHint :amount="amounts.itemsTotal - amounts.discount" show-next />
+                <PokeOrderPrizeList :prizes="pokePrizes" title="洞洞樂獎品會跟這筆訂單一起寄出">自己取消訂單或逾期未付款，獎品會作廢。</PokeOrderPrizeList>
                 <p v-if="coupon" class="text-xs text-earth-200">賣家確認收款前取消訂單或逾期未付款，優惠券會退回；確認收款後退款不退還。</p>
                 <UCheckbox v-model="form.agreeTerms">
                     <template #label>
@@ -139,6 +141,8 @@
 import useOrderAPI from "~/composables/api/useOrderAPI"
 import { CVS_STORE_SEARCH_LINKS, DEFAULT_SHIPPING_FEE_TABLE, SHOP_RULES, ShippingMethod, type ShippingFeeTable } from "~/data/shop"
 import type { CouponOption } from "~/types/coupon"
+import type { PokeOrderPrize } from "~/types/pokeGame"
+import usePokeNotice from "~/composables/usePokeNotice"
 import type { AddOnOffer } from "~/types/addOn"
 import { ADD_ON_CHECKOUT_NOTICE } from "~/utils/addOn"
 import type { CheckoutRequest, CheckoutStatus } from "~/types/order"
@@ -155,11 +159,13 @@ import {
 const { loaded, removeMany } = useCart()
 const { getCheckoutData, createOrder } = useOrderAPI()
 const router = useRouter()
+const { clearPokePendingPrizes } = usePokeNotice()
 
 const listings = ref<PublicListingSummary[]>([])
 const addOnOffers = ref<AddOnOffer[]>([])
 const feeTable = ref<ShippingFeeTable | null>(null)
 const siteVacation = ref<ShopVacation | null>(null)
+const pokePrizes = ref<PokeOrderPrize[]>([])
 const checkoutStatus = ref<CheckoutStatus | null>(null)
 const dataLoaded = ref(false)
 const loadFailed = ref(false)
@@ -178,6 +184,7 @@ async function loadData() {
     checkoutStatus.value = data?.status ?? null
     feeTable.value = data?.feeTable ?? null
     siteVacation.value = data?.siteVacation ?? null
+    pokePrizes.value = data?.pokePrizes ?? []
     dataLoaded.value = true
 }
 onMounted(loadData)
@@ -275,6 +282,8 @@ async function placeOrder() {
         return
     }
     removeMany(payload.items.map(item => item.listingId))
+    //等著寄的洞洞樂獎品已附到這筆訂單：頭像選單與商店提示先清掉
+    clearPokePendingPrizes()
     await router.push(`/shop/order/${result.orderNo}`)
 }
 

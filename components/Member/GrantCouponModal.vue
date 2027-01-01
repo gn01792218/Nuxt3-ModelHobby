@@ -32,7 +32,7 @@ import useCouponAPI from '~/composables/api/useCouponAPI'
 import { CouponDistribution, type AdminCoupon, type CouponGrantResult } from '~/types/coupon'
 import type { AdminMember } from '~/types/member'
 import { COUPON_GRANT_EMAILS_MAX, describeCouponRule, formatGrantResultMessage, getCouponLimitError } from '~/utils/coupon'
-import { getMemberDisplayName } from '~/utils/member'
+import { describeMemberTargets } from '~/utils/member'
 
 // 從會員管理發會員專屬券：沿用優惠券管理的發券 API（server 會再檢查券的狀態、略過已發過的會員並寄通知信）
 const props = defineProps<{ members: AdminMember[] }>()
@@ -48,12 +48,7 @@ const form = ref({ couponId: null as number | null })
 const formError = ref('')
 const { isDirty, markClean } = useFormDirty(() => form.value)
 
-const subtitle = computed(() => {
-    const [first] = props.members
-    if (!first) return ''
-    const name = getMemberDisplayName(first.nickname, first.accountName, first.email)
-    return props.members.length > 1 ? `${name} 等 ${props.members.length} 位會員` : name
-})
+const subtitle = computed(() => describeMemberTargets(props.members))
 const couponOptions = computed(() => (coupons.value ?? []).map(coupon => ({
     value: coupon.id,
     label: `${coupon.title}（${coupon.name}）・${describeCouponRule(coupon)}`,

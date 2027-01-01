@@ -1,9 +1,10 @@
 import useMemberAPI from '~/composables/api/useMemberAPI'
 import useCouponNotice from '~/composables/useCouponNotice'
+import usePokeNotice from '~/composables/usePokeNotice'
 import { shouldRefreshMemberSummary } from '~/utils/member'
 
-// 頁首頭像選單的會員摘要：一次請求（GET /api/me/summary）讀暱稱、未拆禮物數、可用優惠券張數、節慶禮提示，
-// 再寫進各自的共用狀態（useMyProfile、useGiftNotice、useCouponNotice、useFestivalGiftNotice），其他讀這些狀態的元件（節慶禮橫幅、我的禮物等）照舊運作
+// 頁首頭像選單的會員摘要：一次請求（GET /api/me/summary）讀暱稱、未拆禮物數、可用優惠券張數、節慶禮提示、洞洞樂剩餘次數，
+// 再寫進各自的共用狀態（useMyProfile、useGiftNotice、useCouponNotice、useFestivalGiftNotice、usePokeNotice），其他讀這些狀態的元件（節慶禮橫幅、我的禮物等）照舊運作
 // 只在瀏覽器端背景讀取，失敗不跳通知（暱稱退回登入帳號的名稱、紅點不顯示）
 export default () => {
     const { user } = useUser()
@@ -13,6 +14,7 @@ export default () => {
     const { setGiftNotice, resetGiftNoticeIfUserChanged } = useGiftNotice()
     const { setCouponNotice, resetCouponNoticeIfUserChanged } = useCouponNotice()
     const { resetFestivalGiftNotice, applyFestivalGiftNotice } = useFestivalGiftNotice()
+    const { setPokeNotice, resetPokeNoticeIfUserChanged } = usePokeNotice()
 
     async function fetchSummary(userId: string) {
         loaded.value = { userId, at: Date.now() }
@@ -23,6 +25,7 @@ export default () => {
             setProfile(result.profile)
             setGiftNotice(result.unopenedGifts)
             setCouponNotice(result.usableCoupons)
+            setPokeNotice(result.pokeChances, result.pokePendingPrizes)
         }
         applyFestivalGiftNotice(userId, result?.festivalGifts ?? null)
     }
@@ -32,6 +35,7 @@ export default () => {
         resetIfUserChanged()
         resetGiftNoticeIfUserChanged()
         resetCouponNoticeIfUserChanged()
+        resetPokeNoticeIfUserChanged()
         resetFestivalGiftNotice()
         loaded.value = null
         const userId = user.value?.id

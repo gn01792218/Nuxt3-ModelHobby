@@ -42,6 +42,7 @@
                         <span class="text-sm">已勾選 {{ selectedIds.length }} 位</span>
                         <UButton size="sm" color="primary" icon="i-heroicons-gift" label="發優惠券" @click="openGrant(selectedMembers)" />
                         <UButton size="sm" color="primary" variant="soft" icon="i-heroicons-cube-transparent" label="送數位套件" @click="openGrantKit(selectedMembers)" />
+                        <UButton size="sm" color="primary" variant="soft" icon="i-heroicons-squares-plus" label="發洞洞樂次數" @click="openGrantPoke(selectedMembers)" />
                         <UButton size="sm" color="gray" variant="ghost" label="取消勾選" class="ml-auto" @click="selectedIds = []" />
                     </div>
                     <div v-else-if="listedSelectable.length" class="my-2 flex">
@@ -64,6 +65,7 @@
         <MemberDetailModal v-model="showDetail" :member="detailMember" @grant="member => openGrant([member])" />
         <MemberGrantCouponModal v-model="showGrant" :members="grantMembers" @granted="onGranted" />
         <MemberGrantKitModal v-model="showGrantKit" :members="grantMembers" @granted="onKitGranted" />
+        <MemberGrantPokeModal v-model="showGrantPoke" :members="grantMembers" @granted="onKitGranted" />
     </main>
 </template>
 
@@ -171,6 +173,13 @@ function openGrantKit(list: AdminMember[]) {
     showDetail.value = false
     showGrantKit.value = true
 }
+const showGrantPoke = ref(false)
+function openGrantPoke(list: AdminMember[]) {
+    grantMembers.value = list
+    showDetail.value = false
+    showGrantPoke.value = true
+}
+//送套件、發洞洞樂次數後清掉勾選（清單本身的資料不受影響，不必重讀）
 function onKitGranted() {
     selectedIds.value = []
 }

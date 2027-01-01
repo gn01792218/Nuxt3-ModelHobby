@@ -25,8 +25,9 @@ function settings(overrides: Partial<SiteSettings> = {}): SiteSettings {
 }
 
 describe('parseSiteSettingsInput', () => {
-  it('預設值本身可以通過檢查', () => {
-    expect(parseSiteSettingsInput(DEFAULT_SITE_SETTINGS)).toEqual({ data: DEFAULT_SITE_SETTINGS })
+  it('預設值本身可以通過檢查，洞洞樂的兩欄不在表單範圍內', () => {
+    const { pokeGameEnabled: _enabled, pokeSpendPerChance: _spend, ...input } = DEFAULT_SITE_SETTINGS
+    expect(parseSiteSettingsInput({ ...DEFAULT_SITE_SETTINGS, pokeGameEnabled: true, pokeSpendPerChance: 500 })).toEqual({ data: input })
   })
   it('單行文字去掉換行與頭尾空白', () => {
     const result = parseSiteSettingsInput(settings({ siteName: '  我的\n網站  ' }))

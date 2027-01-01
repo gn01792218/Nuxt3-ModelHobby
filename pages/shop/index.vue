@@ -3,6 +3,7 @@
         <SectionTitle title="模型出清" icon="i-heroicons-shopping-bag" />
         <ShopVacationNotice v-if="listVacation" class="mb-4" :active="listVacation" hint="商品仍可瀏覽，也可在商品頁加入購物車，恢復營業後即可結帳" />
         <FestivalGiftBanner class="mb-4" />
+        <PokePendingPrizeBanner class="mb-4" />
         <CouponPromotionList class="mb-4" />
         <ShopAddOnZone class="mb-4" :listings="listings" />
         <ShowcasePanel>

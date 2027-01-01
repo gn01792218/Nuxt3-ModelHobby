@@ -101,6 +101,14 @@ export function getMemberDisplayName(nickname: string | null | undefined, accoun
     return nickname?.trim() || accountName.trim() || fallback
 }
 
+// 一次對多位會員操作時（發券、送套件、發洞洞樂次數）彈窗副標：「第一位的名稱 等 N 位會員」
+export function describeMemberTargets(members: { nickname: string | null | undefined, accountName: string, email: string }[]): string {
+    const [first] = members
+    if (!first) return ''
+    const name = getMemberDisplayName(first.nickname, first.accountName, first.email)
+    return members.length > 1 ? `${name} 等 ${members.length} 位會員` : name
+}
+
 // 會員管理顯示的日期（台灣時間，例如 2026/12/30）；沒有值回傳 fallback
 export function formatMemberDate(value: string | null | undefined, fallback = '–'): string {
     if (!value) return fallback

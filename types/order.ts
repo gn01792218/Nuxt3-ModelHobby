@@ -1,3 +1,4 @@
+import type { PokeOrderPrize } from './pokeGame'
 import type { ShippingFeeTable, ShippingMethod } from "~/data/shop"
 import type { ShopVacation } from "~/utils/shopVacation"
 import type { CheckoutCoupon } from "./coupon"
@@ -122,6 +123,7 @@ export declare interface AdminOrder extends Omit<Order, 'items'> {
     userId: string
     adminNote: string | null
     items: AdminOrderItem[]
+    pokePrizes: PokeOrderPrize[] //隨單一起寄出的洞洞樂獎品
 }
 
 // 買家匯款用的收款帳號欄位（買家只看得到使用中那組的這幾個欄位）
@@ -155,6 +157,8 @@ export declare interface PaymentAccountSetting {
 export declare interface OrderDetailResponse {
     order: Order
     paymentInfo: ShopPaymentInfo | null
+    pokeChances: { awarded: number, revoked: boolean } | null //確認入帳時送的洞洞樂次數（退款後 revoked 為 true）；沒送為 null
+    pokePrizes: PokeOrderPrize[] //隨這筆訂單一起寄出的洞洞樂獎品
 }
 
 export declare interface CheckoutRequest {
@@ -218,4 +222,5 @@ export declare interface CheckoutData {
     feeTable: ShippingFeeTable
     addOnOffers: AddOnOffer[]
     siteVacation: ShopVacation | null
+    pokePrizes: PokeOrderPrize[] //洞洞樂等著寄的實體獎品，下單時一起附到這筆訂單
 }

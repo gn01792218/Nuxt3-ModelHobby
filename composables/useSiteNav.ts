@@ -1,12 +1,16 @@
 import { Authority } from '~/types/Auth'
 import { describeFestivalGiftEndingSoon } from '~/utils/festivalGift'
 import useFestivalGiftNotice from '~/composables/useFestivalGiftNotice'
+import usePokeNotice from '~/composables/usePokeNotice'
+import usePokeNavDot from '~/composables/usePokeNavDot'
+import { POKE_PAGE_PATH } from '~/utils/pokeGame'
 
 export interface SiteNavItem {
   label: string
   to: string
   icon: string
   authority: Authority
+  dot?: string //顯示紅點時給報讀用的說明（例如「快戳完了」）
 }
 
 export interface SiteNavGroup {
@@ -20,6 +24,10 @@ const MAIN_NAVS: SiteNavItem[] = [
   { label: '商店', to: '/shop', icon: 'i-heroicons-shopping-bag-solid', authority: Authority.All },
   { label: '創作者', to: '/creator', icon: 'i-heroicons-paint-brush-solid', authority: Authority.All },
 ]
+
+// 洞洞樂：站長在後台開放後才出現在主選單與頭像選單（頭像選單旁顯示剩幾次）
+const POKE_NAV: SiteNavItem = { label: '洞洞樂', to: POKE_PAGE_PATH, icon: 'i-heroicons-squares-plus-solid', authority: Authority.All }
+const POKE_MEMBER_LINK: SiteNavItem = { ...POKE_NAV, authority: Authority.MEMBER }
 
 // 頁首右側的購物車按鈕（未登入也看得到，元件是 components/MyHeader/CartButton.vue）
 const CART_NAV: SiteNavItem = { label: '購物車', to: '/shop/cart', icon: 'i-heroicons-shopping-cart', authority: Authority.All }
@@ -66,6 +74,7 @@ const OWNER_NAV_GROUPS: SiteNavGroup[] = [
       { label: '會員管理', to: '/User/MyModel/Members', icon: 'i-heroicons-users-solid', authority: Authority.SUPER },
       { label: '數位套件', to: '/User/MyModel/DigitalKits', icon: 'i-heroicons-cube-transparent-solid', authority: Authority.SUPER },
       { label: '節慶禮', to: '/User/MyModel/FestivalGifts', icon: 'i-heroicons-sparkles-solid', authority: Authority.SUPER },
+      { label: '洞洞樂', to: '/User/MyModel/PokeGame', icon: 'i-heroicons-squares-plus-solid', authority: Authority.SUPER },
     ],
   },
   {
@@ -88,8 +97,13 @@ export default () => {
     return true
   }
 
-  const mainNavs = computed(() => MAIN_NAVS.filter(isVisible))
-  const memberLinks = computed(() => MEMBER_LINKS.filter(isVisible))
+  const { siteSettings } = useSiteSettings()
+  const { pokeChances } = usePokeNotice()
+  const { pokeAlmostDone } = usePokeNavDot()
+  //洞洞樂開放中的盤快戳完時亮紅點
+  const mainNavs = computed(() => [...MAIN_NAVS, ...(siteSettings.value.pokeGameEnabled ? [pokeAlmostDone.value ? { ...POKE_NAV, dot: '大獎還在，快戳完了' } : POKE_NAV] : [])].filter(isVisible))
+  //頭像選單的洞洞樂：讀到會員摘要的剩餘次數（功能開放中）才出現
+  const memberLinks = computed(() => [...MEMBER_LINKS, ...(siteSettings.value.pokeGameEnabled && pokeChances.value !== null ? [POKE_MEMBER_LINK] : [])].filter(isVisible))
   // 頭像選單最上方的節慶禮領取項目：依登入者還沒領的活動動態產生（資料來自 useFestivalGiftNotice），快結束時加上剩幾天
   const { unclaimedFestivalGifts } = useFestivalGiftNotice()
   const festivalLinks = computed<SiteNavItem[]>(() => user.value
