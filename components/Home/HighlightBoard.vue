@@ -68,8 +68,9 @@ import { listingToHighlightItem, modelToHighlightItem, type HighlightItem } from
 const { favoriteCount } = useFavorite()
 const { allModelList, mostFavoritedModels, favoritedFinishedModels, latestFinishedModels } = storeToRefs(useMyModelStore())
 // 與首頁「出清中」區塊共用同一份 SSR 商品列表（同 key），只含上架中且有剩餘數量的商品，依上架時間新到舊
+// 不 await：瀏覽器端換頁不用等列表，「大家都想買」頁籤等資料回來才出現（SSR 仍會等資料）
 const { useListings } = useShopAPI()
-const { data: listings } = await useListings()
+const { data: listings } = useListings()
 
 // 模型頁籤：有上架中商品的模型帶上商品頁連結，顯示「出清中」緞帶（判斷沿用模型卡片的 getSaleListing）
 const { getSaleListing } = useSaleListings()

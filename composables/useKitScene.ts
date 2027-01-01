@@ -23,7 +23,8 @@ export interface KitSceneHandlers {
     onSurfacePick?: (hit: KitSurfaceHit) => void
     onDecalPick?: (uid: string | null) => void
     onNubPick?: (partId: string) => void
-    onPoseChange?: (partId: string, angle: number) => void
+    onPoseDrag?: (partId: string, angle: number | null) => void // 拖動關節中（每一格畫面最多一次），只給面板即時顯示角度、不用存；放開時 null
+    onPoseChange?: (partId: string, angle: number) => void // 拖動關節放開時回報一次最後的角度
     onDecalMove?: (uid: string, hit: KitSurfaceHit) => void // 拖動選取中的水貼到模型表面的新位置
     onRender?: () => void // 畫面重畫後（鏡頭轉動、模型變化），給工作台更新疊在畫面上的把手位置
 }
@@ -93,6 +94,11 @@ const GLOW_LAYERS = [{ thickness: 0.09, soft: false }, { thickness: 0.24, soft: 
 const ANIMATION_MS = 480
 const POSE_DEGREES_PER_PIXEL = 0.5
 const GHOST_DROP_MARGIN = 48 // 拖曳零件放開時，離安裝位置多近（像素）算放對
+// 呼吸、閃爍、浮動箭頭與自動旋轉最多每秒重畫 30 次；使用者停手一段時間後呼吸停在最亮，有操作再恢復
+const AMBIENT_FRAME_MS = 1000 / 30
+const AMBIENT_IDLE_MS = 8000
+const USER_CONTROL_SETTLE_MS = 1000 // 鏡頭放手後慣性還在滑的時間，這段時間照常每格重畫
+const THUMBNAIL_BATCH = 4 // 零件縮圖每次閒置時畫幾張
 // 完成圖的背景：跟工作台 3D 畫面的漸層相同（tailwind 的 steel-800 → steel-900 → earth-950）
 const CAPTURE_GRADIENT = ['#3a424b', '#2f363d', '#241a10']
 
@@ -136,6 +142,16 @@ export class KitScene {
     private dropping = new Set<string>() // 正在從板件掉下來的零件（動畫結束才隱藏）
     private attaching = new Set<string>() // 正在飛到安裝位置的零件
     private reducedMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
+    private intersectionObserver: IntersectionObserver | null = null
+    private inView = true // 畫面捲出視窗外時不重畫
+    private lastFrameAt = 0
+    private lastRenderAt = 0
+    private lastPulseAt = 0
+    private lastActivityAt = performance.now()
+    private pulseResting = false // 停手太久，呼吸已停在最亮
+    private cameraChanged = false
+    private userControlling = false
+    private userControlEndAt = 0
     private disposables: { dispose: () => void }[] = []
     private geometryCache = new Map<string, THREE.BufferGeometry>()
     private decalTextures = new Map<string, THREE.Texture>()
@@ -164,7 +180,8 @@ export class KitScene {
     private hoveredGate: string | null = null
     private focusGates = new Set<string>()
     private pointerDown: { x: number, y: number } | null = null
-    private poseDrag: { partId: string, pointerId: number, startX: number, startY: number, startAngle: number, angle: number } | null = null
+    // frame 是排定回報給面板的畫面更新（拖動中每一格畫面最多一次）
+    private poseDrag: { partId: string, pointerId: number, startX: number, startY: number, startAngle: number, angle: number, frame: number } | null = null
     // pending 是還沒送出的最新指標位置：拖動時每一格畫面最多換算一次（每次移動都會重建水貼網格），放開時補送最後的位置
     private decalDrag: DecalDrag | null = null
     private plasticMaterials = new Map<string, THREE.MeshPhysicalMaterial>()
@@ -226,9 +243,16 @@ export class KitScene {
         this.controls.autoRotateSpeed = 1.6
         this.controls.addEventListener('change', () => {
             this.clampPan()
-            this.dirty = true
+            this.cameraChanged = true
         })
-        this.controls.addEventListener('start', () => { this.userMoved = true })
+        this.controls.addEventListener('start', () => {
+            this.userMoved = true
+            this.userControlling = true
+        })
+        this.controls.addEventListener('end', () => {
+            this.userControlling = false
+            this.userControlEndAt = performance.now()
+        })
 
         const canvas = this.renderer.domElement
         //擺姿勢的拖曳要比鏡頭控制先判斷，所以掛在外層容器的捕獲階段
@@ -237,8 +261,21 @@ export class KitScene {
         canvas.addEventListener('pointercancel', this.handlePointerUp)
         canvas.addEventListener('pointermove', this.handlePointerMove)
         canvas.addEventListener('pointerleave', this.handlePointerLeave)
+        //有指標或鍵盤操作就恢復呼吸動畫（停手太久會停）
+        window.addEventListener('pointerdown', this.markActivity, { passive: true })
+        window.addEventListener('pointermove', this.markActivity, { passive: true })
+        window.addEventListener('wheel', this.markActivity, { passive: true })
+        window.addEventListener('keydown', this.markActivity)
         this.resizeObserver = new ResizeObserver(() => this.resize())
         this.resizeObserver.observe(container)
+        //捲出視窗外（例如公開展示頁往下捲）就不重畫，回來時補畫一次
+        if (typeof IntersectionObserver !== 'undefined') {
+            this.intersectionObserver = new IntersectionObserver(([entry]) => {
+                this.inView = !!entry?.isIntersecting
+                if (this.inView) this.dirty = true
+            })
+            this.intersectionObserver.observe(container)
+        }
         this.resize()
         this.loop()
     }
@@ -352,7 +389,8 @@ export class KitScene {
                     const start = new THREE.Vector3(from[0], from[1], 0)
                     const end = new THREE.Vector3(to[0], to[1], 0)
                     const visual = this.cylinderBetween(start, end, GATE_RADIUS, material)
-                    const hitMaterial = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
+                    //點擊判定用的粗圓柱不畫出來（材質 visible: false 不進繪製，Raycaster 不看材質照樣點得到）
+                    const hitMaterial = new THREE.MeshBasicMaterial({ visible: false })
                     this.disposables.push(hitMaterial)
                     const hit = this.cylinderBetween(start, end, GATE_HIT_RADIUS, hitMaterial)
                     const key = gateKey(part.id, index)
@@ -428,13 +466,13 @@ export class KitScene {
         }
     }
 
-    // 湯口痕：湯口在板件上的位置換回零件座標（板件上的旋轉反過來），各放一個小凸點；另外放較大的透明球方便點
+    // 湯口痕：湯口在板件上的位置換回零件座標（板件上的旋轉反過來），各放一個小凸點；另外放較大、不畫出來的球方便點
     private buildNubs(part: KitPart, material: THREE.Material) {
         const group = new THREE.Group()
         const inverse = new THREE.Quaternion().setFromEuler(toRadians(part.runnerRotation)).invert()
         const visualGeometry = new THREE.SphereGeometry(NUB_RADIUS, 12, 8)
         const hitGeometry = new THREE.SphereGeometry(NUB_HIT_RADIUS, 8, 6)
-        const hitMaterial = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
+        const hitMaterial = new THREE.MeshBasicMaterial({ visible: false })
         this.disposables.push(visualGeometry, hitGeometry, hitMaterial)
         for (const gate of part.gates) {
             const position = new THREE.Vector3(gate.at[0], gate.at[1], 0).applyQuaternion(inverse)
@@ -514,6 +552,7 @@ export class KitScene {
     update(state: KitSceneState) {
         const previous = this.state
         this.state = state
+        this.markActivity()
         const animate = !!previous && !this.reducedMotion
         const view = state.stage === 'build' ? state.view ?? 'model' : 'model'
         this.applyPlacements(this.currentPoses())
@@ -1071,7 +1110,7 @@ export class KitScene {
         const part = this.jointPartAt(event)
         if (!part) return
         const angle = this.state.progress.poses[part.id] ?? 0
-        this.poseDrag = { partId: part.id, pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, startAngle: angle, angle }
+        this.poseDrag = { partId: part.id, pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, startAngle: angle, angle, frame: 0 }
         //先關掉鏡頭控制，這次拖曳只轉關節
         this.controls.enabled = false
         this.renderer.domElement.setPointerCapture(event.pointerId)
@@ -1120,10 +1159,12 @@ export class KitScene {
         if (this.endDecalDrag(event)) return
         const drag = this.poseDrag
         if (drag && drag.pointerId === event.pointerId) {
+            cancelAnimationFrame(drag.frame)
             this.poseDrag = null
             this.controls.enabled = true
             this.renderer.domElement.style.cursor = ''
             if (this.renderer.domElement.hasPointerCapture(event.pointerId)) this.renderer.domElement.releasePointerCapture(event.pointerId)
+            this.handlers.onPoseDrag?.(drag.partId, null)
             if (drag.angle !== drag.startAngle) {
                 this.handlers.onPoseChange?.(drag.partId, drag.angle)
                 this.pointerDown = null
@@ -1159,10 +1200,16 @@ export class KitScene {
             const vertical = Math.abs(joint.axis[1]) >= Math.max(Math.abs(joint.axis[0]), Math.abs(joint.axis[2]))
             const delta = vertical ? event.clientX - drag.startX : drag.startY - event.clientY
             const angle = Math.round(Math.min(joint.max, Math.max(joint.min, drag.startAngle + delta * POSE_DEGREES_PER_PIXEL)) * 10) / 10
+            //拖動中只在畫面裡套用；面板顯示的角度每一格畫面最多更新一次，放開時才回報存檔
             if (angle !== drag.angle) {
                 drag.angle = angle
                 this.applyPlacements(this.currentPoses())
-                this.handlers.onPoseChange?.(drag.partId, angle)
+                if (!drag.frame) {
+                    drag.frame = requestAnimationFrame(() => {
+                        drag.frame = 0
+                        if (this.poseDrag === drag) this.handlers.onPoseDrag?.(drag.partId, drag.angle)
+                    })
+                }
             }
             return
         }
@@ -1269,14 +1316,51 @@ export class KitScene {
     setGhostHot(hot: boolean) {
         if (hot === this.ghostHot) return
         this.ghostHot = hot
+        if (this.ghost) this.ghost.material.opacity = this.ghostOpacity(0.5 + 0.5 * Math.sin(performance.now() / 260))
         this.dirty = true
     }
 
     // ---------- 繪製 ----------
 
+    // 有指標、鍵盤操作或狀態更新：呼吸動畫繼續（停手太久會停在最亮）
+    private markActivity = () => {
+        this.lastActivityAt = performance.now()
+    }
+
+    private ghostOpacity(pulse: number) {
+        if (this.ghostHot) return 0.8
+        return this.reducedMotion ? 0.45 : 0.3 + 0.25 * pulse
+    }
+
+    // 安裝位置、下一步要剪的零件與湯口的呼吸明暗與浮動箭頭；回傳畫面上有沒有正在呼吸的東西
+    private applyPulse(pulse: number) {
+        let shown = false
+        if (this.ghost && this.view === 'model') {
+            this.ghost.material.opacity = this.ghostOpacity(pulse)
+            this.ghost.arrow.position.y = this.ghost.arrowY + 0.2 * pulse
+            shown = true
+        }
+        if (this.focusGates.size && this.view === 'runner') {
+            this.focusMaterial.emissiveIntensity = 0.2 + 0.9 * pulse
+            shown = true
+        }
+        if (this.focusGlow && this.view === 'runner') {
+            this.glowMaterial.opacity = 0.75 + 0.25 * pulse
+            this.glowSoftMaterial.opacity = 0.25 + 0.4 * pulse
+            this.focusGlow.body.emissiveIntensity = 0.25 + 0.5 * pulse
+            this.focusGlow.arrow.position.y = this.focusGlow.arrowY + 0.2 * pulse
+            shown = true
+        }
+        return shown
+    }
+
     private loop = () => {
         this.frame = requestAnimationFrame(this.loop)
         const now = performance.now()
+        const delta = this.lastFrameAt ? Math.min(0.1, (now - this.lastFrameAt) / 1000) : 0
+        this.lastFrameAt = now
+        //捲出視窗外時整個暫停（回來時動畫直接跳到該在的位置）
+        if (!this.inView) return
         if (this.tweens.length) {
             this.tweens = this.tweens.filter((tween) => {
                 const t = Math.min(1, (now - tween.start) / tween.duration)
@@ -1286,32 +1370,38 @@ export class KitScene {
             })
             this.dirty = true
         }
-        const pulse = 0.5 + 0.5 * Math.sin(now / 260)
-        if (this.ghost) {
-            this.ghost.material.opacity = this.ghostHot ? 0.8 : this.reducedMotion ? 0.45 : 0.3 + 0.25 * pulse
-            if (!this.reducedMotion) this.ghost.arrow.position.y = this.ghost.arrowY + 0.2 * pulse
-            if (!this.reducedMotion || this.ghostHot) this.dirty = true
+        // 呼吸動畫最多每秒重畫 30 次；停手太久停在最亮，有操作再恢復；減少動態效果時不動（安裝位置維持固定亮度）
+        if (!this.reducedMotion) {
+            if (now - this.lastActivityAt < AMBIENT_IDLE_MS) {
+                this.pulseResting = false
+                if (now - this.lastPulseAt >= AMBIENT_FRAME_MS) {
+                    this.lastPulseAt = now
+                    if (this.applyPulse(0.5 + 0.5 * Math.sin(now / 260))) this.dirty = true
+                }
+            } else if (!this.pulseResting) {
+                this.pulseResting = true
+                if (this.applyPulse(1)) this.dirty = true
+            }
+        } else if (this.ghost) {
+            this.ghost.material.opacity = this.ghostOpacity(0)
         }
-        if (this.focusGates.size && this.view === 'runner' && !this.reducedMotion) {
-            this.focusMaterial.emissiveIntensity = 0.2 + 0.9 * pulse
-            this.dirty = true
+        //自動旋轉照時間轉（不受螢幕更新率影響），只有自動旋轉在動時限制每秒 30 次；使用者轉動鏡頭時照常每格重畫
+        this.controls.update(delta)
+        if (this.cameraChanged) {
+            this.cameraChanged = false
+            const autoRotateOnly = this.controls.autoRotate && !this.userControlling && now - this.userControlEndAt > USER_CONTROL_SETTLE_MS
+            if (!autoRotateOnly || now - this.lastRenderAt >= AMBIENT_FRAME_MS) this.dirty = true
         }
-        if (this.focusGlow && this.view === 'runner' && !this.reducedMotion) {
-            this.glowMaterial.opacity = 0.75 + 0.25 * pulse
-            this.glowSoftMaterial.opacity = 0.25 + 0.4 * pulse
-            this.focusGlow.body.emissiveIntensity = 0.25 + 0.5 * pulse
-            this.focusGlow.arrow.position.y = this.focusGlow.arrowY + 0.2 * pulse
-            this.dirty = true
-        }
-        if (this.controls.update() || this.controls.autoRotate) this.dirty = true
         if (!this.dirty || document.hidden) return
         this.dirty = false
+        this.lastRenderAt = now
         this.renderer.render(this.scene, this.camera)
         this.handlers.onRender?.()
     }
 
     // 把 scene 從 camera 拍成指定大小的圖：畫在畫布左下角後立刻複製出來，再畫回原本的畫面（同一個工作內完成，畫面不會閃）
-    private renderToCanvas(scene: THREE.Scene, camera: THREE.PerspectiveCamera, width: number, height: number) {
+    // restore 傳 false 時不畫回原本的畫面，由呼叫端連拍好幾張後自己補畫一次（restoreMainView）
+    private renderToCanvas(scene: THREE.Scene, camera: THREE.PerspectiveCamera, width: number, height: number, restore = true) {
         const source = this.renderer.domElement
         const ratio = this.renderer.getPixelRatio()
         const scale = Math.min(1, source.width / width, source.height / height)
@@ -1329,8 +1419,13 @@ export class KitScene {
         output.getContext('2d')?.drawImage(source, 0, source.height - h, w, h, 0, 0, width, height)
         this.renderer.setScissorTest(false)
         this.renderer.setViewport(0, 0, source.width / ratio, source.height / ratio)
-        this.renderer.render(this.scene, this.camera)
+        if (restore) this.restoreMainView()
         return output
+    }
+
+    private restoreMainView() {
+        this.renderer.render(this.scene, this.camera)
+        this.lastRenderAt = performance.now()
     }
 
     private aimCamera(camera: THREE.PerspectiveCamera, box: THREE.Box3, direction: KitVec3, aspect: number, margin = 1.08) {
@@ -1345,29 +1440,40 @@ export class KitScene {
         camera.lookAt(center)
     }
 
-    private snapshot(objects: THREE.Object3D[], direction: KitVec3, width: number, height: number, fitBox?: THREE.Box3) {
+    // restore 傳 false 時拍完不畫回主畫面（連拍好幾張時最後補畫一次）
+    private snapshot(objects: THREE.Object3D[], direction: KitVec3, width: number, height: number, fitBox?: THREE.Box3, restore = true) {
         this.snapScene.add(...objects)
         const box = fitBox ?? new THREE.Box3()
         if (!fitBox) for (const object of objects) box.expandByObject(object)
         this.aimCamera(this.snapCamera, box, direction, width / height)
-        const url = this.renderToCanvas(this.snapScene, this.snapCamera, width, height).toDataURL('image/png')
+        const url = this.renderToCanvas(this.snapScene, this.snapCamera, width, height, restore).toDataURL('image/png')
         this.snapScene.remove(...objects)
         return url
     }
 
-    // 零件列的縮圖：塑膠原色、組裝時的方向
-    renderPartThumbnail(partId: string, size = 160): string | null {
-        const key = `thumb:${partId}:${size}`
-        const cached = this.imageCache.get(key)
-        if (cached) return cached
-        const part = this.kit.parts.find(item => item.id === partId)
-        if (!part) return null
-        const plastic = this.plasticMaterial(this.runnerOf(part))
-        const { group } = this.buildPartGroup(part, () => plastic)
-        group.rotation.copy(toRadians(part.attach.rotation))
-        const url = this.snapshot([group], [0.55, 0.45, 1], size, size)
-        this.imageCache.set(key, url)
-        return url
+    // 零件列的縮圖：塑膠原色、組裝時的方向；一次畫好幾張時，主畫面只在最後補畫一次
+    renderPartThumbnails(partIds: string[], size = 160): Record<string, string> {
+        const result: Record<string, string> = {}
+        let drew = false
+        for (const partId of partIds) {
+            const key = `thumb:${partId}:${size}`
+            const cached = this.imageCache.get(key)
+            if (cached) {
+                result[partId] = cached
+                continue
+            }
+            const part = this.kit.parts.find(item => item.id === partId)
+            if (!part) continue
+            const plastic = this.plasticMaterial(this.runnerOf(part))
+            const { group } = this.buildPartGroup(part, () => plastic)
+            group.rotation.copy(toRadians(part.attach.rotation))
+            const url = this.snapshot([group], [0.55, 0.45, 1], size, size, undefined, false)
+            this.imageCache.set(key, url)
+            result[partId] = url
+            drew = true
+        }
+        if (drew) this.restoreMainView()
+        return result
     }
 
     // 說明書插圖：parts 是這一步要用的零件並排，after 是裝完這一步的模型（這一步的零件標亮），都用塑膠原色與初始姿勢
@@ -1392,7 +1498,7 @@ export class KitScene {
         }
         const offset = (cursor - 0.4) / 2
         for (const group of laidOut) group.position.x -= offset
-        const parts = this.snapshot(laidOut, [0.3, 0.4, 1], width, height)
+        const parts = this.snapshot(laidOut, [0.3, 0.4, 1], width, height, undefined, false)
 
         const builtIds = new Set(this.kit.steps.slice(0, stepIndex + 1).flatMap(item => item.partIds))
         const built: THREE.Group[] = []
@@ -1460,6 +1566,12 @@ export class KitScene {
     dispose() {
         cancelAnimationFrame(this.frame)
         this.resizeObserver.disconnect()
+        this.intersectionObserver?.disconnect()
+        window.removeEventListener('pointerdown', this.markActivity)
+        window.removeEventListener('pointermove', this.markActivity)
+        window.removeEventListener('wheel', this.markActivity)
+        window.removeEventListener('keydown', this.markActivity)
+        if (this.poseDrag) cancelAnimationFrame(this.poseDrag.frame)
         const canvas = this.renderer.domElement
         this.container.removeEventListener('pointerdown', this.handlePointerDown, true)
         canvas.removeEventListener('pointerup', this.handlePointerUp)
@@ -1488,6 +1600,16 @@ export class KitScene {
         this.renderer.dispose()
         canvas.remove()
     }
+}
+
+// 瀏覽器閒置時執行（不支援 requestIdleCallback 的瀏覽器改用 setTimeout）；最多等 300ms，畫面一直忙也會輪到；回傳取消函式
+function whenIdle(callback: () => void) {
+    if (typeof requestIdleCallback === 'function') {
+        const handle = requestIdleCallback(callback, { timeout: 300 })
+        return () => cancelIdleCallback(handle)
+    }
+    const handle = setTimeout(callback, 16)
+    return () => clearTimeout(handle)
 }
 
 // 在元件掛載後建立 3D 畫面、卸載時釋放；瀏覽器不支援 WebGL 時 error 會有值；ready 在畫面建好後變成 true
@@ -1529,7 +1651,22 @@ export function useKitScene(container: Ref<HTMLElement | null>, kit: () => Digit
             pendingInsets = [top, bottom]
             scene?.setInsets(top, bottom)
         },
-        renderPartThumbnail: (partId: string) => scene?.renderPartThumbnail(partId) ?? null,
+        // 零件縮圖：瀏覽器閒置時分批畫（依傳入順序，先傳零件列看得到的），每批畫好交給 onBatch；回傳取消函式
+        drawPartThumbnails(partIds: string[], onBatch: (thumbs: Record<string, string>) => void) {
+            const queue = [...partIds]
+            let cancelIdle = () => {}
+            let cancelled = false
+            const step = () => {
+                if (cancelled || !scene) return
+                onBatch(scene.renderPartThumbnails(queue.splice(0, THUMBNAIL_BATCH)))
+                if (queue.length) cancelIdle = whenIdle(step)
+            }
+            cancelIdle = whenIdle(step)
+            return () => {
+                cancelled = true
+                cancelIdle()
+            }
+        },
         renderStepImages: (stepIndex: number) => scene?.renderStepImages(stepIndex) ?? null,
         isNearGhost: (clientX: number, clientY: number) => scene?.isNearGhost(clientX, clientY) ?? false,
         setGhostHot: (hot: boolean) => scene?.setGhostHot(hot),

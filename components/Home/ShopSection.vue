@@ -35,8 +35,9 @@ const MARQUEE_MIN_ITEMS = 8
 // 每張卡跑過所需秒數，決定跑馬燈速度
 const SECONDS_PER_ITEM = 4
 
+// 不 await：瀏覽器端換頁不用等列表，資料回來才顯示跑馬燈（SSR 仍會等資料、輸出完整內容）
 const { useListings } = useShopAPI()
-const { data } = await useListings()
+const { data } = useListings()
 const latestListings = computed(() => sortListings(data.value ?? [], ListingSort.最新上架))
 // 休假中：跑馬燈上方說明，買家一進首頁就知道暫停接單（判斷與商店列表的橫幅相同）
 const { getListingsVacation } = useShopVacation()

@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import type { H3Event } from 'h3'
 import type { Prisma } from '@prisma/client'
-import { serverSupabaseUser } from '#supabase/server'
+import { getRequestUser } from '@/server/utils/authUser'
 import { prisma } from '@/server/utils/prisma'
 import { applyListingSale } from '@/server/utils/listingSale'
 import { lockListings } from '@/server/utils/shopListing'
@@ -22,13 +22,13 @@ import { ModelStatus, Currency } from '~/types/model'
 import { SellingChannel } from '~/types/purchaseInfo'
 import { ShippingMethod } from '~/data/shop'
 import { ListingStatus } from '~/types/shop'
-import { OrderAction, OrderStatus, PaymentMethod, type AdminOrder, type Order, type OrderActor, type OrderItemImageType } from '~/types/order'
+import { OrderAction, OrderStatus, PaymentMethod, type AdminOrder, type Order, type OrderActor, type OrderItemImageType, type UserHoldStatus } from '~/types/order'
 import { OrderMailEvent } from '~/utils/orderMail'
 import { purchaseInfoDetailsInclude } from '@/server/utils/purchaseInfoDetails'
 import { canMergePurchaseInfos } from '~/utils/purchaseInfoMerge'
 import {
     HOLDING_ORDER_STATUSES, MAX_PENDING_ORDERS, MEETUP_PLACE_MAX_LENGTH, ORDER_ACTION_RULES, ORDER_TEXT_MAX_LENGTH, calculateOrderAmounts, cleanOrderText, formatOrderNo, getAllowedShippingMethods, getShippingMethodError,
-    getMyshipLinkDeadline, getMyshipPendingLimitMessage, getPendingLimitMessage, getHeldQuantityLimitMessage, MAX_PENDING_MYSHIP_ORDERS, getPaymentDeadline, getPaymentMethod, isMyshipShipping, parseMyshipUrl, isDigitalOrder, isOrderAction, isOrderOpen, isValidOrderNo, needsTransfer, parseExtraShippingFee, parseTrackingNo, parseTransferReport, releasesReservation, resolveOrderAction,
+    getMyshipLinkDeadline, getMyshipPendingLimitMessage, getPendingLimitMessage, getHeldQuantityLimitMessage, MAX_PENDING_MYSHIP_ORDERS, getPaymentDeadline, getPaymentMethod, isMyshipShipping, parseMyshipUrl, isDigitalOrder, isOrderAction, isOrderOpen, isValidOrderNo, needsTransfer, parseExtraShippingFee, parseTrackingNo, parseTransferReport, releasesReservation, resolveOrderAction, toUserHoldStatus,
     type CheckoutInput,
 } from '~/utils/order'
 import { canListPurchaseInfo, getListingAvailable, getListingImages, getListingTitle, isListingPurchasable } from '~/utils/shopListing'
@@ -76,7 +76,7 @@ export function setNoStore(event: H3Event) {
 }
 
 export async function requireUser(event: H3Event) {
-    const user = await serverSupabaseUser(event).catch(() => null)
+    const user = await getRequestUser(event)
     if (!user) throw createError({ statusCode: 401, message: '請先登入' })
     return user
 }
@@ -97,19 +97,28 @@ export async function getOrderDetailResponse(orderNo: string, userId: string) {
         findActivePaymentInfo(),
     ])
     if (!order) throw createError({ statusCode: 404, message: '找不到這筆訂單' })
-    const showPayment = isOrderOpen(order.status) && needsTransfer(order)
-    return { order: order as unknown as Order, paymentInfo: showPayment ? normalizePaymentInfo(paymentInfo) : null }
+    const result = order as unknown as Order
+    const showPayment = isOrderOpen(result.status) && needsTransfer(result)
+    return { order: result, paymentInfo: showPayment ? normalizePaymentInfo(paymentInfo) : null }
 }
 
-// 買家尚未確認付款（HOLDING_ORDER_STATUSES）的訂單筆數與商品合計件數、待付款的賣貨便筆數：下單檢查與結帳頁共用
-export async function getUserHoldStatus(userId: string, client: Prisma.TransactionClient = prisma) {
+// 買家尚未確認付款（HOLDING_ORDER_STATUSES）的訂單筆數、待付款的賣貨便筆數與商品合計件數的查詢（回傳 Prisma 查詢本身，可放進 prisma.$transaction([...]) 跟其他讀取一起批次送出），結果用 toUserHoldStatus 整理
+export function userHoldStatusQueries(userId: string, client: Prisma.TransactionClient | typeof prisma = prisma) {
     const holdingWhere = { userId, status: { in: HOLDING_ORDER_STATUSES } }
-    const [pendingOrders, pendingMyshipOrders, held] = await Promise.all([
+    return [
         client.order.count({ where: holdingWhere }),
         client.order.count({ where: { userId, status: OrderStatus.待付款, paymentMethod: PaymentMethod.賣貨便 } }),
         client.orderItem.aggregate({ where: { order: holdingWhere }, _sum: { quantity: true } }),
-    ])
-    return { pendingOrders, pendingMyshipOrders, heldQuantity: held._sum.quantity ?? 0 }
+    ] as const
+}
+
+// 買家的待付款狀況：下單檢查在交易裡讀，傳入 tx（同一條連線依序查）；沒傳時用 $transaction 一次批次送出
+export async function getUserHoldStatus(userId: string, tx?: Prisma.TransactionClient): Promise<UserHoldStatus> {
+    const [pending, myship, held] = tx ? userHoldStatusQueries(userId, tx) : userHoldStatusQueries(userId)
+    const [pendingOrders, pendingMyshipOrders, heldResult] = tx
+        ? await Promise.all([pending, myship, held])
+        : await prisma.$transaction([pending, myship, held])
+    return toUserHoldStatus(pendingOrders, pendingMyshipOrders, heldResult._sum.quantity)
 }
 
 // 釋放訂單保留的商品數量（取消、逾期）

@@ -36,12 +36,12 @@
 </template>
 
 <script setup lang="ts">
-import type { PublicListing } from "~/types/shop"
+import type { PublicListingSummary } from "~/types/shop"
 
 // 商店頁的加購專區：所有進行中的加購活動，各自的活動商品與加購品；稀缺提示只用真實資料（剩餘件數、活動倒數）
 // 活動只在瀏覽器端載入，SSR 與載入失敗時不顯示
 const props = defineProps<{
-    listings: PublicListing[]
+    listings: PublicListingSummary[]
 }>()
 const { groups } = useAddOnShowcase(toRef(props, 'listings'))
 </script>

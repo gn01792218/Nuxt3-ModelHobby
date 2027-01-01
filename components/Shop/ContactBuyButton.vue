@@ -11,11 +11,11 @@
 </template>
 
 <script setup lang="ts">
-import type { PublicListing } from "~/types/shop"
+import type { PublicListingSummary } from "~/types/shop"
 
 // 商品頁的次要按鈕（主按鈕為加入購物車）：開啟聯絡賣家彈窗並帶入商品資料的聯絡訊息，下單前想先詢問時使用
 defineProps<{
-    listing: PublicListing
+    listing: PublicListingSummary
 }>()
 const isOpen = ref(false)
 </script>

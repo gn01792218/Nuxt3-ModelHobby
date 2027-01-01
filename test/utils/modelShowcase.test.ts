@@ -20,7 +20,7 @@ describe('getModelInfoTags', () => {
 })
 
 function buildModel(overrides: Partial<Model> = {}): Model {
-  return { favorites: [], finish_infos: [], ...overrides } as Model
+  return { favoriteCount: 0, finish_infos: [], ...overrides } as Model
 }
 
 describe('modelShowcase', () => {

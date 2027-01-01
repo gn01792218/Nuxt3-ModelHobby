@@ -2,10 +2,7 @@ import useS3API from "./api/useS3API";
 import { type DeleteS3ImageRequest } from "@/types/S3";
 import { type ModelFinishInfo } from "@/types/finishInfo"
 import { StorageBucket } from "@/types/storage"
-const R2_PUBLIC_BASE_URLS: Record<StorageBucket, string> = {
-  [StorageBucket.images]: "https://pub-ea4ffee135904113a125e470f4010841.r2.dev",
-  [StorageBucket.model_finish_info_images]: "https://pub-73b4c2d30374470b97f76a027badce36.r2.dev",
-}
+import { toR2ImagePublicUrl, toR2ObjectPublicUrl } from "~/utils/imagePublicUrl"
 interface UploadImageToS3Option {
   bucketName: string;
   fileNameTitle: string;
@@ -59,19 +56,15 @@ export default () => {
       await removeImageFromS3Storage({ bucketName: StorageBucket.model_finish_info_images, url: fileName });
     }
   }
-  //R2 物件的公開網址：key 為 bucket 內完整路徑（例如垃圾區的 trash/xxx.webp）
+  //公開網址的規則在 utils/imagePublicUrl.ts
   function getR2ObjectPublicUrl(bucket: StorageBucket, key: string) {
-    return `${R2_PUBLIC_BASE_URLS[bucket]}/${key.split("/").map(encodeURIComponent).join("/")}`
+    return toR2ObjectPublicUrl(bucket, key)
   }
   function getModelImagePublicUrl(imgDbPaath: string) {
-    const parts = imgDbPaath.split("/");
-    const fileName = parts[parts.length - 1];
-    return `${R2_PUBLIC_BASE_URLS[StorageBucket.images]}/${fileName}`
+    return toR2ImagePublicUrl(StorageBucket.images, imgDbPaath)
   }
   function getFinishImagePublicUrl(imgDbPaath: string) {
-    const parts = imgDbPaath.split("/");
-    const fileName = parts[parts.length - 1];
-    return `${R2_PUBLIC_BASE_URLS[StorageBucket.model_finish_info_images]}/${fileName}`
+    return toR2ImagePublicUrl(StorageBucket.model_finish_info_images, imgDbPaath)
   }
 
 

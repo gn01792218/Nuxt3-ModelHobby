@@ -54,7 +54,7 @@
 - 同一盒可以重複送：彈窗列出每位勾選會員已經有幾盒，有人已經有就先跳確認再送。
 - 限量：後台每盒可設限量總數（[components/DigitalKit/StockModal.vue](../components/DigitalKit/StockModal.vue)，存在 `DigitalKitSetting.stockLimit`，null 不限），手動送、所有活動與販售合計；已用份數是已送出的禮物加上尚未確認付款的數位套件訂單保留的份數（server 用 [server/utils/digitalKit.ts](../server/utils/digitalKit.ts) 的 `kitStockQueries`／`toKitStock`／`lockKitStock`，站長畫面用 `getAdminKitUsed`／`getAdminKitRemaining`），剩下的盒數不夠送給勾選的所有人時整批不送（前端先擋、server 再擋），收回的禮物與取消、逾期的訂單會還回名額；可以設得比已用的少，代表不再送出或販售。
 - 後台「數位套件」頁列出每盒的封繪、難度、販售狀態、限量／已送出／待付款保留／剩餘、拆封（收禮者按下拆禮盒）、完成與公開狀態，可試玩、設定限量、收回（連同進度與展示頁刪除）；已從 `server/kits` 移除的套件，禮物另外列成「已下架的套件」，只能收回。禮物狀態標籤用 [components/DigitalKit/GiftStatusBadge.vue](../components/DigitalKit/GiftStatusBadge.vue)（`getKitGiftStatus`）。
-- 收禮者在頭像選單「我的禮物」看到禮物（封繪、難度、狀態），未拆封的用金色發光外框；有未拆封禮物時頭像右上角顯示紅點、選單項目顯示數量（[composables/useGiftNotice.ts](../composables/useGiftNotice.ts)，我的禮物頁讀到清單、打開禮物後直接更新）；第一次進來先看拆禮盒畫面（[components/DigitalKit/GiftBox.vue](../components/DigitalKit/GiftBox.vue)，撕開包裝露出封繪），做過的直接進工作台。
+- 收禮者在頭像選單「我的禮物」看到禮物（封繪、難度、狀態），未拆封的用金色發光外框；有未拆封禮物時頭像右上角顯示紅點、選單項目顯示數量（[composables/useGiftNotice.ts](../composables/useGiftNotice.ts)，開頁與換頁時由頭像選單的會員摘要 `GET /api/me/summary` 一起讀，我的禮物頁讀到清單、打開禮物後直接更新）；第一次進來先看拆禮盒畫面（[components/DigitalKit/GiftBox.vue](../components/DigitalKit/GiftBox.vue)，撕開包裝露出封繪），做過的直接進工作台。
 - 同一盒有好幾份時，依收到順序自動編號（`numberKitGiftCopies`），收禮者可以幫每份取作品名稱（純文字，最多 `KIT_GIFT_TITLE_MAX_LENGTH` 字）；清單與禮物頁顯示 `getKitGiftCopyLabel`（有名稱用名稱，否則「第 N 盒」，只有一份不標）；我的禮物清單依套件分組（`groupKitGifts`），同一盒有好幾份時放在同一個框裡並標「共 N 盒」。
 
 ## 買就送活動（[utils/kitCampaign.ts](../utils/kitCampaign.ts)）
@@ -86,12 +86,16 @@
 ## API 與權限
 - 站長（第一行 `requireOwner`）：`GET /api/admin/digital-kits`（清單＋送禮紀錄＋限量）、`GET /api/admin/digital-kits/[slug]`（試玩）、`POST /api/admin/digital-kits/[slug]/gifts`（送禮）、`PUT /api/admin/digital-kits/[slug]/settings`（限量）、`PUT /api/admin/digital-kits/[slug]/sale`（販售設定）、`DELETE /api/admin/digital-kits/gifts/[id]`（收回）；這些寫入會影響剩下的盒數與商店的數位套件，成功後清掉公開快取 `kit-promotions`、`festival-gifts`、`shop-kits`（[utils/publicCachePolicy.ts](../utils/publicCachePolicy.ts)）。
 - 收禮者（userId 取自 token，不是自己的禮物一律 404）：`GET /api/me/gifts`、`GET /api/me/gifts/[id]`（只讀）、`POST /api/me/gifts/[id]/open`（拆禮盒時記拆封時間）、`PUT /api/me/gifts/[id]/progress`、`PUT /api/me/gifts/[id]/share`、`PUT /api/me/gifts/[id]/title`（作品名稱）；寫入有頻率限制（拆封與存進度共用 `KIT_PROGRESS_RATE_LIMIT`、展示頁 `KIT_SHARE_RATE_LIMIT`、作品名稱 `KIT_TITLE_RATE_LIMIT`），先檢查頻率再查禮物，查不到的 id 也會計次。
-- 收禮者另有 `GET /api/me/gifts/unopened`（未拆封數，頭像紅點用）。
+- 收禮者另有 `GET /api/me/gifts/unopened`（未拆封數，打開禮物後單獨重讀紅點用；開頁時的數字由 `GET /api/me/summary` 一起回，兩者共用 `unopenedGiftCountQuery`）。
 - 買就送活動（站長，第一行 `requireOwner`）：`GET`／`POST /api/shop/kit-campaigns`、`PUT`／`DELETE /api/shop/kit-campaigns/[id]`；放在 `/api/shop` 底下，寫入成功後公開快取自動清除。
 - 販售：公開 `GET /api/shop/kits`、`GET /api/shop/kits/[slug]`（走公開快取 `shop-kits`，只回套件摘要、售價、說明與是否售完，不回剩下幾盒與零件內容）；登入者 `POST /api/shop/kit-orders`（userId 與 Email 取自 token，Email 要已驗證，跟實體訂單共用下單頻率限制），放在 `/api/shop` 底下，下單與訂單動作成功後公開快取自動清除。
 - 公開：`GET /api/kit-showcase/[token]`；`GET /api/shop/kit-promotions`（進行中的活動，走公開快取 `kit-promotions`，只回活動名稱、套件、盒數規則、有沒有設限量、期間與上架中的活動商品，不含站長名稱、祝福、送出份數與剩下幾盒）。
 - 資料表 `DigitalKitGift`、`DigitalKitCampaign`、`DigitalKitSetting` 開啟 RLS 不建 policy（SQL：[prisma/sql/digital-kit-gifts.sql](../prisma/sql/digital-kit-gifts.sql)、[prisma/sql/digital-kit-campaigns.sql](../prisma/sql/digital-kit-campaigns.sql)、[prisma/sql/digital-kit-settings.sql](../prisma/sql/digital-kit-settings.sql)、販售欄位 [prisma/sql/digital-kit-sales.sql](../prisma/sql/digital-kit-sales.sql)，依序執行，可重複執行）。
 
 ## 畫面
-- 3D 畫面：[composables/useKitScene.ts](../composables/useKitScene.ts)（Three.js，只在瀏覽器端建立，只負責呈現、回報點擊與拖放判斷，也負責畫零件縮圖、說明書圖與封繪用的模型圖）；工作台 [components/DigitalKit/Workshop.vue](../components/DigitalKit/Workshop.vue) 用 `Lazy` 前綴載入，Three.js 不進其他頁面的程式包；唯讀展示用 [components/DigitalKit/Viewer.vue](../components/DigitalKit/Viewer.vue)。
+- 3D 畫面：[composables/useKitScene.ts](../composables/useKitScene.ts)（Three.js，只在瀏覽器端建立，只負責呈現、回報點擊與拖放判斷，也負責畫零件縮圖、說明書圖與封繪用的模型圖）；工作台 [components/DigitalKit/Workshop.vue](../components/DigitalKit/Workshop.vue) 用 `Lazy` 前綴載入，Three.js 不進其他頁面的程式包；唯讀展示用 [components/DigitalKit/Viewer.vue](../components/DigitalKit/Viewer.vue)。禮物工作台頁與公開展示頁在 `onMounted` 打 API 的同時先 `import()` 這兩個元件，3D 程式跟資料平行下載。
+- 3D 畫面只在有變化時重畫：呼吸發光、湯口閃爍、浮動箭頭與自動旋轉最多每秒 30 次，使用者停手 8 秒後呼吸停在最亮、有指標或鍵盤操作再恢復；使用者轉動鏡頭時照常每格重畫；畫面捲出視窗外（`IntersectionObserver`）就暫停。
+- 看不見的點擊判定網格（湯口、湯口痕的加粗範圍）用 `visible: false` 的材質，不進繪製，Raycaster 照樣點得到；點擊只看物件本身與上層的 `visible`（`isShown`），不要改用材質判斷。
+- 擺姿勢在 3D 畫面拖動時，關節只在場景裡即時套用，面板顯示的角度由 `onPoseDrag` 每一格畫面最多更新一次，放開才由 `onPoseChange` 寫進進度（觸發存檔）。
+- 零件縮圖由 `drawPartThumbnails` 在瀏覽器閒置時分批畫（零件列看得到的先畫），一批畫完才把主畫面補畫一次。
 - 動畫（零件掉落、剪湯口彈開、飛入安裝、安裝位置閃爍、公開展示頁自動旋轉、拍照閃光、拆禮盒）在 `prefers-reduced-motion: reduce` 時停用。

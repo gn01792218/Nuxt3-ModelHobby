@@ -17,8 +17,9 @@
         <SwiperSlide class="relative" v-for="videoId, index in videoIds" :key="`yt-${videoId}`">
             <YouTubeFacade :video-id="videoId" :title="`${videoTitle} ${index + 1}`" :active="currentIndex === index" />
         </SwiperSlide>
-        <SwiperSlide class="relative" v-for="slide in sliderItems" :key="slide" @click="processOpenImgPanel()">
-            <NuxtImg :modifiers="{rotate: null}" class="w-full h-full object-contain" format="webp" sizes="250px md:400px" :src="getModelFinishImagePublicUrl(slide)" :alt="slide"/>
+        <SwiperSlide class="relative" v-for="slide, index in sliderItems" :key="slide" @click="processOpenImgPanel()">
+            <!-- 第一張是首屏主圖不懶載入，其餘滑到才需要，懶載入 -->
+            <NuxtImg :modifiers="{rotate: null}" :loading="index === 0 ? 'eager' : 'lazy'" class="w-full h-full object-contain" format="webp" sizes="250px md:400px" :src="getModelFinishImagePublicUrl(slide)" :alt="slide"/>
         </SwiperSlide>
     </Swiper>
     <Swiper class="border-2 w-full h-[87px] max-w-[1280px] sm:h-[150px] md:h-[200px] swiper-thumbs " :class="thumbsClass"
@@ -35,8 +36,8 @@
             <img class="w-full h-full object-cover opacity-50 hover:opacity-100" :src="getYouTubeThumbnailUrl(videoId)" :alt="`${videoTitle} ${index + 1}`" loading="lazy" decoding="async" referrerpolicy="no-referrer" />
             <UIcon name="i-heroicons-play-circle-solid" class="pointer-events-none absolute left-1/2 top-1/2 h-8 w-8 -translate-x-1/2 -translate-y-1/2 text-white drop-shadow sm:h-10 sm:w-10" />
         </SwiperSlide>
-        <SwiperSlide class="relative cursor-pointer" v-for="slide in sliderItems" :key="slide">
-            <NuxtImg class="w-full h-full opacity-50 hover:opacity-100" format="webp" sizes="87px sm:150px md:200px" :src="getModelFinishImagePublicUrl(slide)" :alt="slide"/>
+        <SwiperSlide class="relative cursor-pointer" v-for="slide, index in sliderItems" :key="slide">
+            <NuxtImg :loading="index === 0 ? 'eager' : 'lazy'" class="w-full h-full opacity-50 hover:opacity-100" format="webp" sizes="87px sm:150px md:200px" :src="getModelFinishImagePublicUrl(slide)" :alt="slide"/>
         </SwiperSlide>
     </Swiper>
     <UModal class="w-full flex items-center" v-model="openImgPanel"

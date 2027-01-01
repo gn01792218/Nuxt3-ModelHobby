@@ -17,7 +17,7 @@
                     :thumbs-per-view-md="6"
                 />
                 <div v-else class="relative aspect-[4/3] w-full overflow-hidden rounded-md bg-olive-950">
-                    <ModelCoverImage :model="listing.model" :finish-fallback="false" :alt="title" sizes="100vw md:512px" />
+                    <ModelCoverImage :model="listing.model" :finish-fallback="false" :alt="title" sizes="100vw md:512px" loading="eager" />
                 </div>
             </section>
             <section class="min-w-0 space-y-4 md:col-start-2 md:row-start-1">
@@ -168,9 +168,12 @@ const vacation = computed(() => getListingVacation(listing.value))
 // 收藏商品＝收藏對應的模型：商品 API 的 model 不帶收藏，改用 store 全部模型中同 id 的模型（toggleFavorite 也是更新 store）
 const { allModelList } = storeToRefs(useMyModelStore())
 const favoriteModel = computed(() => allModelList.value.find(model => model.id === listing.value?.modelId))
+//商品頁不在 SSR 載入全站清單，收藏按鈕在瀏覽器端才補抓
+const { ensureModelList } = useFetchMyModels()
+onMounted(ensureModelList)
 // 更多商品：同類別/品牌/比例/題材的其他上架商品，各隨機取 8 筆讓每個商品都有曝光機會；都沒有時改列其他商品
 // 隨機種子用 useState 產生：SSR 時在伺服器產生並隨頁面傳到瀏覽器，兩邊洗牌結果一致，每次開頁都不同
-const relatedSeed = useState(`shop-related-seed-${listingId}`, () => Math.floor(Math.random() * 2 ** 32))
+const relatedSeed = useState(`shop-related-seed-${listingId}`, createRandomSeed)
 const RELATED_FIELDS: { field: ListingCategoryField, label: string }[] = [
     { field: 'type', label: '同類別' },
     { field: 'brand', label: '同品牌' },

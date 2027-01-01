@@ -8,10 +8,11 @@ Nuxt 3 模型收藏/購入管理系統。資料庫用 Prisma，認證/儲存用 
 ## 最高指導原則：資安優先
 資安優先於本文件所有其他準則，也優先於功能需求、開發速度與使用者體驗；任何規則或需求與資安衝突時，以資安為準並向使用者說明取捨。詳細規則與待處理風險見 [docs/security.md](docs/security.md)。
 - grill 需求時就把資安列入必問項目：需求涉及新 API、新資料欄位、檔案上傳、使用者輸入、第三方服務或權限變動時，先釐清誰能讀、誰能寫、資料會出現在哪裡、可能被怎麼濫用，有疑慮先問再動工。
+- server 端要取登入者時用 [server/utils/authUser.ts](server/utils/authUser.ts) 的 `getRequestUser`（同一請求只驗證一次），不要直接呼叫 `serverSupabaseUser`；需要站長 id 時用 `requireOwner` 的回傳值。
 - 新增/修改 server API 時：寫入一律第一行呼叫 `requireOwner`；開放一般會員寫入的 API，userId 只取自 token 且要加頻率限制；路由參數與 query 用 `parsePositiveInt` 驗證；回給使用者的錯誤不帶出內部資訊。
 - 公開 API、SSR 輸出與前端程式碼裡，不准出現進價/賣出價/購買商家等內部欄位、站長或其他使用者的個資、金鑰與只給站長的設定；新增欄位預設不公開，確認前台真的需要才開放，公開回傳一律用明確的 select 或轉換函式過濾。
 - 機密（金鑰、連線字串、站長 email）只放 `.env` 與 server 端 `runtimeConfig`，不准寫死在程式、不准放進 `runtimeConfig.public`、不准 commit。
-- 使用者輸入的 HTML 一律前後端都經 `sanitizeDescriptionHtml` 清洗，不新增其他 `v-html`。
+- 使用者輸入的 HTML 一律前後端都經 `sanitizeDescriptionHtml` 清洗，不新增其他 `v-html`；富文本轉純文字、判斷空白用 [utils/richText.ts](utils/richText.ts)，不要為了這兩件事 import 清洗檔。
 - 刪檔（R2）等不可逆操作只在 API 成功後執行，且只刪確定屬於該筆資料、由該流程上傳的檔案。
 - 開發中發現既有的資安問題，即使不在本次範圍也要主動回報，並記入 [docs/security.md](docs/security.md) 的待處理風險，不要默默略過。
 - 收工前檢查本次改動的資安影響（權限、資料外流、輸入驗證、濫用與頻率），在總結中說明結果；新增或調整資安規則時同步更新 [docs/security.md](docs/security.md)。
@@ -62,10 +63,12 @@ Nuxt 3 模型收藏/購入管理系統。資料庫用 Prisma，認證/儲存用 
 - `useFetchApi`：需要 SSR 的請求（例如首頁模型列表）才用這個。
 
 新增 API 呼叫前先判斷是否需要 SSR，不要自己用裸的 `fetch`/`$fetch`；兩者在瀏覽器端送出前都會先刷新快過期的登入 token（分頁閒置很久後切回來也不會被 `requireOwner` 擋掉），繞過它們就沒有這層保護。
-- 同一個 key 的 `useFetchApi` 會被多個元件呼叫時（例如同一頁多個區塊、列表裡每張卡片），一定要傳 `dedupe: 'defer'` 共用進行中的請求；Nuxt 預設會取消前一個再重發，元件一多就會湧出大量資料庫查詢，塞爆連線池（本機 `connection_limit=1`）導致逾時、開發伺服器卡死。每張卡片都會呼叫的，再加 `getCachedData` 沿用已取得的資料、`silentError: true` 避免一次失敗跳出一整串通知；範例：[composables/api/useShopAPI.ts](composables/api/useShopAPI.ts) 的 `useListingsSilently`、[composables/useSaleListings.ts](composables/useSaleListings.ts)。
+- 同一個 key 的 `useFetchApi` 會被多個元件呼叫時（例如同一頁多個區塊、列表裡每張卡片），一定要傳 `dedupe: 'defer'` 共用進行中的請求；Nuxt 預設會取消前一個再重發，元件一多就會湧出大量資料庫查詢，塞爆連線池（連線數有限，見 [docs/performance.md](docs/performance.md)）導致逾時、開發伺服器卡死。每張卡片都會呼叫的，再加 `getCachedData` 沿用已取得的資料、`silentError: true` 避免一次失敗跳出一整串通知；範例：[composables/api/useShopAPI.ts](composables/api/useShopAPI.ts) 的 `useListings`、[composables/useSaleListings.ts](composables/useSaleListings.ts)。
 - 頁面 setup 裡 `await useFetchApi` 會擋住瀏覽器端換頁（網址已變、畫面停在上一頁直到資料回來）；資料要等比較久的頁面改用 `lazy: true` 不 await，載入中顯示骨架畫面，SSR 仍會輸出完整內容；範例：[pages/shop/[listingId].vue](pages/shop/[listingId].vue)。全站換頁的頂端載入條是 [app.vue](app.vue) 的 `NuxtLoadingIndicator`，不要另外再做。
 - 資料庫走 Supabase 交易模式連線（`pgbouncer=true`），每次 Prisma 查詢都要多等好幾趟網路往返；同一支 API 有多個彼此不相依的讀取查詢時，用 `prisma.$transaction([...])` 批次送出，不要分好幾輪查；範例：[server/api/shop/listings/[id].get.ts](server/api/shop/listings/[id].get.ts)。
 - 對所有訪客相同的公開讀取 API 要快取時用 [server/utils/publicCache.ts](server/utils/publicCache.ts) 的 `getCachedPublicData`，只放已過濾的公開資料；寫入 API 成功後會自動清掉公開快取（路徑規則在 [utils/publicCachePolicy.ts](utils/publicCachePolicy.ts)），新增會影響公開資料的寫入 API 時確認路徑有被涵蓋。
+- 前台最常打、所有訪客內容相同的 GET 要加 CDN 快取時，用 [server/utils/cdnCache.ts](server/utils/cdnCache.ts) 的 `withPublicCdnCache`，並把路徑加進 [utils/cdnCachePolicy.ts](utils/cdnCachePolicy.ts) 的白名單（tag 用同名的公開快取 key）；handler 不准讀登入狀態，規則見 [docs/security.md](docs/security.md)。CDN 快取可能晚幾秒到幾分鐘才更新，要依最新數量判斷的畫面（購物車、結帳）改抓不走 CDN 的 API，例如 `/api/shop/live-listings`。
+- 新頁面或元件要用全站模型清單 `allModelList` 時：畫面要 SSR 就把路徑加進 [utils/modelListRoute.ts](utils/modelListRoute.ts) 的 `needsModelListOnServer`，否則在瀏覽器端呼叫 `ensureModelList`，見 [docs/performance.md](docs/performance.md)。
 - server API 要回給使用者看的中文錯誤訊息，`createError` 用 `message` 帶，不要放 `statusMessage`（h3 會濾掉非 ASCII 字元）。
 - server API 解析路由參數或 query 的 id 時用 [utils/parsePositiveInt.ts](utils/parsePositiveInt.ts) 的 `parsePositiveInt`，不合法就回 400/404，不要直接 `Number()` 丟給 Prisma（NaN 會變 500）；會員 id 等 UUID 先用 [utils/uuid.ts](utils/uuid.ts) 的 `isUuid` 檢查；更新/刪除單筆資料要處理「不存在」回 404，不要讓 Prisma 的 P2025 變成 500。
 
@@ -79,8 +82,8 @@ Nuxt 3 模型收藏/購入管理系統。資料庫用 Prisma，認證/儲存用 
 - Pinia store 用 composition API 寫法（`defineStore(name, () => {...})`），不是 options API。
 - 顏色一律用 [tailwind.config.ts](tailwind.config.ts) 已定義的色階（`main` 藍、`acent` 粉紅、`earth` 大地棕、`olive` 軍綠、`steel` 銀灰、`ochre` 赭黃警告色），不要在元件裡寫死 hex 或用 Tailwind 內建色；新增色系也要補滿 `50`~`950` 完整色階。
 - 卡片/列表要顯示模型代表圖時，依序 `finish_infos[0].gallery[0]`（完成照）→ `main_img`（主圖）→ `/imagePlaceHolder.jpg`（佔位圖），直接用共用元件 [components/ModelCoverImage.vue](components/ModelCoverImage.vue)（可用 `src` 指定優先顯示的圖，例如商品實拍照；`sizes` 必填，傳圖片實際顯示寬度），不要只讀 `main_img` 或自己重寫三段判斷。範例：[components/MyModel/GalleryCard.vue](components/MyModel/GalleryCard.vue)。顯示上架商品的圖時改用 `getListingImages` 並傳 `finish-fallback="false"`，不退回模型的其他完成作品，規則見 [docs/shop.md](docs/shop.md)。
-- 資料庫存的 R2 圖片網址是上傳端點（`R2_ENDPOINT`，瀏覽器讀不到），任何地方要顯示（`<img>`、`<NuxtImg>`、favicon、`og:image`）一律先經 [composables/useMyModelImg.ts](composables/useMyModelImg.ts) 轉成公開網址（網站設定的圖用 `useSiteSettings` 的 `siteImages`），不要直接把資料庫的網址放進 `src`；新增會上傳圖片的功能時，實際上傳一張確認畫面有顯示再收工。
-- 用 `<NuxtImg>` 顯示 R2/Supabase 上的圖片時，一律帶 `sizes`（依版面斷點寫實際顯示寬度，例如 `sizes="50vw sm:33vw lg:300px"`）或 `width`；沒帶的話圖片 CDN 只轉格式不縮圖，手機會下載完整原圖。本機 `NUXT_IMAGE_PROVIDER=none` 不會縮圖，要看 `srcset` 是否有產生來確認。
+- 資料庫存的 R2 圖片網址是上傳端點（`R2_ENDPOINT`，瀏覽器讀不到），任何地方要顯示（`<img>`、`<NuxtImg>`、favicon、`og:image`）一律先經 [composables/useMyModelImg.ts](composables/useMyModelImg.ts) 轉成公開網址（網站設定的圖用 `useSiteSettings` 的 `siteImages`），不要直接把資料庫的網址放進 `src`（轉換規則是 [utils/imagePublicUrl.ts](utils/imagePublicUrl.ts) 的純函式；全站共用的 composable／util 不要連帶引入上傳、壓縮、清洗等大型套件，見 [docs/performance.md](docs/performance.md)）；新增會上傳圖片的功能時，實際上傳一張確認畫面有顯示再收工。
+- 用 `<NuxtImg>` 顯示 R2/Supabase 上的圖片時，一律帶 `sizes`（依版面斷點寫實際顯示寬度，例如 `sizes="50vw sm:33vw lg:300px"`）或 `width`；沒帶的話圖片 CDN 只轉格式不縮圖，手機會下載完整原圖。本機 `NUXT_IMAGE_PROVIDER=none` 不會縮圖，要看 `srcset` 是否有產生來確認。清單卡片、輪播第二張以後與頁面下方的圖加 `loading="lazy"`（`@nuxt/image` 沒有全站預設，要逐個元件寫），首屏主圖維持 eager、只有首頁橫幅第一張 preload；`ModelCoverImage` 預設懶載入，首屏主圖傳 `loading="eager"`，規則見 [docs/performance.md](docs/performance.md)。
 - 固定比例的容器一律用任意值寫法（例如 `aspect-[1/1]`、`aspect-[4/3]`、`aspect-[16/9]`），不要用 `aspect-square`／`aspect-video`：Nuxt UI 內建的 `@tailwindcss/aspect-ratio` 把比例主題值換成 1~16，這兩個 class 不會產生，裡面只有絕對定位圖片的容器高度會變 0。
 - 前台要排一整列展示用卡片（模型卡片、商品卡片）時用共用元件 [components/CardGrid.vue](components/CardGrid.vue)（需要語意標籤時用 `tag` 指定，例如 `section`），不要各自寫 `grid-cols`／`gap`，讓全站卡片的欄數與間距一致。
 - 前台展示卡片的外框用共用元件 [components/ShowcaseCard.vue](components/ShowcaseCard.vue)（軍綠底、圖片貼齊邊緣、撐滿格線高度），卡片底部的按鈕或售價列用 `mt-auto` 推到底，讓同一列對齊；範例：[components/MyModel/GalleryCard.vue](components/MyModel/GalleryCard.vue)。卡片列表需要大地色底框時用 [components/ShowcasePanel.vue](components/ShowcasePanel.vue)。次要的作品推薦區（要跟主要展示卡片區隔、不佔版面）改用迷你卡片 [components/MyModel/MiniCard.vue](components/MyModel/MiniCard.vue)（方形圖＋一行名稱）；範例：[components/Creator/AuthorCard.vue](components/Creator/AuthorCard.vue)。

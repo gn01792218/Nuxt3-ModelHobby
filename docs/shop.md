@@ -58,7 +58,7 @@
 - 賣出通路記在購買紀錄的 `sellingChannel`（本站、蝦皮、面交、其他，代碼見 `SellingChannel`，null 為未記錄）與 `sellingChannelNote`（「其他」的說明，選填、最多 50 字，通路不是其他時一律清空，部分更新時只能跟通路一起送）；顯示用 `getSellingChannelLabel`，購買資訊卡片顯示、修改視窗可改。只在後台使用，不公開。
 
 ## API 與權限
-- 公開：`GET /api/shop/listings`（只回上架中且有剩餘數量，可帶 `modelId`）、`GET /api/shop/listings/[id]`（已下架回 404）。回傳前一律經 `toPublicListing` 拿掉 owner 內部欄位（`purchaseInfoId`、`alsoOnShopee`、`shopeePrice`）並帶上 `platformPrices`（加價規則用 `platformPriceRuleQuery` 與商品放同一個 `$transaction` 查詢、`toPlatformPriceRules` 轉換），前台元件的型別用 `PublicListing`；新增公開商品 API 時比照處理。
+- 公開：`GET /api/shop/listings`（只回上架中且有剩餘數量，可帶 `modelId`）、`GET /api/shop/listings/[id]`（已下架回 404）。`/api/shop/listings` 有 CDN 快取，只給展示用途；購物車、運費設定等要用剩餘數量判斷的地方改抓內容相同、不走 CDN 快取的 `GET /api/shop/live-listings`（結帳頁由 `checkout-data` 一起回傳）。回傳前一律經 `toPublicListing` 拿掉 owner 內部欄位（`purchaseInfoId`、`alsoOnShopee`、`shopeePrice`）並帶上 `platformPrices`（加價規則用 `platformPriceRuleQuery` 與商品放同一個 `$transaction` 查詢、`toPlatformPriceRules` 轉換）；新增公開商品 API 時比照處理。列表用 `publicListingSummarySelect` 明確列出欄位、不帶富文本描述（型別 `PublicListingSummary`），描述只在明細 API 回傳（型別 `PublicListing`）；只用列表資料的元件、composable 型別用 `PublicListingSummary`，不要在列表畫面讀 `description`。
 - owner：`GET /api/shop/admin/listings`（可帶 `modelId` 只取該模型的商品）、`POST`/`PUT`/`DELETE /api/shop/listings`、`POST /api/shop/listings/batch`（批次上架，回傳 `created` 與 `failed`）、`PUT /api/shop/listings/batch`（批次編輯，回傳 `updated`、`failed` 與可刪的舊描述插圖），第一行呼叫 `requireOwner`；有 `reserved` 時不能刪除。
 - 回傳的關聯資料統一用 [server/utils/shopListing.ts](../server/utils/shopListing.ts) 的 `listingInclude`，購買紀錄只帶 `id`/`status`/`amount`，不外流進價；表單解析與描述 HTML 清洗用 `parseListingBody`，批次上架用 `parseBatchListingBody`（欄位白名單、描述只清洗一次、狀態限上架中／已下架、筆數上限、購買紀錄不可重複），批次編輯用 `parseBatchEditListingBody`（同樣的限制，商品不可重複，沒帶描述代表不改）。
 - 前端呼叫集中在 [composables/api/useShopAPI.ts](../composables/api/useShopAPI.ts)：首頁區塊、商品列表、明細走 `useFetchApi`（SSR），其餘用 `fetchApiBase`。
@@ -72,13 +72,14 @@
 - 已上架與可上架共用同一個 `ModelFilterPanel` + `useModelFilter`，選項列兩邊模型的聯集（切換分頁時選項與已選條件不變）；品牌/類型/比例/題材比對模型，關鍵字比對模型欄位，商品另外比對商品標題。
 - 賣場管理的篩選與分頁都放進網址：篩選參數不加前綴，外層分頁用 `tab`、子分頁用 `listing-tab`、`listable-tab`（值為分頁名稱，預設分頁不寫進網址）。
 - 模型有上架中商品時，展示頁顯示「此模型販售中」按鈕、模型卡片（[components/MyModel/GalleryCard.vue](../components/MyModel/GalleryCard.vue)，首頁、探索更多、搜尋、我的收藏共用）底部顯示「販售中 NT$xxx」按鈕，多件時都連到最低價那件；判斷一律用 [composables/useSaleListings.ts](../composables/useSaleListings.ts) 的 `getSaleListing`（沿用 `useListings` 的公開列表，各處共用同一份資料），不要各自打 API 查。
+- 公開列表的前端快取在 [composables/api/useShopAPI.ts](../composables/api/useShopAPI.ts)：首頁、商店、模型卡片共用 `useListings`（同一個 key，SSR 只抓一次；不 await，瀏覽器端換頁不等資料，SSR 仍輸出完整內容），5 分鐘內抓過就沿用（`getFreshListings`，可沿用 `LISTINGS_KEYS` 任一份）；購物車用 `useCartListings` 每次重抓，商品明細與結帳也一律重抓。下單、訂單動作、站長新增／修改／刪除／賣出商品成功後呼叫 `invalidateListingsCache`，之後換頁就會重抓；新增會改變商品剩餘數量的前端操作時也要呼叫。
 - 商品頁標題旁的收藏按鈕就是收藏對應的模型（沿用 `FavoriteButton`，模型取自 store 的 `allModelList`），與展示頁共用收藏數，也是「大家都想買」的排序依據；商品沒有獨立的收藏。
 - 首頁「出清中」區塊 [components/Home/ShopSection.vue](../components/Home/ShopSection.vue) 由 [components/MyHeader/index.vue](../components/MyHeader/index.vue) 在首頁渲染：手機放在輪播圖上方，md 以上絕對定位疊在輪播圖上緣（不放在 `pages/index.vue`），用 `GlowBorder` 外框包住無限跑馬燈，列出全部上架中商品（最新上架在前，數量少時重複補滿一輪），滑鼠移入/按住/鍵盤聚焦時暫停；卡片用橫向小卡 [components/Shop/ListingMiniCard.vue](../components/Shop/ListingMiniCard.vue)。
 - 首頁「熱門排行」有「大家都想買」頁籤列出上架商品，規則見 [favorites.md](favorites.md)。
 - 需要在卡片上標示「這款模型正在出清、可點去商品頁」時用 [components/SaleRibbon.vue](../components/SaleRibbon.vue)（`corner` 斜掛卡片右下角，外層要 `relative` + `overflow-hidden`；`chip` 用於窄空間的列），不要另外做標籤樣式。
-- 商品頁底部「更多商品」依同類別、同品牌、同比例、同題材分區列出其他上架商品（[utils/relatedListings.ts](../utils/relatedListings.ts) 的 `pickRelatedListings`，各隨機取 8 筆、排除目前商品，讓每個商品都有曝光機會），四區都沒有時改列「其他商品」（`pickOtherListings`）；資料用 `useRelatedListings`（lazy，不擋換頁），5 分鐘內抓過公開列表（列表頁、首頁、上一個商品頁）就沿用，超過才重抓，判斷用 [utils/freshCache.ts](../utils/freshCache.ts) 的 `pickFreshCache`。
+- 商品頁底部「更多商品」依同類別、同品牌、同比例、同題材分區列出其他上架商品（[utils/relatedListings.ts](../utils/relatedListings.ts) 的 `pickRelatedListings`，各隨機取 8 筆、排除目前商品，讓每個商品都有曝光機會），四區都沒有時改列「其他商品」（`pickOtherListings`）；資料用 `useRelatedListings`（lazy，不擋換頁），5 分鐘內抓過公開列表（列表頁、首頁、購物車、上一個商品頁）就沿用，超過才重抓，判斷用 [utils/freshCache.ts](../utils/freshCache.ts) 的 `pickFreshCache`。
 - 商品頁明細（`useListing`）是 lazy、不 await：換頁時立刻切到商品頁並顯示骨架畫面 [components/Shop/ListingDetailSkeleton.vue](../components/Shop/ListingDetailSkeleton.vue)，商品頁版面有變動時骨架跟著調；錯誤不跳通知，由頁面顯示（404 顯示已下架、其他錯誤可重新載入）。
-- SSR 頁面需要隨機時，用 `useState` 產生隨機種子（伺服器產生、隨頁面傳到瀏覽器）再用 `seededPick` 洗牌，不要直接 `Math.random()` 排序，避免伺服器與瀏覽器結果不一致。
+- SSR 頁面需要隨機時，用 `useState` 包 `createRandomSeed` 產生隨機種子（伺服器產生、隨頁面傳到瀏覽器）再用 `seededPick` 洗牌（都在 [utils/seededRandom.ts](../utils/seededRandom.ts)），不要直接 `Math.random()` 排序，避免伺服器與瀏覽器結果不一致。
 - 商品要顯示收藏或依收藏數處理時，用 `getListingFavoriteModel` 取 store 中帶收藏的模型，不要各自重寫查找邏輯。
 - 展示頁的販售中按鈕用 [components/Shop/SaleButton.vue](../components/Shop/SaleButton.vue)。
 - 商品卡片 [components/Shop/ListingCard.vue](../components/Shop/ListingCard.vue) 用於 `/shop` 列表；列表篩選沿用 `useModelFilter`（先篩模型再保留對應商品，選項只列目前分頁上架商品實際有的值），排序用 `sortListings`；完全沒有商品時隱藏篩選區，只顯示「目前沒有商品」。
@@ -156,17 +157,17 @@
   - 使用中帳號的匯款欄位（代碼、帳號、戶名，`isSamePaymentInfo`）因新增、編輯或切換而改變時，寄 `buildPaymentInfoChangedMail` 給站長（帳號只寫末四碼），並寄 `OrderMailEvent.收款帳號更新` 給待匯款訂單（`pendingTransferOrderWhere`）的買家；停用收款時不通知買家，只改名稱或改備用帳號不寄信。
   - 切換後已匯到舊帳號、還沒回報的買家，站長確認入帳時要兩個帳戶都查，切換確認視窗會提醒。
 - API（訂單相關回應一律 `Cache-Control: no-store`）：
-  - 登入者：`GET /api/shop/checkout-status`（只回收款帳號是否設定的布林值、本人尚未確認付款的訂單筆數與商品件數）、`POST /api/shop/orders`（建立訂單）、`GET /api/shop/orders`（本人訂單）、`GET /api/shop/orders/[orderNo]`（本人訂單明細，待匯款時附收款帳號）、`POST /api/shop/orders/[orderNo]/action`（買家動作）。userId 與通知信 Email 一律取自登入 token，查詢都加上 `userId` 條件，別人的訂單回 404。
+  - 登入者：`GET /api/shop/checkout-data`（結帳頁一次載入：公開商品、結帳狀態、運費級距表、進行中的加購活動、全站休假設定，[server/utils/checkout.ts](../server/utils/checkout.ts) 的 `getCheckoutData`）、`GET /api/shop/checkout-status`（只回收款帳號是否設定的布林值、本人尚未確認付款的訂單筆數與商品件數，數位套件結帳視窗用）、`POST /api/shop/orders`（建立訂單）、`GET /api/shop/orders`（本人訂單）、`GET /api/shop/orders/[orderNo]`（本人訂單明細，待匯款時附收款帳號）、`POST /api/shop/orders/[orderNo]/action`（買家動作）。userId 與通知信 Email 一律取自登入 token，查詢都加上 `userId` 條件，別人的訂單回 404。
   - 站長：`GET /api/shop/admin/orders`、`POST /api/shop/admin/orders/[orderNo]/action`、收款帳號 `/api/shop/payment-accounts`（`GET` 清單、`POST` 新增、`PUT`/`DELETE /[id]`、`POST /[id]/activate` 切換、`POST /deactivate` 停用收款，都回傳清單＋待匯款訂單數），第一行呼叫 `requireOwner`。
   - 訂單編號 `formatOrderNo`（日期＋8 碼隨機碼，server 用 `crypto` 產生），路由參數用 `isValidOrderNo` 驗證。
-  - 濫用防護：建立訂單與訂單動作有頻率限制（[server/utils/memberRateLimit.ts](../server/utils/memberRateLimit.ts)），每人尚未確認付款（待付款＋待確認入帳，`HOLDING_ORDER_STATUSES`）的訂單同時最多 `MAX_PENDING_ORDERS` 筆、商品合計最多 `MAX_HELD_ITEM_QUANTITY` 件（`getUserHoldStatus` 計算）；購物車單筆超過件數上限就說明原因並停用結帳按鈕，結帳頁再加上已有的訂單件數檢查，server 下單時以最新資料再檢查一次；被擋時的訊息（`getPendingLimitMessage`、`getHeldQuantityLimitMessage`）一律說明「避免商品被下單後未付款而佔住」與解除方式。
+  - 濫用防護：建立訂單與訂單動作有頻率限制（[server/utils/memberRateLimit.ts](../server/utils/memberRateLimit.ts)），每人尚未確認付款（待付款＋待確認入帳，`HOLDING_ORDER_STATUSES`）的訂單同時最多 `MAX_PENDING_ORDERS` 筆、商品合計最多 `MAX_HELD_ITEM_QUANTITY` 件（`getUserHoldStatus` 計算，查詢本身是 `userHoldStatusQueries`，可跟其他讀取併進同一個 `$transaction`）；購物車單筆超過件數上限就說明原因並停用結帳按鈕，結帳頁再加上已有的訂單件數檢查，server 下單時以最新資料再檢查一次；被擋時的訊息（`getPendingLimitMessage`、`getHeldQuantityLimitMessage`）一律說明「避免商品被下單後未付款而佔住」與解除方式。
 - 通知信：Gmail SMTP（環境變數 `GMAIL_USER`、`GMAIL_APP_PASSWORD`，放 server 端 runtimeConfig；沒設定就不寄，訂單照常運作），寄送在 [server/utils/orderMail.ts](../server/utils/orderMail.ts)，內容在 [utils/orderMail.ts](../utils/orderMail.ts) 的 `buildOrderMail`（純文字、主旨去掉換行）。哪個動作寄給誰見 `ACTION_MAILS`；買家的信只寄到下單帳號的 Email，站長的信寄到 `OWNER_EMAIL`；寄件人名稱與主旨開頭（【簡稱】、【簡稱站長】）用網站設定的簡稱（[server/utils/siteSetting.ts](../server/utils/siteSetting.ts) 的 `getMailBrand`，讀不到用預設）；站長的訂單信內文列出買家 Email 並設 Reply-To 為買家，直接回覆就能聯絡買家，買家的信不設 Reply-To、維持「請勿直接回覆」，不讓站長 Email 外流；寄信失敗只記錄錯誤，不影響訂單操作；SMTP 連線設短逾時，整批寄信最多等幾秒就先回應 API，避免 serverless 函式逾時讓買家以為下單失敗而重送。
 - 建表 SQL 在 [prisma/sql/shop-orders.sql](../prisma/sql/shop-orders.sql)（含開啟 RLS），部署前先在 Supabase 執行。
 
 ## 7-11 賣貨便
 - 賣貨便沒有公開 API，採人工流程：買家結帳選「7-11 賣貨便」（不填門市，門市在賣貨便選）→ 站長收到「新訂單（賣貨便）」通知，在賣貨便開賣場（金額＝訂單應付總額，付款方式只開線上付款）→ 訂單管理按「提供賣場連結」貼上連結（寄信給買家、付款期限從此起算）→ 在賣貨便看到付款後按「確認付款」→ 出貨（寄件編號選填）。
 - 下單後站長要在 `SHOP_RULES.myshipLinkHours` 小時內（`getMyshipLinkDeadline`，存在 `expiresAt`）提供賣場連結，逾時由 `cancelExpiredOrders` 自動取消並通知買家與站長（此時買家一定還沒付款），避免商品被無限期保留。
-- 每位買家同時最多 `MAX_PENDING_MYSHIP_ORDERS` 筆待付款的賣貨便訂單（另外仍算進 `MAX_PENDING_ORDERS` 總上限，提供賣場連結後不會逾期取消，所以另外限制）；結帳頁從 `checkout-status` 取得目前筆數，滿了就提示並擋下送出，server 下單時再檢查一次。
+- 每位買家同時最多 `MAX_PENDING_MYSHIP_ORDERS` 筆待付款的賣貨便訂單（另外仍算進 `MAX_PENDING_ORDERS` 總上限，提供賣場連結後不會逾期取消，所以另外限制）；結帳頁從結帳狀態（`checkout-data` 的 `status`）取得目前筆數，滿了就提示並擋下送出，server 下單時再檢查一次。
 - 站長的「確認入帳」對賣貨便訂單顯示為「確認付款」，按鈕、彈窗標題與提示一律用 `getOwnerActionLabel`；提供賣場連結的彈窗有「複製開賣場資料」（`buildMyshipListingText`：訂單編號、商品、金額），開賣場時直接貼上。
 - 取貨方式的顯示名稱一律用 `getShippingMethodLabel`（結帳選項、訂單頁、通知信共用），不要各自寫對照表；結帳選項另外標出這筆訂單的運費與付款方式。
 - 買家不用回報匯款（`回報匯款` 對賣貨便訂單不開放）；待付款時訂單頁用 [components/Shop/Order/MyshipPayCard.vue](../components/Shop/Order/MyshipPayCard.vue) 顯示賣場連結（可一鍵複製）、金額、期限與只接受線上付款的提醒，還沒提供連結時顯示開賣場期限。
@@ -197,4 +198,4 @@
 - 交貨便／店到店每家 1～`SHIPPING_FEE_LIMITS.maxTiers` 個級距、最後一級以上不限，兩家級距可以不同，賣貨便為單一整數運費；檢查一律用 [utils/shippingFee.ts](../utils/shippingFee.ts) 的 `parseShippingFeeTable`（前端表單、owner API、讀資料庫共用）。
 - 計算用 `getShippingFee`（面交免運、賣貨便固定、超商依商品總額級距整筆收一次），級距表一律當參數傳入，不要在共用函式裡讀預設表；表格顯示用 `getShippingFeeRows`（指定超商的級距上限合併切區間，只傳啟用中的超商），購物車的「起」用 `getMinCvsShippingFee`（只算啟用中的超商）。
 - API：`GET /api/shop/shipping-fees` 公開、走公開快取；`PUT` 限 owner，成功後公開快取自動清除。讀取在 [server/utils/shippingFee.ts](../server/utils/shippingFee.ts)：下單與優惠試算用 `loadShippingFeeTable`／`findShippingFeeSetting` 直接讀資料庫，前台顯示用 `getPublicShippingFeeTable`。
-- 前台：運費表元件與購物車用 `useShopAPI` 的 `useShippingFeeTable`（SSR、同 key 共用，失敗不跳通知、顯示載入失敗）；結帳頁每次載入用 `getShippingFeeTable` 重抓，載入失敗不顯示表單。改價後已成立的訂單不變，結帳中的買家送出時金額不同會被 409 擋下重新確認。
+- 前台：運費表元件與購物車用 `useShopAPI` 的 `useShippingFeeTable`（SSR、同 key 共用，失敗不跳通知、顯示載入失敗）；結帳頁每次載入由 `checkout-data` 一起重抓，載入失敗不顯示表單。改價後已成立的訂單不變，結帳中的買家送出時金額不同會被 409 擋下重新確認。

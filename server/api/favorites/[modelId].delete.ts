@@ -1,10 +1,11 @@
-import { serverSupabaseUser } from '#supabase/server'
+import { getRequestUser } from '@/server/utils/authUser'
 import { prisma } from '@/server/utils/prisma'
 import { parsePositiveInt } from '~/utils/parsePositiveInt'
+import type { FavoriteToggleResult } from '~/utils/favorite'
 
-// 取消收藏：與收藏共用同一個頻率限制計數
-export default defineEventHandler(async (event) => {
-    const user = await serverSupabaseUser(event).catch(() => null)
+// 取消收藏：與收藏共用同一個頻率限制計數；只回收藏數，不回其他收藏者
+export default defineEventHandler(async (event): Promise<FavoriteToggleResult> => {
+    const user = await getRequestUser(event)
     if (!user) throw createError({ statusCode: 401, statusMessage: 'Unauthorized' })
 
     const modelId = parsePositiveInt(event.context.params?.modelId)
@@ -15,8 +16,5 @@ export default defineEventHandler(async (event) => {
         where: { userId: user.id, modelId }
     })
 
-    return await prisma.favorite.findMany({
-        where: { modelId },
-        select: { userId: true }
-    })
+    return { favorited: false, favoriteCount: await prisma.favorite.count({ where: { modelId } }) }
 })

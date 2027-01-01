@@ -137,14 +137,12 @@
 
 <script setup lang="ts">
 import useOrderAPI from "~/composables/api/useOrderAPI"
-import useApiBase from "~/composables/api/useApiBase"
-import useShopAPI from "~/composables/api/useShopAPI"
 import { CVS_STORE_SEARCH_LINKS, DEFAULT_SHIPPING_FEE_TABLE, SHOP_RULES, ShippingMethod, type ShippingFeeTable } from "~/data/shop"
 import type { CouponOption } from "~/types/coupon"
 import type { AddOnOffer } from "~/types/addOn"
 import { ADD_ON_CHECKOUT_NOTICE } from "~/utils/addOn"
-import type { CheckoutRequest } from "~/types/order"
-import type { PublicListing } from "~/types/shop"
+import type { CheckoutRequest, CheckoutStatus } from "~/types/order"
+import type { PublicListingSummary } from "~/types/shop"
 import { COUPON_REFUND_NOTICE } from "~/utils/coupon"
 import { getShippingFee } from "~/utils/shippingFee"
 import { getVacationBlockMessage, type ShopVacation } from "~/utils/shopVacation"
@@ -155,16 +153,14 @@ import {
 
 // 結帳（限登入）：商品、價格與運費級距表每次進頁面都重抓最新資料，送出時 server 會再重新計算一次，金額不同就擋下
 const { loaded, removeMany } = useCart()
-const { getCheckoutStatus, createOrder } = useOrderAPI()
-const { fetchApiBase } = useApiBase()
-const { getShippingFeeTable, getAddOnOffers, getSiteVacation } = useShopAPI()
+const { getCheckoutData, createOrder } = useOrderAPI()
 const router = useRouter()
 
-const listings = ref<PublicListing[]>([])
+const listings = ref<PublicListingSummary[]>([])
 const addOnOffers = ref<AddOnOffer[]>([])
 const feeTable = ref<ShippingFeeTable | null>(null)
 const siteVacation = ref<ShopVacation | null>(null)
-const checkoutStatus = ref<Awaited<ReturnType<typeof getCheckoutStatus>>>(null)
+const checkoutStatus = ref<CheckoutStatus | null>(null)
 const dataLoaded = ref(false)
 const loadFailed = ref(false)
 const ready = computed(() => loaded.value && dataLoaded.value)
@@ -172,15 +168,16 @@ const ready = computed(() => loaded.value && dataLoaded.value)
 async function loadData() {
     dataLoaded.value = false
     loadFailed.value = false
-    const [result, status, fees, offers, vacation] = await Promise.all([fetchApiBase(`/api/shop/listings`, 'get'), getCheckoutStatus(), getShippingFeeTable(), getAddOnOffers(), getSiteVacation()])
-    //加購活動載入失敗也不顯示表單：照原價送出會跟 server 算的金額不同；結帳狀態失敗時不能誤報成「賣家尚未設定收款帳號」，一樣顯示重新載入
-    loadFailed.value = !result || !fees || !offers || !status
-    listings.value = (result ?? []) as PublicListing[]
-    addOnOffers.value = offers ?? []
-    checkoutStatus.value = status
-    feeTable.value = fees
-    //全站休假設定載入失敗時當作沒休假，送出時 server 會以最新設定再檢查
-    siteVacation.value = vacation?.site ?? null
+    //商品、結帳狀態、運費表、加購活動與全站休假設定由同一支 API 一次回傳（一次登入驗證、一次資料庫批次查詢）
+    //任何一份失敗都不顯示表單：加購活動缺了照原價送出會跟 server 算的金額不同、結帳狀態缺了不能誤報成「賣家尚未設定收款帳號」，一律顯示重新載入
+    //全站休假設定讀取失敗時 server 當作沒休假回 null，送出時 server 會以最新設定再檢查
+    const data = await getCheckoutData()
+    loadFailed.value = !data
+    listings.value = data?.listings ?? []
+    addOnOffers.value = data?.addOnOffers ?? []
+    checkoutStatus.value = data?.status ?? null
+    feeTable.value = data?.feeTable ?? null
+    siteVacation.value = data?.siteVacation ?? null
     dataLoaded.value = true
 }
 onMounted(loadData)

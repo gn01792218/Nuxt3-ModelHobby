@@ -63,6 +63,8 @@ export type PlatformPriceRules = Partial<Record<SalesPlatform, PriceRule | null>
 // platformPrices：有同時掛該平台且售價高於本站的外部平台售價（高到低），前台用來顯示比價
 // sellerVacation：賣家（模型建立者）開啟中的休假設定，沒開啟為 null；是否休假中與全站休假一起用 useShopVacation 判斷
 export type PublicListing = Omit<Listing, 'purchaseInfoId' | 'alsoOnShopee' | 'shopeePrice'> & { platformPrices: PlatformPrice[], sellerVacation?: ShopVacation | null }
+// 公開商品列表 API 回傳的商品：不含富文本描述（列表用不到、描述只在明細 API 帶），只用列表資料的元件一律用這個型別
+export type PublicListingSummary = Omit<PublicListing, 'description'>
 
 // 賣家聯絡資訊（全站一份）
 export declare interface ShopContactInfo {

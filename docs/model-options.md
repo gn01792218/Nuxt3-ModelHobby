@@ -18,7 +18,7 @@
 - 路徑在公開快取清除規則內（[utils/publicCachePolicy.ts](../utils/publicCachePolicy.ts)），寫入成功後前台清單與模型資料會一起更新。
 
 ## 前端
-- 下拉選單清單用 [composables/useModelOptions.ts](../composables/useModelOptions.ts)（`brandOptions`/`scaleOptions`/`themeOptions`/`optionsOf`），不要再寫死選項；清單由 [plugins/model-options.ts](../plugins/model-options.ts) 在畫面產生前載入，SSR 結果隨頁面輸出，篩選條件從網址還原時就能用清單驗證。載入失敗時只剩保留選項。
+- 下拉選單清單用 [composables/useModelOptions.ts](../composables/useModelOptions.ts)（`brandOptions`/`scaleOptions`/`themeOptions`/`optionsOf`），不要再寫死選項；清單由 [plugins/model-options.ts](../plugins/model-options.ts) 在畫面產生前載入（`parallel` plugin：不擋後面的 plugin，Nuxt 仍等它完成才渲染頁面），SSR 結果隨頁面輸出，篩選條件從網址還原時就能用清單驗證。載入失敗時只剩保留選項。
 - 模型表單的品牌／比例／題材欄位用 [components/ModelForm/OptionSelect.vue](../components/ModelForm/OptionSelect.vue)：下拉旁有「＋」可快速新增，新增後直接選取（送出前先重新取得清單，已有同名就直接選取不重複新增）；目前的值不在清單裡（舊資料）時也會列出（`withCurrentOption`），不會被清空。
 - 新增／改名彈窗 [components/ModelOption/EditModal.vue](../components/ModelOption/EditModal.vue) 由設定頁與快速新增共用，成功後更新全站清單（`setFromAdminData`）。
 - 新增模型表單打開時用 `getValidModelOptionValues` 決定品牌／比例／題材：沿用上次選的值，已被改名或刪除的換成預設（比例優先 `DEFAULT_NEW_MODEL_SCALE`、不在清單用無比例，題材用其他，品牌不選）；清單還沒載入成功時無法判斷，上次的值一律保留。

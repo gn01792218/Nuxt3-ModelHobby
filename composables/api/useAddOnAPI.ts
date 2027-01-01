@@ -1,7 +1,7 @@
 import type { AddOnPromotionInput, AdminAddOnPromotion } from "~/types/addOn";
 import useApiBase from "./useApiBase";
 
-// owner：加購活動管理（公開的進行中活動在 useShopAPI 的 useAddOnOffers / getAddOnOffers）
+// owner：加購活動管理（公開的進行中活動在 useShopAPI 的 useAddOnOffers，結帳頁由 checkout-data 一起回傳）
 export default () => {
   const { fetchApiBase } = useApiBase()
 

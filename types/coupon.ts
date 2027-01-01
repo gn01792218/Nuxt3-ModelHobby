@@ -147,11 +147,18 @@ export declare interface PublicPromotion extends CouponSummary {
     scopeAll: boolean
 }
 
-// 我的優惠券（會員專屬券）
+// 我的優惠券的一張券（會員專屬券或全站優惠），狀態依這位會員自己的使用紀錄
 export declare interface MyCoupon extends CouponSummary {
+    code: string | null //公開優惠碼（可複製）；會員專屬券與自動套用活動為 null
     usable: boolean
     statusText: string //例如「可使用」「已用完」「已過期」「尚未開始」
     remainingUses: number | null //null 代表不限次數
+}
+
+// 我的優惠券：會員專屬券與全站優惠（宣傳中的公開優惠碼、自動套用活動）分開回傳
+export declare interface MyCouponsResponse {
+    member: MyCoupon[]
+    sitewide: MyCoupon[]
 }
 
 // 結帳送出的優惠券：code 只有優惠碼類型需要（server 會比對，避免直接帶 id 使用別人的優惠碼）

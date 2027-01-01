@@ -104,7 +104,7 @@ describe('modelInput', () => {
     it('只留下白名單欄位，userId、id 與關聯資料一律忽略', () => {
       const result = parseMyModelInput({
         name_zh: '虎式戰車', name_en: '', theme: '二戰', imgs: [],
-        id: 1, userId: 'someone-else', size: {}, purchase_infos: [], finish_infos: [], favorites: [],
+        id: 1, userId: 'someone-else', size: {}, purchase_infos: [], finish_infos: [], favoriteCount: 0,
       })
       expect(result.data).toEqual({ name_zh: '虎式戰車', name_en: '', theme: '二戰', imgs: [] })
     })

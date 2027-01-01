@@ -7,6 +7,7 @@ export const useMyModelStore = defineStore("MyMOdelsStore", () => {
   const { isThisMoth, formateDateYYYYMM } = useDate();
   const { getMonthlyPurchaseCost } = useModelStatistics();
   const { user } = useUser()
+  const { myFavoriteIds, myFavoritesReady } = useMyFavoriteIds()
 
   // 初始状态
   const initState = {
@@ -51,16 +52,15 @@ export const useMyModelStore = defineStore("MyMOdelsStore", () => {
   const selledCount = computed(() => sumStatusAmount(myModelList.value, ModelStatus.已賣出));
   //展示用：只看有沒有完成照，不看狀態
   const allfinishedModels = computed(() => allModelList.value.filter(hasFinishedGallery));
+  //我的收藏：登入者自己收藏的模型 id 載入前是空清單（收藏者是誰不在模型清單裡）
   const myFavoriteModels = computed(() =>
-    allModelList.value.filter((model) =>
-      model.favorites?.some((favorite) => favorite.userId === user.value?.id)
-    )
+    myFavoritesReady.value ? allModelList.value.filter((model) => myFavoriteIds.value.includes(model.id)) : []
   );
   const favoritedFinishedModels = computed(() =>
     [...allfinishedModels.value]
       .filter(hasFinishedGallery)
-      .filter((model) => (model.favorites?.length ?? 0) > 0)
-      .sort((a, b) => (b.favorites?.length ?? 0) - (a.favorites?.length ?? 0))
+      .filter((model) => (model.favoriteCount ?? 0) > 0)
+      .sort((a, b) => (b.favoriteCount ?? 0) - (a.favoriteCount ?? 0))
   );
   const mostFavoritedModels = computed(() => favoritedFinishedModels.value.slice(0, 10));
   const latestFinishedModels = computed(() =>
@@ -119,7 +119,7 @@ export const useMyModelStore = defineStore("MyMOdelsStore", () => {
       (model) => model.id === payload.id
     );
     if (modelIndex < 0) return;
-    //後端更新模型的API不會回傳favorites，用merge保留既有的收藏資料，避免編輯後畫面上的收藏狀態被清空
+    //後端更新模型的API不會回傳favoriteCount，用merge保留既有的收藏數，避免編輯後畫面上的收藏狀態被清空
     allModelList.value[modelIndex] = { ...allModelList.value[modelIndex], ...payload };
   }
   //showProfit：搜尋彈窗的卡片是否顯示毛利，每次設定搜尋結果都會一併重設
@@ -145,10 +145,10 @@ export const useMyModelStore = defineStore("MyMOdelsStore", () => {
   function setTargetDate(payload: Date | string) {
     targetDate.value = payload;
   }
-  function updateModelFavorites(modelId: number, favorites: { userId: string }[]) {
+  function updateModelFavoriteCount(modelId: number, count: number) {
     const index = allModelList.value.findIndex((model) => model.id === modelId);
     if (index < 0) return;
-    allModelList.value[index].favorites = favorites;
+    allModelList.value[index].favoriteCount = count;
   }
 
   return {
@@ -195,6 +195,6 @@ export const useMyModelStore = defineStore("MyMOdelsStore", () => {
     setSearchResult,
     setTargetDate,
     setSearchModelType,
-    updateModelFavorites
+    updateModelFavoriteCount
   };
 });

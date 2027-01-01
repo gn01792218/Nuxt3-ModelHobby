@@ -8,9 +8,9 @@ export default () => {
   const { fetchApiBase, useFetchApi } = useApiBase()
   const { user } = useUser()
   //MyModel API
-  //公開模型列表：只有前台會展示的模型與卡片用欄位（詳細資料用 usePublicModel）；server 為 false 時不在 SSR 抓，改在瀏覽器端載入（不擋頁面渲染）
-  async function getAllModels(options: { server?: boolean } = {}) {
-    return await useFetchApi(`/api/myModels`,"get", undefined, { key: 'all-models', ...options });
+  //公開模型列表（SSR）：只有前台會展示的模型與卡片用欄位（詳細資料用 usePublicModel）；只在需要清單的頁面呼叫（見 useFetchMyModels）
+  async function getAllModels() {
+    return await useFetchApi(`/api/myModels`,"get", undefined, { key: 'all-models', dedupe: 'defer' });
     // return models as Model[];
   }
   //展示頁：單一模型的公開詳細資料（完成描述等）；lazy 不擋換頁，SSR 仍會等資料抓完

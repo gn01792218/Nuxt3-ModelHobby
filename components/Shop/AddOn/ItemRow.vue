@@ -22,13 +22,13 @@
 </template>
 
 <script setup lang="ts">
-import type { PublicListing } from "~/types/shop"
+import type { PublicListingSummary } from "~/types/shop"
 import { getAddOnStockHint } from "~/utils/addOn"
 import { getAddOnTone, type AddOnTone } from "~/utils/addOnTone"
 
 // 一個加購品的列（加購清單、加購專區共用）：縮圖、名稱、加購價／原價／省多少、件數說明與剩餘件數的稀缺提示；右側動作按鈕用 default slot
 const props = withDefaults(defineProps<{
-    listing: PublicListing
+    listing: PublicListingSummary
     price: number
     note?: string
     tone?: AddOnTone

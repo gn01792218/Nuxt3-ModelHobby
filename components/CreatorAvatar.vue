@@ -7,6 +7,7 @@
             :src="src"
             :alt="`${creator.name}的頭像`"
             :sizes="sizes"
+            loading="lazy"
             format="webp"
             :modifiers="{ rotate: null }"
             class="absolute inset-0 h-full w-full object-cover"

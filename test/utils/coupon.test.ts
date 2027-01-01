@@ -6,7 +6,7 @@ import {
     formatGrantResultMessage,
   COUPON_GRANT_EMAILS_MAX, EMPTY_COUPON_SCOPE, allocateDiscount, buildSpendProgress, calculateCouponDiscount, getCouponSpendProgress, sortBySpendShortfall, describeCouponConditions, describeCouponRule,
   formatNtd, formatPercentOff, formatPeriodText, fromCouponPeriod, getAdminCouponStatus, getCouponLimitError, getPurchasableCouponLines, toCouponPeriod, getCouponLineShares, getDiscountedUnitPrice, isLineInCouponScope, normalizeCouponCode,
-  parseCouponInput, parseGrantEmails, type CouponLine, type CouponListingRow,
+  parseCouponInput, parseGrantEmails, countUsableMyCoupons, type CouponLine, type CouponListingRow,
 } from '~/utils/coupon'
 
 function line(overrides: Partial<CouponLine> = {}): CouponLine {
@@ -266,4 +266,12 @@ describe('發券結果提示', () => {
         expect(formatGrantResultMessage({ granted: 3, skipped: 0, unavailableUsers: 0 })).toBe('已發放給 3 位會員')
         expect(formatGrantResultMessage({ granted: 1, skipped: 2, unavailableUsers: 1 })).toBe('已發放給 1 位會員，2 位先前已發放，1 位因帳號已刪除或 Email 未驗證而略過')
     })
+})
+
+describe('countUsableMyCoupons', () => {
+  const coupon = (usable: boolean) => ({ usable }) as Parameters<typeof countUsableMyCoupons>[0]['member'][number]
+  it('會員專屬券與全站優惠裡可以用的加總', () => {
+    expect(countUsableMyCoupons({ member: [coupon(true), coupon(false)], sitewide: [coupon(true), coupon(true)] })).toBe(3)
+    expect(countUsableMyCoupons({ member: [], sitewide: [coupon(false)] })).toBe(0)
+  })
 })

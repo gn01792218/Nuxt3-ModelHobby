@@ -1,7 +1,7 @@
 import { ModelStatus, ModelType } from "~/types/model"
 import {
     CouponDiscountType, CouponDistribution,
-    type CouponGrantResult, type CouponInput, type CouponLimits, type CouponRule, type CouponScope, type CouponSpendProgress, type CouponSummary,
+    type CouponGrantResult, type CouponInput, type CouponLimits, type CouponRule, type CouponScope, type CouponSpendProgress, type CouponSummary, type MyCouponsResponse,
 } from "~/types/coupon"
 import type { InputResult } from "./modelInput"
 import { LISTABLE_STATUSES, isListingPurchasable } from "./shopListing"
@@ -462,4 +462,9 @@ export function getAdminCouponStatus(coupon: CouponLimits, now = new Date()): { 
     if (coupon.totalLimit !== null && coupon.usedCount >= coupon.totalLimit) return { label: '已用完', active: false }
     if (coupon.startsAt && new Date(coupon.startsAt) > now) return { label: '尚未開始', active: false }
     return { label: '進行中', active: true }
+}
+
+// 我的優惠券裡目前可以用的張數（會員專屬券＋全站優惠）：頭像選單「我的優惠券」旁的數字，跟我的優惠券頁的「可使用」一致
+export function countUsableMyCoupons(coupons: MyCouponsResponse): number {
+    return coupons.member.filter(coupon => coupon.usable).length + coupons.sitewide.filter(coupon => coupon.usable).length
 }

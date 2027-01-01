@@ -14,6 +14,9 @@ import {
   parseMemberProfileInput,
   sortMembers,
   summarizeMembers,
+  toMyProfile,
+  shouldRefreshMemberSummary,
+  MEMBER_SUMMARY_REFRESH_MS,
 } from '@/utils/member'
 
 function member(overrides: Partial<AdminMember>): AdminMember {
@@ -200,5 +203,29 @@ describe('mergeMemberStats', () => {
         couponHeld: 0, couponUsed: 0, favoriteCount: 4,
       },
     ])
+  })
+})
+
+describe('toMyProfile', () => {
+  it('沒建立過資料時回空字串，有資料照原樣回', () => {
+    expect(toMyProfile(null)).toEqual({ name: '', bio: '' })
+    expect(toMyProfile({ name: '小明', bio: '喜歡鋼彈' })).toEqual({ name: '小明', bio: '喜歡鋼彈' })
+  })
+})
+
+describe('shouldRefreshMemberSummary', () => {
+  const userId = '11111111-1111-4111-8111-111111111111'
+  const at = 1_000_000
+
+  it('同一個帳號、超過間隔才重讀', () => {
+    expect(shouldRefreshMemberSummary({ userId, at }, userId, at + MEMBER_SUMMARY_REFRESH_MS - 1)).toBe(false)
+    expect(shouldRefreshMemberSummary({ userId, at }, userId, at + MEMBER_SUMMARY_REFRESH_MS)).toBe(true)
+  })
+
+  it('還沒讀過、換了帳號或未登入都不重讀（交給開頁的讀取）', () => {
+    const later = at + MEMBER_SUMMARY_REFRESH_MS * 2
+    expect(shouldRefreshMemberSummary(null, userId, later)).toBe(false)
+    expect(shouldRefreshMemberSummary({ userId: 'other', at }, userId, later)).toBe(false)
+    expect(shouldRefreshMemberSummary({ userId, at }, null, later)).toBe(false)
   })
 })

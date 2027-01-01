@@ -40,6 +40,8 @@ const { getShowcase } = useDigitalKitAPI()
 const showcase = ref<KitShowcase | null>(null)
 const loadFailed = ref(false)
 onMounted(async () => {
+    // 3D 畫面的程式（含 Three.js）跟作品資料同時下載；失敗時交給 Lazy 元件自己再載一次
+    import('~/components/DigitalKit/Viewer.vue').catch(() => {})
     const token = typeof route.params.token === 'string' ? route.params.token : ''
     showcase.value = token ? await getShowcase(token) : null
     loadFailed.value = !showcase.value

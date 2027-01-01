@@ -15,12 +15,12 @@
 </template>
 
 <script setup lang="ts">
-import type { PublicListing } from "~/types/shop"
+import type { PublicListingSummary } from "~/types/shop"
 import type { AddOnGroup } from "~/composables/useAddOnGroups"
 
 // 加入活動商品後的加購彈窗：買家購買意願最高的時候提示可用加購價帶走的商品，可直接一起加入購物車
 const props = defineProps<{
-    mainListing: PublicListing
+    mainListing: PublicListingSummary
     groups: AddOnGroup[]
     cartQuantity: number //加入後購物車裡這件商品的數量
 }>()

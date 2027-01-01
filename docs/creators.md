@@ -5,7 +5,7 @@
 ## 資料
 - 頻道存在資料表 `Creator`（建表與預設頻道 SQL：[prisma/sql/creators.sql](../prisma/sql/creators.sql)）：名稱、網址代稱 `slug`、頭像、封面橫幅、富文本簡介、社群連結（`links`，依平台存）、排序。全部是公開資料，不要加只給站長看的欄位。
 - 目前只開放站長設置的一個頻道：後台只能編輯既有頻道，沒有新增／刪除。
-- 欄位、長度上限、檢查（`parseCreatorInput`，前端送出前與 server 共用）、轉換（`toCreator`／`toCreatorSummary`）與作者判斷都在 [utils/creator.ts](../utils/creator.ts)，有測試。
+- 欄位、長度上限、精簡資料轉換（`toCreatorSummary`）與作者判斷在 [utils/creator.ts](../utils/creator.ts)；會清洗簡介的輸入檢查（`parseCreatorInput`，前端送出前與 server 共用）與完整資料轉換（`toCreator`）在 [utils/creatorInput.ts](../utils/creatorInput.ts)，只給 server 與後台表單 import，卡片不要用（會帶進 sanitize-html）；都有測試。
 - 代稱只接受小寫英數字與 `-`；社群連結一律 https，指定平台（Instagram、Facebook、YouTube、Threads）的網址要是該平台網域，「個人網站」接受任何 https 網址（`isValidCreatorLink`）。
 
 ## 完成作品的作者

@@ -1,11 +1,11 @@
 import useShopAPI from "~/composables/api/useShopAPI"
-import type { PublicListing } from "~/types/shop"
+import type { PublicListingSummary } from "~/types/shop"
 import { getCartAdjustedNotices, isSameCart, reconcileCart } from "~/utils/cart"
 
 // 購物車頁、結帳頁共用：商品資料載入完成（canReconcile 變 true）時用最新的公開商品資料核對購物車
 // 公開列表查不到的商品再問購物車狀態 API，分出被搶先下單與已售完或下架，產生給買家的提示（每次核對都重設，不留舊提示）
 // 內容（含最新商品名稱）有變才寫回購物車；查詢失敗時退回只用購物車存的名稱
-export default function useCartReconcile(listings: Ref<PublicListing[]>, canReconcile: Ref<boolean>) {
+export default function useCartReconcile(listings: Ref<PublicListingSummary[]>, canReconcile: Ref<boolean>) {
   const { cart, replace } = useCart()
   const { getCartStatuses } = useShopAPI()
   const reconciled = computed(() => reconcileCart(cart.value, listings.value))

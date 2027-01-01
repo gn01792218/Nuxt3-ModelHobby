@@ -25,7 +25,7 @@
 </template>
 
 <script setup lang="ts">
-import type { PublicListing } from "~/types/shop"
+import type { PublicListingSummary } from "~/types/shop"
 import type { AddOnGroup, AddOnGroupItem } from "~/composables/useAddOnGroups"
 import { MAX_ITEM_QUANTITY } from "~/utils/order"
 import { getAddOnTone, type AddOnTone } from "~/utils/addOnTone"
@@ -34,7 +34,7 @@ import { getAddOnTone, type AddOnTone } from "~/utils/addOnTone"
 // 有 mainListing（商品頁、彈窗）時「一起買」會在活動商品還不在購物車時一併加入 1 件；購物車與結帳頁不傳，只加入加購品
 const props = withDefaults(defineProps<{
     groups: AddOnGroup[]
-    mainListing?: PublicListing
+    mainListing?: PublicListingSummary
     tone?: AddOnTone
 }>(), { tone: 'page', mainListing: undefined })
 const emit = defineEmits<{ navigate: [] }>()
@@ -45,9 +45,9 @@ const { add, getQuantity, loaded } = useCart()
 const { trackCartAdd } = useViewTracking()
 const { sendToast } = useMyToast()
 //購物車在瀏覽器載入後才有內容，SSR 時一律當作 0
-const inCart = (listing: PublicListing) => loaded.value ? getQuantity(listing.id) : 0
-const isFull = (listing: PublicListing) => inCart(listing) >= Math.min(getListingAvailable(listing), MAX_ITEM_QUANTITY)
-function getButtonLabel(listing: PublicListing) {
+const inCart = (listing: PublicListingSummary) => loaded.value ? getQuantity(listing.id) : 0
+const isFull = (listing: PublicListingSummary) => inCart(listing) >= Math.min(getListingAvailable(listing), MAX_ITEM_QUANTITY)
+function getButtonLabel(listing: PublicListingSummary) {
     if (isFull(listing)) return '已加入'
     if (inCart(listing)) return '再加 1 件'
     return props.mainListing ? '一起買' : '加購'
@@ -57,7 +57,7 @@ function getNote(group: AddOnGroup, entry: AddOnGroupItem) {
     return group.progress ? `解鎖後可用加購價買 ${entry.remaining} 件` : `還可用加購價再加 ${entry.remaining} 件`
 }
 
-function addTogether(group: AddOnGroup, listing: PublicListing) {
+function addTogether(group: AddOnGroup, listing: PublicListingSummary) {
     if (props.mainListing && loaded.value && !getQuantity(props.mainListing.id)) {
         const main = add(props.mainListing, 1)
         if (main.full) return notifyFull()

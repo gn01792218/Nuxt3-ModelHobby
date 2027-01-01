@@ -22,7 +22,7 @@
             </ul>
             <ul>
                 <li v-for="link in memberLinks" :key="link.to">
-                    <MyHeaderMenuLink :item="link" :active="isActive(link.to)" :badge="link.to === GIFTS_PATH ? unopened : 0" badge-label="份未拆封" @click="close" />
+                    <MyHeaderMenuLink :item="link" :active="isActive(link.to)" :badge="linkBadge(link.to).count" :badge-label="linkBadge(link.to).label" @click="close" />
                 </li>
             </ul>
             <div class="my-1 h-px bg-main-50/10" />
@@ -37,28 +37,36 @@
 </template>
 
 <script setup lang="ts">
+import useMemberSummary from '~/composables/useMemberSummary'
+import useCouponNotice from '~/composables/useCouponNotice'
+
 const { user } = useUser()
 const { logout } = useAuth()
 const { memberLinks, festivalLinks, isActive, isMemberActive } = useSiteNav()
 
-const { displayName, loadProfile, resetIfUserChanged } = useMyProfile()
-const { unopened, loadGiftNotice } = useGiftNotice()
-const { unclaimedFestivalGifts, loadFestivalGiftNotice, refreshFestivalGiftNotice } = useFestivalGiftNotice()
+const { displayName, resetIfUserChanged } = useMyProfile()
+const { unopened } = useGiftNotice()
+const { usableCoupons } = useCouponNotice()
+const { unclaimedFestivalGifts } = useFestivalGiftNotice()
+const { loadMemberSummary, refreshMemberSummary } = useMemberSummary()
 const hasNotice = computed(() => unopened.value > 0 || unclaimedFestivalGifts.value.length > 0)
-//換頁時隔一段時間重讀節慶禮提示：在別的分頁或裝置領完、活動結束或送完後，提示會跟著消失
+//換頁時隔一段時間重讀會員摘要：在別的分頁或裝置領完節慶禮、收到禮物、活動結束或送完後，提示會跟著更新
 const route = useRoute()
 watch(() => route.path, () => {
-    if (import.meta.client) void refreshFestivalGiftNotice()
+    if (import.meta.client) void refreshMemberSummary()
 })
+//選單項目旁的數量：未拆封禮物、可用優惠券（可用優惠券常態存在，不算進頭像紅點）
 const GIFTS_PATH = '/User/Gifts'
-//名稱優先顯示會員自己設定的暱稱，背景讀取，失敗就顯示登入帳號的名稱
+const COUPONS_PATH = '/User/Coupons'
+function linkBadge(to: string): { count: number, label: string } {
+    if (to === GIFTS_PATH) return { count: unopened.value, label: '份未拆封' }
+    if (to === COUPONS_PATH) return { count: usableCoupons.value, label: '張可以使用' }
+    return { count: 0, label: '' }
+}
+//名稱優先顯示會員自己設定的暱稱；暱稱、未拆禮物數、可用優惠券張數、節慶禮提示一次背景讀取，失敗就顯示登入帳號的名稱
 watch(() => user.value?.id, () => {
     resetIfUserChanged()
-    if (import.meta.client) {
-        loadProfile({ silent: true })
-        loadGiftNotice()
-        loadFestivalGiftNotice()
-    }
+    if (import.meta.client) void loadMemberSummary()
 }, { immediate: true })
 const initial = computed(() => Array.from(displayName.value.trim())[0]?.toUpperCase() || '會')
 </script>

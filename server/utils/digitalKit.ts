@@ -78,6 +78,11 @@ export async function listAdminKits(): Promise<AdminDigitalKit[]> {
     }))
 }
 
+// 會員還沒拆封的禮物數（頭像選單的紅點用），套件已下架的不算；回傳查詢本身，讓呼叫端可以跟其他讀取併進同一個 $transaction
+export function unopenedGiftCountQuery(userId: string) {
+    return prisma.digitalKitGift.count({ where: { userId, openedAt: null, kitSlug: { in: listKits().map(kit => kit.slug) } } })
+}
+
 // 尚未確認付款（待付款、待確認入帳）的數位套件訂單佔住的份數：算進限量，取消或逾期時自動還回（訂單狀態改變就不再計入）
 // 不給 slugs 時查全部套件
 export function kitReservedQuery(slugs?: string[], client: Prisma.TransactionClient = prisma) {

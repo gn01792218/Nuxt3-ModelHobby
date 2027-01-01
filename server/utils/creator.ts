@@ -8,13 +8,13 @@ import {
     getCreatorImageFilePrefix,
     getReplacedCreatorImageUrls,
     isValidCreatorSlug,
-    toCreator,
     toCreatorSummary,
     type Creator,
     type CreatorImageKind,
     type CreatorInput,
     type CreatorSummary,
 } from '~/utils/creator'
+import { toCreator } from '~/utils/creatorInput'
 
 // 作者頻道的讀寫與圖片處理；全部是公開資料，寫入 /api/creators 成功後清掉全部公開快取
 export const CREATORS_CACHE_KEY = 'creators'

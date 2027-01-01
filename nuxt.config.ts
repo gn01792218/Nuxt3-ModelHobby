@@ -49,9 +49,6 @@ export default defineNuxtConfig({
     provider: process.env.NUXT_IMAGE_PROVIDER, //部署在netlify中，需要透過他來轉換圖片
     quality: 90, // 设置預設压缩质量为 ?%
     domains: [process.env.SUPABASE_URL || ""], //外部網址的圖片，都需要設置這個
-    defaults:{
-      loading:'lazy' //全部圖片都懶加載
-    }
   },
   app: {
     head: {

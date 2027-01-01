@@ -4,7 +4,7 @@ import { rethrowTransactionBusy } from '@/server/utils/modelOption'
 import type { ShippingMethod } from '~/data/shop'
 import {
     CouponDistribution, type AdminCoupon, type CheckoutCoupon, type CouponDiscountType, type CouponInput, type CouponOption,
-    type CouponQuoteResponse, type CouponRule, type MyCoupon, type PublicPromotion,
+    type CouponQuoteResponse, type CouponRule, type MyCoupon, type MyCouponsResponse, type PublicPromotion,
 } from '~/types/coupon'
 import type { CartItem } from '~/types/order'
 import {
@@ -167,22 +167,54 @@ export async function releaseCouponRedemption(tx: Prisma.TransactionClient, orde
     if (count) await tx.coupon.updateMany({ where: { id: redemption.couponId, usedCount: { gt: 0 } }, data: { usedCount: { decrement: 1 } } })
 }
 
-// 我的優惠券：發給這位會員的專屬券與可用狀態（不含站長名稱與發放名單）
-export async function getMyCoupons(userId: string): Promise<MyCoupon[]> {
+// 我的優惠券：發給這位會員的專屬券，加上全站優惠（跟前台宣傳同一批：宣傳中、已開始、未結束、未發完的公開優惠碼與自動套用活動），都帶這位會員自己的可用狀態
+// 不宣傳的優惠碼是站長私下給的代碼，不列出；不含站長名稱與發放名單；三個查詢彼此不相依，同一個 $transaction 送出
+// 分成查詢（myCouponsQueries）與組回應（toMyCouponsResponse）兩段，會員摘要（server/api/me/summary.get.ts）把查詢併進自己的 $transaction 算可用張數
+export async function getMyCoupons(userId: string): Promise<MyCouponsResponse> {
     const now = new Date()
-    const grants = await prisma.couponGrant.findMany({ where: { userId }, include: { coupon: true }, orderBy: { createdAt: 'desc' } })
-    const used = await countUserRedemptions(prisma, userId, grants.map(grant => grant.couponId))
-    return grants.map(({ coupon }) => {
+    const [grants, sitewideCoupons, redemptions] = await prisma.$transaction([...myCouponsQueries(userId, now)])
+    return toMyCouponsResponse(grants, sitewideCoupons, redemptions, now)
+}
+
+export function myCouponsQueries(userId: string, now: Date) {
+    return [
+        prisma.couponGrant.findMany({ where: { userId }, include: { coupon: true }, orderBy: { createdAt: 'desc' } }),
+        prisma.coupon.findMany({
+            where: {
+                isActive: true,
+                promote: true,
+                distribution: { in: [CouponDistribution.優惠碼, CouponDistribution.自動套用] },
+                AND: [{ OR: [{ startsAt: null }, { startsAt: { lte: now } }] }, { OR: [{ endsAt: null }, { endsAt: { gt: now } }] }],
+            },
+            orderBy: { id: 'desc' },
+        }),
+        prisma.couponRedemption.findMany({ where: { userId, releasedAt: null }, select: { couponId: true } }),
+    ] as const
+}
+
+// 從 myCouponsQueries 的結果組出我的優惠券（now 要跟查詢用的同一個時間）：可用的排前面，全站優惠排除已發完的
+export function toMyCouponsResponse(grants: readonly { coupon: Coupon }[], sitewideCoupons: readonly Coupon[], redemptions: readonly { couponId: number }[], now: Date): MyCouponsResponse {
+    const used = new Map<number, number>()
+    for (const { couponId } of redemptions) used.set(couponId, (used.get(couponId) ?? 0) + 1)
+    const toMyCoupon = (coupon: Coupon): MyCoupon => {
         const userUsed = used.get(coupon.id) ?? 0
         const error = getCouponLimitError(coupon, userUsed, now)
-        const remainingUses = coupon.perUserLimit === null ? null : Math.max(coupon.perUserLimit - userUsed, 0)
         return {
             ...toCouponSummary(toSummarySource(coupon)),
+            code: coupon.distribution === CouponDistribution.優惠碼 ? coupon.code : null,
             usable: !error,
             statusText: error ? getMyCouponStatusText(coupon, userUsed, now) : '可使用',
-            remainingUses,
+            remainingUses: coupon.perUserLimit === null ? null : Math.max(coupon.perUserLimit - userUsed, 0),
         }
-    }).sort((a, b) => Number(b.usable) - Number(a.usable))
+    }
+    const usableFirst = (a: MyCoupon, b: MyCoupon) => Number(b.usable) - Number(a.usable)
+    return {
+        member: grants.map(({ coupon }) => toMyCoupon(coupon)).sort(usableFirst),
+        sitewide: sitewideCoupons
+            .filter(coupon => coupon.totalLimit === null || coupon.usedCount < coupon.totalLimit)
+            .map(toMyCoupon)
+            .sort(usableFirst),
+    }
 }
 
 function getMyCouponStatusText(coupon: Coupon, userUsed: number, now: Date): string {

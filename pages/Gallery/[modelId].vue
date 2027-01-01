@@ -146,7 +146,7 @@ if (import.meta.server) {
 const listModel = computed(() => allModelList.value.find((model: Model) => model.id === modelId))
 const currentModel = computed<Model | undefined>(() => {
     if (!detailModel.value) return listModel.value
-    return listModel.value ? { ...detailModel.value, favorites: listModel.value.favorites } : detailModel.value
+    return listModel.value ? { ...detailModel.value, favoriteCount: listModel.value.favoriteCount } : detailModel.value
 })
 // 清單裡沒有的模型（沒有完成照、沒上架、沒人收藏）補進 store，收藏按鈕才更新得到
 watch(detailModel, (model) => {
@@ -154,9 +154,11 @@ watch(detailModel, (model) => {
 }, { immediate: true })
 
 // 探索更多：同類別/同品牌/同比例的其他已完成模型，隨機取 12 筆
-const sameTypeModels = computed(() => pickRelatedModels(showcaseReadyModels.value, currentModel.value, 'type', 12))
-const sameBrandModels = computed(() => pickRelatedModels(showcaseReadyModels.value, currentModel.value, 'brand', 12))
-const sameScaleModels = computed(() => pickRelatedModels(showcaseReadyModels.value, currentModel.value, 'scale', 12))
+// 隨機種子用 useState 產生：SSR 時在伺服器產生並隨頁面傳到瀏覽器，兩邊洗牌結果一致（不會水合不一致），每次開頁都不同；各區用不同的種子偏移
+const relatedSeed = useState(`gallery-related-seed-${modelId}`, createRandomSeed)
+const sameTypeModels = computed(() => pickRelatedModels(showcaseReadyModels.value, currentModel.value, 'type', relatedSeed.value, 12))
+const sameBrandModels = computed(() => pickRelatedModels(showcaseReadyModels.value, currentModel.value, 'brand', relatedSeed.value + 1, 12))
+const sameScaleModels = computed(() => pickRelatedModels(showcaseReadyModels.value, currentModel.value, 'scale', relatedSeed.value + 2, 12))
 
 // 該模型有上架中的商品時顯示販售中按鈕，多筆時連到最低價那筆（與模型卡片共用 useSaleListings）
 const { getSaleListing, saleListingsLoaded } = useSaleListings()

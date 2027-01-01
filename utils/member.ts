@@ -8,6 +8,18 @@ export const MEMBER_BIO_MAX_LENGTH = 200
 // 「近期新加入」的天數（會員管理摘要）
 export const MEMBER_RECENT_DAYS = 30
 
+// 會員自己的暱稱與簡介的回應（GET /api/me/profile 與會員摘要共用）：沒建立過資料時一律回空字串
+export function toMyProfile(row: Pick<MemberProfileInput, 'name' | 'bio'> | null): MemberProfileInput {
+    return { name: row?.name ?? '', bio: row?.bio ?? '' }
+}
+
+// 頭像選單的會員摘要換頁時多久重讀一次：讓別的分頁或裝置領完節慶禮、收到禮物、活動結束後提示跟著更新，又不會每次換頁都打 API
+export const MEMBER_SUMMARY_REFRESH_MS = 60 * 1000
+// 換頁時要不要重讀：登入者就是上次讀的帳號、而且距離上次讀取已超過 MEMBER_SUMMARY_REFRESH_MS 才重讀（還沒讀過或換了帳號由開頁的讀取處理）
+export function shouldRefreshMemberSummary(loaded: { userId: string, at: number } | null, userId: string | null | undefined, now: number): boolean {
+    return !!userId && loaded?.userId === userId && now - loaded.at >= MEMBER_SUMMARY_REFRESH_MS
+}
+
 // 看不見的格式字元（Unicode Cf），可用來做出外觀相同的假名稱或反轉文字冒充他人；
 // U+200D（ZWJ）只在組合 emoji（例如 👨‍👩‍👧、🏳️‍🌈）中間放行，夾在一般文字之間（例如「站‍長」）一樣拒絕
 const INVISIBLE_FORMAT_CHAR = /(?!\u200D)\p{Cf}/u

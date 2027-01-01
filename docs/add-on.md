@@ -17,7 +17,7 @@
 - 金額：一列實收 = 單價 × 數量 − `addOnDiscount`（`getAddOnLineAmount`）；商品總額、超商運費級距、優惠券的最低消費／百分比折扣／分攤都用加購後的金額（`calculateOrderAmounts`、[coupon.md](coupon.md)）；確認入帳時賣出價扣掉加購少收與優惠折抵（`getDiscountedUnitPrice`），毛利跟著反映。
 
 ## 流程
-- 前台活動資料：`useShopAPI` 的 `useAddOnOffers`（只在瀏覽器端抓、同 key 共用，失敗照原價）；結帳頁每次載入用 `getAddOnOffers` 重抓，載入失敗不顯示表單。
+- 前台活動資料：`useShopAPI` 的 `useAddOnOffers`（只在瀏覽器端抓、同 key 共用，失敗照原價）；結帳頁每次載入由 `checkout-data` 一起重抓（見 [shop.md](shop.md)「購物車與訂單」），載入失敗不顯示表單。
 - 購物車頁、結帳頁的計價共用 [composables/useAddOnPricing.ts](../composables/useAddOnPricing.ts)；購物車改數量或移除後，失去加購價的商品用 `getAddOnLostNotices` 在上方提示恢復原價（只顯示這次變動造成的，買家自己減少加購品件數不算）。
 - 建立訂單（`createOrder`）與結帳的優惠試算（`quoteCoupons`）都在 server 依資料庫裡進行中的活動重算加購價，跟結帳頁送來的 `expectedTotal` 不同回 409。
 - 已有訂單用過的活動不能刪除，只能停用；刪除時鎖住活動再檢查（`deleteUnusedAddOn`），下單時對用到的活動加共享鎖（`lockUsedAddOnPromotions`），兩者互相等待，不會刪掉剛被訂單用到的活動。

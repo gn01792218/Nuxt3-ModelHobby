@@ -1,6 +1,7 @@
 import { prisma } from '@/server/utils/prisma'
 import { LISTABLE_STATUSES } from '~/utils/shopListing'
-import { isBlankRichText, sanitizeDescriptionHtml } from '~/utils/sanitizeDescriptionHtml'
+import { sanitizeDescriptionHtml } from '~/utils/sanitizeDescriptionHtml'
+import { isBlankRichText } from '~/utils/richText'
 
 // 設定某個可上架狀態的商品狀況文字；內容空白時刪除該狀態的設定（買家頁不顯示商品狀況）
 export default defineEventHandler(async (event) => {

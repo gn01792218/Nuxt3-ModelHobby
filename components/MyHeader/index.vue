@@ -25,7 +25,7 @@
                 <NavBar class="order-4 md:order-2 md:mr-auto" />
                 <!-- 商店頁的篩選區已有商品搜尋，不顯示藝廊搜尋，避免兩個搜尋框搶注意力 -->
                 <SearchBar v-if="!isShopPage" class="order-5 min-w-0 flex-1 md:order-3 md:w-64 md:flex-none"
-                    :search-sorce="globalFinishedModel" :search-type="SearchModelType.Gallery" place-holder="藝廊搜尋" />
+                    :search-sorce="globalFinishedModel" :search-type="SearchModelType.Gallery" place-holder="藝廊搜尋" :prepare="ensureModelList" />
             </div>
         </header>
         <!-- header 是 fixed，用同高度的佔位把內容往下推；量到實際高度前先用預估值 -->
@@ -54,6 +54,8 @@ const { siteSettings, siteImages } = useSiteSettings()
 
 //pinan資料取用
 const { allModelList, allfinishedModels } = storeToRefs(useMyModelStore())
+//搜尋用的全站模型清單：沒在 SSR 載入清單的頁面，聚焦搜尋框時才在瀏覽器端抓
+const { ensureModelList } = useFetchMyModels()
 //基本資料
 const isScrolling = ref(false)
 const headerRef = ref<HTMLElement | null>(null)

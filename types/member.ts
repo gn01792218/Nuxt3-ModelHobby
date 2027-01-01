@@ -1,9 +1,18 @@
 import type { OrderStatus } from './order'
+import type { MyFestivalGiftNotice } from './festivalGift'
 
 // 會員自己的暱稱與簡介（會員資料頁）
 export declare interface MemberProfileInput {
     name: string //空字串代表沒設定，顯示登入帳號的名稱
     bio: string
+}
+
+// 頁首頭像選單一次讀的會員摘要（GET /api/me/summary）：profile 跟 GET /api/me/profile、unopenedGifts 跟 GET /api/me/gifts/unopened 的 count 相同，usableCoupons 依 GET /api/shop/my-coupons 算出
+export declare interface MemberSummary {
+    profile: MemberProfileInput
+    unopenedGifts: number
+    usableCoupons: number //我的優惠券裡目前可以用的張數（countUsableMyCoupons）
+    festivalGifts: MyFestivalGiftNotice
 }
 
 // 站長會員管理：清單的一列（Email 等個資只回給站長）

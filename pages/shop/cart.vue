@@ -74,13 +74,13 @@ import { SHOP_RULES, ShippingMethod } from "~/data/shop"
 import { MAX_ITEM_QUANTITY, MEETUP_PAUSED_MESSAGE, getHeldQuantityLimitMessage } from "~/utils/order"
 import { getAddOnLostNotices } from "~/utils/addOn"
 import { VacationKind, getVacationBlockMessage, getVacationReturnText } from "~/utils/shopVacation"
-import type { PublicListing } from "~/types/shop"
+import type { PublicListingSummary } from "~/types/shop"
 
 const { user } = useUser()
 const { loaded, setQuantity, remove } = useCart()
-const { useListings, useAddOnOffers } = useShopAPI()
-//公開商品列表（與商店頁共用同一份資料）：只含上架中且還有剩餘數量的商品，購物車裡不在列表的就是買不到了
-const { data: listings, status } = useListings()
+const { useCartListings, useAddOnOffers } = useShopAPI()
+//公開商品列表（每次進購物車都重抓，不沿用首頁、商店的快取）：只含上架中且還有剩餘數量的商品，購物車裡不在列表的就是買不到了
+const { data: listings, status } = useCartListings()
 
 const ready = computed(() => loaded.value && status.value !== 'pending' && status.value !== 'idle')
 //買不到或數量超過剩餘數量的商品：從購物車移除或調降，並在上方提示是哪一件
@@ -118,7 +118,7 @@ const { siteVacation, activeSiteVacation, getListingVacation, refresh: refreshVa
 //全站休假設定在這次瀏覽會沿用第一次抓到的，進購物車時重抓，站長恢復營業後不用重新整理就能結帳
 onMounted(refreshVacation)
 const vacationText = computed(() => getVacationBlockMessage(siteVacation.value, lines.value.map(line => line.listing), getListingTitle))
-function sellerVacationNote(listing: PublicListing): string {
+function sellerVacationNote(listing: PublicListingSummary): string {
     const active = getListingVacation(listing)
     if (active?.kind !== VacationKind.Seller) return ''
     const returnText = getVacationReturnText(active.vacation)

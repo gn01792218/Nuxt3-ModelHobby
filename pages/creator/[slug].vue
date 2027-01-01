@@ -7,7 +7,7 @@
         <template v-if="creator">
             <!-- 頻道資訊：封面橫幅＋頭像疊在左下、名稱、社群連結、簡介 -->
             <section class="overflow-hidden rounded-2xl bg-steel-900/60 ring-1 ring-steel-500/30" aria-labelledby="creator-name">
-                <CreatorBanner :banner-url="creator.bannerUrl" sizes="100vw lg:1200px" />
+                <CreatorBanner :banner-url="creator.bannerUrl" sizes="100vw lg:1200px" loading="eager" />
                 <div class="px-4 pb-5 sm:px-6">
                     <div class="flex flex-wrap items-end gap-x-4 gap-y-2">
                         <CreatorAvatar class="-mt-10 sm:-mt-14" :creator="creator" size-class="h-20 w-20 text-3xl sm:h-28 sm:w-28 sm:text-4xl" sizes="80px sm:112px" />
@@ -35,7 +35,7 @@
                     </CardGrid>
                     <LoadMoreTrigger :has-more="hasMoreWorks" label="載入更多作品" @load="loadMoreWorks" />
                 </template>
-                <p v-else class="py-10 text-center text-steel-300">還沒有展示中的作品。</p>
+                <p v-else-if="modelListLoaded" class="py-10 text-center text-steel-300">還沒有展示中的作品。</p>
             </section>
         </template>
         <div v-else-if="error?.statusCode === 404" class="py-20 text-center text-steel-300">
@@ -71,6 +71,8 @@ if (import.meta.server) {
 // 作品沿用全站公開模型清單，最新完成的排前面
 const { creators } = useCreators()
 const { showcaseReadyModels } = useMyModel()
+//瀏覽器端換頁過來、清單還在載入時不顯示「還沒有作品」
+const { modelListLoaded } = useFetchMyModels()
 const works = computed<Model[]>(() => {
     const current = creator.value
     if (!current) return []

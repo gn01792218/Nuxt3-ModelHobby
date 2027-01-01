@@ -21,8 +21,9 @@
     }"
     
   >
-    <SwiperSlide v-for="slide in sliderItems" :key="slide.id" class="relative cursor-pointer"  @click="handleClick(slide.id)">
-      <NuxtImg :modifiers="{rotate: null}" preload class="w-full h-full object-contain" format="webp" sizes='100vw md:500px' :src="getModelFinishImagePublicUrl(slide.finish_infos[0].gallery[0])" :alt="getModelDisplayName(slide)"/>
+    <SwiperSlide v-for="(slide, index) in sliderItems" :key="slide.id" class="relative cursor-pointer"  @click="handleClick(slide.id)">
+      <!-- 只有第一張是首屏主圖（LCP）：preload＋高優先、不懶載入；其餘輪播到才需要，懶載入避免跟首屏搶頻寬 -->
+      <NuxtImg :modifiers="{rotate: null}" :preload="index === 0 ? { fetchPriority: 'high' } : false" :loading="index === 0 ? 'eager' : 'lazy'" :fetchpriority="index === 0 ? 'high' : undefined" class="w-full h-full object-contain" format="webp" sizes='100vw md:500px' :src="getModelFinishImagePublicUrl(slide.finish_infos[0].gallery[0])" :alt="getModelDisplayName(slide)"/>
       <div class="w-[300px] flex justify-center absolute top-1/2 translate-y-[-50%] right-1/2 translate-x-[50%] opacity-70 bg-primary-900 py-2 px-5 rounded-md hover:opacity-90">
         <TruncateText class="text-white" :text="getModelDisplayName(slide)" />
       </div>

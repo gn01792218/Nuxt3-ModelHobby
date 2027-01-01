@@ -34,7 +34,7 @@ describe('highlight', () => {
   describe('listingToHighlightItem', () => {
     it('should link to shop page with price, first photo and the store model (with favorites)', () => {
       const listing = buildListing({ id: 9, imgs: ['a.webp', 'b.webp'], price: 1200 })
-      const storeModel = { ...listing.model, favorites: [{ userId: 'u1' }] } as Model
+      const storeModel = { ...listing.model, favoriteCount: 1 } as Model
       const item = listingToHighlightItem(listing, [storeModel])
       expect(item.key).toBe('listing-9')
       expect(item.to).toBe('/shop/9')

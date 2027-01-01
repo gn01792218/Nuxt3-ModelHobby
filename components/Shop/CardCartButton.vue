@@ -19,13 +19,13 @@
 </template>
 
 <script setup lang="ts">
-import type { PublicListing } from "~/types/shop"
+import type { PublicListingSummary } from "~/types/shop"
 import useShopAPI from "~/composables/api/useShopAPI"
 
 // 商品卡片的「加入購物車」圖示按鈕：每按一次加 1 件，加入與提示邏輯跟商品頁共用 useAddToCart
 // 這個商品有加購活動時跟商品頁一樣開加購彈窗；加購品要對上公開商品列表，沿用商品頁「更多商品」同一份列表（5 分鐘內抓過就不重抓）
 // 已售完、面交暫停中的商品由卡片自己決定不顯示這顆按鈕
-const props = defineProps<{ listing: PublicListing }>()
+const props = defineProps<{ listing: PublicListingSummary }>()
 
 const { useRelatedListings } = useShopAPI()
 const { data: allListings } = useRelatedListings()

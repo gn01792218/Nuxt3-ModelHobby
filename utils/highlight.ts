@@ -1,5 +1,5 @@
 import type { Model } from "~/types/model"
-import type { PlatformPrice, PublicListing } from "~/types/shop"
+import type { PlatformPrice, PublicListingSummary } from "~/types/shop"
 import { getModelDisplayName } from "./modelShowcase"
 import { getListingImages, getListingTitle } from "./shopListing"
 import { getListingFavoriteModel } from "./relatedListings"
@@ -17,10 +17,10 @@ export interface HighlightItem {
   compare?: { price: number, platformPrices: PlatformPrice[] } //有外部平台比價時帶入（本站售價＋平台售價），交給 ShopPlatformSaving 顯示
 }
 
-type SaleListing = Pick<PublicListing, 'id' | 'price' | 'platformPrices'>
+type SaleListing = Pick<PublicListingSummary, 'id' | 'price' | 'platformPrices'>
 
 // 商品有外部平台比價時才帶 compare
-function toCompare(listing: Pick<PublicListing, 'price' | 'platformPrices'>): Pick<HighlightItem, 'compare'> {
+function toCompare(listing: Pick<PublicListingSummary, 'price' | 'platformPrices'>): Pick<HighlightItem, 'compare'> {
   return listing.platformPrices?.length ? { compare: { price: listing.price, platformPrices: listing.platformPrices } } : {}
 }
 
@@ -36,7 +36,7 @@ export function modelToHighlightItem(model: Model, saleListing?: SaleListing): H
 }
 
 // 收藏數與代表圖用 store 中同 id 的模型（見 getListingFavoriteModel）
-export function listingToHighlightItem(listing: PublicListing, models: Model[]): HighlightItem {
+export function listingToHighlightItem(listing: PublicListingSummary, models: Model[]): HighlightItem {
   return {
     key: `listing-${listing.id}`,
     model: getListingFavoriteModel(listing, models),

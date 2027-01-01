@@ -3,7 +3,7 @@ import { filterModelsByCriteria, presentOptions, excludeOptions, withSelectedOpt
 import type { Model } from '~/types/model'
 
 function buildModel(overrides: Partial<Model> = {}): Model {
-  return { favorites: [], ...overrides } as Model
+  return { favoriteCount: 0, ...overrides } as Model
 }
 
 describe('modelFilter', () => {

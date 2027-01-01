@@ -1,3 +1,6 @@
+import { StorageBucket } from "~/types/storage";
+import { toSupabaseImagePublicUrl } from "~/utils/imagePublicUrl";
+
 interface UploadImageToSupabaseOption {
   bucketName: string;
   fileNameTitle: string;
@@ -7,16 +10,16 @@ export default () => {
   const supabase = useSupabaseClient();
   const { handleCompress } = useUploadImage()
   const supabaseBaseUrl = useRuntimeConfig().public.supabase.url;
-  const RequestCacheControlTime = 1; //請求圖片時要求的快取時間，1表示一年，以此類推
   const uploadImageOption = {
     cacheControl: "31536000", //上傳圖片時，指定快取時間1年
   };
 
+  //公開網址的規則在 utils/imagePublicUrl.ts
   function getModelImagePublicUrl(imgDbPaath: string) {
-    return `${supabaseBaseUrl}/storage/v1/object/public/images/${imgDbPaath}?version=${RequestCacheControlTime}`;
+    return toSupabaseImagePublicUrl(supabaseBaseUrl, StorageBucket.images, imgDbPaath);
   }
   function getFinishImagePublicUrl(imgDbPaath: string) {
-    return `${supabaseBaseUrl}/storage/v1/object/public/model_finish_info_images/${imgDbPaath}?version=${RequestCacheControlTime}`;
+    return toSupabaseImagePublicUrl(supabaseBaseUrl, StorageBucket.model_finish_info_images, imgDbPaath);
   }
   async function uploadMultipleImagesToSupabaseStorage( //傳一張的也用這個就好了
     imgs: File[],

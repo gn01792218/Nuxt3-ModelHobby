@@ -1,10 +1,10 @@
-import type { PublicListing } from "~/types/shop"
+import type { PublicListingSummary } from "~/types/shop"
 import type { AddOnGroup } from "~/composables/useAddOnGroups"
 import { MAX_ITEM_QUANTITY } from "~/utils/order"
 
 // 加入購物車（商品頁按鈕、商品卡片按鈕共用）：購物車已有的件數、還能不能再加，以及加入後的提示
 // 這個商品有加購活動（addOnGroups）時，加入後改開加購彈窗（showAddOn、addedQuantity 給 ShopAddOnCartAddedModal），不跳一般的已加入提示
-export default function useAddToCart(listing: Ref<PublicListing>, addOnGroups: Ref<AddOnGroup[]>) {
+export default function useAddToCart(listing: Ref<PublicListingSummary>, addOnGroups: Ref<AddOnGroup[]>) {
   const { add, getQuantity, loaded } = useCart()
   const { trackCartAdd } = useViewTracking()
   const { sendToast } = useMyToast()

@@ -13,14 +13,14 @@
 </template>
 
 <script setup lang="ts">
-import type { PublicListing } from "~/types/shop"
+import type { PublicListingSummary } from "~/types/shop"
 import type { AddOnGroup } from "~/composables/useAddOnGroups"
 import { MAX_ITEM_QUANTITY } from "~/utils/order"
 
 // 商品頁的加入購物車：數量最多到剩餘可買數量（扣掉購物車裡已有的件數）；加入與提示邏輯共用 useAddToCart
 // 這個商品有加購活動（addOnGroups）時，加入後改跳加購彈窗，不跳一般的已加入提示
 const props = withDefaults(defineProps<{
-    listing: PublicListing
+    listing: PublicListingSummary
     addOnGroups?: AddOnGroup[]
 }>(), { addOnGroups: () => [] })
 

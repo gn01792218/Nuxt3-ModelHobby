@@ -1,5 +1,8 @@
-import type { ShippingMethod } from "~/data/shop"
+import type { ShippingFeeTable, ShippingMethod } from "~/data/shop"
+import type { ShopVacation } from "~/utils/shopVacation"
 import type { CheckoutCoupon } from "./coupon"
+import type { AddOnOffer } from "./addOn"
+import type { PublicListingSummary } from "./shop"
 
 // 訂單狀態（資料庫存數字）：流程與可執行的動作見 utils/order.ts 的 ORDER_ACTION_RULES
 // 數字已存進資料庫，新增狀態一律加在最後，不要插在中間或調整順序
@@ -191,4 +194,28 @@ export declare interface OrderActionRequest {
     extraFeeNote?: string
     cancelReason?: string
     adminNote?: string
+}
+
+// 買家尚未確認付款的訂單筆數、商品合計件數與待付款的賣貨便筆數（下單檢查與結帳頁共用）
+export declare interface UserHoldStatus {
+    pendingOrders: number
+    pendingMyshipOrders: number
+    heldQuantity: number
+}
+
+// 結帳頁狀態：賣家是否有使用中的收款帳號（只有布林值，不帶帳號內容）、登入者的待付款狀況與各項上限
+export declare interface CheckoutStatus extends UserHoldStatus {
+    paymentReady: boolean
+    maxPendingOrders: number
+    maxHeldQuantity: number
+    maxPendingMyshipOrders: number
+}
+
+// 結帳頁一次載入的資料（GET /api/shop/checkout-data）：公開商品、結帳狀態、運費級距表、進行中的加購活動、全站休假設定（沒開啟或讀取失敗時為 null）
+export declare interface CheckoutData {
+    listings: PublicListingSummary[]
+    status: CheckoutStatus
+    feeTable: ShippingFeeTable
+    addOnOffers: AddOnOffer[]
+    siteVacation: ShopVacation | null
 }

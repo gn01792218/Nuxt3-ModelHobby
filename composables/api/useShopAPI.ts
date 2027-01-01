@@ -1,4 +1,4 @@
-import type { BatchEditListingRequest, BatchEditListingResult, BatchListingRequest, BatchListingResult, Listing, ListingConditionText, ListingFormRequest, ListingTemplate, ListingTemplateRequest, PublicListing, SellListingRequest, SellListingResponse, ShopContactInfo, ShopeeExportSetting, ShopeeExportTemplateFile, ShopeeExportTemplateInfo, ShopeeExportTemplateRequest } from "~/types/shop";
+import type { BatchEditListingRequest, BatchEditListingResult, BatchListingRequest, BatchListingResult, Listing, ListingConditionText, ListingFormRequest, ListingTemplate, ListingTemplateRequest, PublicListing, PublicListingSummary, SellListingRequest, SellListingResponse, ShopContactInfo, ShopeeExportSetting, ShopeeExportTemplateFile, ShopeeExportTemplateInfo, ShopeeExportTemplateRequest } from "~/types/shop";
 import useApiBase from "./useApiBase";
 import { pickFreshCache } from "~/utils/freshCache";
 import type { CartListingStatus } from "~/utils/cart";
@@ -6,9 +6,10 @@ import type { ShippingFeeTable } from "~/data/shop";
 import type { AddOnOffer } from "~/types/addOn";
 import type { AdminVacationSetting, ShopVacation } from "~/utils/shopVacation";
 
-//公開商品列表（/api/shop/listings）的各個 key，「更多商品」可沿用其中任一份
-export const LISTINGS_KEYS = ['shop-listings', 'sale-listings', 'shop-related-listings'] as const
-const RELATED_LISTINGS_MAX_AGE = 5 * 60 * 1000
+//公開商品列表（/api/shop/listings）的各個 key：首頁、商店、模型卡片共用 shop-listings，購物車、「更多商品」各自一份；沿用快取時可挑其中最新的一份
+export const LISTINGS_KEYS = ['shop-listings', 'shop-cart-listings', 'shop-related-listings'] as const
+//瀏覽器端換頁時，公開列表在這段時間內抓過就直接沿用，不重抓（明細、購物車、結帳一律重抓）
+const LISTINGS_REUSE_MAX_AGE = 5 * 60 * 1000
 
 export default () => {
   const { fetchApiBase, useFetchApi } = useApiBase()
@@ -19,43 +20,49 @@ export default () => {
       if (response.ok) listingsFetchedAt.value = { ...listingsFetchedAt.value, [key]: Date.now() }
     }
   }
+  //hydrate 時用 SSR 帶來的資料；之後挑各 key 裡 5 分鐘內抓過、最新的一份，都過期才重抓（refresh 不經過這裡，一定重抓）
+  function getFreshListings(cacheKey: string, nuxtApp: any) {
+    if (nuxtApp.isHydrating) return nuxtApp.payload.data[cacheKey]
+    return pickFreshCache<PublicListingSummary[]>(
+      LISTINGS_KEYS.map(listingsKey => ({ data: nuxtApp.payload.data[listingsKey], fetchedAt: listingsFetchedAt.value[listingsKey] })),
+      LISTINGS_REUSE_MAX_AGE,
+    )
+  }
+  //會改變商品剩餘數量的操作（下單、取消、站長改商品）成功後呼叫：之後換頁到首頁、商店就會重抓，不沿用舊列表
+  function invalidateListingsCache() {
+    listingsFetchedAt.value = {}
+  }
 
-  //公開：首頁區塊與商品列表要給搜尋引擎收錄，走 SSR
-  //同一頁多個元件會呼叫（出清中、大家都想買），dedupe: 'defer' 讓同 key 共用進行中的請求，不要取消重發
+  //公開：首頁區塊、商品列表要給搜尋引擎收錄，走 SSR；模型卡片、展示頁的「販售中」按鈕也用同一份（同 key，SSR 只抓一次）
+  //同一頁很多元件會呼叫，dedupe: 'defer' 讓同 key 共用進行中的請求，不要取消重發；失敗不跳通知（只會發一次請求，商店頁自己顯示載入失敗）
+  //5 分鐘內抓過就沿用（getFreshListings），瀏覽器端換頁到首頁、商店不用等重抓
   function useListings() {
-    return useFetchApi<PublicListing[]>(`/api/shop/listings`, "get", undefined, {
+    return useFetchApi<PublicListingSummary[]>(`/api/shop/listings`, "get", undefined, {
       key: 'shop-listings',
+      silentError: true,
       dedupe: 'defer',
+      getCachedData: getFreshListings,
       onResponse: recordListingsFetchedAt('shop-listings'),
     })
   }
-  //模型卡片/展示頁的「販售中」按鈕用：每張卡片各呼叫一次，同 key 共用同一個請求（dedupe: 'defer'），
-  //抓過就沿用已取得的資料（getCachedData），換頁時卡片不重抓；失敗時不跳通知、按鈕不顯示
-  function useListingsSilently() {
-    return useFetchApi<PublicListing[]>(`/api/shop/listings`, "get", undefined, {
-      key: 'sale-listings',
-      silentError: true,
+  //購物車用：一定重抓，且走不經 CDN 快取的 live-listings（列表裡沒有的商品會被移出購物車，不能用舊資料），不 await 不擋換頁
+  function useCartListings() {
+    return useFetchApi<PublicListingSummary[]>(`/api/shop/live-listings`, "get", undefined, {
+      key: 'shop-cart-listings',
       dedupe: 'defer',
-      getCachedData: (key: string, nuxtApp: any) => nuxtApp.payload.data[key] ?? nuxtApp.static.data[key],
-      onResponse: recordListingsFetchedAt('sale-listings'),
+      onResponse: recordListingsFetchedAt('shop-cart-listings'),
     })
   }
-  //商品頁「更多商品」用：lazy 不擋換頁；5 分鐘內抓過公開列表（列表頁、首頁、上一個商品頁）就直接沿用，超過才重抓
+  //商品頁「更多商品」用：lazy 不擋換頁；5 分鐘內抓過公開列表（列表頁、首頁、購物車、上一個商品頁）就直接沿用，超過才重抓
   //點進商品後明細一定會重抓，沿用的列表只影響推薦卡片會不會出現剛賣掉的商品
   function useRelatedListings() {
     const key = 'shop-related-listings'
-    return useFetchApi<PublicListing[]>(`/api/shop/listings`, "get", undefined, {
+    return useFetchApi<PublicListingSummary[]>(`/api/shop/listings`, "get", undefined, {
       key,
       lazy: true,
       silentError: true,
       dedupe: 'defer',
-      getCachedData: (cacheKey: string, nuxtApp: any) => {
-        if (nuxtApp.isHydrating) return nuxtApp.payload.data[cacheKey]
-        return pickFreshCache<PublicListing[]>(
-          LISTINGS_KEYS.map(listingsKey => ({ data: nuxtApp.payload.data[listingsKey], fetchedAt: listingsFetchedAt.value[listingsKey] })),
-          RELATED_LISTINGS_MAX_AGE,
-        )
-      },
+      getCachedData: getFreshListings,
       onResponse: recordListingsFetchedAt(key),
     })
   }
@@ -72,28 +79,34 @@ export default () => {
   }
   async function addListing(payload: ListingFormRequest) {
     const listing = await fetchApiBase(`/api/shop/listings`, "post", payload)
+    if (listing) invalidateListingsCache()
     return listing as Listing | null
   }
   //批次上架：回傳建立成功的商品與失敗原因（能建的先建）
   async function addListingsBatch(payload: BatchListingRequest) {
     const result = await fetchApiBase(`/api/shop/listings/batch`, "post", payload)
+    if (result) invalidateListingsCache()
     return result as BatchListingResult | null
   }
   async function updateListingsBatch(payload: BatchEditListingRequest) {
     const result = await fetchApiBase(`/api/shop/listings/batch`, "put", payload)
+    if (result) invalidateListingsCache()
     return result as BatchEditListingResult | null
   }
   async function updateListing(id: number, payload: ListingFormRequest) {
     const listing = await fetchApiBase(`/api/shop/listings/${id}`, "put", payload)
+    if (listing) invalidateListingsCache()
     return listing as Listing | null
   }
   async function deleteListing(id: number) {
     const result = await fetchApiBase(`/api/shop/listings/${id}`, "delete")
+    if (result) invalidateListingsCache()
     return result as { id: number } | null
   }
   //owner：賣出商品（拆分/更新購買紀錄並扣商品數量），失敗回傳 null（錯誤訊息由 API 層 toast）
   async function sellListing(id: number, payload: SellListingRequest) {
     const result = await fetchApiBase(`/api/shop/listings/${id}/sell`, "post", payload)
+    if (result) invalidateListingsCache()
     return result as SellListingResponse | null
   }
 
@@ -133,10 +146,6 @@ export default () => {
       dedupe: 'defer',
       getCachedData: (key: string, nuxtApp: any) => nuxtApp.payload.data[key] ?? nuxtApp.static.data[key],
     })
-  }
-  //結帳頁用：每次載入都重抓最新設定；失敗不跳通知（當作沒休假，送出時 server 會再檢查）
-  async function getSiteVacation() {
-    return await fetchApiBase(`/api/shop/vacation`, "get", undefined, undefined, { silentError: true }) as { site: ShopVacation | null } | null
   }
   //owner：休假設定（全站與自己帳號的商店）與待處理訂單數；失敗不跳通知（頁面上方提示是背景載入，彈窗自己顯示載入失敗）
   async function getAdminVacation() {
@@ -200,11 +209,6 @@ export default () => {
       getCachedData: (key: string, nuxtApp: any) => nuxtApp.payload.data[key] ?? nuxtApp.static.data[key],
     })
   }
-  //結帳頁用：每次載入都重抓最新費率（失敗回傳 null，跟商品資料一起顯示載入失敗）
-  async function getShippingFeeTable() {
-    const table = await fetchApiBase(`/api/shop/shipping-fees`, "get")
-    return table as ShippingFeeTable | null
-  }
   //owner：修改運費級距表
   async function updateShippingFeeTable(payload: ShippingFeeTable) {
     const table = await fetchApiBase(`/api/shop/shipping-fees`, "put", payload)
@@ -222,17 +226,10 @@ export default () => {
       getCachedData: (key: string, nuxtApp: any) => nuxtApp.payload.data[key] ?? nuxtApp.static.data[key],
     })
   }
-  //結帳頁用：每次載入都重抓最新的加購活動（失敗回傳 null，跟商品資料一起顯示載入失敗，避免金額跟 server 算的不一樣）
-  async function getAddOnOffers() {
-    const offers = await fetchApiBase(`/api/shop/add-on-offers`, "get")
-    return offers as AddOnOffer[] | null
-  }
 
   return {
     useAddOnOffers,
-    getAddOnOffers,
     useShippingFeeTable,
-    getShippingFeeTable,
     updateShippingFeeTable,
     getCartStatuses,
     getShopeeExportTemplateInfo,
@@ -242,7 +239,6 @@ export default () => {
     getShopeeExportSetting,
     updateShopeeExportSetting,
     useSiteVacation,
-    getSiteVacation,
     getAdminVacation,
     updateVacation,
     getContactInfo,
@@ -254,7 +250,8 @@ export default () => {
     updateListingTemplate,
     deleteListingTemplate,
     useListings,
-    useListingsSilently,
+    useCartListings,
+    invalidateListingsCache,
     useRelatedListings,
     useListing,
     getAdminListings,

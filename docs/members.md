@@ -12,6 +12,11 @@
 - 一律用 `getMemberDisplayName`：自己設定的暱稱 → 登入帳號的名稱（`getAccountName`，取 Google 等登入帶的 `full_name`／`name`）→ fallback。
 - 登入者自己的名稱讀 [composables/useMyProfile.ts](../composables/useMyProfile.ts)（全站共用一份，存檔後頁首立刻更新，換帳號或登出時清空），不要直接讀 `user_metadata`。
 
+## 頭像選單會員摘要
+- 頁首頭像選單開頁只送一個請求 `GET /api/me/summary`（[server/api/me/summary.get.ts](../server/api/me/summary.get.ts)）：暱稱與簡介、未拆封禮物數、可用優惠券張數、節慶禮提示；限登入、userId 只取自 token、回應 `private, no-store`。
+- 會員自己的讀取全部併進同一個 `prisma.$transaction`（一趟資料庫往返）；各欄位的查詢與組回應跟原本的 API 共用（`myProfileQuery`＋`toMyProfile`、`unopenedGiftCountQuery`、`myCouponsQueries`＋`toMyCouponsResponse`、`myFestivalGiftNoticeQueries`＋`toMyFestivalGiftNotice`），要加欄位時同樣把查詢拆成可併入的形式，不要多一輪。
+- 前端 [composables/useMemberSummary.ts](../composables/useMemberSummary.ts) 讀到後寫進各自的共用狀態（`useMyProfile`、`useGiftNotice`、`useCouponNotice`、`useFestivalGiftNotice`），其他元件照舊讀那些狀態；換頁時距離上次讀取超過 `MEMBER_SUMMARY_REFRESH_MS` 才重讀整份摘要（`shouldRefreshMemberSummary`）。
+
 ## 會員管理（站長）
 - 頁面 [pages/User/MyModel/Members.vue](../pages/User/MyModel/Members.vue)（後台選單「會員」分組）：列出所有註冊帳號（Supabase `auth.users`，含沒下過單的），分頁標籤（全部／近 30 天新加入／有成交／沒成交／Email 未驗證，`MEMBER_TABS`，人數跟著搜尋變；新加入的天數與摘要卡片共用 `isRecentMember`）、搜尋（Email、暱稱、登入帳號名稱）與排序同步到網址。
 - API 限站長：`GET /api/admin/members`（清單）、`GET /api/admin/members/[userId]`（詳細，userId 先經 [utils/uuid.ts](../utils/uuid.ts) 的 `isUuid` 檢查，不合法或帳號不存在回 404）；查詢在 [server/utils/memberAdmin.ts](../server/utils/memberAdmin.ts)。

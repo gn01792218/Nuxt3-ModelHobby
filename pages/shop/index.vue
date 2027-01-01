@@ -6,7 +6,8 @@
         <CouponPromotionList class="mb-4" />
         <ShopAddOnZone class="mb-4" :listings="listings" />
         <ShowcasePanel>
-            <div v-if="pending" class="py-10 text-center text-earth-100">載入中...</div>
+            <div v-if="loading" class="py-10 text-center text-earth-100">載入中...</div>
+            <div v-else-if="listingsError && !shopKits.length" class="py-10 text-center text-earth-100">商品載入失敗，請重新整理頁面再試一次</div>
             <div v-else-if="!listings.length && !shopKits.length" class="py-10 text-center text-earth-100">目前沒有商品</div>
             <template v-else>
             <!-- 分頁只切換下方商品卡片；數量依目前篩選條件計算（數位套件不受模型篩選影響） -->
@@ -83,7 +84,10 @@ usePageSeo(() => ({
 
 const { useListings } = useShopAPI()
 const { useShopKits } = useKitShopAPI()
-const [{ data, pending }, { data: kitData }] = await Promise.all([useListings(), useShopKits()])
+// 不 await：瀏覽器端換頁不用等資料回來，先顯示載入中（SSR 仍會等資料、輸出完整內容）；列表 5 分鐘內抓過會直接沿用
+const { data, pending, error: listingsError } = useListings()
+const { data: kitData, pending: kitPending } = useShopKits()
+const loading = computed(() => (pending.value && !data.value) || (kitPending.value && !kitData.value))
 const shopKits = computed(() => kitData.value ?? [])
 const listings = computed(() => data.value ?? [])
 // 休假橫幅：全站休假，或列表上的商品全都是休假中的賣家（只有部分賣家休假時由商品卡片各自標示）

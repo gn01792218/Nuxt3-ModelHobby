@@ -1,5 +1,5 @@
 import { MYSHIP_HOST, SHOP_RULES, ShippingMethod, type ShippingFeeTable } from "~/data/shop"
-import { OrderAction, OrderStatus, PaymentMethod, type CartItem, type CheckoutRequest, type Order, type OrderActor } from "~/types/order"
+import { OrderAction, OrderStatus, PaymentMethod, type CartItem, type CheckoutRequest, type CheckoutStatus, type Order, type OrderActor, type UserHoldStatus } from "~/types/order"
 import type { CheckoutCoupon } from "~/types/coupon"
 import type { InputResult } from "./modelInput"
 import { getShippingFee } from "./shippingFee"
@@ -41,6 +41,20 @@ export function getHeldQuantityLimitMessage(heldQuantity: number, newQuantity: n
 }
 export function getMyshipPendingLimitMessage(): string {
   return `賣貨便訂單提供賣場連結後不會逾期自動取消，${HOLD_LIMIT_REASON}，同時最多 ${MAX_PENDING_MYSHIP_ORDERS} 筆待付款的賣貨便訂單。請先完成該筆付款，或改選其他取貨方式`
+}
+// 待付款狀況的三個計數查詢結果（訂單筆數、賣貨便待付款筆數、商品件數合計）整理成 UserHoldStatus；沒有訂單時件數合計是 null，當作 0
+export function toUserHoldStatus(pendingOrders: number, pendingMyshipOrders: number, heldQuantitySum: number | null | undefined): UserHoldStatus {
+  return { pendingOrders, pendingMyshipOrders, heldQuantity: heldQuantitySum ?? 0 }
+}
+// 結帳頁狀態：收款帳號只帶「是否已設定」的布林值，加上各項上限給前端提早提示
+export function buildCheckoutStatus(paymentReady: boolean, hold: UserHoldStatus): CheckoutStatus {
+  return {
+    paymentReady,
+    ...hold,
+    maxPendingOrders: MAX_PENDING_ORDERS,
+    maxHeldQuantity: MAX_HELD_ITEM_QUANTITY,
+    maxPendingMyshipOrders: MAX_PENDING_MYSHIP_ORDERS,
+  }
 }
 export const RECEIVER_NAME_MAX_LENGTH = 30
 export const CVS_STORE_NAME_MAX_LENGTH = 30

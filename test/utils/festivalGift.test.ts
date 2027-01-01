@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import type { FestivalGiftOptionKey } from '~/types/festivalGift'
 import {
-    FESTIVAL_GIFT_ENDING_SOON_DAYS, FESTIVAL_GIFT_OPTIONS_MAX, describeFestivalGiftEndingSoon, getClaimedFestivalGiftLink, getClaimedKitGiftPaths, getFestivalGiftAdminStatus, getFestivalGiftDaysLeft, getFestivalGiftPhase, isFestivalGiftActive, isFestivalGiftSlug,
+    FESTIVAL_GIFT_ENDING_SOON_DAYS, FESTIVAL_GIFT_OPTIONS_MAX, buildMyFestivalGiftNotice, describeFestivalGiftEndingSoon, getClaimedFestivalGiftLink, getClaimedKitGiftPaths, getFestivalGiftAdminStatus, getFestivalGiftDaysLeft, getFestivalGiftPhase, isFestivalGiftActive, isFestivalGiftSlug,
     listFestivalGiftOptionKeys, parseFestivalGiftInput, parseFestivalGiftOptionKey, pickFestivalGiftClaim,
 } from '~/utils/festivalGift'
 
@@ -121,5 +121,45 @@ describe('getClaimedKitGiftPaths', () => {
     it('每一盒套件連到自己那一份禮物，同一盒好幾份連到第一份', () => {
         expect(getClaimedKitGiftPaths([12, 13, 14], ['goat', 'robot', 'goat'])).toEqual({ goat: '/User/Gifts/12', robot: '/User/Gifts/13' })
         expect(getClaimedKitGiftPaths([], [])).toEqual({})
+    })
+})
+
+describe('buildMyFestivalGiftNotice', () => {
+    const active = (slug: string, kits: string[], coupons: number[]) => ({
+        banner: { slug, title: `${slug} 標題`, endsAt: END },
+        claimableKitSlugs: kits,
+        claimableCouponIds: coupons,
+    })
+
+    it('還沒領、還有套件或自己沒有的券可以領的才算可以領', () => {
+        const notice = buildMyFestivalGiftNotice(
+            [active('kit-only', ['goat'], []), active('owned-coupon', [], [3]), active('new-coupon', [], [3, 4])],
+            [], [3], [],
+        )
+        expect(notice.unclaimed).toEqual([
+            { slug: 'kit-only', title: 'kit-only 標題', endsAt: END },
+            { slug: 'new-coupon', title: 'new-coupon 標題', endsAt: END },
+        ])
+        expect(notice.claimed).toEqual([])
+    })
+
+    it('領過的活動不算可以領，並附上從這個活動領到、目前還在的套件禮物', () => {
+        const notice = buildMyFestivalGiftNotice(
+            [active('a', ['goat'], []), active('b', ['robot'], [])],
+            [{ id: 1, slug: 'a' }],
+            [],
+            [{ id: 10, kitSlug: 'goat', festivalGiftId: 1 }, { id: 11, kitSlug: 'robot', festivalGiftId: 2 }, { id: 12, kitSlug: 'robot', festivalGiftId: 1 }],
+        )
+        expect(notice.unclaimed.map(item => item.slug)).toEqual(['b'])
+        expect(notice.claimed).toEqual([{ slug: 'a', kitGiftIds: [10, 12], kitSlugs: ['goat', 'robot'] }])
+    })
+
+    it('領過但套件被收回：claimed 照樣列出，套件清單是空的', () => {
+        expect(buildMyFestivalGiftNotice([active('a', ['goat'], [])], [{ id: 1, slug: 'a' }], [], []).claimed)
+            .toEqual([{ slug: 'a', kitGiftIds: [], kitSlugs: [] }])
+    })
+
+    it('沒有進行中的活動時兩邊都是空的', () => {
+        expect(buildMyFestivalGiftNotice([], [], [], [])).toEqual({ unclaimed: [], claimed: [] })
     })
 })

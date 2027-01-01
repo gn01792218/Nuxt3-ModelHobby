@@ -15,10 +15,10 @@
 
 <script setup lang="ts">
 // 跑馬燈用的橫向商品小卡：小圖＋名稱＋售價（有外部平台比價時加省下金額標籤）
-import type { PublicListing } from "~/types/shop"
+import type { PublicListingSummary } from "~/types/shop"
 
 const props = defineProps<{
-    listing: PublicListing
+    listing: PublicListingSummary
 }>()
 
 const title = computed(() => getListingTitle(props.listing))

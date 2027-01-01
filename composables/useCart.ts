@@ -1,4 +1,4 @@
-import type { PublicListing } from "~/types/shop"
+import type { PublicListingSummary } from "~/types/shop"
 import { addCartItem, getCartCount, normalizeCart, removeCartItem, setCartItemQuantity, type StoredCartItem } from "~/utils/cart"
 import { getListingAvailable, getListingTitle } from "~/utils/shopListing"
 
@@ -31,7 +31,7 @@ export default () => {
   }
 
   // 加入購物車：數量最多到剩餘可買數量；回傳結果讓呼叫端顯示提示
-  function add(listing: PublicListing, quantity = 1) {
+  function add(listing: PublicListingSummary, quantity = 1) {
     ensureLoaded()
     const result = addCartItem(cart.value, listing.id, quantity, getListingAvailable(listing), getListingTitle(listing))
     if (!result.full) save(result.cart)

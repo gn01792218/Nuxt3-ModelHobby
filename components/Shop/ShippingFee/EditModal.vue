@@ -57,7 +57,7 @@
 <script setup lang="ts">
 import useShopAPI from '~/composables/api/useShopAPI'
 import { ALL_SHIPPING_METHODS, CVS_SHIPPING_METHODS, ShippingMethod, type CvsShippingMethod, type ShippingFeeTable } from '~/data/shop'
-import type { PublicListing, ShippingFeeTier } from '~/types/shop'
+import type { PublicListingSummary, ShippingFeeTier } from '~/types/shop'
 import useApiBase from '~/composables/api/useApiBase'
 import { SHIPPING_FEE_LIMITS } from '~/utils/shippingFee'
 
@@ -85,7 +85,7 @@ const meetupOnlyCountText = computed(() => {
 })
 async function loadMeetupOnlyCount() {
     meetupOnlyCount.value = null
-    const listings = await fetchApiBase('/api/shop/listings', 'get', undefined, { silentError: true }) as PublicListing[] | null
+    const listings = await fetchApiBase('/api/shop/live-listings', 'get', undefined, undefined, { silentError: true }) as PublicListingSummary[] | null
     if (listings) meetupOnlyCount.value = listings.filter(listing => listing.meetupOnly).length
 }
 const { isDirty, markClean } = useFormDirty(() => ({ tiers: form.value, myshipFee: myshipFee.value, enabledMethods: enabledMethods.value }))

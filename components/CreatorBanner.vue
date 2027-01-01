@@ -7,6 +7,7 @@
             :src="src"
             alt=""
             :sizes="sizes"
+            :loading="loading"
             format="webp"
             :modifiers="{ rotate: null }"
             class="absolute inset-0 h-full w-full object-cover"
@@ -15,12 +16,15 @@
 </template>
 
 <script setup lang="ts">
-// 橫幅是裝飾圖（頻道名稱另外顯示），alt 留空；sizes：圖片實際顯示寬度
-const props = defineProps<{
+// 橫幅是裝飾圖（頻道名稱另外顯示），alt 留空；sizes：圖片實際顯示寬度；loading 預設懶載入，頁面首屏的橫幅傳 eager
+const props = withDefaults(defineProps<{
     bannerUrl: string
     sizes: string
     previewSrc?: string //後台預覽剛選的本機圖片，優先顯示
-}>()
+    loading?: 'lazy' | 'eager'
+}>(), {
+    loading: 'lazy',
+})
 
 const { creatorImageSrc } = useCreators()
 const src = computed(() => creatorImageSrc(props.bannerUrl))

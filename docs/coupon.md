@@ -30,12 +30,12 @@
 
 ## 頁面與元件
 - 站長：`/User/MyModel/Coupons` 優惠券管理（後台「商店」分組），新增/編輯 [components/Coupon/EditModal.vue](../components/Coupon/EditModal.vue)、發放與使用紀錄 [DetailModal.vue](../components/Coupon/DetailModal.vue)、發放 [GrantModal.vue](../components/Coupon/GrantModal.vue)。
-- 會員：`/User/Coupons` 我的優惠券（頭像選單，限登入），只列會員專屬券與狀態。
+- 會員：`/User/Coupons` 我的優惠券（頭像選單，限登入），分「我的專屬券」與「全站優惠」兩區（清單元件 [components/Coupon/MyCouponList.vue](../components/Coupon/MyCouponList.vue)）：全站優惠跟前台宣傳同一批（宣傳中、已開始、未結束、未發完的公開優惠碼與自動套用活動），不宣傳的優惠碼不列出；兩區都依本人的使用紀錄標「可使用／已使用」與剩餘次數，可用的排前面，可用的公開優惠碼能複製。頭像選單的「我的優惠券」旁顯示可以用的張數（兩區 `usable` 加總，`countUsableMyCoupons`；由會員摘要 `GET /api/me/summary` 一起回，查詢與計算跟這一頁共用 `myCouponsQueries`＋`toMyCouponsResponse`，讀到這一頁時數字跟著同步，0 不顯示，不算進頭像紅點）。
 - 前台宣傳：商店列表與購物車放 [components/Coupon/PromotionList.vue](../components/Coupon/PromotionList.vue)（`promote` 且已開始的公開優惠碼可複製、自動套用活動），只在瀏覽器端抓；給買家看的券卡片（宣傳、我的優惠券、結帳選券）一律用 [components/Coupon/SummaryCard.vue](../components/Coupon/SummaryCard.vue)，結帳頁只有已選的券加光暈（`glow`），折抵金額放票根下方（`stub` slot）。
 - 訂單金額明細 `AmountSummary` 帶 `discount`／`couponTitle` 顯示「優惠折抵」，買家與站長訂單頁、通知信（`buildOrderMail`）都會列出。
 
 ## API 與權限
 - 公開：`GET /api/shop/promotions`（只回 `CouponSummary` 欄位＋公開優惠碼，不含站長名稱、次數、會員專屬券；走公開快取，回應前再依時間過濾）。
-- 登入者：`POST /api/shop/coupon-quote`、`GET /api/shop/my-coupons`，userId 取自 token，回應 `no-store`；試算有頻率限制（`COUPON_QUOTE_RATE_LIMIT`）；輸入優惠碼另外限制一段時間內能試幾個不同代碼（`COUPON_CODE_RATE_LIMIT`，同一個代碼重算不計次）。
+- 登入者：`POST /api/shop/coupon-quote`、`GET /api/shop/my-coupons`（回傳 `member` 專屬券與 `sitewide` 全站優惠，只帶本人的使用狀態），userId 取自 token，回應 `no-store`；試算有頻率限制（`COUPON_QUOTE_RATE_LIMIT`）；輸入優惠碼另外限制一段時間內能試幾個不同代碼（`COUPON_CODE_RATE_LIMIT`，同一個代碼重算不計次）。
 - 站長（第一行 `requireOwner`、回應 `no-store`）：`/api/shop/coupons`（`GET` 清單、`POST` 新增）、`PUT`/`DELETE /[id]`、`GET /[id]/detail`（發放名單與使用紀錄，含 Email）、`POST /[id]/grants`、`DELETE /[id]/grants/[grantId]`、`GET /buyers`（下過單的會員）。
 - 欄位白名單 `parseCouponInput`（前後端共用）；品牌／比例／題材要存在於模型選項、指定商品要存在，由 `requireValidCouponScope` 檢查（編輯時只檢查新加入的值）。

@@ -1,4 +1,4 @@
-import { FESTIVAL_GIFT_MODES, type FestivalGiftInput, type FestivalGiftMode, type FestivalGiftOption, type FestivalGiftOptionKey } from '~/types/festivalGift'
+import { FESTIVAL_GIFT_MODES, type FestivalGiftInput, type FestivalGiftMode, type FestivalGiftOption, type FestivalGiftOptionKey, type MyFestivalGiftNotice } from '~/types/festivalGift'
 import { parseKitGiftMessage } from './digitalKit'
 import type { InputResult } from './modelInput'
 
@@ -186,4 +186,26 @@ export function getFestivalGiftOptionBlocker(option: FestivalGiftOption, ownedCo
     if (option.reason) return option.reason
     if (option.type === 'coupon' && ownedCouponIds.includes(option.coupon.id)) return '你已經有這張券了'
     return null
+}
+
+// 頭像提示與橫幅（server 端組回應用）：active 是進行中、還有東西可以領的活動；claimed 是會員領過的活動，ownedCouponIds 是會員已經有的券，
+// kitGifts 是會員從節慶禮領到、目前還在的套件禮物（依 id 排序）
+// 還沒領、而且還有東西可以領的才算 unclaimed（能領的只剩自己已經有的券也不算）；claimed 附上從該活動領到的套件禮物
+export function buildMyFestivalGiftNotice(
+    active: readonly { banner: { slug: string, title: string, endsAt: string }, claimableKitSlugs: readonly string[], claimableCouponIds: readonly number[] }[],
+    claimed: readonly { id: number, slug: string }[],
+    ownedCouponIds: readonly number[],
+    kitGifts: readonly { id: number, kitSlug: string, festivalGiftId: number | null }[],
+): MyFestivalGiftNotice {
+    const claimedSlugs = new Set(claimed.map(item => item.slug))
+    const owned = new Set(ownedCouponIds)
+    return {
+        unclaimed: active
+            .filter(item => !claimedSlugs.has(item.banner.slug) && (item.claimableKitSlugs.length || item.claimableCouponIds.some(id => !owned.has(id))))
+            .map(({ banner }) => ({ slug: banner.slug, title: banner.title, endsAt: banner.endsAt })),
+        claimed: claimed.map((gift) => {
+            const gifts = kitGifts.filter(item => item.festivalGiftId === gift.id)
+            return { slug: gift.slug, kitGiftIds: gifts.map(item => item.id), kitSlugs: gifts.map(item => item.kitSlug) }
+        }),
+    }
 }

@@ -78,11 +78,11 @@ import {
     CREATOR_LINK_PLATFORMS,
     CREATOR_NAME_MAX_LENGTH,
     CREATOR_SLUG_MAX_LENGTH,
-    parseCreatorInput,
     type Creator,
     type CreatorImageKind,
     type CreatorLinkPlatform,
 } from '~/utils/creator'
+import { parseCreatorInput } from '~/utils/creatorInput'
 
 // 編輯作者頻道：打開時讀最新資料、編輯複本；選的圖片按儲存才上傳，儲存失敗刪掉剛上傳的圖，換掉的舊圖由 server 在儲存成功後刪除
 const props = defineProps<{ slug: string }>()

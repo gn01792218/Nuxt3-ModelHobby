@@ -236,7 +236,7 @@
                         ref="toolStrip"
                         class="absolute inset-x-2 bottom-2 lg:hidden"
                         :kit="kit"
-                        :progress="progress"
+                        :progress="poseProgress"
                         :selected-part="selectedPart"
                         @select="partId => selectedPart = partId"
                         @pose="(partId, angle) => { selectedPart = partId; setPose(partId, angle) }"
@@ -320,7 +320,7 @@
                         <DigitalKitPosePanel
                             v-else-if="activeStage === 'pose'"
                             :kit="kit"
-                            :progress="progress"
+                            :progress="poseProgress"
                             :selected-part="selectedPart"
                             @select="partId => selectedPart = partId"
                             @pose="setPose"
@@ -894,6 +894,12 @@ function removeDecal(uid: string) {
 }
 
 // ---------- 擺姿勢 ----------
+// 在 3D 畫面拖動中的關節角度（還沒存進進度），擺姿勢面板與可動部位列顯示用
+const poseDrag = ref<{ partId: string, angle: number } | null>(null)
+const poseProgress = computed<KitProgress>(() => {
+    const drag = poseDrag.value
+    return drag ? { ...progress.value, poses: { ...progress.value.poses, [drag.partId]: drag.angle } } : progress.value
+})
 function setPose(partId: string, angle: number) {
     const poses = { ...progress.value.poses }
     if (angle) poses[partId] = angle
@@ -920,7 +926,17 @@ const scene = useKitScene(canvasHost, () => props.kit, {
     },
     onDecalMove: moveDecal,
     onRender: updateDecalScreen,
+    // 在 3D 畫面拖動關節：拖動中只更新面板顯示的角度，放開才存進進度
+    onPoseDrag: (partId, angle) => {
+        if (angle === null) {
+            poseDrag.value = null
+            return
+        }
+        selectedPart.value = partId
+        poseDrag.value = { partId, angle }
+    },
     onPoseChange: (partId, angle) => {
+        poseDrag.value = null
         selectedPart.value = partId
         setPose(partId, angle)
     },
@@ -943,15 +959,18 @@ function updateDecalScreen() {
 }
 watch([selectedDecal, activeStage], updateDecalScreen)
 
-// 零件縮圖與說明書插圖：3D 畫面建好後才畫得出來
+// 零件縮圖與說明書插圖：3D 畫面建好後才畫得出來；縮圖在閒置時分批畫，零件列看得到的先畫
 const thumbs = ref<Record<string, string>>({})
+let cancelThumbs = () => {}
 watch(scene.ready, (ready) => {
+    cancelThumbs()
     if (!ready) return
-    thumbs.value = Object.fromEntries(props.kit.parts.flatMap((part) => {
-        const url = scene.renderPartThumbnail(part.id)
-        return url ? [[part.id, url]] : []
-    }))
+    const order = [...new Set([...stripParts.value, ...props.kit.parts].map(part => part.id))]
+    cancelThumbs = scene.drawPartThumbnails(order, (batch) => {
+        thumbs.value = { ...thumbs.value, ...batch }
+    })
 }, { immediate: true })
+onBeforeUnmount(() => cancelThumbs())
 // 說明書翻到哪一步才畫那一步的對照圖（畫好的留著，翻回來不用重畫）
 const stepImages = ref<Record<number, KitStepImages>>({})
 const viewedStep = ref(-1)

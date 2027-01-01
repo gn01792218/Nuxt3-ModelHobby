@@ -1,7 +1,9 @@
 <template>
     <main>
         <h1 class="font-bold text-xl mb-4">我的收藏</h1>
-        <div v-if="!myFavoriteModels.length" class="flex flex-col items-center gap-4 rounded-xl border border-dashed border-steel-600 py-16 text-center">
+        <!-- 全站清單與自己的收藏都在瀏覽器端載入，載完前顯示載入中，不要先出現「還沒有收藏」 -->
+        <div v-if="!ready" class="py-16 text-center text-steel-300" role="status">載入中…</div>
+        <div v-else-if="!myFavoriteModels.length" class="flex flex-col items-center gap-4 rounded-xl border border-dashed border-steel-600 py-16 text-center">
             <UIcon name="i-heroicons-heart" class="h-12 w-12 text-steel-500" />
             <div>
                 <p class="text-primary-400">還沒有收藏任何模型</p>
@@ -44,6 +46,11 @@
 import { useMyModelStore } from "~/store/useMyModelStore"
 
 const { myFavoriteModels } = storeToRefs(useMyModelStore())
+//我的收藏頁不在 SSR 載入全站清單：清單與自己收藏的模型 id 都在瀏覽器端載入（useFavorite 掛載時自動載入收藏）
+const { modelListLoaded, ensureModelList } = useFetchMyModels()
+const { myFavoritesReady } = useFavorite()
+const ready = computed(() => modelListLoaded.value && myFavoritesReady.value)
+onMounted(ensureModelList)
 
 const {
     brandOptions,

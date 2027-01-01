@@ -16,7 +16,7 @@
                         alt="加浮水印後的預覽圖"
                     />
                     <img v-else-if="item.file" :src="item.preview" class="block h-auto w-full" alt="預覽圖">
-                    <NuxtImg v-else :modifiers="{ rotate: null }" format="webp" sizes="200px" :src="item.preview" class="block h-auto w-full" alt="預覽圖" />
+                    <NuxtImg v-else :modifiers="{ rotate: null }" format="webp" sizes="200px" loading="lazy" :src="item.preview" class="block h-auto w-full" alt="預覽圖" />
                     <UButton class="absolute right-1 top-1" icon="i-heroicons-trash-solid" size="2xs" color="red" aria-label="移除圖片" @click="list.remove(index)" />
                 </div>
                 <p v-if="item.url && !list.canWatermark(item)" class="text-xs text-steel-600 dark:text-steel-300">

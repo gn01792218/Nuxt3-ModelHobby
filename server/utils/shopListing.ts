@@ -1,7 +1,8 @@
 import { ListingStatus, SalesPlatform, type BatchEditListingItem, type BatchEditListingRequest, type BatchListingItem, type BatchListingRequest, type ListingFormRequest, type PlatformPriceRules } from '~/types/shop'
 import { Prisma } from '@prisma/client'
 import { MAX_BATCH_LISTINGS, getReservationConflict, getSyncedListingQuantity } from '~/utils/shopListing'
-import { isBlankRichText, sanitizeDescriptionHtml } from '~/utils/sanitizeDescriptionHtml'
+import { sanitizeDescriptionHtml } from '~/utils/sanitizeDescriptionHtml'
+import { isBlankRichText } from '~/utils/richText'
 import { extractImageFileNamesFromHtml } from '~/utils/extractImageFileNamesFromHtml'
 import { normalizePlatformPriceRule, parsePlatformPriceInput } from '~/utils/platformPrice'
 import { prisma } from '@/server/utils/prisma'
@@ -32,6 +33,26 @@ export const publicListingInclude = {
     ...listingInclude,
     model: { select: { ...listingInclude.model.select, userId: true } },
 } as const
+
+// 公開商品列表 API：明確列出商品欄位，不帶富文本描述（列表用不到、描述只在明細 API 回傳）；owner 內部欄位由 toPublicListing 拿掉
+export const publicListingSummarySelect = {
+    id: true,
+    purchaseInfoId: true,
+    modelId: true,
+    title: true,
+    price: true,
+    shopeePrice: true,
+    quantity: true,
+    reserved: true,
+    imgs: true,
+    videos: true,
+    meetupOnly: true,
+    alsoOnShopee: true,
+    status: true,
+    createdAt: true,
+    updatedAt: true,
+    ...publicListingInclude,
+} as const satisfies Prisma.ListingSelect
 
 // 站長專用的商品 API（賣場管理、新增/修改商品）：模型完成資訊多帶名稱並依建立順序排列，給「對應完成資訊」下拉顯示名稱
 export const ownerListingInclude = {

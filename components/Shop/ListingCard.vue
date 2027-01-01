@@ -37,11 +37,11 @@
 </template>
 
 <script setup lang="ts">
-import type { PublicListing } from "~/types/shop"
+import type { PublicListingSummary } from "~/types/shop"
 import { VacationKind } from "~/utils/shopVacation"
 
 const props = defineProps<{
-    listing: PublicListing
+    listing: PublicListingSummary
 }>()
 
 const title = computed(() => getListingTitle(props.listing))

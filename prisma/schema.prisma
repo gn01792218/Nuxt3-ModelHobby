@@ -74,6 +74,7 @@ model PurchaseInfo {
   sellingFees         PurchaseInfoSellingFee[]
 
   @@index([finishInfoId])
+  @@index([modelId])
 }
 
 // 購買紀錄的追加金額（例如後來為這件模型加買的蝕刻片、木甲板）：以每件計，成本 = 購買單價 + 追加金額，加總乘上數量；拆分時複製到新紀錄；內部資料不公開
@@ -117,6 +118,7 @@ model ModelFinishInfo {
   authorName    String? // 沒有頻道的作者（例如委託別人上色），只顯示名稱
 
   @@index([creatorId])
+  @@index([modelId])
 }
 
 // 作者頻道（藝術家或團隊）：前台 /creator/[slug]；目前只有站長設置的一個
@@ -142,6 +144,7 @@ model Favorite {
   model     MyModel  @relation(fields: [modelId], references: [id], onDelete: Cascade)
 
   @@unique([userId, modelId])
+  @@index([modelId])
 }
 
 // 自營購物上架商品：綁定一筆「未組裝」購買紀錄當庫存來源，一筆購買紀錄只能有一個商品

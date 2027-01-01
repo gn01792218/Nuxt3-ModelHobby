@@ -1,5 +1,5 @@
 import type { AddOnOffer } from "~/types/addOn"
-import type { PublicListing } from "~/types/shop"
+import type { PublicListingSummary } from "~/types/shop"
 import { MAX_ITEM_QUANTITY } from "~/utils/order"
 import { getListingAvailable } from "~/utils/shopListing"
 import { describeAddOnOffer, getAddOnEndingHint, getCartAddOnSuggestions, type AddOnPricing } from "~/utils/addOn"
@@ -7,7 +7,7 @@ import { pickAddOnGroupItems, type AddOnGroup } from "./useAddOnGroups"
 
 // 購物車頁、結帳頁的加購推薦與解鎖進度：購物車裡有活動商品的活動，列出還能用加購價再加的加購品（計算在 getCartAddOnSuggestions）
 // 購物車裡已達剩餘件數（或單品上限）、加不進去的加購品不列
-export default function useCartAddOnGroups(pricing: Ref<AddOnPricing>, offers: Ref<AddOnOffer[]>, listings: Ref<PublicListing[]>) {
+export default function useCartAddOnGroups(pricing: Ref<AddOnPricing>, offers: Ref<AddOnOffer[]>, listings: Ref<PublicListingSummary[]>) {
   const { getQuantity } = useCart()
   const groups = computed<AddOnGroup[]>(() => {
     const byId = new Map(listings.value.map(listing => [listing.id, listing]))

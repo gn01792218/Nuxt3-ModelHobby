@@ -2,7 +2,7 @@
     <ul class="divide-y divide-steel-500/30">
         <li v-for="item in items" :key="item.id" class="flex items-center gap-3 py-3">
             <div class="relative h-16 w-16 shrink-0 overflow-hidden rounded-md bg-olive-950">
-                <NuxtImg :src="imageUrl(item) || '/imagePlaceHolder.jpg'" :alt="item.title" sizes="64px" format="webp" class="absolute inset-0 h-full w-full object-cover" :class="{ 'opacity-50': !imageUrl(item) }" />
+                <NuxtImg :src="imageUrl(item) || '/imagePlaceHolder.jpg'" :alt="item.title" sizes="64px" loading="lazy" format="webp" class="absolute inset-0 h-full w-full object-cover" :class="{ 'opacity-50': !imageUrl(item) }" />
             </div>
             <div class="min-w-0 flex-1">
                 <NuxtLink v-if="itemLink(item) && linkable" :to="itemLink(item)!" class="hover:underline">

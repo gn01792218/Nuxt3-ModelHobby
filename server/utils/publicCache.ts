@@ -1,5 +1,7 @@
 import type { H3Event } from 'h3'
 import { getPublicCacheKeysToClear } from '~/utils/publicCachePolicy'
+import { getCdnTagsToPurge } from '~/utils/cdnCachePolicy'
+import { purgeCdnCache } from '@/server/utils/cdnCache'
 
 // 公開資料（任何訪客都看得到的模型清單、上架商品、sitemap 用資料）的伺服器端快取：
 // 正式站存在 Netlify Blobs（serverless 每次執行的記憶體不共用），本機開發用記憶體（nuxt.config 的 nitro.storage / devStorage）
@@ -36,22 +38,20 @@ export async function getCachedPublicData<T>(key: string, loader: () => Promise<
     return value
 }
 
-// 清掉全部公開快取：任何會影響公開資料的寫入成功後呼叫
+// 清掉全部公開快取：任何會影響公開資料的寫入成功後呼叫；同名 tag 的 Netlify CDN 快取一起清（server/utils/cdnCache.ts）
 export async function clearPublicCache() {
-    try {
-        await storage().clear()
-    } catch (error) {
-        console.error('[publicCache] 清除快取失敗', error)
-    }
+    await Promise.all([
+        storage().clear().catch(error => console.error('[publicCache] 清除快取失敗', error)),
+        purgeCdnCache(getCdnTagsToPurge('all')),
+    ])
 }
 
 // 只清指定的 key（例如收藏只影響模型清單與該模型）
 export async function clearPublicCacheKeys(keys: string[]) {
-    try {
-        await Promise.all(keys.map(key => storage().removeItem(key)))
-    } catch (error) {
-        console.error('[publicCache] 清除快取失敗', keys, error)
-    }
+    await Promise.all([
+        Promise.all(keys.map(key => storage().removeItem(key))).catch(error => console.error('[publicCache] 清除快取失敗', keys, error)),
+        purgeCdnCache(getCdnTagsToPurge(keys)),
+    ])
 }
 
 // 寫入 API 成功後要清哪些快取（'all'、指定的 key 或 null 不清），規則見 utils/publicCachePolicy.ts

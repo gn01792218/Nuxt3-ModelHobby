@@ -1,12 +1,29 @@
 import type { Model } from "~/types/model"
 
-export function favoriteCount(model: Model) {
-  return model.favorites?.length ?? 0
+// 收藏/取消收藏 API 的回傳：只有目前狀態與收藏數，不含其他收藏者
+export interface FavoriteToggleResult {
+  favorited: boolean
+  favoriteCount: number
 }
 
-export function isFavoritedBy(model: Model, userId?: string) {
-  if (!userId) return false
-  return !!model.favorites?.some((favorite) => favorite.userId === userId)
+export function favoriteCount(model: Pick<Model, 'favoriteCount'>) {
+  return model.favoriteCount ?? 0
+}
+
+// 登入者自己收藏的模型 id（GET /api/favorites/mine）裡有沒有這個模型
+export function isFavoritedIn(modelId: number, myFavoriteIds: readonly number[]) {
+  return myFavoriteIds.includes(modelId)
+}
+
+// 樂觀更新用：收藏數加減 1，不會變成負數
+export function adjustFavoriteCount(count: number, favorited: boolean) {
+  return Math.max(0, count + (favorited ? 1 : -1))
+}
+
+// 我的收藏 id 清單加入/移除一個模型，回傳新陣列
+export function toggleFavoriteId(ids: readonly number[], modelId: number, favorited: boolean): number[] {
+  const rest = ids.filter(id => id !== modelId)
+  return favorited ? [...rest, modelId] : rest
 }
 
 export interface FavoriteCategory {

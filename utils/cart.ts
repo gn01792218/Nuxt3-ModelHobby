@@ -1,6 +1,6 @@
 import type { CartItem } from "~/types/order"
 import type { PurchaseInfo } from "~/types/purchaseInfo"
-import { ListingStatus, type Listing, type PublicListing } from "~/types/shop"
+import { ListingStatus, type Listing, type PublicListingSummary } from "~/types/shop"
 import { isListingPurchasable, getListingAvailable, getListingTitle } from "./shopListing"
 import { MAX_ITEM_QUANTITY, MAX_ORDER_ITEMS } from "./order"
 import { parsePositiveInt } from "./parsePositiveInt"
@@ -76,7 +76,7 @@ export function getCartCount(cart: CartItem[]): number {
 }
 
 export type CartLine = {
-  listing: PublicListing
+  listing: PublicListingSummary
   quantity: number
   available: number
   capped: boolean //購物車數量超過剩餘數量，已調整
@@ -124,7 +124,7 @@ export type ReconciledCart = {
 // 用最新的公開商品資料核對購物車：公開列表查不到或買不到的移除，數量超過剩餘數量時調到剩餘數量
 // 被移除的商品依 statuses（購物車狀態 API 的結果）分成「被搶先下單」與「已售完或下架」；沒有狀態時一律算後者
 // 名稱優先用 server 回傳的，沒有時用購物車加入時存的名稱；回傳的 cart 會帶上最新名稱
-export function reconcileCart(cart: StoredCartItem[], listings: PublicListing[], statuses: CartListingStatus[] = []): ReconciledCart {
+export function reconcileCart(cart: StoredCartItem[], listings: PublicListingSummary[], statuses: CartListingStatus[] = []): ReconciledCart {
   const byId = new Map(listings.map(listing => [listing.id, listing]))
   const statusById = new Map(statuses.map(status => [status.id, status]))
   const lines: CartLine[] = []

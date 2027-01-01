@@ -1,5 +1,5 @@
 import { saveCreator } from '@/server/utils/creator'
-import { parseCreatorInput } from '~/utils/creator'
+import { parseCreatorInput } from '~/utils/creatorInput'
 import { parsePositiveInt } from '~/utils/parsePositiveInt'
 
 // owner 修改作者頻道：成功後清掉公開快取（頻道名稱會出現在所有作品卡片上），並刪除換掉的舊圖

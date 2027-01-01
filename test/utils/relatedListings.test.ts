@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { getListingFavoriteModel, pickOtherListings, pickRelatedListings, seededPick } from '@/utils/relatedListings'
+import { getListingFavoriteModel, pickOtherListings, pickRelatedListings } from '@/utils/relatedListings'
 import { buildListing } from '../fixtures/shopListings'
 import type { Model } from '~/types/model'
 
@@ -12,28 +12,9 @@ describe('relatedListings', () => {
   describe('getListingFavoriteModel', () => {
     it('should prefer the store model and fall back to listing model', () => {
       const listing = buildListing()
-      const store = { ...listing.model, favorites: [{ userId: 'u1' }] } as Model
+      const store = { ...listing.model, favoriteCount: 1 } as Model
       expect(getListingFavoriteModel(listing, [store])).toBe(store)
       expect(getListingFavoriteModel(listing, [])).toBe(listing.model)
-    })
-  })
-
-  describe('seededPick', () => {
-    const items = Array.from({ length: 20 }, (_, i) => i)
-
-    it('should return the same result for the same seed (SSR and client consistent)', () => {
-      expect(seededPick(items, 8, 12345)).toEqual(seededPick(items, 8, 12345))
-    })
-
-    it('should return different orders for different seeds', () => {
-      expect(seededPick(items, 8, 1)).not.toEqual(seededPick(items, 8, 2))
-    })
-
-    it('should pick unique items within limit and not mutate input', () => {
-      const result = seededPick(items, 8, 99)
-      expect(result).toHaveLength(8)
-      expect(new Set(result).size).toBe(8)
-      expect(items).toEqual(Array.from({ length: 20 }, (_, i) => i))
     })
   })
 

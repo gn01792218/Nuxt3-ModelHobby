@@ -9,6 +9,7 @@ import {
   getPaymentMethod, isOwnerTodoOrder, isPaymentOverdue, parseMyshipUrl,
   buildMyshipListingText, getAdminOrderPath, getMyshipLinkDeadline, getOwnerActionLabel, getShippingMethodLabel,
   DIGITAL_SHIPPING_METHOD, isDigitalOrder, isStorePickupShipping,
+  MAX_PENDING_ORDERS, MAX_PENDING_MYSHIP_ORDERS, buildCheckoutStatus, toUserHoldStatus,
 } from '~/utils/order'
 import { SHOP_RULES } from '~/data/shop'
 import { buildOrder } from '../fixtures/orders'
@@ -393,5 +394,26 @@ describe('數位套件訂單', () => {
     expect(isStorePickupShipping(DIGITAL_SHIPPING_METHOD)).toBe(false)
     expect(getBuyerOrderHint(digital(OrderStatus.已完成))).toContain('我的禮物')
     expect(getBuyerOrderHint(digital(OrderStatus.待付款))).toContain('派發')
+  })
+})
+
+describe('結帳狀態', () => {
+  it('toUserHoldStatus：沒有訂單時件數合計是 null，當作 0', () => {
+    expect(toUserHoldStatus(0, 0, null)).toEqual({ pendingOrders: 0, pendingMyshipOrders: 0, heldQuantity: 0 })
+    expect(toUserHoldStatus(2, 1, 4)).toEqual({ pendingOrders: 2, pendingMyshipOrders: 1, heldQuantity: 4 })
+  })
+
+  it('buildCheckoutStatus：收款帳號只帶布林值，並附上各項上限', () => {
+    const status = buildCheckoutStatus(true, toUserHoldStatus(1, 0, 3))
+    expect(status).toEqual({
+      paymentReady: true,
+      pendingOrders: 1,
+      pendingMyshipOrders: 0,
+      heldQuantity: 3,
+      maxPendingOrders: MAX_PENDING_ORDERS,
+      maxHeldQuantity: MAX_HELD_ITEM_QUANTITY,
+      maxPendingMyshipOrders: MAX_PENDING_MYSHIP_ORDERS,
+    })
+    expect(Object.keys(buildCheckoutStatus(false, toUserHoldStatus(0, 0, 0)))).not.toContain('accountNo')
   })
 })

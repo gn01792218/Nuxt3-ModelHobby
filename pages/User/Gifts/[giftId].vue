@@ -103,6 +103,8 @@ const autosave = useKitAutosave(
 //載入完成後才開始自動儲存，避免把預設進度存回去
 let loaded = false
 onMounted(async () => {
+    // 工作台的程式（含 Three.js）跟禮物資料同時下載，不用等資料回來才開始抓；失敗時交給 Lazy 元件自己再載一次
+    import('~/components/DigitalKit/Workshop.vue').catch(() => {})
     const result = giftId ? await getMyGift(giftId) : null
     if (!result) {
         loadFailed.value = true
@@ -116,9 +118,10 @@ onMounted(async () => {
     await nextTick()
     loaded = true
 })
+//工作台每次都換成新的進度物件（不直接改裡面的值），不用深層監看
 watch(progress, (value) => {
     if (loaded) autosave.schedule(value)
-}, { deep: true })
+})
 
 // 收禮者真的拆開禮盒才記拆封時間，頭像紅點跟著更新
 async function unbox() {

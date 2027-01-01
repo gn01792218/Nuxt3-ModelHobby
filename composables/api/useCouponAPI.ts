@@ -1,4 +1,4 @@
-import type { AdminCoupon, AdminCouponDetail, CouponBuyer, CouponGrantResult, CouponInput, CouponQuoteResponse, MyCoupon, PublicPromotion } from "~/types/coupon";
+import type { AdminCoupon, AdminCouponDetail, CouponBuyer, CouponGrantResult, CouponInput, CouponQuoteResponse, MyCouponsResponse, PublicPromotion } from "~/types/coupon";
 import type { CartItem } from "~/types/order";
 import type { ShippingMethod } from "~/data/shop";
 import useApiBase from "./useApiBase";
@@ -20,9 +20,9 @@ export default () => {
   async function quoteCoupons(items: CartItem[], shippingMethod: ShippingMethod, code: string | null) {
     return await fetchApiBase(`/api/shop/coupon-quote`, "post", { items, shippingMethod, code }, undefined, { silentError: !code }) as CouponQuoteResponse | null
   }
-  //會員：我的優惠券
+  //會員：我的優惠券（專屬券＋全站優惠）
   async function getMyCoupons() {
-    return await fetchApiBase(`/api/shop/my-coupons`, "get") as MyCoupon[] | null
+    return await fetchApiBase(`/api/shop/my-coupons`, "get") as MyCouponsResponse | null
   }
   //owner：優惠券管理
   async function getAdminCoupons() {

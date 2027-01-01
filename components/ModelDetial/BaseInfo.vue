@@ -3,7 +3,7 @@
         <div class="grid grid-cols-1 gap-6 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
             <div class="relative aspect-[4/3] self-start overflow-hidden rounded-xl bg-steel-950">
                 <!-- 這裡顯示的是可修改的封面，不用完成照代替 -->
-                <ModelCoverImage class="!object-contain" :model="currentModel" :finish-fallback="false" sizes="100vw md:40vw xl:560px" />
+                <ModelCoverImage class="!object-contain" :model="currentModel" :finish-fallback="false" sizes="100vw md:40vw xl:560px" loading="eager" />
             </div>
             <div class="min-w-0 space-y-5">
                 <div class="flex items-start gap-3">

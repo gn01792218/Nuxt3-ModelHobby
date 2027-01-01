@@ -70,6 +70,6 @@ export declare interface Model{
     PD?:Date, //生產日期
     purchase_infos?:PurchaseInfo[]
     finish_infos:ModelFinishInfo[]
-    favorites?:{userId:string}[]
+    favoriteCount?:number //收藏數；收藏者是誰不公開，登入者自己的收藏走 useFavorite
 }
 
