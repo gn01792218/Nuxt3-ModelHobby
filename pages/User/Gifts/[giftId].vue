@@ -55,6 +55,17 @@
                             :limit="3"
                         />
                     </template>
+                    <template #photo>
+                        <DigitalKitShopSuggest
+                            variant="compact"
+                            tone="adaptive"
+                            class="border-t border-steel-200 pt-4 dark:border-white/10"
+                            title="想再組一盒？"
+                            description="商店還有其他數位套件，付款後直接派發到你的帳號。"
+                            :exclude="[gift.kit.slug]"
+                            :limit="2"
+                        />
+                    </template>
                 </LazyDigitalKitWorkshop>
                 <template #fallback>
                     <p class="py-16 text-center text-steel-300" role="status">工作台準備中…</p>

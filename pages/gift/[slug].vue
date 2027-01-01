@@ -21,7 +21,7 @@
         <!-- 選項：只能選一個時是單選卡片 -->
         <section aria-labelledby="gift-options-title" class="space-y-3">
             <h2 id="gift-options-title" class="text-lg font-bold text-steel-50">{{ detail.mode === 'one' ? '選一份禮物' : '你會拿到' }}</h2>
-            <FestivalGiftOptionList v-model:selected="selected" :options="detail.options" :selectable="selectable" :owned-coupon-ids="status?.ownedCouponIds ?? []" />
+            <FestivalGiftOptionList v-model:selected="selected" :options="detail.options" :selectable="selectable" :owned-coupon-ids="status?.ownedCouponIds ?? []" :kit-links="claimedKitLinks" />
         </section>
 
         <!-- 領取區：依登入、驗證、是否領過顯示不同內容 -->
@@ -30,11 +30,20 @@
                 <p class="flex items-center gap-2 text-lg font-bold text-ochre-100">
                     <UIcon name="i-heroicons-check-badge-solid" class="h-7 w-7 text-ochre-300" aria-hidden="true" />{{ justClaimed ? '領取成功！' : '你已經領過這個活動的禮物' }}
                 </p>
-                <ul class="list-disc pl-6 text-earth-100">
+                <ul v-if="claimed.items.length" class="list-disc pl-6 text-earth-100">
                     <li v-for="item in claimed.items" :key="item">{{ item }}</li>
                 </ul>
                 <div class="flex flex-wrap gap-2">
-                    <UButton v-for="(id, index) in claimed.kitGiftIds" :key="id" :to="`/User/Gifts/${id}`" color="primary" size="lg" icon="i-heroicons-gift" :label="claimed.kitGiftIds.length > 1 ? `拆開第 ${index + 1} 份禮物` : '拆開禮物'" />
+                    <!-- 剛領到是「拆開禮物」，回來的人是「去拼裝」 -->
+                    <UButton
+                        v-for="(id, index) in claimed.kitGiftIds"
+                        :key="id"
+                        :to="`/User/Gifts/${id}`"
+                        color="primary"
+                        size="lg"
+                        :icon="justClaimed ? 'i-heroicons-gift' : 'i-heroicons-wrench-screwdriver'"
+                        :label="kitButtonLabel(index, claimed.kitGiftIds.length)"
+                    />
                     <UButton v-if="claimed.couponIds.length" to="/User/Coupons" color="gray" size="lg" icon="i-heroicons-ticket" label="查看我的優惠券" />
                 </div>
                 <div v-if="detail.status === 'active'" class="flex flex-wrap items-center gap-3 border-t border-white/10 pt-3">
@@ -104,7 +113,7 @@ import type { FestivalGiftClaimResult, FestivalGiftOption, MyFestivalGiftStatus 
 import { formatPeriodText } from '~/utils/coupon'
 import { getLoginRoute } from '~/utils/safeRedirect'
 import { getKitBoxArtUrl } from '~/utils/digitalKit'
-import { describeFestivalGiftEndingSoon, getFestivalGiftOptionBlocker } from '~/utils/festivalGift'
+import { describeFestivalGiftEndingSoon, getClaimedKitGiftPaths, getFestivalGiftOptionBlocker } from '~/utils/festivalGift'
 
 // 節慶禮領取頁（公開，領取要登入且 Email 已驗證）：選項與能不能領由 server 判斷，這裡只負責顯示與送出
 const route = useRoute()
@@ -112,7 +121,7 @@ const slug = String(route.params.slug)
 const { user } = useUser()
 const { formatDateYYYYMMDD } = useDate()
 const { useFestivalGiftDetail, getMyFestivalGiftStatus, claimFestivalGift } = useFestivalGiftAPI()
-const { markFestivalGiftClaimed } = useFestivalGiftNotice()
+const { claimedFestivalGifts, markFestivalGiftClaimed } = useFestivalGiftNotice()
 const { unopened, setGiftNotice } = useGiftNotice()
 
 const detailFetch = useFestivalGiftDetail(slug)
@@ -135,10 +144,20 @@ watch([() => user.value?.id, () => !!detail.value], async ([userId, hasDetail]) 
     if (user.value?.id !== userId) return
     status.value = result
     statusFailed.value = !result
-    if (result?.claimed) markFestivalGiftClaimed(slug, result.claimed.kitGiftIds)
+    if (result?.claimed) markFestivalGiftClaimed(slug, result.claimed)
 }, { immediate: true })
 
-const claimed = computed<(FestivalGiftClaimResult) | null>(() => status.value?.claimed ?? null)
+// 領過的內容：頭像提示已經讀到的（進行中的活動）先用，不必等這一頁的狀態；讀到這一頁的狀態後以它為準（含優惠券與領到的項目）
+const claimed = computed<FestivalGiftClaimResult | null>(() => {
+    if (status.value) return status.value.claimed
+    const notice = user.value ? claimedFestivalGifts.value.find(item => item.slug === slug) : undefined
+    return notice ? { kitGiftIds: notice.kitGiftIds, kitSlugs: notice.kitSlugs, couponIds: [], items: [] } : null
+})
+function kitButtonLabel(index: number, count: number) {
+    const which = count > 1 ? `第 ${index + 1} 份` : ''
+    return justClaimed.value ? `拆開${which}禮物` : `去拼裝${which}`
+}
+const claimedKitLinks = computed(() => claimed.value ? getClaimedKitGiftPaths(claimed.value.kitGiftIds, claimed.value.kitSlugs) : {})
 const selectable = computed(() => detail.value?.mode === 'one' && detail.value.status === 'active' && !!status.value?.emailVerified && !claimed.value)
 
 const optionBlocker = (option: FestivalGiftOption) => getFestivalGiftOptionBlocker(option, status.value?.ownedCouponIds ?? [])
@@ -166,10 +185,10 @@ const { submitting, submit } = useSubmitting(async () => {
         const latest = await getMyFestivalGiftStatus(slug)
         if (latest) status.value = latest
         //在別的分頁或裝置領過了：頭像提示也一起拿掉
-        if (latest?.claimed) markFestivalGiftClaimed(slug, latest.claimed.kitGiftIds)
+        if (latest?.claimed) markFestivalGiftClaimed(slug, latest.claimed)
         return
     }
-    markFestivalGiftClaimed(slug, result.kitGiftIds)
+    markFestivalGiftClaimed(slug, result)
     if (result.kitGiftIds.length) setGiftNotice(unopened.value + result.kitGiftIds.length)
     //只領到一盒套件時直接進拆禮盒
     if (result.kitGiftIds.length === 1 && !result.couponIds.length) {

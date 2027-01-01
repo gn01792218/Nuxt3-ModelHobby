@@ -294,7 +294,7 @@ export async function getMyFestivalGiftNotice(userId: string): Promise<MyFestiva
     const [claimed, grants, kitGifts] = await prisma.$transaction([
         prisma.festivalGiftClaim.findMany({ where: { userId, festivalGift: { slug: { in: active.map(item => item.banner.slug) } } }, select: { festivalGift: { select: { id: true, slug: true } } } }),
         prisma.couponGrant.findMany({ where: { userId, couponId: { in: [...new Set(active.flatMap(item => item.claimableCouponIds))] } }, select: { couponId: true } }),
-        prisma.digitalKitGift.findMany({ where: { userId, festivalGiftId: { not: null } }, select: { id: true, festivalGiftId: true }, orderBy: { id: 'asc' } }),
+        prisma.digitalKitGift.findMany({ where: { userId, festivalGiftId: { not: null } }, select: { id: true, kitSlug: true, festivalGiftId: true }, orderBy: { id: 'asc' } }),
     ])
     const claimedSlugs = new Set(claimed.map(item => item.festivalGift.slug))
     const owned = new Set(grants.map(grant => grant.couponId))
@@ -303,7 +303,10 @@ export async function getMyFestivalGiftNotice(userId: string): Promise<MyFestiva
         .map(({ banner }) => ({ slug: banner.slug, title: banner.title, endsAt: banner.endsAt }))
     return {
         unclaimed,
-        claimed: claimed.map(({ festivalGift }) => ({ slug: festivalGift.slug, kitGiftIds: kitGifts.filter(item => item.festivalGiftId === festivalGift.id).map(item => item.id) })),
+        claimed: claimed.map(({ festivalGift }) => {
+            const gifts = kitGifts.filter(item => item.festivalGiftId === festivalGift.id)
+            return { slug: festivalGift.slug, kitGiftIds: gifts.map(item => item.id), kitSlugs: gifts.map(item => item.kitSlug) }
+        }),
     }
 }
 

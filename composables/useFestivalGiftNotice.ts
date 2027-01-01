@@ -45,9 +45,9 @@ export default () => {
         await fetchNotice(userId)
     }
 
-    function markFestivalGiftClaimed(slug: string, kitGiftIds: number[]) {
+    function markFestivalGiftClaimed(slug: string, result: Pick<ClaimedFestivalGift, 'kitGiftIds' | 'kitSlugs'>) {
         unclaimed.value = unclaimed.value.filter(item => item.slug !== slug)
-        claimed.value = [...claimed.value.filter(item => item.slug !== slug), { slug, kitGiftIds }]
+        claimed.value = [...claimed.value.filter(item => item.slug !== slug), { slug, kitGiftIds: result.kitGiftIds, kitSlugs: result.kitSlugs }]
     }
 
     // 未登入不用等；登入者等讀到自己的領取狀況

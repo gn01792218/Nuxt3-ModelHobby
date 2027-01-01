@@ -15,6 +15,10 @@
                 </ol>
                 <p class="text-center text-xs text-steel-600 dark:text-steel-300">iPhone 選「加入照片」，Android 選「下載圖片」<template v-if="canShare">；也可以按「分享」傳給朋友或存到相簿</template></p>
             </template>
+            <!-- 額外內容（收禮者頁面放商店的其他數位套件）：點了連結先關掉預覽，換頁確認才不會疊在預覽上 -->
+            <div v-if="$slots.default" @click="closeOnLink">
+                <slot />
+            </div>
             <template #footer-start>
                 <UButton color="gray" variant="ghost" icon="i-heroicons-arrow-path" label="重拍" @click="open = false" />
             </template>
@@ -32,4 +36,8 @@
 defineProps<{ url: string | null, title: string, touch: boolean, canShare: boolean }>()
 const emit = defineEmits<{ save: [], share: [] }>()
 const open = defineModel<boolean>({ required: true })
+
+function closeOnLink(event: MouseEvent) {
+    if ((event.target as Element | null)?.closest('a')) open.value = false
+}
 </script>

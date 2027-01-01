@@ -84,7 +84,7 @@ export interface MyFestivalGiftStatus {
 
 export interface FestivalGiftClaimResult {
     kitGiftIds: number[]
-    kitSlugs: string[] // 領到、目前還在的套件（領取頁推薦商店的其他套件時排除）
+    kitSlugs: string[] // 跟 kitGiftIds 一一對應：領到、目前還在的套件（點套件直接進那一份、推薦商店的其他套件時排除）
     couponIds: number[]
     items: string[]
 }
@@ -100,6 +100,7 @@ export interface UnclaimedFestivalGift {
 export interface ClaimedFestivalGift {
     slug: string
     kitGiftIds: number[]
+    kitSlugs: string[] // 跟 kitGiftIds 一一對應：每份禮物是哪一盒（領取頁點套件直接進那一份）
 }
 
 // 登入者在進行中活動的領取狀況：頭像提示讀 unclaimed，橫幅依 claimed 把領過的縮成一行

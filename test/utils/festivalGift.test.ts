@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import type { FestivalGiftOptionKey } from '~/types/festivalGift'
 import {
-    FESTIVAL_GIFT_ENDING_SOON_DAYS, FESTIVAL_GIFT_OPTIONS_MAX, describeFestivalGiftEndingSoon, getClaimedFestivalGiftLink, getFestivalGiftAdminStatus, getFestivalGiftDaysLeft, getFestivalGiftPhase, isFestivalGiftActive, isFestivalGiftSlug,
+    FESTIVAL_GIFT_ENDING_SOON_DAYS, FESTIVAL_GIFT_OPTIONS_MAX, describeFestivalGiftEndingSoon, getClaimedFestivalGiftLink, getClaimedKitGiftPaths, getFestivalGiftAdminStatus, getFestivalGiftDaysLeft, getFestivalGiftPhase, isFestivalGiftActive, isFestivalGiftSlug,
     listFestivalGiftOptionKeys, parseFestivalGiftInput, parseFestivalGiftOptionKey, pickFestivalGiftClaim,
 } from '~/utils/festivalGift'
 
@@ -114,5 +114,12 @@ describe('已領取橫幅的連結', () => {
         expect(getClaimedFestivalGiftLink([12])).toEqual({ to: '/User/Gifts/12', label: '去拼裝' })
         expect(getClaimedFestivalGiftLink([12, 13])).toEqual({ to: '/User/Gifts', label: '去拼裝' })
         expect(getClaimedFestivalGiftLink([])).toEqual({ to: '/User/Coupons', label: '看優惠券' })
+    })
+})
+
+describe('getClaimedKitGiftPaths', () => {
+    it('每一盒套件連到自己那一份禮物，同一盒好幾份連到第一份', () => {
+        expect(getClaimedKitGiftPaths([12, 13, 14], ['goat', 'robot', 'goat'])).toEqual({ goat: '/User/Gifts/12', robot: '/User/Gifts/13' })
+        expect(getClaimedKitGiftPaths([], [])).toEqual({})
     })
 })

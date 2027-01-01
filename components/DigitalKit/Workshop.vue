@@ -369,7 +369,10 @@
         </Teleport>
 
         <DigitalKitTutorialModal v-model="showTutorial" />
-        <DigitalKitPhotoModal v-model="showPhoto" :url="photo?.url ?? null" :title="kit.title" :touch="photo?.touch ?? false" :can-share="photo?.canShare ?? false" @save="savePhoto" @share="sharePhoto" />
+        <DigitalKitPhotoModal v-model="showPhoto" :url="photo?.url ?? null" :title="kit.title" :touch="photo?.touch ?? false" :can-share="photo?.canShare ?? false" @save="savePhoto" @share="sharePhoto">
+            <!-- 拍照預覽的額外內容（收禮者頁面放商店的其他數位套件） -->
+            <template v-if="$slots.photo" #default><slot name="photo" /></template>
+        </DigitalKitPhotoModal>
         <ConfirmModal
             v-model="showLeave"
             title="離開工作台？"

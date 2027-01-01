@@ -164,6 +164,16 @@ export function getClaimedFestivalGiftLink(kitGiftIds: number[]): { to: string, 
     return { to: '/User/Coupons', label: '看優惠券' }
 }
 
+// 領取頁：領到的每一盒套件連到哪一份禮物（套件 slug → 禮物頁路徑）；kitGiftIds 與 kitSlugs 一一對應，同一盒有好幾份時連到第一份
+export function getClaimedKitGiftPaths(kitGiftIds: readonly number[], kitSlugs: readonly string[]): Record<string, string> {
+    const paths: Record<string, string> = {}
+    kitGiftIds.forEach((id, index) => {
+        const slug = kitSlugs[index]
+        if (slug && !paths[slug]) paths[slug] = `/User/Gifts/${id}`
+    })
+    return paths
+}
+
 // 快結束時的提醒文字，例如「今天最後一天」「只剩 3 天」；還早或已結束回 null
 export function describeFestivalGiftEndingSoon(endsAt: string | Date, now = new Date()): string | null {
     const days = getFestivalGiftDaysLeft(endsAt, now)
