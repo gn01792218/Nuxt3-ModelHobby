@@ -2,6 +2,8 @@
     <main class="pt-0 !mt-0">
         <!-- 頁面主標題只給搜尋引擎與螢幕閱讀器，版面已有頁首站名 -->
         <h1 class="sr-only">{{ siteSettings.siteName }}｜模型作品展示與收藏管理</h1>
+        <!-- 節慶禮（例如新年禮）：活動期間才顯示 -->
+        <FestivalGiftBanner class="mb-6" />
         <!-- 熱門排行區 -->
         <HomeHighlightBoard />
         <!-- 探索更多模型創作區：篩選 + 展示 -->

@@ -68,6 +68,12 @@ describe('getPublicCacheKeysToClear', () => {
     expect(getPublicCacheKeysToClear('DELETE', '/api/admin/digital-kits/gifts/3')).toEqual(['kit-promotions'])
     expect(getPublicCacheKeysToClear('GET', '/api/admin/digital-kits')).toBeNull()
   })
+  it('節慶禮管理只清節慶禮橫幅的快取，會員領取不清', () => {
+    expect(getPublicCacheKeysToClear('POST', '/api/admin/festival-gifts')).toEqual(['festival-gifts'])
+    expect(getPublicCacheKeysToClear('PUT', '/api/admin/festival-gifts/3')).toEqual(['festival-gifts'])
+    expect(getPublicCacheKeysToClear('DELETE', '/api/admin/festival-gifts/3')).toEqual(['festival-gifts'])
+    expect(getPublicCacheKeysToClear('POST', '/api/me/festival-gifts/cny-2027/claim')).toBeNull()
+  })
   it('讀取與無關的寫入不清', () => {
     expect(getPublicCacheKeysToClear('GET', '/api/favorites/7')).toBeNull()
     expect(getPublicCacheKeysToClear('POST', '/api/shop/coupon-quote')).toBeNull()

@@ -177,7 +177,7 @@ export interface MyKitGift {
     copyNo: number
     copies: number
     message: string
-    campaignTitle: string | null // 「買就送」活動送出的：買家看到的活動名稱
+    campaignTitle: string | null // 「買就送」活動送出或節慶禮領到的：會員看到的活動名稱
     createdAt: string
     openedAt: string | null
     completedAt: string | null
@@ -211,6 +211,7 @@ export interface AdminKitGift {
     shared: boolean
     campaignId: number | null // 「買就送」活動送出的禮物；站長手動送的是 null
     orderNo: string | null // 活動送出的禮物對應的訂單（訂單已刪除時是 null）
+    festivalName: string | null // 節慶禮領取的禮物：節慶禮的站長名稱（不是節慶禮領的是 null）
 }
 
 export interface AdminDigitalKit extends DigitalKitSummary {

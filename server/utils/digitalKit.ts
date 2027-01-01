@@ -29,15 +29,18 @@ export function requireKit(event: H3Event): DigitalKit {
 export async function listAdminKits(): Promise<AdminDigitalKit[]> {
     const gifts = await prisma.digitalKitGift.findMany({
         orderBy: { createdAt: 'desc' },
-        select: { id: true, kitSlug: true, userId: true, email: true, message: true, createdAt: true, openedAt: true, completedAt: true, shareToken: true, campaignId: true, orderId: true },
+        select: { id: true, kitSlug: true, userId: true, email: true, message: true, createdAt: true, openedAt: true, completedAt: true, shareToken: true, campaignId: true, orderId: true, festivalGiftId: true },
     })
     const userIds = [...new Set(gifts.map(gift => gift.userId))]
     const orderIds = [...new Set(gifts.flatMap(gift => gift.orderId ? [gift.orderId] : []))]
-    const [profiles, orders, settings] = await prisma.$transaction([
+    const festivalIds = [...new Set(gifts.flatMap(gift => gift.festivalGiftId ? [gift.festivalGiftId] : []))]
+    const [profiles, orders, settings, festivals] = await prisma.$transaction([
         prisma.profile.findMany({ where: { userId: { in: userIds } }, select: { userId: true, name: true } }),
         prisma.order.findMany({ where: { id: { in: orderIds } }, select: { id: true, orderNo: true } }),
         prisma.digitalKitSetting.findMany({ select: { kitSlug: true, stockLimit: true } }),
+        prisma.festivalGift.findMany({ where: { id: { in: festivalIds } }, select: { id: true, name: true } }),
     ])
+    const festivalNames = new Map(festivals.map(festival => [festival.id, festival.name]))
     const stockLimits = new Map(settings.map(setting => [setting.kitSlug, setting.stockLimit]))
     const orderNos = new Map(orders.map(order => [order.id, order.orderNo]))
     const nicknames = new Map(profiles.map(profile => [profile.userId, profile.name]))
@@ -63,6 +66,7 @@ export async function listAdminKits(): Promise<AdminDigitalKit[]> {
             shared: !!gift.shareToken,
             campaignId: gift.campaignId,
             orderNo: gift.orderId ? orderNos.get(gift.orderId) ?? null : null,
+            festivalName: gift.festivalGiftId ? festivalNames.get(gift.festivalGiftId) ?? '已刪除的節慶禮' : null,
         })),
     }))
 }
@@ -70,16 +74,20 @@ export async function listAdminKits(): Promise<AdminDigitalKit[]> {
 // 送出套件一律包在這裡：同一盒的送禮依序進行（交易內的 advisory lock），讀剩下的盒數到寫入之間不會被同時送出的請求插隊，限量不會超送
 // task 拿到交易用的 client 與剩下的盒數（null 不限量；收回的禮物已刪除，會還回名額），在同一個交易裡寫入
 // 同一盒的送禮會排隊等鎖（例如站長連續確認多筆買就送訂單），交易模式連線每次查詢都要多趟往返；放寬 Prisma 預設的 2 秒等待／5 秒逾時，避免排隊的送禮逾時失敗
-const KIT_STOCK_LOCK_TRANSACTION = { maxWait: 15_000, timeout: 30_000 }
+export const KIT_STOCK_LOCK_TRANSACTION = { maxWait: 15_000, timeout: 30_000 }
 
 export async function withKitStockLock<T>(slug: string, task: (tx: Prisma.TransactionClient, stock: { stockLimit: number | null, remaining: number | null }) => Promise<T>): Promise<T> {
-    return await prisma.$transaction(async (tx) => {
-        await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtext(${`digital-kit-stock:${slug}`}))`
-        const setting = await tx.digitalKitSetting.findUnique({ where: { kitSlug: slug }, select: { stockLimit: true } })
-        const stockLimit = setting?.stockLimit ?? null
-        const given = stockLimit === null ? 0 : await tx.digitalKitGift.count({ where: { kitSlug: slug } })
-        return await task(tx, { stockLimit, remaining: getKitStockRemaining(stockLimit, given) })
-    }, KIT_STOCK_LOCK_TRANSACTION)
+    return await prisma.$transaction(async tx => await task(tx, await lockKitStock(tx, slug)), KIT_STOCK_LOCK_TRANSACTION)
+}
+
+// 在呼叫端自己的交易裡鎖住一盒套件的送禮並讀剩下的盒數（一次要送好幾盒時用，例如節慶禮全部一起領）；同一個交易要鎖多盒時依 slug 排序再鎖，避免互相等待
+// 交易要用 KIT_STOCK_LOCK_TRANSACTION 的等待與逾時設定
+export async function lockKitStock(tx: Prisma.TransactionClient, slug: string): Promise<{ stockLimit: number | null, remaining: number | null }> {
+    await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtext(${`digital-kit-stock:${slug}`}))`
+    const setting = await tx.digitalKitSetting.findUnique({ where: { kitSlug: slug }, select: { stockLimit: true } })
+    const stockLimit = setting?.stockLimit ?? null
+    const given = stockLimit === null ? 0 : await tx.digitalKitGift.count({ where: { kitSlug: slug } })
+    return { stockLimit, remaining: getKitStockRemaining(stockLimit, given) }
 }
 
 // 站長：送一盒套件給勾選的會員（每人一盒，已經有這盒的照樣再送一份）；只送給 Email 已驗證的帳號並寄信通知（寄信失敗不影響送禮）
@@ -122,12 +130,23 @@ export function toMyKitGift(gift: DigitalKitGift, kit: DigitalKit, campaignTitle
     }
 }
 
-// 禮物來源活動的買家看到的名稱（只回 title，不回站長用的名稱）
-export async function findCampaignTitles(campaignIds: (number | null)[]): Promise<Map<number, string>> {
-    const ids = [...new Set(campaignIds.filter((id): id is number => id !== null))]
-    if (!ids.length) return new Map()
-    const rows = await prisma.digitalKitCampaign.findMany({ where: { id: { in: ids } }, select: { id: true, title: true } })
-    return new Map(rows.map(row => [row.id, row.title]))
+// 禮物來源活動（買就送或節慶禮）的會員看到的名稱（只回 title，不回站長用的名稱）；回傳查詢函式，活動已刪除或站長手動送的是 null
+type GiftSource = Pick<DigitalKitGift, 'campaignId' | 'festivalGiftId'>
+export async function findGiftSourceTitles(gifts: GiftSource[]): Promise<(gift: GiftSource) => string | null> {
+    const ids = (key: keyof GiftSource) => [...new Set(gifts.flatMap(gift => gift[key] === null ? [] : [gift[key] as number]))]
+    const campaignIds = ids('campaignId')
+    const festivalIds = ids('festivalGiftId')
+    const [campaigns, festivals] = campaignIds.length || festivalIds.length
+        ? await prisma.$transaction([
+            prisma.digitalKitCampaign.findMany({ where: { id: { in: campaignIds } }, select: { id: true, title: true } }),
+            prisma.festivalGift.findMany({ where: { id: { in: festivalIds } }, select: { id: true, title: true } }),
+        ])
+        : [[], []]
+    const campaignTitles = new Map(campaigns.map(row => [row.id, row.title]))
+    const festivalTitles = new Map(festivals.map(row => [row.id, row.title]))
+    return gift => (gift.campaignId !== null ? campaignTitles.get(gift.campaignId) : undefined)
+        ?? (gift.festivalGiftId !== null ? festivalTitles.get(gift.festivalGiftId) : undefined)
+        ?? null
 }
 
 // 存在資料庫的進度再檢查一次（套件定義改版後，舊進度裡不存在的零件、顏色會被濾掉）

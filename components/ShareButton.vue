@@ -1,11 +1,11 @@
 <template>
     <!-- 支援系統分享的觸控裝置直接叫出分享面板；其他裝置顯示選單：複製、LINE、Facebook、Threads -->
-    <button v-if="canNativeShare" type="button" :class="buttonClass" aria-label="分享" @click="nativeShare">
-        <UIcon name="i-heroicons-share" class="h-6 w-6" aria-hidden="true" />
+    <button v-if="canNativeShare" type="button" :class="buttonClass" :aria-label="label ? undefined : '分享'" @click="nativeShare">
+        <UIcon name="i-heroicons-share" class="shrink-0" :class="label ? 'h-5 w-5' : 'h-6 w-6'" aria-hidden="true" /><span v-if="label">{{ label }}</span>
     </button>
     <UDropdown v-else :items="menuItems" :popper="{ placement: 'bottom-end' }">
-        <button type="button" :class="buttonClass" aria-label="分享">
-            <UIcon name="i-heroicons-share" class="h-6 w-6" aria-hidden="true" />
+        <button type="button" :class="buttonClass" :aria-label="label ? undefined : '分享'">
+            <UIcon name="i-heroicons-share" class="shrink-0" :class="label ? 'h-5 w-5' : 'h-6 w-6'" aria-hidden="true" /><span v-if="label">{{ label }}</span>
         </button>
     </UDropdown>
 </template>
@@ -16,9 +16,12 @@ import { buildPlatformShareUrl, buildShareMessage, buildShareUrl, GENERIC_SHARE_
 
 const props = defineProps<{
     name: string //商品或作品名稱，分享文字會接上網站名稱
+    label?: string //有值時顯示成帶文字的按鈕（例如「分享給朋友一起領」），沒有時只有圖示
 }>()
 
-const buttonClass = 'flex items-center rounded-md text-steel-300 transition-colors hover:text-steel-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-main-400'
+const buttonClass = computed(() => props.label
+    ? 'inline-flex items-center gap-1.5 rounded-md bg-steel-700 px-3 py-2 text-sm font-medium text-steel-50 transition-colors hover:bg-steel-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-main-400'
+    : 'flex items-center rounded-md text-steel-300 transition-colors hover:text-steel-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-main-400')
 
 const route = useRoute()
 const { siteUrl } = useRuntimeConfig().public

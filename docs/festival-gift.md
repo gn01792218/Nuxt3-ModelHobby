@@ -1,0 +1,31 @@
+# 節慶禮
+
+站長設定一段期間與幾份禮物（數位套件、會員專屬優惠券），Email 已驗證的會員到領取頁自己領取，例如新年禮；同一套功能可以重複用在其他節日。
+
+## 資料
+- `FestivalGift`：網址代碼 `slug`（領取頁 `/gift/<slug>`）、站長名稱 `name`（只給站長）、會員看到的 `title` 與 `description`、寫進套件禮物的祝福 `message`、領取方式 `mode`、選項 `kitSlugs`／`couponIds`、期間、`isActive`。
+- `FestivalGiftClaim`：每人每個活動一筆（`festivalGiftId`＋`userId` 唯一），記這次領到的套件與券、領取當下的 Email（只給站長）。
+- 領到的套件是一般的 `DigitalKitGift`，記下 `festivalGiftId`（後台數位套件頁標示「節慶禮領取」、我的禮物標示「參加「活動名稱」活動獲得」，見 [digital-kit.md](digital-kit.md)）；領到的券是一般的 `CouponGrant`（見 [coupon.md](coupon.md)）。
+- 型別在 [types/festivalGift.ts](../types/festivalGift.ts)，規則在 [utils/festivalGift.ts](../utils/festivalGift.ts)（前端與 server 共用，有測試），server 流程在 [server/utils/festivalGift.ts](../server/utils/festivalGift.ts)。建表 SQL：[prisma/sql/festival-gifts.sql](../prisma/sql/festival-gifts.sql)（部署前執行）。
+
+## 規則
+- 領取方式：`one` 從選項裡挑一個（至少兩個選項，選了不能換）、`all` 一次拿走所有目前能領的；選項合計最多 `FESTIVAL_GIFT_OPTIONS_MAX` 個（`parseFestivalGiftInput`）。
+- 選項：數位套件（要在 `server/kits` 裡）與「指定會員專屬」的優惠券；新增、編輯時只檢查新加入的選項（套件送完、券過期後仍能編輯或停用活動）。
+- 誰能領：登入、Email 已驗證且帳號未刪除（`findGrantableAuthUsers`），期間內（開始日 00:00 到結束日當天結束），每人每個活動一次。
+- 能不能領：套件受限量限制（`DigitalKitSetting.stockLimit`，與手動送、買就送合計）；券要沒停用、沒過期、沒用完（還沒開始的可以），會員已經有這張券就不能選（`all` 時略過）。判斷用 `pickFestivalGiftClaim`。
+- 領取在一個交易裡完成（`claimFestivalGift`）：先鎖「會員 × 活動」擋連點，再依 slug 排序鎖要送的套件（`lockKitStock`）、依 id 排序鎖要發的券（`lockCoupon`），讀最新狀態再寫入，限量不會超送；唯一鍵再擋一次重複領取。送出套件後清掉買就送宣傳的快取（剩下的盒數變了）。
+- 不寄通知信：只領到一盒套件時直接進拆禮盒，其他情況顯示領到了什麼與「拆開禮物」「查看我的優惠券」按鈕。
+- 停用或刪除活動：前台當作不存在（領取頁 404、橫幅與頭像提示消失）；已領走的禮物保留，刪除活動會一併刪除領取紀錄。
+
+## 頁面與元件
+- 站長：`/User/MyModel/FestivalGifts`（後台「會員」分組），新增／編輯 [components/FestivalGift/EditModal.vue](../components/FestivalGift/EditModal.vue)、領取紀錄 [ClaimsModal.vue](../components/FestivalGift/ClaimsModal.vue)、預覽領取頁 [PreviewModal.vue](../components/FestivalGift/PreviewModal.vue)（停用、還沒開始的活動也能看）；列表顯示每個選項領走幾份、目前不能領的原因，還沒結束的活動所有選項都不能領（或只能選一個卻只剩一個）時提醒。
+- 領取頁：[pages/gift/[slug].vue](../pages/gift/[slug].vue)（公開，SSR，找不到回 404）；禮物選項用 [components/FestivalGift/OptionList.vue](../components/FestivalGift/OptionList.vue)（與站長預覽共用，不能選的原因用 `getFestivalGiftOptionBlocker`），`one` 是單選卡片＋確認視窗；未登入顯示「登入後領取」並帶回原頁，Email 未驗證說明要先驗證；標題旁有分享按鈕，領完後另外邀請分享給朋友一起領。
+- 橫幅：[components/FestivalGift/Banner.vue](../components/FestivalGift/Banner.vue) 放在首頁與商店頁最上方，進行中的活動才顯示，只在瀏覽器端抓。
+- 快結束提醒：剩 `FESTIVAL_GIFT_ENDING_SOON_DAYS` 天以內時，橫幅、頭像選單項目與領取頁標出「只剩 N 天」「今天最後一天」（`describeFestivalGiftEndingSoon`）。
+- 頭像提示：[composables/useFestivalGiftNotice.ts](../composables/useFestivalGiftNotice.ts) 讀進行中、還沒領的活動，頭像紅點亮起、會員選單最上方出現「領取＋活動名稱」；領完直接從清單拿掉。
+
+## API 與權限
+- 站長（第一行 `requireOwner`、回應 `no-store`）：`GET`／`POST /api/admin/festival-gifts`、`PUT`／`DELETE /api/admin/festival-gifts/[id]`、`GET /api/admin/festival-gifts/[id]/claims`（含 Email）、`GET /api/admin/festival-gifts/choices`（可選的套件與會員專屬券）、`GET /api/admin/festival-gifts/[id]/preview`（預覽領取頁）；寫入成功後清掉公開快取 `festival-gifts`（[utils/publicCachePolicy.ts](../utils/publicCachePolicy.ts)）。
+- 公開：`GET /api/festival-gifts`（橫幅，走公開快取，只回活動名稱、說明、期間、套件 slug 與券的張數）、`GET /api/festival-gifts/[slug]`（領取頁，不快取；只回套件摘要、套件有沒有設限量、券給會員看的摘要與能不能領，不回剩下幾盒、券的次數與站長名稱）。
+- 會員（userId 取自 token、回應 `no-store`）：`GET /api/me/festival-gifts`（還沒領的活動）、`GET /api/me/festival-gifts/[slug]`（Email 是否驗證、領過什麼、已經有哪些選項裡的券）、`POST /api/me/festival-gifts/[slug]/claim`（頻率限制 `FESTIVAL_GIFT_CLAIM_RATE_LIMIT`，先計次再查活動）。
+- 資料表 `FestivalGift`、`FestivalGiftClaim` 開啟 RLS 不建 policy。

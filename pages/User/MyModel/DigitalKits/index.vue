@@ -67,6 +67,7 @@
                         <p v-if="gift.campaignId" class="mt-0.5 text-xs text-ochre-300">
                             買就送：{{ campaignName(gift.campaignId) }}<template v-if="gift.orderNo">・訂單 <NuxtLink :to="getAdminOrderPath(gift.orderNo)" class="text-main-300 underline">{{ gift.orderNo }}</NuxtLink></template>
                         </p>
+                        <p v-if="gift.festivalName" class="mt-0.5 text-xs text-ochre-300">節慶禮領取：<NuxtLink to="/User/MyModel/FestivalGifts" class="text-main-300 underline">{{ gift.festivalName }}</NuxtLink></p>
                         <p v-if="gift.message" class="mt-0.5 text-xs text-steel-300">祝福：{{ gift.message }}</p>
                     </div>
                     <DigitalKitGiftStatusBadge :gift="gift" />

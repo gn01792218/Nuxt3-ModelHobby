@@ -1,6 +1,6 @@
 # 數位組裝套件（數位小禮物）
 
-站長送給會員的 3D 數位組裝模型：收禮者從板件剪下零件、組裝、上色、貼水貼、擺姿勢，完成後可下載、分享完成圖或開公開展示頁。可以站長手動送，或設「買就送」活動在確認入帳時自動送；同一盒可以重複送給同一個人（像同一款模型買好幾盒做不同塗裝）。
+站長送給會員的 3D 數位組裝模型：收禮者從板件剪下零件、組裝、上色、貼水貼、擺姿勢，完成後可下載、分享完成圖或開公開展示頁。可以站長手動送、設「買就送」活動在確認入帳時自動送，或放進節慶禮讓會員自己領（見 [festival-gift.md](festival-gift.md)）；同一盒可以重複送給同一個人（像同一款模型買好幾盒做不同塗裝）。
 
 ## 套件定義
 - 每盒套件是 [server/kits/](../server/kits/) 底下的一份資料（型別見 [types/digitalKit.ts](../types/digitalKit.ts)），在 [server/kits/index.ts](../server/kits/index.ts) 註冊；只放 server 端，經 API 給收禮者與站長，不要在前端程式 import。
@@ -57,11 +57,11 @@
 - 送幾盒（`getKitCampaignGrantCount`）：每張訂單送 `perOrder` 盒；勾選依件數倍增（`perItem`）時乘上訂單裡活動商品的件數；單張訂單最多 `KIT_CAMPAIGN_ORDER_GRANT_MAX` 盒；再受每人上限（`perUserLimit`，算這位買家在這個活動已拿到的份數）與套件剩下的限量限制。買家看到的說明用 `describeKitCampaignQuantity`。
 - 送禮時機：站長對訂單按「確認入帳」後（[server/utils/order.ts](../server/utils/order.ts) 的 `runOrderAction` 呼叫 [server/utils/kitCampaign.ts](../server/utils/kitCampaign.ts) 的 `grantOrderCampaignKits`），訂單成立時間在期間內、含任一活動商品、活動目前仍啟用就送（`matchKitCampaigns`）；期間內下單、活動結束後才確認入帳的照樣送。
 - 同一張訂單已經送過這個活動就不再送；同一盒有多個活動符合時各自計算（各有自己的盒數與每人上限），依建立順序送；帳號已刪除或 Email 未驗證不送。送出的禮物記下 `campaignId`、`orderId`，每個活動寄一封通知信，說明是哪個活動與送幾盒。
-- 限量不超送：手動送禮與活動送禮都經 [server/utils/digitalKit.ts](../server/utils/digitalKit.ts) 的 `withKitStockLock`，同一盒的送禮在交易內依序進行，讀剩下的盒數、檢查是否送過與寫入不會被同時送出的請求插隊（排隊等鎖時放寬交易等待與逾時，避免連續確認多筆訂單時送禮逾時）；新增送出套件的流程一律用它。
+- 限量不超送：手動送禮與活動送禮都經 [server/utils/digitalKit.ts](../server/utils/digitalKit.ts) 的 `withKitStockLock`（一個交易要送好幾盒時在自己的交易裡依 slug 排序呼叫 `lockKitStock`，例如節慶禮），同一盒的送禮在交易內依序進行，讀剩下的盒數、檢查是否送過與寫入不會被同時送出的請求插隊（排隊等鎖時放寬交易等待與逾時，避免連續確認多筆訂單時送禮逾時）；新增送出套件的流程一律用它。
 - 送禮失敗只記錄在 server log，不影響確認入帳；退款、取消不收回已送的禮物（要收回就在後台手動收回）。
 - 停用或刪除活動後，之後確認入帳的訂單不再送，前台也不再宣傳；已送出的禮物保留。
 - 後台活動列表顯示盒數規則、活動商品有幾個還在上架；進行中或尚未開始的活動有商品下架時提醒，全部下架時警告前台不會宣傳（`getKitCampaignListingWarning`）；套件限量送完或只剩 `KIT_STOCK_LOW_THRESHOLD` 盒以下時也提醒（`getKitCampaignStockWarning`）。送禮紀錄標出來源活動與訂單編號，點了到訂單管理找到那筆訂單。
-- 收禮者的「我的禮物」標示「參加「活動名稱」活動獲得」，只帶買家看到的活動名稱（活動刪除後不顯示）。
+- 收禮者的「我的禮物」標示「參加「活動名稱」活動獲得」，只帶會員看到的活動名稱（買就送與節慶禮都是，`findGiftSourceTitles`；活動刪除後不顯示）。
 - 前台宣傳（[composables/useKitGiftPromotions.ts](../composables/useKitGiftPromotions.ts)，只在瀏覽器端載入，同一個請求共用，超過 5 分鐘換頁時重抓）：商品卡片顯示「買就送數位模型」標籤，商品頁、購物車與結帳頁用 [components/Shop/KitGiftNotice.vue](../components/Shop/KitGiftNotice.vue) 說明會送哪一盒與盒數（附封繪，符合的活動都列出；套件有設限量時才寫「數量有限、送完為止」）；套件限量送完的活動不宣傳。
 
 ## 公開展示頁

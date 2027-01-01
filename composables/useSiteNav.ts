@@ -63,6 +63,7 @@ const OWNER_NAV_GROUPS: SiteNavGroup[] = [
     items: [
       { label: '會員管理', to: '/User/MyModel/Members', icon: 'i-heroicons-users-solid', authority: Authority.SUPER },
       { label: '數位套件', to: '/User/MyModel/DigitalKits', icon: 'i-heroicons-cube-transparent-solid', authority: Authority.SUPER },
+      { label: '節慶禮', to: '/User/MyModel/FestivalGifts', icon: 'i-heroicons-sparkles-solid', authority: Authority.SUPER },
     ],
   },
   {

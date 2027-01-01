@@ -3,7 +3,7 @@
 - 資安是開發流程的最高指導原則（見 [CLAUDE.md](../CLAUDE.md)「最高指導原則：資安優先」），本文件記錄具體規則；開發中發現的新風險一律加進「待處理風險」，處理完就從清單刪除並把作法寫進對應規則章節。
 
 ## 權限與身分
-- 所有寫入 API（含 R2 上傳/刪除）第一行呼叫 `requireOwner`；開放一般會員寫入的例外只有收藏（見 [favorites.md](favorites.md)）、下單／買家訂單動作（見 [shop.md](shop.md)「購物車與訂單」）、結帳的優惠試算（見 [coupon.md](coupon.md)）、修改自己的暱稱／簡介（見 [members.md](members.md)）與數位套件的進度、作品名稱及公開展示頁開關（見 [digital-kit.md](digital-kit.md)）：userId 一律取自登入 token、查詢都加上本人條件（別人的資料回 404）、加頻率限制。
+- 所有寫入 API（含 R2 上傳/刪除）第一行呼叫 `requireOwner`；開放一般會員寫入的例外只有收藏（見 [favorites.md](favorites.md)）、下單／買家訂單動作（見 [shop.md](shop.md)「購物車與訂單」）、結帳的優惠試算（見 [coupon.md](coupon.md)）、修改自己的暱稱／簡介（見 [members.md](members.md)）、數位套件的進度、作品名稱及公開展示頁開關（見 [digital-kit.md](digital-kit.md)）與領取節慶禮（見 [festival-gift.md](festival-gift.md)，另外要求 Email 已驗證）：userId 一律取自登入 token、查詢都加上本人條件（別人的資料回 404）、加頻率限制。
 - 唯一開放未登入訪客寫入的是瀏覽統計的計次（`POST /api/analytics/view`、`POST /api/analytics/cart`，見 [analytics.md](analytics.md)）：只收白名單欄位、不存 IP 與 User-Agent、依 IP 限制頻率、不清公開快取；統計結果的讀取 API 限站長，瀏覽次數與轉換數字不出現在公開 API 與 SSR 輸出。
 - 模型選項（品牌／比例／題材）的清單讀取公開（只有名稱），新增、改名、刪除、排序與含使用數量的後台清單限站長；名稱在 server 端檢查長度、控制字元與格式（見 [model-options.md](model-options.md)）。
 - 站長 email 只放在 server 端的 `runtimeConfig.ownerEmail`（環境變數 `OWNER_EMAIL`），不准放進 `runtimeConfig.public`；server 判斷用 [server/utils/requireOwner.ts](../server/utils/requireOwner.ts) 的 `isOwnerRequest`/`requireOwner`。
@@ -47,7 +47,7 @@
 - 註冊頁用前端蜂蜜罐（隱藏欄位＋太快送出）擋簡單機器人，判斷在 [utils/botTrap.ts](../utils/botTrap.ts)；疑似機器人時假裝註冊成功、不送出。
 - 一般會員能觸發的寫入只清相關的公開快取（收藏只清模型清單與該模型，[utils/publicCachePolicy.ts](../utils/publicCachePolicy.ts) 的 `getPublicCacheKeysToClear`），避免會員連續操作就讓全站快取失效。
 - 限量優惠券在確認入帳前取消（含逾期）會退回使用次數（見 [coupon.md](coupon.md)），避免被多個帳號「下單後取消」耗光；不公開的優惠碼建議至少 8 碼隨機，降低被多帳號猜中的機會。
-- 一般會員寫入依登入帳號限制頻率（[server/utils/memberRateLimit.ts](../server/utils/memberRateLimit.ts)：收藏/取消收藏合併計次、建立訂單、買家訂單動作、優惠試算、修改暱稱與簡介、數位套件存進度與開關展示頁各自計次，輸入優惠碼另外限制能試幾個不同代碼（[utils/rateLimit.ts](../utils/rateLimit.ts) 的 `createDistinctRateLimiter`，同一個代碼重算不計次），防暴力猜碼；查不到的優惠碼與不宣傳的優惠碼不能用時一律回同一句，不透露代碼是否存在），超過回 429；另外每位買家尚未確認付款（`HOLDING_ORDER_STATUSES`：待付款與待確認入帳，回報匯款只是買家自述，站長確認入帳前都算）的訂單同時最多 `MAX_PENDING_ORDERS` 筆、商品合計最多 `MAX_HELD_ITEM_QUANTITY` 件，其中待付款的賣貨便最多 `MAX_PENDING_MYSHIP_ORDERS` 筆（下單時依使用者取 advisory lock，平行送出也不會超過；被擋時訊息說明原因與解除方式），待付款訂單一律有期限會自動取消（匯款看付款期限、賣貨便看開賣場期限），避免惡意鎖住庫存；計數存在伺服器記憶體（[utils/rateLimit.ts](../utils/rateLimit.ts)），serverless 多實例時各自計算，屬於基本防護。新增其他一般會員可寫入的 API 時比照加上頻率限制。
+- 一般會員寫入依登入帳號限制頻率（[server/utils/memberRateLimit.ts](../server/utils/memberRateLimit.ts)：收藏/取消收藏合併計次、建立訂單、買家訂單動作、優惠試算、修改暱稱與簡介、數位套件存進度與開關展示頁、領取節慶禮各自計次，輸入優惠碼另外限制能試幾個不同代碼（[utils/rateLimit.ts](../utils/rateLimit.ts) 的 `createDistinctRateLimiter`，同一個代碼重算不計次），防暴力猜碼；查不到的優惠碼與不宣傳的優惠碼不能用時一律回同一句，不透露代碼是否存在），超過回 429；另外每位買家尚未確認付款（`HOLDING_ORDER_STATUSES`：待付款與待確認入帳，回報匯款只是買家自述，站長確認入帳前都算）的訂單同時最多 `MAX_PENDING_ORDERS` 筆、商品合計最多 `MAX_HELD_ITEM_QUANTITY` 件，其中待付款的賣貨便最多 `MAX_PENDING_MYSHIP_ORDERS` 筆（下單時依使用者取 advisory lock，平行送出也不會超過；被擋時訊息說明原因與解除方式），待付款訂單一律有期限會自動取消（匯款看付款期限、賣貨便看開賣場期限），避免惡意鎖住庫存；計數存在伺服器記憶體（[utils/rateLimit.ts](../utils/rateLimit.ts)），serverless 多實例時各自計算，屬於基本防護。新增其他一般會員可寫入的 API 時比照加上頻率限制。
 
 ## 待處理風險
 - 依賴套件弱點：`yarn audit` 正式依賴有嚴重/高風險弱點，執行期相關的是 `h3`（request smuggling，需 ≥1.15.5）、`sharp`/libvips（處理上傳圖片）、`@aws-sdk/client-s3` 內的 `fast-xml-parser`、`nuxt-swiper` 內的 `swiper`（prototype pollution）。需升級 `nuxt`、`@nuxt/image`、`@aws-sdk/client-s3`、`sharp`、`nuxt-swiper` 並做回歸測試。`exceljs`（蝦皮匯出）依賴的 `archiver`/`glob`/`uuid` 有中度弱點，但只在站長瀏覽器讀寫使用者自選的範本，不經伺服器、不碰檔案系統，風險低；有修正版時再升級。
@@ -59,7 +59,7 @@
 - 通知信額度可被刷爆：「下單後取消」一輪寄 4 封信，Gmail 每日寄信上限用完後，當天的訂單通知與「收款帳號變更」警示信都寄不出去；需限制每位使用者每天的通知信數量、買家取消不即時寄站長信，長期改用交易型寄信服務。
 - 公開快取仍可被會員刷掉一部分：收藏只清模型清單與該模型的快取，但幾個帳號連續按收藏仍會讓模型清單（首頁最主要的查詢）一直重建；下單成功也會清掉全部公開快取（受下單頻率與待付款上限限制）。濫用變多時對模型清單的重建加冷卻時間，或下單只清商品相關的 key。
 - 瀏覽計次可被灌水：訪客代碼由瀏覽器自己產生，腳本換代碼、換 IP 就能墊高訪客、單項瀏覽與加入購物車次數，也能在訪客來源塞入垃圾網域或標記（每天最多 `MAX_DAILY_CUSTOM_SOURCES` 種，超過併入「其他」，但這幾種仍可能是垃圾內容；後台只顯示文字、不產生連結）（頻率限制在記憶體，serverless 多實例時各自計算）；只影響站長看到的統計數字，不影響金流與資料；濫用變多時改在 Netlify 設定依 IP 的頻率限制，或改用伺服器簽發的訪客代碼。
-- 公開讀取 API 沒有頻率限制：商品明細 `GET /api/shop/listings/[id]` 不走公開快取、每次送多個查詢（數位套件展示頁 `GET /api/kit-showcase/[token]` 也每次查資料庫，但代碼格式不對直接回 404 不查），未登入的腳本可以連續請求塞滿資料庫連線池；需把商品明細放進公開快取、對所有人相同的公開 GET 加 CDN 快取標頭，或在 Netlify 設定依 IP 的頻率限制。
+- 公開讀取 API 沒有頻率限制：商品明細 `GET /api/shop/listings/[id]` 不走公開快取、每次送多個查詢（數位套件展示頁 `GET /api/kit-showcase/[token]` 與節慶禮領取頁 `GET /api/festival-gifts/[slug]` 也每次查資料庫，但代碼格式不對直接回 404 不查），未登入的腳本可以連續請求塞滿資料庫連線池；需把商品明細放進公開快取、對所有人相同的公開 GET 加 CDN 快取標頭，或在 Netlify 設定依 IP 的頻率限制。
 - 收藏者的 userId 會出現在公開模型 API 與 SSR 內容（`favorites: { select: { userId: true } }`，[server/utils/myModel.ts](../server/utils/myModel.ts)），可用同一個 id 串出某位會員收藏的所有模型；需改成公開版只回收藏數，「我是否收藏」登入後另外抓。
 - 下單沒有檢查 Email 是否已驗證（`requireUser` 只檢查有登入）：依賴 Supabase 後台開啟 Confirm email，若被關掉，任何人可用別人的 Email 註冊下單，讓本站寄信給陌生人；需在下單與優惠試算加上 `email_confirmed_at` 檢查。
 - 逾期訂單取消沒有排程，在讀取商品、訂單與下單時順便處理，沒有流量時逾期通知信會延後到下一個請求才寄；Nitro 的 Netlify 入口沒有接上平台的 `waitUntil`，信件只能在回應前寄完（最多等 6 秒）；需改用排程（Netlify Scheduled Functions 或外部 cron 呼叫有密鑰保護的 API）。

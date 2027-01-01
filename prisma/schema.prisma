@@ -558,25 +558,27 @@ model SiteSetting {
 // shareToken 有值代表收禮者開啟了公開展示頁（只在組裝完成時有效，重組時清掉）
 // 讀寫只經 server API：送禮與收回限 owner，進度只有本人能讀寫；資料表開啟 RLS 且不建 policy（建表 SQL：prisma/sql/digital-kit-gifts.sql）
 model DigitalKitGift {
-  id          Int       @id @default(autoincrement())
-  kitSlug     String
-  userId      String    @db.Uuid
-  email       String
-  message     String    @default("")
-  title       String    @default("") // 收禮者自己取的作品名稱（同一盒有好幾份時區分用）
-  progress    Json?
-  openedAt    DateTime?
-  completedAt DateTime?
-  shareToken  String?   @unique
-  campaignId  Int? // 活動送出的禮物：來源活動與訂單（站長手動送的是空的；不設外鍵，活動刪除後仍保留）
-  orderId     Int?
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+  id             Int       @id @default(autoincrement())
+  kitSlug        String
+  userId         String    @db.Uuid
+  email          String
+  message        String    @default("")
+  title          String    @default("") // 收禮者自己取的作品名稱（同一盒有好幾份時區分用）
+  progress       Json?
+  openedAt       DateTime?
+  completedAt    DateTime?
+  shareToken     String?   @unique
+  campaignId     Int? // 活動送出的禮物：來源活動與訂單（站長手動送的是空的；不設外鍵，活動刪除後仍保留）
+  orderId        Int?
+  festivalGiftId Int? // 節慶禮領取的禮物：來源節慶禮（不設外鍵，活動刪除後仍保留）
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
 
   @@index([kitSlug, userId])
   @@index([userId])
   @@index([campaignId])
   @@index([orderId])
+  @@index([festivalGiftId])
 }
 
 // 數位套件「買就送」活動：期間內成立、含活動商品的訂單，站長確認入帳時送套件（盒數依每張訂單幾盒、是否依件數倍增、每人上限與套件限量計算）
@@ -602,4 +604,40 @@ model DigitalKitSetting {
   kitSlug    String   @id
   stockLimit Int? // 限量總數：手動送與所有活動合計，送完為止；空值不限（收回的禮物會還回名額）
   updatedAt  DateTime @updatedAt
+}
+
+// 節慶禮（例如新年禮）：期間內 Email 已驗證的會員到 /gift/<slug> 領取數位套件或會員專屬優惠券；規則見 docs/festival-gift.md
+// mode 為 one（選項裡只能選一個）或 all（全部一起領）；kitSlugs 對應 server/kits/ 的套件，couponIds 是「指定會員專屬」的券（不設外鍵，刪掉的券領取頁略過）
+// 讀寫只經 server API：管理限 owner，公開 API 只回會員看得到的欄位；資料表開啟 RLS 且不建 policy（建表 SQL：prisma/sql/festival-gifts.sql）
+model FestivalGift {
+  id          Int                 @id @default(autoincrement())
+  slug        String              @unique // 領取頁網址代碼
+  name        String // 站長辨識用的名稱，不給會員看
+  title       String // 會員看到的活動名稱
+  description String              @default("")
+  message     String              @default("") // 寫進數位套件禮物的祝福
+  mode        String // types/festivalGift.ts 的 FestivalGiftMode
+  kitSlugs    String[]            @default([])
+  couponIds   Int[]               @default([])
+  startsAt    DateTime
+  endsAt      DateTime // 結束日隔天 00:00（不含）
+  isActive    Boolean             @default(true)
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+  claims      FestivalGiftClaim[]
+}
+
+// 節慶禮領取紀錄：每人每個活動一筆（唯一鍵擋重複領取）；kitSlugs／couponIds 是這次領到的東西，email 是領取當下的 Email（只給站長看）
+model FestivalGiftClaim {
+  id             Int          @id @default(autoincrement())
+  festivalGiftId Int
+  festivalGift   FestivalGift @relation(fields: [festivalGiftId], references: [id], onDelete: Cascade)
+  userId         String       @db.Uuid
+  email          String
+  kitSlugs       String[]     @default([])
+  couponIds      Int[]        @default([])
+  createdAt      DateTime     @default(now())
+
+  @@unique([festivalGiftId, userId])
+  @@index([userId])
 }
