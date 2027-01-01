@@ -176,7 +176,7 @@
                             </button>
                         </template>
                     </DigitalKitPartStrip>
-                    <!-- 手機上色、水貼：色盤與水貼紙直接放在 3D 畫面底部，不用開面板 -->
+                    <!-- 手機上色、水貼、擺姿勢：色盤、水貼紙與可動部位直接放在 3D 畫面底部，不用開面板 -->
                     <DigitalKitPaintStrip
                         v-else-if="activeStage === 'paint' && progress.assembled.length"
                         ref="toolStrip"
@@ -197,6 +197,17 @@
                         class="absolute inset-x-2 bottom-2 lg:hidden"
                         :kit="kit"
                         :count="progress.decals.length"
+                        @next="setStage"
+                    />
+                    <DigitalKitPoseStrip
+                        v-else-if="activeStage === 'pose' && hasAssembledJoints"
+                        ref="toolStrip"
+                        class="absolute inset-x-2 bottom-2 lg:hidden"
+                        :kit="kit"
+                        :progress="progress"
+                        :selected-part="selectedPart"
+                        @select="partId => selectedPart = partId"
+                        @pose="(partId, angle) => { selectedPart = partId; setPose(partId, angle) }"
                         @next="setStage"
                     />
                 </template>
@@ -407,7 +418,10 @@ const stages = computed(() => getKitStages(props.kit))
 // 沒有可動關節的套件不會有擺姿勢階段
 const activeStage = computed<KitStage>(() => stages.value.includes(progress.value.stage) ? progress.value.stage : 'done')
 // 手機上工具直接放在 3D 畫面底部的階段（沒組裝好的零件時上色、水貼沒東西可做，改顯示面板說明）
-const inCanvasTools = computed(() => activeStage.value === 'build' || (['paint', 'decal'].includes(activeStage.value) && progress.value.assembled.length > 0))
+// 手機上工具直接放在 3D 畫面底部的階段（組裝、上色、水貼、擺姿勢），面板收在清單按鈕
+const inCanvasTools = computed(() => activeStage.value === 'build'
+    || (['paint', 'decal'].includes(activeStage.value) && progress.value.assembled.length > 0)
+    || (activeStage.value === 'pose' && hasAssembledJoints.value))
 const summary = computed(() => summarizeKitProgress(props.kit, progress.value))
 const complete = computed(() => isKitComplete(props.kit, progress.value.assembled))
 const currentStepIndex = computed(() => getCurrentKitStep(props.kit, progress.value.assembled))
