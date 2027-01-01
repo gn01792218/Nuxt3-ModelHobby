@@ -12,7 +12,11 @@
 - 資料庫存的圖片網址是 R2 上傳端點，顯示一律用 `useSiteSettings` 的 `siteImages`（或 `toSiteImageSrc`）轉成公開網址。
 - 頁首品牌區用共用元件 [components/SiteBrand.vue](../components/SiteBrand.vue)（Logo＋主標前段＋粉紅重點段＋副標），頁首與後台預覽共用；有上傳 Logo 就取代預設的粉紅方塊圖示。
 - 描述與分享預覽圖是 [layouts/default.vue](../layouts/default.vue) 的全站預設，各頁 `usePageSeo` 給了就覆蓋；分頁圖示在 [app.vue](../app.vue) 設定，沒上傳時用 `/favicon.ico`。
-- 全站公告用 [components/SiteAnnouncement.vue](../components/SiteAnnouncement.vue)，放在頁首佔位下方、首頁輪播上方，後台頁面不顯示；開啟、有文字且在顯示期間內才出現（`isAnnouncementVisible`，期間的日期換算沿用優惠券的 `toCouponPeriod`／`fromCouponPeriod`）。訪客關閉後把公告識別碼（`getAnnouncementSignature`，文字＋連結）存在 cookie，SSR 也讀得到；文字或連結改了會重新顯示，只改期間或樣式不會。
+- 全站公告用 [components/SiteAnnouncement.vue](../components/SiteAnnouncement.vue)，放在固定頁首的最上方（往下捲也看得到），後台頁面不顯示；開啟、有文字且在顯示期間內才出現（`isAnnouncementVisible`，期間的日期換算沿用優惠券的 `toCouponPeriod`／`fromCouponPeriod`）。
+  - 有連結時文字與右側膠囊按鈕是同一個連結，按鈕文字 `announcementButtonText`（最多 `ANNOUNCEMENT_BUTTON_TEXT_MAX_LENGTH` 字，空白顯示 `DEFAULT_ANNOUNCEMENT_BUTTON_TEXT`，用 `getAnnouncementButtonText` 取），沒有連結時存檔清空；按鈕固定在右側，不跟著跑馬燈移動。欄位 SQL：[prisma/sql/site-settings-announcement-button.sql](../prisma/sql/site-settings-announcement-button.sql)。
+  - 固定一行：放得下置中，放不下改成跑馬燈（滑鼠移入、鍵盤聚焦時暫停），報讀只讀一次全文；一般樣式桃紅漸層、警示樣式黃色漸層，附流光與圖示輕晃；減少動態效果時不跑馬燈（改截斷）、不播動畫。
+  - 訪客關閉後把公告識別碼（`getAnnouncementSignature`，文字＋連結）存在 cookie，SSR 也讀得到；文字或連結改了會重新顯示，只改期間或樣式不會。關閉狀態由 [composables/useAnnouncementDismissal.ts](../composables/useAnnouncementDismissal.ts) 全站共用，頁首量到實際高度前的預估佔位也依它加上公告那一行。
+  - 後台存檔成功後用 `setSiteSettings` 直接換掉全站共用的設定，同一分頁切到前台立即套用，不需要重新整理或即時推送；其他訪客在下次載入頁面時拿到新設定。
 
 ## 後台
 - 頁面 [pages/User/MyModel/SiteSettings.vue](../pages/User/MyModel/SiteSettings.vue)（後台選單「網站」分組），三張卡片各自開編輯彈窗（`components/SiteSettings/`）：網站名稱、簡稱與 Logo、搜尋與分享（描述、分享預覽圖、分頁圖示）、全站公告；公告卡片上有開關可直接開關，沒有內容時改開編輯彈窗。

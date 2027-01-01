@@ -59,7 +59,7 @@
                 <p v-else class="text-sm text-steel-300">還沒有公告內容，按「編輯」填寫。</p>
                 <dl v-if="siteSettings.announcementText" class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <InfoItem label="顯示期間" :value="periodText" />
-                    <InfoItem label="連結" :value="siteSettings.announcementLink || '無'" />
+                    <InfoItem label="連結" :value="siteSettings.announcementLink ? `${siteSettings.announcementLink}（按鈕：${getAnnouncementButtonText(siteSettings)}）` : '無'" />
                 </dl>
             </PanelCard>
         </div>
@@ -73,7 +73,7 @@
 <script setup lang="ts">
 import useSiteSettingsAPI from '~/composables/api/useSiteSettingsAPI'
 import { formatPeriodText } from '~/utils/coupon'
-import { getAnnouncementStatus } from '~/utils/siteSetting'
+import { getAnnouncementButtonText, getAnnouncementStatus } from '~/utils/siteSetting'
 
 usePageSeo(() => ({ title: '網站設定' }))
 

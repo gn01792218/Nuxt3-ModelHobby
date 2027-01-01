@@ -25,6 +25,7 @@ export interface SiteSettings {
   announcementEnabled: boolean
   announcementText: string
   announcementLink: string //站內路徑（/ 開頭）或 https 網址，空字串代表不可點
+  announcementButtonText: string //有連結時公告右側按鈕的文字，空字串用 DEFAULT_ANNOUNCEMENT_BUTTON_TEXT
   announcementTone: AnnouncementTone
   announcementStartsAt: string | null //開始日 00:00（ISO），null 代表即日起
   announcementEndsAt: string | null //結束日隔天 00:00（ISO，不含），null 代表不限
@@ -36,6 +37,8 @@ export const SITE_HEADER_TEXT_MAX_LENGTH = 12 //頁首在 320px 寬的手機上�
 export const SITE_DESCRIPTION_MAX_LENGTH = 200
 export const ANNOUNCEMENT_TEXT_MAX_LENGTH = 100
 export const ANNOUNCEMENT_LINK_MAX_LENGTH = 300
+export const ANNOUNCEMENT_BUTTON_TEXT_MAX_LENGTH = 8 //手機上跟公告文字擠在同一行，要短
+export const DEFAULT_ANNOUNCEMENT_BUTTON_TEXT = '前往'
 // 各用途的圖片處理方式（server 用 sharp 重新輸出，上傳限制見 utils/managedImage.ts）與後台顯示的建議尺寸
 export const SITE_IMAGE_SPECS: Record<SiteImageKind, ManagedImageSpec> = {
   logo: { label: '網站 Logo', hint: '顯示在頁首站名左邊，建議正方形、透明底，至少 256×256', width: 256, height: 256, fit: 'inside', format: 'webp' },
@@ -56,9 +59,15 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   announcementEnabled: false,
   announcementText: '',
   announcementLink: '',
+  announcementButtonText: '',
   announcementTone: AnnouncementTone.Info,
   announcementStartsAt: null,
   announcementEndsAt: null,
+}
+
+// 公告右側按鈕的文字：沒填用預設「前往」
+export function getAnnouncementButtonText(settings: Pick<SiteSettings, 'announcementButtonText'>): string {
+  return settings.announcementButtonText.trim() || DEFAULT_ANNOUNCEMENT_BUTTON_TEXT
 }
 
 // 通知信用的網站簡稱：寄件人名稱與主旨開頭，去掉換行與控制字元，沒有就用預設簡稱
@@ -167,6 +176,8 @@ export function parseSiteSettingsInput(body: unknown): InputResult<SiteSettings>
   const announcementLink = readLine(source.announcementLink, '公告連結', ANNOUNCEMENT_LINK_MAX_LENGTH, false)
   if (announcementLink.error !== undefined) return announcementLink
   if (announcementLink.data && !isSafeAnnouncementLink(announcementLink.data)) return { error: '公告連結要是站內路徑（/ 開頭）或 https:// 開頭的網址' }
+  const announcementButtonText = readLine(source.announcementButtonText, '公告按鈕文字', ANNOUNCEMENT_BUTTON_TEXT_MAX_LENGTH, false)
+  if (announcementButtonText.error !== undefined) return announcementButtonText
   const tone = source.announcementTone ?? AnnouncementTone.Info
   if (!Object.values(AnnouncementTone).includes(tone as AnnouncementTone)) return { error: '公告樣式不正確' }
   const startsAt = readDate(source.announcementStartsAt, '公告開始日')
@@ -189,6 +200,7 @@ export function parseSiteSettingsInput(body: unknown): InputResult<SiteSettings>
       announcementEnabled,
       announcementText: announcementText.data,
       announcementLink: announcementLink.data,
+      announcementButtonText: announcementButtonText.data,
       announcementTone: tone as AnnouncementTone,
       announcementStartsAt: startsAt.data,
       announcementEndsAt: endsAt.data,
@@ -215,6 +227,7 @@ export function toSiteSettings(row: Record<string, unknown> | null): SiteSetting
     announcementEnabled: row.announcementEnabled === true,
     announcementText: text(row.announcementText, ''),
     announcementLink: text(row.announcementLink, ''),
+    announcementButtonText: text(row.announcementButtonText, ''),
     announcementTone: tone,
     announcementStartsAt: date(row.announcementStartsAt),
     announcementEndsAt: date(row.announcementEndsAt),

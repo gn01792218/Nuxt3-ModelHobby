@@ -2,7 +2,7 @@
     <FormModal
         v-model="isOpen"
         title="全站公告"
-        description="顯示在前台每一頁的頁首下方（後台頁面不顯示）；訪客可以關閉，公告文字或連結修改後會重新顯示。"
+        description="顯示在前台每一頁的頁首最上方（後台頁面不顯示）；訪客可以關閉，公告文字或連結修改後會重新顯示。"
         icon="i-heroicons-megaphone"
         :error="errorMessage"
         :busy="submitting"
@@ -25,6 +25,9 @@
                 <MyFormGroup label="連結（選填）" hint="站內頁面填 / 開頭的路徑，例如 /shop；外部網址要 https:// 開頭（在新分頁開啟）">
                     <MyInput v-model="form.link" :maxlength="ANNOUNCEMENT_LINK_MAX_LENGTH" placeholder="/shop" />
                 </MyFormGroup>
+                <MyFormGroup v-if="form.link.trim()" label="按鈕文字（選填）" :hint="`顯示在公告右側，空白顯示「${DEFAULT_ANNOUNCEMENT_BUTTON_TEXT}」；${form.buttonText.length}/${ANNOUNCEMENT_BUTTON_TEXT_MAX_LENGTH}`">
+                    <MyInput v-model="form.buttonText" :maxlength="ANNOUNCEMENT_BUTTON_TEXT_MAX_LENGTH" placeholder="例如：立即領取" />
+                </MyFormGroup>
                 <MyFormGroup label="樣式">
                     <URadioGroup v-model="form.tone" :options="TONE_OPTIONS" :ui="{ fieldset: 'flex flex-wrap gap-x-6 gap-y-2' }" />
                 </MyFormGroup>
@@ -40,22 +43,25 @@
 
 <script setup lang="ts">
 import { fromCouponPeriod, toCouponPeriod } from '~/utils/coupon'
-import { ANNOUNCEMENT_LINK_MAX_LENGTH, ANNOUNCEMENT_TEXT_MAX_LENGTH, AnnouncementTone, type SiteSettings } from '~/utils/siteSetting'
+import { ANNOUNCEMENT_BUTTON_TEXT_MAX_LENGTH, ANNOUNCEMENT_LINK_MAX_LENGTH, ANNOUNCEMENT_TEXT_MAX_LENGTH, AnnouncementTone, DEFAULT_ANNOUNCEMENT_BUTTON_TEXT, type SiteSettings } from '~/utils/siteSetting'
 
 // 網站設定：全站公告的文字、連結、樣式與顯示期間
 const isOpen = defineModel<boolean>({ default: false })
 
 const TONE_OPTIONS = [
-    { value: AnnouncementTone.Info, label: '一般（藍色）' },
+    { value: AnnouncementTone.Info, label: '一般（桃紅色）' },
     { value: AnnouncementTone.Warning, label: '警示（黃色，例如暫停出貨）' },
 ]
 
-function toPatch(form: { enabled: boolean, text: string, link: string, tone: AnnouncementTone, startDate: Date | string | null, endDate: Date | string | null }): Partial<SiteSettings> {
+function toPatch(form: { enabled: boolean, text: string, link: string, buttonText: string, tone: AnnouncementTone, startDate: Date | string | null, endDate: Date | string | null }): Partial<SiteSettings> {
     const period = toCouponPeriod(form.startDate, form.endDate)
+    const link = form.link.trim()
     return {
         announcementEnabled: form.enabled,
         announcementText: form.text,
-        announcementLink: form.link.trim(),
+        announcementLink: link,
+        //沒有連結就沒有按鈕，不留文字
+        announcementButtonText: link ? form.buttonText.trim() : '',
         announcementTone: form.tone,
         announcementStartsAt: period.startsAt,
         announcementEndsAt: period.endsAt,
@@ -68,6 +74,7 @@ const { form, base, loadFailed, errorMessage, isDirty, submitting, submit } = us
         enabled: settings.announcementEnabled,
         text: settings.announcementText,
         link: settings.announcementLink,
+        buttonText: settings.announcementButtonText,
         tone: settings.announcementTone,
         startDate: period.startDate as Date | string | null,
         endDate: period.endDate as Date | string | null,

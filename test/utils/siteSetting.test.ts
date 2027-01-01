@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
   AnnouncementTone,
+  DEFAULT_ANNOUNCEMENT_BUTTON_TEXT,
   DEFAULT_SITE_SETTINGS,
+  getAnnouncementButtonText,
   getAnnouncementSignature,
   getAnnouncementStatus,
   getReplacedSiteImageUrls,
@@ -49,6 +51,12 @@ describe('parseSiteSettingsInput', () => {
     expect(parseSiteSettingsInput(settings({ announcementEnabled: true })).error).toBe('請填寫公告文字')
     expect(parseSiteSettingsInput(settings({ announcementText: '暫停出貨', announcementLink: 'javascript:alert(1)' })).error).toContain('公告連結')
     expect(parseSiteSettingsInput(settings({ announcementText: '暫停出貨', announcementLink: '/shop' })).error).toBeUndefined()
+  })
+  it('公告按鈕文字：選填、限長度，沒填顯示預設', () => {
+    expect(parseSiteSettingsInput(settings({ announcementText: '領新年禮物', announcementLink: '/gift/new-year', announcementButtonText: ' 立即領取 ' })).data?.announcementButtonText).toBe('立即領取')
+    expect(parseSiteSettingsInput(settings({ announcementButtonText: '123456789' })).error).toBe('公告按鈕文字最多 8 個字')
+    expect(getAnnouncementButtonText({ announcementButtonText: '' })).toBe(DEFAULT_ANNOUNCEMENT_BUTTON_TEXT)
+    expect(getAnnouncementButtonText({ announcementButtonText: '立即領取' })).toBe('立即領取')
   })
   it('公告樣式與期間', () => {
     expect(parseSiteSettingsInput({ ...settings(), announcementTone: 'red' }).error).toBe('公告樣式不正確')

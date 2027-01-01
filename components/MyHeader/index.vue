@@ -4,6 +4,8 @@
         <header ref="headerRef"
             :class="isScrolling ? 'bg-main-950/85 shadow-lg shadow-main-950/30 backdrop-blur-md' : 'bg-main'"
             class="fixed z-[10] w-full text-main-50 transition-[background-color,box-shadow] duration-300 motion-reduce:transition-none">
+            <!-- 全站公告：只在前台頁面顯示，放在頁首最上方跟著固定，往下捲也看得到（訪客可關閉） -->
+            <SiteAnnouncement v-if="showAnnouncementBar" :announcement="siteSettings" />
             <!-- 手機兩列：第一列站名＋會員，第二列導覽＋搜尋；md 以上排成一列。站長第一列多一顆後台按鈕，320px 寬仍要放得下（手機版按鈕只留圖示、不顯示箭頭） -->
             <div class="flex flex-wrap items-center gap-x-2 gap-y-3 px-4 py-3 sm:gap-x-3 sm:px-10 md:flex-nowrap md:gap-x-6">
                 <NuxtLink to="/" :aria-label="`${siteSettings.siteName} 首頁`"
@@ -30,9 +32,7 @@
         </header>
         <!-- header 是 fixed，用同高度的佔位把內容往下推；量到實際高度前先用預估值 -->
         <div v-if="headerHeight" class="w-full" :style="{ height: `${headerHeight}px` }"></div>
-        <div v-else class="w-full h-[108px] md:h-[60px]"></div>
-        <!-- 全站公告：只在前台頁面顯示，排在首頁輪播上方；不跟著頁首固定，往下捲就離開畫面 -->
-        <SiteAnnouncement v-if="!isOwnerOnlyPath(route.path)" :announcement="siteSettings" />
+        <div v-else class="w-full" :class="announcementShown ? 'h-[156px] md:h-[104px]' : 'h-[108px] md:h-[60px]'"></div>
         <div v-if="route.path === '/'" class="relative">
             <!-- 首頁出清跑馬燈：手機排在輪播圖上方，md 以上絕對定位疊在輪播圖上緣；左右間距對齊首頁內容。外層不要用 flex，Swiper 在 flex 容器內寬度會算錯 -->
             <HomeShopSection class="px-4 py-4 sm:px-10 md:absolute md:inset-x-0 md:top-0 md:z-[5] md:py-0" />
@@ -51,6 +51,10 @@ const isShopPage = computed(() => route.path === '/shop' || route.path.startsWit
 //user相關
 const { user } = useUser()
 const { siteSettings, siteImages } = useSiteSettings()
+//公告列在頁首裡面：量到實際高度前的預估佔位要加上公告那一行（h-9／sm:h-10）
+const { isShown: isAnnouncementShown } = useAnnouncementDismissal()
+const showAnnouncementBar = computed(() => !isOwnerOnlyPath(route.path))
+const announcementShown = computed(() => showAnnouncementBar.value && isAnnouncementShown(siteSettings.value))
 
 //pinan資料取用
 const { allModelList, allfinishedModels } = storeToRefs(useMyModelStore())

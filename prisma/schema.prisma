@@ -553,6 +553,7 @@ model SiteSetting {
   announcementEnabled  Boolean   @default(false)
   announcementText     String    @default("")
   announcementLink     String    @default("")
+  announcementButtonText String  @default("")
   announcementTone     String    @default("info")
   announcementStartsAt DateTime?
   announcementEndsAt   DateTime?
