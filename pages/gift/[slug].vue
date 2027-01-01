@@ -126,7 +126,7 @@ watch([() => user.value?.id, () => !!detail.value], async ([userId, hasDetail]) 
     if (user.value?.id !== userId) return
     status.value = result
     statusFailed.value = !result
-    if (result?.claimed) markFestivalGiftClaimed(slug)
+    if (result?.claimed) markFestivalGiftClaimed(slug, result.claimed.kitGiftIds)
 }, { immediate: true })
 
 const claimed = computed<(FestivalGiftClaimResult) | null>(() => status.value?.claimed ?? null)
@@ -149,10 +149,10 @@ const { submitting, submit } = useSubmitting(async () => {
         const latest = await getMyFestivalGiftStatus(slug)
         if (latest) status.value = latest
         //在別的分頁或裝置領過了：頭像提示也一起拿掉
-        if (latest?.claimed) markFestivalGiftClaimed(slug)
+        if (latest?.claimed) markFestivalGiftClaimed(slug, latest.claimed.kitGiftIds)
         return
     }
-    markFestivalGiftClaimed(slug)
+    markFestivalGiftClaimed(slug, result.kitGiftIds)
     if (result.kitGiftIds.length) setGiftNotice(unopened.value + result.kitGiftIds.length)
     //只領到一盒套件時直接進拆禮盒
     if (result.kitGiftIds.length === 1 && !result.couponIds.length) {

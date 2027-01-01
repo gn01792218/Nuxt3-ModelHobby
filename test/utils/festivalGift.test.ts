@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import type { FestivalGiftOptionKey } from '~/types/festivalGift'
 import {
-    FESTIVAL_GIFT_ENDING_SOON_DAYS, FESTIVAL_GIFT_OPTIONS_MAX, describeFestivalGiftEndingSoon, getFestivalGiftAdminStatus, getFestivalGiftDaysLeft, getFestivalGiftPhase, isFestivalGiftActive, isFestivalGiftSlug,
+    FESTIVAL_GIFT_ENDING_SOON_DAYS, FESTIVAL_GIFT_OPTIONS_MAX, describeFestivalGiftEndingSoon, getClaimedFestivalGiftLink, getFestivalGiftAdminStatus, getFestivalGiftDaysLeft, getFestivalGiftPhase, isFestivalGiftActive, isFestivalGiftSlug,
     listFestivalGiftOptionKeys, parseFestivalGiftInput, parseFestivalGiftOptionKey, pickFestivalGiftClaim,
 } from '~/utils/festivalGift'
 
@@ -106,5 +106,13 @@ describe('快結束提醒', () => {
         expect(describeFestivalGiftEndingSoon(END, new Date('2027-01-12T00:00:00.000Z'))).toBe(`只剩 ${FESTIVAL_GIFT_ENDING_SOON_DAYS} 天`)
         expect(describeFestivalGiftEndingSoon(END, MID)).toBeNull()
         expect(describeFestivalGiftEndingSoon(END, new Date(END))).toBeNull()
+    })
+})
+
+describe('已領取橫幅的連結', () => {
+    it('領到一盒直接進那一盒，好幾盒到我的禮物，沒有套件到我的優惠券', () => {
+        expect(getClaimedFestivalGiftLink([12])).toEqual({ to: '/User/Gifts/12', label: '去拼裝' })
+        expect(getClaimedFestivalGiftLink([12, 13])).toEqual({ to: '/User/Gifts', label: '去拼裝' })
+        expect(getClaimedFestivalGiftLink([])).toEqual({ to: '/User/Coupons', label: '看優惠券' })
     })
 })

@@ -10,7 +10,7 @@ import { SHOP_KITS_CACHE_KEY } from '@/server/utils/kitShop'
 import { CouponDistribution } from '~/types/coupon'
 import type {
     AdminFestivalGift, AdminFestivalGiftClaim, FestivalGiftBanner, FestivalGiftClaimResult, FestivalGiftDetail, FestivalGiftInput,
-    FestivalGiftMode, FestivalGiftOption, FestivalGiftOptionKey, MyFestivalGiftStatus, UnclaimedFestivalGift,
+    FestivalGiftMode, FestivalGiftOption, FestivalGiftOptionKey, MyFestivalGiftNotice, MyFestivalGiftStatus,
 } from '~/types/festivalGift'
 import { getCouponLimitError, toCouponSummary } from '~/utils/coupon'
 import { toKitSummary } from '~/utils/digitalKit'
@@ -286,19 +286,25 @@ export async function getMyFestivalGiftStatus(event: H3Event, userId: string): P
     }
 }
 
-// 頭像提示：進行中、這位會員還沒領、而且還有東西可以領的活動（能領的只剩自己已經有的券也不算）
-export async function listUnclaimedFestivalGifts(userId: string): Promise<UnclaimedFestivalGift[]> {
+// 頭像提示與橫幅：進行中的活動裡，這位會員還沒領、而且還有東西可以領的（能領的只剩自己已經有的券也不算），以及已經領過的
+export async function getMyFestivalGiftNotice(userId: string): Promise<MyFestivalGiftNotice> {
     const active = await getActiveFestivalGifts()
-    if (!active.length) return []
-    const [claimed, grants] = await prisma.$transaction([
-        prisma.festivalGiftClaim.findMany({ where: { userId, festivalGift: { slug: { in: active.map(item => item.banner.slug) } } }, select: { festivalGift: { select: { slug: true } } } }),
+    if (!active.length) return { unclaimed: [], claimed: [] }
+    //從節慶禮領到的套件不多，跟領取紀錄一起查（不必等拿到活動 id 再查一輪）
+    const [claimed, grants, kitGifts] = await prisma.$transaction([
+        prisma.festivalGiftClaim.findMany({ where: { userId, festivalGift: { slug: { in: active.map(item => item.banner.slug) } } }, select: { festivalGift: { select: { id: true, slug: true } } } }),
         prisma.couponGrant.findMany({ where: { userId, couponId: { in: [...new Set(active.flatMap(item => item.claimableCouponIds))] } }, select: { couponId: true } }),
+        prisma.digitalKitGift.findMany({ where: { userId, festivalGiftId: { not: null } }, select: { id: true, festivalGiftId: true }, orderBy: { id: 'asc' } }),
     ])
     const claimedSlugs = new Set(claimed.map(item => item.festivalGift.slug))
     const owned = new Set(grants.map(grant => grant.couponId))
-    return active
+    const unclaimed = active
         .filter(item => !claimedSlugs.has(item.banner.slug) && (item.claimableKitSlugs.length || item.claimableCouponIds.some(id => !owned.has(id))))
         .map(({ banner }) => ({ slug: banner.slug, title: banner.title, endsAt: banner.endsAt }))
+    return {
+        unclaimed,
+        claimed: claimed.map(({ festivalGift }) => ({ slug: festivalGift.slug, kitGiftIds: kitGifts.filter(item => item.festivalGiftId === festivalGift.id).map(item => item.id) })),
+    }
 }
 
 // 會員領取：每人每個活動只能領一次；只能選一個時領 requested 那個，全部都能領時領所有目前可以領的

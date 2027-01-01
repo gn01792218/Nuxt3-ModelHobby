@@ -1,7 +1,7 @@
 import type { DigitalKitSummary } from "~/types/digitalKit";
 import type {
   AdminFestivalGift, AdminFestivalGiftClaim, FestivalGiftBanner, FestivalGiftClaimResult, FestivalGiftDetail, FestivalGiftInput,
-  FestivalGiftOptionKey, MyFestivalGiftStatus, UnclaimedFestivalGift,
+  FestivalGiftOptionKey, MyFestivalGiftNotice, MyFestivalGiftStatus,
 } from "~/types/festivalGift";
 import useApiBase from "./useApiBase";
 
@@ -31,9 +31,9 @@ export default () => {
       silentError: true,
     })
   }
-  //會員：頭像提示用，背景讀取，失敗不跳通知
-  async function getUnclaimedFestivalGifts() {
-    return await fetchApiBase(`/api/me/festival-gifts`, "get", undefined, undefined, { silentError: true }) as UnclaimedFestivalGift[] | null
+  //會員：頭像提示與橫幅用（還沒領、已經領過的活動），背景讀取，失敗不跳通知
+  async function getMyFestivalGiftNotice() {
+    return await fetchApiBase(`/api/me/festival-gifts`, "get", undefined, undefined, { silentError: true }) as MyFestivalGiftNotice | null
   }
   async function getMyFestivalGiftStatus(slug: string) {
     return await fetchApiBase(`/api/me/festival-gifts/${encodeURIComponent(slug)}`, "get") as MyFestivalGiftStatus | null
@@ -67,7 +67,7 @@ export default () => {
   }
 
   return {
-    useFestivalGiftBanners, useFestivalGiftDetail, getUnclaimedFestivalGifts, getMyFestivalGiftStatus, claimFestivalGift,
+    useFestivalGiftBanners, useFestivalGiftDetail, getMyFestivalGiftNotice, getMyFestivalGiftStatus, claimFestivalGift,
     getAdminFestivalGifts, getFestivalGiftChoices, createFestivalGift, updateFestivalGift, deleteFestivalGift, getFestivalGiftClaims, getFestivalGiftPreview,
   }
 }

@@ -94,3 +94,15 @@ export interface UnclaimedFestivalGift {
     title: string
     endsAt: string
 }
+
+// 登入者已經領過的進行中活動：kitGiftIds 是從這個活動領到、目前還在的套件禮物（橫幅直接連到那一盒）
+export interface ClaimedFestivalGift {
+    slug: string
+    kitGiftIds: number[]
+}
+
+// 登入者在進行中活動的領取狀況：頭像提示讀 unclaimed，橫幅依 claimed 把領過的縮成一行
+export interface MyFestivalGiftNotice {
+    unclaimed: UnclaimedFestivalGift[]
+    claimed: ClaimedFestivalGift[]
+}

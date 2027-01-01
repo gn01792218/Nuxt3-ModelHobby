@@ -157,6 +157,13 @@ export function getFestivalGiftDaysLeft(endsAt: string | Date, now = new Date())
     return Math.max(0, Math.ceil((time(endsAt) - now.getTime()) / 86_400_000))
 }
 
+// 橫幅上「已領取」那一行要帶去哪：只領到一盒套件直接進那一盒，好幾盒到我的禮物，沒有套件（只有券或套件被收回）到我的優惠券
+export function getClaimedFestivalGiftLink(kitGiftIds: number[]): { to: string, label: string } {
+    if (kitGiftIds.length === 1) return { to: `/User/Gifts/${kitGiftIds[0]}`, label: '去拼裝' }
+    if (kitGiftIds.length > 1) return { to: '/User/Gifts', label: '去拼裝' }
+    return { to: '/User/Coupons', label: '看優惠券' }
+}
+
 // 快結束時的提醒文字，例如「今天最後一天」「只剩 3 天」；還早或已結束回 null
 export function describeFestivalGiftEndingSoon(endsAt: string | Date, now = new Date()): string | null {
     const days = getFestivalGiftDaysLeft(endsAt, now)
