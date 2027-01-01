@@ -50,8 +50,8 @@
 ## 送禮與收禮
 - 站長在會員管理勾選會員按「送數位套件」（[components/Member/GrantKitModal.vue](../components/Member/GrantKitModal.vue)），可附祝福（純文字，最多 `KIT_GIFT_MESSAGE_MAX_LENGTH` 字）；每人一盒，一次最多 `KIT_GRANT_MAX` 位（與發券相同），只送 Email 已驗證的帳號，收到的寄通知信（[utils/digitalKitMail.ts](../utils/digitalKitMail.ts)，純文字＋附封繪與拆禮物按鈕的 HTML 版，HTML 版的文字一律經 [utils/escapeHtml.ts](../utils/escapeHtml.ts) 的 `escapeHtml`）。
 - 同一盒可以重複送：彈窗列出每位勾選會員已經有幾盒，有人已經有就先跳確認再送。
-- 限量：後台每盒可設限量總數（[components/DigitalKit/StockModal.vue](../components/DigitalKit/StockModal.vue)，存在 `DigitalKitSetting.stockLimit`，null 不限），手動送與所有活動合計；剩下的盒數（`getKitStockRemaining`）不夠送給勾選的所有人時整批不送（前端先擋、server 再擋），收回的禮物會還回名額；可以設得比已送出的少，代表不再送出。
-- 後台「數位套件」頁列出每盒的封繪、難度、限量／已送出／剩餘、拆封（收禮者按下拆禮盒）、完成與公開狀態，可試玩、設定限量、收回（連同進度與展示頁刪除）；已從 `server/kits` 移除的套件，禮物另外列成「已下架的套件」，只能收回。禮物狀態標籤用 [components/DigitalKit/GiftStatusBadge.vue](../components/DigitalKit/GiftStatusBadge.vue)（`getKitGiftStatus`）。
+- 限量：後台每盒可設限量總數（[components/DigitalKit/StockModal.vue](../components/DigitalKit/StockModal.vue)，存在 `DigitalKitSetting.stockLimit`，null 不限），手動送、所有活動與販售合計；已用份數是已送出的禮物加上尚未確認付款的數位套件訂單保留的份數（server 用 [server/utils/digitalKit.ts](../server/utils/digitalKit.ts) 的 `kitStockQueries`／`toKitStock`／`lockKitStock`，站長畫面用 `getAdminKitUsed`／`getAdminKitRemaining`），剩下的盒數不夠送給勾選的所有人時整批不送（前端先擋、server 再擋），收回的禮物與取消、逾期的訂單會還回名額；可以設得比已用的少，代表不再送出或販售。
+- 後台「數位套件」頁列出每盒的封繪、難度、販售狀態、限量／已送出／待付款保留／剩餘、拆封（收禮者按下拆禮盒）、完成與公開狀態，可試玩、設定限量、收回（連同進度與展示頁刪除）；已從 `server/kits` 移除的套件，禮物另外列成「已下架的套件」，只能收回。禮物狀態標籤用 [components/DigitalKit/GiftStatusBadge.vue](../components/DigitalKit/GiftStatusBadge.vue)（`getKitGiftStatus`）。
 - 收禮者在頭像選單「我的禮物」看到禮物（封繪、難度、狀態），未拆封的用金色發光外框；有未拆封禮物時頭像右上角顯示紅點、選單項目顯示數量（[composables/useGiftNotice.ts](../composables/useGiftNotice.ts)，我的禮物頁讀到清單、打開禮物後直接更新）；第一次進來先看拆禮盒畫面（[components/DigitalKit/GiftBox.vue](../components/DigitalKit/GiftBox.vue)，撕開包裝露出封繪），做過的直接進工作台。
 - 同一盒有好幾份時，依收到順序自動編號（`numberKitGiftCopies`），收禮者可以幫每份取作品名稱（純文字，最多 `KIT_GIFT_TITLE_MAX_LENGTH` 字）；清單與禮物頁顯示 `getKitGiftCopyLabel`（有名稱用名稱，否則「第 N 盒」，只有一份不標）；我的禮物清單依套件分組（`groupKitGifts`），同一盒有好幾份時放在同一個框裡並標「共 N 盒」。
 
@@ -67,17 +67,27 @@
 - 收禮者的「我的禮物」標示「參加「活動名稱」活動獲得」，只帶會員看到的活動名稱（買就送與節慶禮都是，`findGiftSourceTitles`；活動刪除後不顯示）。
 - 前台宣傳（[composables/useKitGiftPromotions.ts](../composables/useKitGiftPromotions.ts)，只在瀏覽器端載入，同一個請求共用，超過 5 分鐘換頁時重抓）：商品卡片顯示「買就送數位模型」標籤，商品頁、購物車與結帳頁用 [components/Shop/KitGiftNotice.vue](../components/Shop/KitGiftNotice.vue) 說明會送哪一盒與盒數（附封繪，符合的活動都列出；套件有設限量時才寫「數量有限、送完為止」）；套件限量送完的活動不宣傳。
 
+## 販售（[utils/kitShop.ts](../utils/kitShop.ts)、[server/utils/kitShop.ts](../server/utils/kitShop.ts)）
+- 只有本站賣：站長在後台「數位套件」頁按「販售設定」（[components/DigitalKit/SaleModal.vue](../components/DigitalKit/SaleModal.vue)，檢查用 `parseKitSaleSetting`）填售價、上架與商品說明（純文字，最多 `KIT_SALE_NOTE_MAX_LENGTH` 字，畫面用 `whitespace-pre-line` 顯示，不用 `v-html`），存在 `DigitalKitSetting` 的 `price`、`onSale`、`saleNote`；上架一定要有售價，下架不影響已成立的訂單。
+- 前台：商店列表最後一個分頁「數位套件」（網址 `tab=digital`，卡片 [components/Shop/KitCard.vue](../components/Shop/KitCard.vue)，不受模型篩選影響；「全部」分頁在沒有套用品牌、類型、比例、題材篩選時也把套件排在最前面，關鍵字比對套件名稱與簡介）；我的禮物在商店有上架的套件時附購買入口；商品頁 `/shop/kits/[slug]`（[pages/shop/kits/[slug].vue](../pages/shop/kits/[slug].vue)）只有封繪、難度、零件數、可動部位、水貼數與說明，不提供 3D 預覽；商品頁與結帳都標示 `KIT_NO_REFUND_NOTICE`。
+- 獨立結帳，不經購物車（[components/Shop/KitCheckoutModal.vue](../components/Shop/KitCheckoutModal.vue)，欄位白名單 `parseKitCheckoutInput`）：只能匯款、沒有收件人與運費、不適用優惠券與加購、不算進買就送與加購門檻；要登入且 Email 已驗證，一定要勾同意服務條款與「`KIT_NO_REFUND_CONSENT`」，同意時間存在 `Order.noRefundAgreedAt`；一筆最多 `KIT_ORDER_MAX_QUANTITY` 份，派發到下單者自己的帳號（買多份時沿用同一盒多份的自動編號）。
+- 訂單沿用實體訂單的表與流程（`Order.shippingMethod` 存 `DIGITAL_SHIPPING_METHOD`，判斷用 `isDigitalOrder`；明細 `OrderItem.kitSlug` 有值、`modelId`／`sourcePurchaseInfoId` 為空）：回報匯款、付款期限、逾期取消、每人待付款筆數與件數上限都跟實體訂單相同。
+- 建立訂單（`createKitOrder`）：價格、上架、全站休假、收款帳號、限量都以資料庫最新狀態為準，跟前端送來的 `expectedTotal` 不同回 409；在同一盒的送禮鎖裡檢查剩下的盒數，待付款、待確認入帳的訂單就佔住名額，取消或逾期（訂單狀態改變）自動還回。
+- 站長確認入帳時在同一個交易裡派發（`dispatchOrderKits`，每份一盒，記下 `orderId`，同一張訂單不重複派發），訂單直接完成，不寄確認入帳信，改寄附封繪與拆禮物連結的派發通知（`buildKitGiftMail` 帶 `orderNo`）；頭像紅點照未拆封禮物顯示。數位訂單不能退款、追加運費或出貨。
+- 後台送禮紀錄標「購買：訂單編號」，我的訂單、訂單明細與站長訂單管理用 [components/Shop/Order/DigitalBadge.vue](../components/Shop/Order/DigitalBadge.vue) 標「數位」。
+
 ## 公開展示頁
 - 收禮者完成後自己開關；網址 `/kit/<代碼>`，代碼是 server 產生的亂數（`createShareToken`），關閉後舊網址失效。
 - 只回套件、進度、收禮者自己設的暱稱與完成時間，不回 Email、userId、祝福、作品名稱；頁面不收錄（`robots.txt` 擋 `/kit/` 並加 noindex）。
 
 ## API 與權限
-- 站長（第一行 `requireOwner`）：`GET /api/admin/digital-kits`（清單＋送禮紀錄＋限量）、`GET /api/admin/digital-kits/[slug]`（試玩）、`POST /api/admin/digital-kits/[slug]/gifts`（送禮）、`PUT /api/admin/digital-kits/[slug]/settings`（限量）、`DELETE /api/admin/digital-kits/gifts/[id]`（收回）；這些寫入會影響剩下的盒數，成功後清掉公開快取 `kit-promotions`（[utils/publicCachePolicy.ts](../utils/publicCachePolicy.ts)）。
+- 站長（第一行 `requireOwner`）：`GET /api/admin/digital-kits`（清單＋送禮紀錄＋限量）、`GET /api/admin/digital-kits/[slug]`（試玩）、`POST /api/admin/digital-kits/[slug]/gifts`（送禮）、`PUT /api/admin/digital-kits/[slug]/settings`（限量）、`PUT /api/admin/digital-kits/[slug]/sale`（販售設定）、`DELETE /api/admin/digital-kits/gifts/[id]`（收回）；這些寫入會影響剩下的盒數與商店的數位套件，成功後清掉公開快取 `kit-promotions`、`festival-gifts`、`shop-kits`（[utils/publicCachePolicy.ts](../utils/publicCachePolicy.ts)）。
 - 收禮者（userId 取自 token，不是自己的禮物一律 404）：`GET /api/me/gifts`、`GET /api/me/gifts/[id]`（只讀）、`POST /api/me/gifts/[id]/open`（拆禮盒時記拆封時間）、`PUT /api/me/gifts/[id]/progress`、`PUT /api/me/gifts/[id]/share`、`PUT /api/me/gifts/[id]/title`（作品名稱）；寫入有頻率限制（拆封與存進度共用 `KIT_PROGRESS_RATE_LIMIT`、展示頁 `KIT_SHARE_RATE_LIMIT`、作品名稱 `KIT_TITLE_RATE_LIMIT`），先檢查頻率再查禮物，查不到的 id 也會計次。
 - 收禮者另有 `GET /api/me/gifts/unopened`（未拆封數，頭像紅點用）。
 - 買就送活動（站長，第一行 `requireOwner`）：`GET`／`POST /api/shop/kit-campaigns`、`PUT`／`DELETE /api/shop/kit-campaigns/[id]`；放在 `/api/shop` 底下，寫入成功後公開快取自動清除。
+- 販售：公開 `GET /api/shop/kits`、`GET /api/shop/kits/[slug]`（走公開快取 `shop-kits`，只回套件摘要、售價、說明與是否售完，不回剩下幾盒與零件內容）；登入者 `POST /api/shop/kit-orders`（userId 與 Email 取自 token，Email 要已驗證，跟實體訂單共用下單頻率限制），放在 `/api/shop` 底下，下單與訂單動作成功後公開快取自動清除。
 - 公開：`GET /api/kit-showcase/[token]`；`GET /api/shop/kit-promotions`（進行中的活動，走公開快取 `kit-promotions`，只回活動名稱、套件、盒數規則、有沒有設限量、期間與上架中的活動商品，不含站長名稱、祝福、送出份數與剩下幾盒）。
-- 資料表 `DigitalKitGift`、`DigitalKitCampaign`、`DigitalKitSetting` 開啟 RLS 不建 policy（SQL：[prisma/sql/digital-kit-gifts.sql](../prisma/sql/digital-kit-gifts.sql)、[prisma/sql/digital-kit-campaigns.sql](../prisma/sql/digital-kit-campaigns.sql)、[prisma/sql/digital-kit-settings.sql](../prisma/sql/digital-kit-settings.sql)，依序執行，可重複執行）。
+- 資料表 `DigitalKitGift`、`DigitalKitCampaign`、`DigitalKitSetting` 開啟 RLS 不建 policy（SQL：[prisma/sql/digital-kit-gifts.sql](../prisma/sql/digital-kit-gifts.sql)、[prisma/sql/digital-kit-campaigns.sql](../prisma/sql/digital-kit-campaigns.sql)、[prisma/sql/digital-kit-settings.sql](../prisma/sql/digital-kit-settings.sql)、販售欄位 [prisma/sql/digital-kit-sales.sql](../prisma/sql/digital-kit-sales.sql)，依序執行，可重複執行）。
 
 ## 畫面
 - 3D 畫面：[composables/useKitScene.ts](../composables/useKitScene.ts)（Three.js，只在瀏覽器端建立，只負責呈現、回報點擊與拖放判斷，也負責畫零件縮圖、說明書圖與封繪用的模型圖）；工作台 [components/DigitalKit/Workshop.vue](../components/DigitalKit/Workshop.vue) 用 `Lazy` 前綴載入，Three.js 不進其他頁面的程式包；唯讀展示用 [components/DigitalKit/Viewer.vue](../components/DigitalKit/Viewer.vue)。

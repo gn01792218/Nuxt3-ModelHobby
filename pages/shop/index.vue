@@ -7,10 +7,19 @@
         <ShopAddOnZone class="mb-4" :listings="listings" />
         <ShowcasePanel>
             <div v-if="pending" class="py-10 text-center text-earth-100">載入中...</div>
-            <div v-else-if="!listings.length" class="py-10 text-center text-earth-100">目前沒有商品</div>
+            <div v-else-if="!listings.length && !shopKits.length" class="py-10 text-center text-earth-100">目前沒有商品</div>
             <template v-else>
-            <!-- 分頁只切換下方商品卡片；數量依目前篩選條件計算 -->
+            <!-- 分頁只切換下方商品卡片；數量依目前篩選條件計算（數位套件不受模型篩選影響） -->
             <CountTabs v-model="tabIndex" :items="tabItems" :content="false" tone="olive" class="mb-2" />
+            <!-- 數位套件分頁：只有本站賣、獨立結帳，沒有模型篩選 -->
+            <template v-if="isDigitalTab">
+                <p class="mb-3 text-sm text-earth-100">線上組裝的數位模型：付款確認後派發到你的帳號，剪零件、組裝、上色、貼水貼、擺姿勢都在網站上完成。{{ KIT_NO_REFUND_NOTICE }}。</p>
+                <div v-if="!shopKits.length" class="py-10 text-center text-earth-100">目前沒有販售中的數位套件</div>
+                <CardGrid v-else>
+                    <ShopKitCard v-for="kit in shopKits" :key="kit.slug" :kit="kit" />
+                </CardGrid>
+            </template>
+            <template v-else>
             <ModelFilterPanel
                 v-model:brand="selectedBrand"
                 v-model:type="selectedType"
@@ -43,10 +52,13 @@
                 </template>
             </ModelFilterPanel>
 
-            <div v-if="!displayListings.length" class="py-10 text-center text-earth-100">這個分頁目前沒有符合條件的商品</div>
+            <div v-if="!displayListings.length && !allTabKits.length" class="py-10 text-center text-earth-100">這個分頁目前沒有符合條件的商品</div>
             <CardGrid v-else>
+                <!-- 全部分頁：數位套件排在最前面（套用品牌、類型、比例、題材篩選時不列，關鍵字比對套件名稱） -->
+                <ShopKitCard v-for="kit in allTabKits" :key="kit.slug" :kit="kit" />
                 <ShopListingCard v-for="listing in displayListings" :key="listing.id" :listing="listing" />
             </CardGrid>
+            </template>
             </template>
         </ShowcasePanel>
         <p class="mt-4 text-center text-xs text-steel-400">
@@ -57,6 +69,8 @@
 
 <script setup lang="ts">
 import useShopAPI from "~/composables/api/useShopAPI"
+import useKitShopAPI from "~/composables/api/useKitShopAPI"
+import { KIT_NO_REFUND_NOTICE } from "~/utils/kitShop"
 import { ListingSort } from "~/types/shop"
 import { ModelType, type Model } from "~/types/model"
 import { readQueryCode, toQueryCode } from "~/utils/queryState"
@@ -68,15 +82,19 @@ usePageSeo(() => ({
 }))
 
 const { useListings } = useShopAPI()
-const { data, pending } = await useListings()
+const { useShopKits } = useKitShopAPI()
+const [{ data, pending }, { data: kitData }] = await Promise.all([useListings(), useShopKits()])
+const shopKits = computed(() => kitData.value ?? [])
 const listings = computed(() => data.value ?? [])
 // 休假橫幅：全站休假，或列表上的商品全都是休假中的賣家（只有部分賣家休假時由商品卡片各自標示）
 const { getListingsVacation } = useShopVacation()
 const listVacation = computed(() => getListingsVacation(listings.value))
 
-// 分頁：全部／組裝模型／完成品模型/公仔／場景與配件，網址存英文代碼
+// 分頁：全部／組裝模型／完成品模型/公仔／場景與配件，最後是數位套件（不是模型商品，另外接在後面），網址存英文代碼
 const tabIndex = ref(0)
-const TAB_QUERY_CODES = Object.fromEntries(SHOP_TABS.map((tab, index) => [tab.code, index]))
+const DIGITAL_TAB_INDEX = SHOP_TABS.length
+const TAB_QUERY_CODES: Record<string, number> = { ...Object.fromEntries(SHOP_TABS.map((tab, index) => [tab.code, index])), digital: DIGITAL_TAB_INDEX }
+const isDigitalTab = computed(() => tabIndex.value === DIGITAL_TAB_INDEX)
 const currentTab = computed(() => SHOP_TABS[tabIndex.value]?.code ?? 'all')
 
 // 篩選沿用 useModelFilter：先篩出符合條件的模型，再保留對應模型的商品；下拉選項只列目前分頁有的值
@@ -116,8 +134,18 @@ const filteredListings = computed(() => {
 })
 const tabItems = computed(() => {
     const counts = countShopTabs(filteredListings.value)
-    return SHOP_TABS.map(tab => ({ label: tab.label, count: counts[tab.code] }))
+    return [
+        ...SHOP_TABS.map(tab => ({ label: tab.label, count: tab.code === 'all' ? counts.all + matchedKits.value.length : counts[tab.code] })),
+        { label: '數位套件', count: shopKits.value.length },
+    ]
 })
+// 全部分頁也列出數位套件：不是模型，套用模型篩選時不列；關鍵字比對套件名稱與簡介
+const matchedKits = computed(() => {
+    if (selectedBrand.value || selectedType.value || selectedScale.value || selectedTheme.value) return []
+    const keyword = selectedKeyword.value.trim().toLowerCase()
+    return keyword ? shopKits.value.filter(kit => `${kit.title} ${kit.summary}`.toLowerCase().includes(keyword)) : shopKits.value
+})
+const allTabKits = computed(() => currentTab.value === 'all' ? matchedKits.value : [])
 const displayListings = computed(() =>
     sortListings(filteredListings.value.filter(listing => isInShopTab(listing, currentTab.value)), selectedSort.value)
 )

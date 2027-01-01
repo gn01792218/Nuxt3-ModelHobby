@@ -5,7 +5,8 @@
             <ul class="list-disc space-y-1 pl-5 text-sm text-steel-300">
                 <li>買就送：在下方「買就送活動」設定套件、期間與活動商品；期間內成立、含活動商品的訂單，你按「確認入帳」時自動送出並寄通知信（盒數依活動設定，退款不收回），商品頁與購物車會顯示活動。</li>
                 <li>送禮：到<NuxtLink to="/User/MyModel/Members" class="text-main-300 underline">會員管理</NuxtLink>勾選會員後按「送數位套件」，可附一句祝福，收禮者會收到通知信；同一盒可以重複送給同一位會員（每份各自組裝、塗裝），送出前會列出每人已有幾盒。</li>
-                <li>限量：每盒可設限量總數（手動送與所有活動合計），送完就不能再送、前台也不再宣傳買就送；收回的禮物會還回名額。</li>
+                <li>販售：按「販售設定」填售價並上架，套件會出現在商店的「數位套件」分頁；買家只能匯款，你到<NuxtLink to="/User/MyModel/Orders" class="text-main-300 underline">訂單管理</NuxtLink>按「確認入帳」時自動派發到買家帳號並寄信通知，訂單直接完成（數位商品不可退款）。</li>
+                <li>限量：每盒可設限量總數（手動送、所有活動與販售合計），送完就不能再送、前台也不再宣傳買就送、商店標示售完；待付款的訂單先佔住名額，收回的禮物與取消、逾期的訂單會還回名額。</li>
                 <li>試玩不會留下進度；收回禮物會一併刪除收禮者的組裝進度與公開展示頁。</li>
                 <li>套件內容寫在程式裡（server/kits/），新增一盒的步驟見 docs/digital-kit.md。</li>
             </ul>
@@ -43,14 +44,18 @@
                 <div class="min-w-0 flex-1 space-y-1">
                     <h2 class="text-lg font-bold text-steel-50">{{ kit.title }}</h2>
                     <DigitalKitDifficulty :value="kit.difficulty" />
+                    <p v-if="!kit.retired" class="text-xs font-bold" :class="kit.onSale ? 'text-olive-200' : 'text-steel-300'">
+                        {{ kit.onSale && kit.price !== null ? `販售中・NT$ ${kit.price.toLocaleString('en-US')}` : kit.price !== null ? `未上架（售價 NT$ ${kit.price.toLocaleString('en-US')}）` : '未販售' }}
+                    </p>
                     <p class="text-sm text-steel-300">{{ kit.summary }}</p>
                 </div>
                 <div v-if="!kit.retired" class="flex flex-wrap gap-2">
+                    <UButton color="gray" variant="soft" icon="i-heroicons-shopping-bag" label="販售設定" @click="saleTarget = kit" />
                     <UButton color="gray" variant="soft" icon="i-heroicons-archive-box" label="設定限量" @click="stockTarget = kit" />
                     <UButton :to="`/User/MyModel/DigitalKits/${kit.slug}`" color="primary" icon="i-heroicons-play" label="試玩" />
                 </div>
             </div>
-            <dl class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+            <dl class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-7">
                 <InfoItem v-for="stat in statsOf(kit)" :key="stat.label" :label="stat.label">
                     <span class="text-xl font-bold tabular-nums text-steel-50">{{ stat.value }}</span>
                 </InfoItem>
@@ -67,6 +72,9 @@
                         <p v-if="gift.campaignId" class="mt-0.5 text-xs text-ochre-300">
                             買就送：{{ campaignName(gift.campaignId) }}<template v-if="gift.orderNo">・訂單 <NuxtLink :to="getAdminOrderPath(gift.orderNo)" class="text-main-300 underline">{{ gift.orderNo }}</NuxtLink></template>
                         </p>
+                        <p v-else-if="gift.orderNo" class="mt-0.5 text-xs text-main-200">
+                            購買：訂單 <NuxtLink :to="getAdminOrderPath(gift.orderNo)" class="text-main-300 underline">{{ gift.orderNo }}</NuxtLink>
+                        </p>
                         <p v-if="gift.festivalName" class="mt-0.5 text-xs text-ochre-300">節慶禮領取：<NuxtLink to="/User/MyModel/FestivalGifts" class="text-main-300 underline">{{ gift.festivalName }}</NuxtLink></p>
                         <p v-if="gift.message" class="mt-0.5 text-xs text-steel-300">祝福：{{ gift.message }}</p>
                     </div>
@@ -78,6 +86,7 @@
         </PanelCard>
 
         <DigitalKitStockModal :kit="stockTarget" @close="stockTarget = null" @saved="value => kits = value" />
+        <DigitalKitSaleModal :kit="saleTarget" @close="saleTarget = null" @saved="value => kits = value" />
         <DigitalKitCampaignEditModal v-model="showCampaign" :source="editingCampaign" :kits="kits ?? []" @saved="value => campaigns = value" />
         <ConfirmModal
             :model-value="!!deleteTarget"
@@ -108,10 +117,10 @@ import type { AdminDigitalKit, AdminKitCampaign, AdminKitGift } from '~/types/di
 import { formatMemberDate } from '~/utils/member'
 import { formatPeriodText } from '~/utils/coupon'
 import { describeKitCampaignQuantity, getKitCampaignListingWarning, getKitCampaignStatus, getKitCampaignStockWarning } from '~/utils/kitCampaign'
-import { getKitStockRemaining } from '~/utils/digitalKit'
+import { getAdminKitRemaining } from '~/utils/digitalKit'
 import { getAdminOrderPath } from '~/utils/order'
 
-// 站長：數位套件清單、試玩入口、限量設定、每盒送給誰與拆封／完成狀態、收回送錯的禮物
+// 站長：數位套件清單、試玩入口、販售與限量設定、每盒送給誰與拆封／完成狀態、收回送錯的禮物
 const { getAdminKits, revokeKitGift, getKitCampaigns, deleteKitCampaign } = useDigitalKitAPI()
 const { formatDateYYYYMMDD } = useDate()
 const kits = ref<AdminDigitalKit[] | null>(null)
@@ -137,7 +146,7 @@ const listingWarning = (campaign: AdminKitCampaign) => getKitCampaignListingWarn
 //套件限量送完或快送完：送禮、收回、改限量後 kits 會更新，提醒跟著變
 function stockWarning(campaign: AdminKitCampaign) {
     const kit = kits.value?.find(item => item.slug === campaign.kitSlug)
-    return kit ? getKitCampaignStockWarning(campaign, getKitStockRemaining(kit.stockLimit, kit.gifts.length)) : null
+    return kit ? getKitCampaignStockWarning(campaign, getAdminKitRemaining(kit)) : null
 }
 const campaignName = (id: number) => campaigns.value ? campaigns.value.find(campaign => campaign.id === id)?.name ?? '已刪除的活動' : '…'
 const deleteTarget = ref<AdminKitCampaign | null>(null)
@@ -153,11 +162,13 @@ async function removeCampaign() {
 }
 
 const stockTarget = ref<AdminDigitalKit | null>(null)
+const saleTarget = ref<AdminDigitalKit | null>(null)
 const statsOf = (kit: AdminDigitalKit) => [
     { label: '零件數', value: kit.partCount },
     { label: '限量', value: kit.stockLimit ?? '不限' },
     { label: '已送出', value: kit.gifts.length },
-    { label: '剩餘', value: getKitStockRemaining(kit.stockLimit, kit.gifts.length) ?? '不限' },
+    { label: '待付款保留', value: kit.reserved },
+    { label: '剩餘', value: getAdminKitRemaining(kit) ?? '不限' },
     { label: '已拆封', value: kit.gifts.filter(gift => gift.openedAt).length },
     { label: '已完成', value: kit.gifts.filter(gift => gift.completedAt).length },
 ]

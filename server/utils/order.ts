@@ -7,6 +7,8 @@ import { applyListingSale } from '@/server/utils/listingSale'
 import { lockListings } from '@/server/utils/shopListing'
 import { sendOrderMails } from '@/server/utils/orderMail'
 import { grantOrderCampaignKits } from '@/server/utils/kitCampaign'
+import { KIT_STOCK_LOCK_TRANSACTION } from '@/server/utils/digitalKit'
+import { dispatchOrderKits, sendKitDispatchMails } from '@/server/utils/kitShop'
 import { findActivePaymentInfo, lockPaymentAccountsShared } from '@/server/utils/paymentAccount'
 import { applyCouponInOrder, couponListingSelect, recordCouponRedemption, releaseCouponRedemption } from '@/server/utils/coupon'
 import { loadShippingFeeTable } from '@/server/utils/shippingFee'
@@ -26,7 +28,7 @@ import { purchaseInfoDetailsInclude } from '@/server/utils/purchaseInfoDetails'
 import { canMergePurchaseInfos } from '~/utils/purchaseInfoMerge'
 import {
     HOLDING_ORDER_STATUSES, MAX_PENDING_ORDERS, MEETUP_PLACE_MAX_LENGTH, ORDER_ACTION_RULES, ORDER_TEXT_MAX_LENGTH, calculateOrderAmounts, cleanOrderText, formatOrderNo, getAllowedShippingMethods, getShippingMethodError,
-    getMyshipLinkDeadline, getMyshipPendingLimitMessage, getPendingLimitMessage, getHeldQuantityLimitMessage, MAX_PENDING_MYSHIP_ORDERS, getPaymentDeadline, getPaymentMethod, isMyshipShipping, parseMyshipUrl, isOrderAction, isOrderOpen, isValidOrderNo, needsTransfer, parseExtraShippingFee, parseTrackingNo, parseTransferReport, releasesReservation, resolveOrderAction,
+    getMyshipLinkDeadline, getMyshipPendingLimitMessage, getPendingLimitMessage, getHeldQuantityLimitMessage, MAX_PENDING_MYSHIP_ORDERS, getPaymentDeadline, getPaymentMethod, isMyshipShipping, parseMyshipUrl, isDigitalOrder, isOrderAction, isOrderOpen, isValidOrderNo, needsTransfer, parseExtraShippingFee, parseTrackingNo, parseTransferReport, releasesReservation, resolveOrderAction,
     type CheckoutInput,
 } from '~/utils/order'
 import { canListPurchaseInfo, getListingAvailable, getListingImages, getListingTitle, isListingPurchasable } from '~/utils/shopListing'
@@ -36,7 +38,7 @@ import { isPaymentInfoConfigured, normalizePaymentInfo } from '~/utils/shopPayme
 // 一律在 transaction 內用條件式更新，資料在讀取後被改過就回 409；規則見 docs/shop.md「購物車與訂單」
 
 const orderItemSelect = {
-    id: true, listingId: true, modelId: true, title: true, unitPrice: true, quantity: true, image: true, imageType: true, meetupOnly: true,
+    id: true, listingId: true, modelId: true, kitSlug: true, title: true, unitPrice: true, quantity: true, image: true, imageType: true, meetupOnly: true,
     addOnQuantity: true, addOnDiscount: true, addOnTitle: true,
 } as const
 
@@ -46,7 +48,7 @@ export const orderSelect = {
     extraTransferLast5: true, extraTransferAt: true, total: true, receiverName: true, receiverPhone: true, receiverEmail: true, shippingMethod: true,
     paymentMethod: true, cvsStoreId: true, cvsStoreName: true, meetupNote: true, meetupDate: true, meetupPlace: true, trackingNo: true, myshipUrl: true, transferLast5: true, transferAt: true,
     paidAt: true, expiresAt: true, shippedAt: true, arrivedAt: true, completedAt: true, cancelledAt: true, cancelReason: true, note: true, couponTitle: true, discount: true,
-    createdAt: true,
+    noRefundAgreedAt: true, createdAt: true,
     items: { select: orderItemSelect, orderBy: { id: 'asc' } },
 } as const
 
@@ -121,7 +123,7 @@ async function releaseReservations(tx: Prisma.TransactionClient, items: { listin
     }
 }
 
-const mailOrderSelect = {
+export const mailOrderSelect = {
     ...orderSelect,
     items: { select: { title: true, unitPrice: true, quantity: true, listingId: true, addOnQuantity: true, addOnDiscount: true, addOnTitle: true } },
 } as const
@@ -341,6 +343,7 @@ export async function createOrder(user: { id: string, email?: string | null }, i
 // 確認入帳：每件商品從購買紀錄記一筆本站賣出（賣價為下單單價扣掉加購少收的金額與分攤的優惠折抵），同時釋放保留數量；記下拆出的紀錄與原狀態供退款還原
 async function confirmOrderPayment(tx: Prisma.TransactionClient, items: Prisma.OrderItemGetPayload<object>[], now: Date) {
     for (const item of items) {
+        if (item.kitSlug) continue //數位套件在 dispatchOrderKits 派發，沒有購買紀錄
         const listing = item.listingId ? await tx.listing.findUnique({ where: { id: item.listingId }, include: { purchaseInfo: true } }) : null
         if (!listing || listing.purchaseInfoId !== item.sourcePurchaseInfoId) {
             throw createError({ statusCode: 409, message: `「${item.title}」的商品已被刪除或更換，無法確認入帳，請取消訂單` })
@@ -369,7 +372,7 @@ async function refundOrderItems(tx: Prisma.TransactionClient, items: Prisma.Orde
     //賣出資料一律清掉（含賣出備註與手續費），退回的件數不再算已賣出
     const clearSelling = { sellingPrice: 0, sellingCurrency: Currency.TW, sellingExchangeRate: null, sellingDate: null, sellingChannel: null, sellingChannelNote: null, sellingNote: null, sellingFees: { deleteMany: {} } }
     for (const item of items) {
-        if (!item.soldPurchaseInfoId || item.previousStatus === null) continue
+        if (!item.soldPurchaseInfoId || item.previousStatus === null || item.sourcePurchaseInfoId === null) continue
         const sold = await tx.purchaseInfo.findUnique({ where: { id: item.soldPurchaseInfoId }, include: purchaseInfoDetailsInclude })
         if (!sold) continue //已賣出的紀錄被站長刪掉，沒有東西可還原
         let backToListing = false
@@ -431,6 +434,7 @@ export async function runOrderAction(orderNo: string, userId: string, actor: Ord
     const now = new Date()
 
     let mailEvents: OrderMailEvent[] | undefined //依訂單現況改寄的通知（沒設定就用 ACTION_MAILS）
+    let dispatched: Awaited<ReturnType<typeof dispatchOrderKits>> = [] //確認入帳時派發的數位套件
     const updated = await prisma.$transaction(async (tx) => {
         const order = await tx.order.findUnique({ where: { orderNo }, include: { items: true } })
         if (!order || (actor === 'buyer' && order.userId !== userId)) throw createError({ statusCode: 404, message: '找不到這筆訂單' })
@@ -465,6 +469,11 @@ export async function runOrderAction(orderNo: string, userId: string, actor: Ord
                 break
             case OrderAction.確認入帳:
                 data.paidAt = now
+                //數位套件訂單確認入帳就派發，訂單直接完成；改寄派發通知信（附封繪與拆禮物連結），不寄確認入帳信
+                if (isDigitalOrder(order)) {
+                    data.completedAt = now
+                    mailEvents = []
+                }
                 break
             case OrderAction.出貨: {
                 const trackingNo = requireValid(parseTrackingNo(body?.trackingNo, { optional: isMyshipShipping(order.shippingMethod) }))
@@ -513,18 +522,21 @@ export async function runOrderAction(orderNo: string, userId: string, actor: Ord
             await releaseReservations(tx, order.items)
             await releaseCouponRedemption(tx, order.id, now)
         }
-        if (action === OrderAction.確認入帳) await confirmOrderPayment(tx, order.items, now)
+        if (action === OrderAction.確認入帳) {
+            await confirmOrderPayment(tx, order.items, now)
+            dispatched = await dispatchOrderKits(tx, order, order.items)
+        }
         if (action === OrderAction.退款) await refundOrderItems(tx, order.items)
 
         return await tx.order.findUniqueOrThrow({ where: { id: order.id }, select: { ...adminOrderSelect } })
-    }, { timeout: 15000 }).catch(async (error) => {
+    }, KIT_STOCK_LOCK_TRANSACTION).catch(async (error) => {
         await expiryMails
         throw error
     })
 
     const mails = mailEvents ?? ACTION_MAILS[action] ?? []
     //站長取消時買家收到取消通知；買家自己取消時雙方都收到；跟逾期通知信同時寄
-    await Promise.all([expiryMails, mails.length ? sendOrderMails(mails, updated as never) : undefined])
+    await Promise.all([expiryMails, mails.length ? sendOrderMails(mails, updated as never) : undefined, sendKitDispatchMails(updated, dispatched)])
     //確認入帳後送「買就送」活動的數位套件（失敗只記錄，不影響訂單操作；退款不收回）
     if (action === OrderAction.確認入帳) await grantOrderCampaignKits(updated)
     return toAdminOrder(updated)

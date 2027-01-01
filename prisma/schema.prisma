@@ -188,7 +188,7 @@ model Order {
   receiverName       String
   receiverPhone      String
   receiverEmail      String // 下單者登入帳號的 Email，通知信只寄到這裡
-  shippingMethod     String // data/shop.ts 的 ShippingMethod
+  shippingMethod     String // data/shop.ts 的 ShippingMethod；數位套件訂單為 utils/order.ts 的 DIGITAL_SHIPPING_METHOD（沒有收件人與運費，確認入帳即派發）
   paymentMethod      String            @default("transfer") // types/order.ts 的 PaymentMethod：銀行轉帳，或取貨方式為賣貨便時在賣貨便付款
   cvsStoreId         String?
   cvsStoreName       String?
@@ -208,6 +208,7 @@ model Order {
   cancelReason       String?
   note               String? // 買家備註
   adminNote          String? // 站長備註，不給買家看
+  noRefundAgreedAt   DateTime? // 數位套件訂單：買家勾選「數位商品付款派發後不可退款」的時間
   couponId           Int? // 使用的優惠券（一筆最多一張），券被刪除時清空，名稱與折抵金額另存快照
   coupon             Coupon?           @relation(fields: [couponId], references: [id], onDelete: SetNull)
   couponTitle        String? // 下單當下的優惠券名稱（買家看到的名稱）
@@ -229,8 +230,9 @@ model OrderItem {
   order                Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
   listingId            Int?
   listing              Listing? @relation(fields: [listingId], references: [id], onDelete: SetNull)
-  modelId              Int
-  sourcePurchaseInfoId Int // 庫存來源的購買紀錄
+  modelId              Int? // 數位套件明細為空值
+  sourcePurchaseInfoId Int? // 庫存來源的購買紀錄（數位套件明細為空值）
+  kitSlug              String? // 數位套件明細：server/kits/ 的套件，待付款、待確認入帳時佔住套件限量，確認入帳時派發到買家帳號
   soldPurchaseInfoId   Int? // 確認入帳後拆出（或整筆改狀態）的已賣出紀錄
   previousStatus       Int? // 確認入帳前購買紀錄的狀態，退款時改回
   listingQuantityDelta Int      @default(0) // 確認入帳時商品數量扣掉的件數
@@ -248,6 +250,7 @@ model OrderItem {
 
   @@index([orderId])
   @@index([listingId])
+  @@index([kitSlug])
 }
 
 // 收款帳號：可存多組，同時最多一組使用中（isActive），沒有使用中的帳號時暫停下單
@@ -602,7 +605,10 @@ model DigitalKitCampaign {
 // 數位套件的站長設定（套件內容寫在 server/kits/，這裡只放可以在後台調整的部分）
 model DigitalKitSetting {
   kitSlug    String   @id
-  stockLimit Int? // 限量總數：手動送與所有活動合計，送完為止；空值不限（收回的禮物會還回名額）
+  stockLimit Int? // 限量總數：手動送、所有活動與販售合計，送完為止；空值不限（收回的禮物與取消的訂單會還回名額）
+  price      Int? // 販售價格（新台幣），空值代表沒有設定售價
+  onSale     Boolean  @default(false) // 上架販售中（要有售價才能上架）
+  saleNote   String   @default("") // 商店商品頁的商品說明（純文字）
   updatedAt  DateTime @updatedAt
 }
 

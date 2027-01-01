@@ -1,5 +1,11 @@
 <template>
-    <dl class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+    <!-- 數位套件：沒有收件人與取貨，派發到下單帳號；列出同意不可退款的時間 -->
+    <dl v-if="isDigitalOrder(order)" class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <InfoItem label="取得方式" :value="getShippingMethodLabel(order.shippingMethod)" />
+        <InfoItem v-if="order.noRefundAgreedAt" label="同意不可退款" :value="`${formatOrderTime(order.noRefundAgreedAt)} 勾選「${KIT_NO_REFUND_CONSENT}」`" />
+        <InfoItem v-if="order.note" label="買家備註" :value="order.note" class="sm:col-span-full" />
+    </dl>
+    <dl v-else class="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <InfoItem label="收件人" :value="masked ? maskName(order.receiverName) : order.receiverName" />
         <InfoItem label="手機" :value="masked ? maskPhone(order.receiverPhone) : order.receiverPhone" />
         <InfoItem label="取貨方式" :value="getShippingMethodLabel(order.shippingMethod)" />
@@ -35,7 +41,8 @@
 </template>
 
 <script setup lang="ts">
-import { getMapSearchUrl, getShippingMethodLabel, isCvsShipping, isMyshipShipping } from "~/utils/order"
+import { getMapSearchUrl, getShippingMethodLabel, isCvsShipping, isDigitalOrder, isMyshipShipping } from "~/utils/order"
+import { KIT_NO_REFUND_CONSENT } from "~/utils/kitShop"
 import { CVS_TRACKING_LINKS, type CvsShippingMethod } from "~/data/shop"
 import type { Order } from "~/types/order"
 
@@ -43,7 +50,7 @@ import type { Order } from "~/types/order"
 // 交貨便／店到店的寄件單號附複製按鈕與官方貨態查詢頁連結；賣貨便提示到賣貨便查詢
 const props = defineProps<{
     order: Pick<Order, 'receiverName' | 'receiverPhone' | 'shippingMethod' | 'cvsStoreId' | 'cvsStoreName' | 'meetupNote' | 'meetupDate' | 'meetupPlace' | 'trackingNo' | 'note'>
-        & Partial<Pick<Order, 'myshipUrl' | 'shippedAt'>>
+        & Partial<Pick<Order, 'myshipUrl' | 'shippedAt' | 'noRefundAgreedAt'>>
     masked?: boolean
 }>()
 const { copyText } = useCopyText()

@@ -1,11 +1,12 @@
 <template>
     <main class="mx-auto max-w-3xl">
         <SectionTitle title="我的禮物" icon="i-heroicons-gift" />
-        <p class="mb-4 text-sm text-steel-300">站長送你的數位組裝模型：從板件剪下零件、組裝、上色、貼水貼，進度會自動儲存，換裝置也能接著做。</p>
+        <p class="mb-4 text-sm text-steel-300">你收到或購買的數位組裝模型：從板件剪下零件、組裝、上色、貼水貼，進度會自動儲存，換裝置也能接著做。</p>
         <div v-if="gifts === null" class="py-16 text-center text-steel-300" role="status">{{ loadFailed ? '載入失敗，請重新整理' : '載入中…' }}</div>
         <div v-else-if="!gifts.length" class="py-16 text-center text-steel-300">
             <UIcon name="i-heroicons-gift" class="mx-auto mb-3 h-10 w-10 text-steel-400" aria-hidden="true" />
             <p>目前還沒有禮物，收到時會寄信通知你。</p>
+            <UButton v-if="kitsOnSale" class="mt-4" :to="{ path: '/shop', query: { tab: 'digital' } }" color="primary" icon="i-heroicons-shopping-bag" label="到商店看數位套件" />
         </div>
         <ul v-else class="space-y-5">
             <!-- 同一盒有好幾份時放在同一組，標出共幾盒 -->
@@ -48,10 +49,15 @@
                 </section>
             </li>
         </ul>
+        <!-- 商店有販售數位套件時，提供再買一盒的入口 -->
+        <NuxtLink v-if="gifts?.length && kitsOnSale" :to="{ path: '/shop', query: { tab: 'digital' } }" class="mt-6 flex items-center justify-center gap-1 text-sm text-main-300 underline hover:text-main-200">
+            <UIcon name="i-heroicons-shopping-bag" aria-hidden="true" />想再組一盒？到商店看數位套件
+        </NuxtLink>
     </main>
 </template>
 
 <script setup lang="ts">
+import useKitShopAPI from "~/composables/api/useKitShopAPI"
 import { GlowBorder } from '#components'
 import useDigitalKitAPI from '~/composables/api/useDigitalKitAPI'
 import type { MyKitGift } from '~/types/digitalKit'
@@ -73,4 +79,7 @@ onMounted(async () => {
 
 
 usePageSeo(() => ({ title: '我的禮物' }))
+//商店有上架的數位套件才顯示購買入口（不 await，不擋頁面）
+const { data: shopKits } = useKitShopAPI().useShopKits()
+const kitsOnSale = computed(() => !!shopKits.value?.length)
 </script>

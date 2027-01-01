@@ -23,6 +23,8 @@ import {
     getKitGiftCopyLabel,
     groupKitGifts,
     getKitStockRemaining,
+    getAdminKitRemaining,
+    getAdminKitUsed,
     numberKitGiftCopies,
     parseKitGiftTitle,
     parseKitStockLimit,
@@ -232,6 +234,10 @@ describe('同一盒重複送：編號、作品名稱、限量', () => {
         expect(getKitStockRemaining(null, 99)).toBeNull()
         expect(getKitStockRemaining(10, 3)).toBe(7)
         expect(getKitStockRemaining(5, 8)).toBe(0)
+        // 站長畫面：待付款的數位套件訂單保留的份數也算已用
+        expect(getAdminKitUsed({ gifts: [1, 2], reserved: 3 })).toBe(5)
+        expect(getAdminKitRemaining({ stockLimit: 10, gifts: [1, 2], reserved: 3 })).toBe(5)
+        expect(getAdminKitRemaining({ stockLimit: null, gifts: [1], reserved: 1 })).toBeNull()
         expect(parseKitStockLimit('')).toEqual({ data: null })
         expect(parseKitStockLimit(null)).toEqual({ data: null })
         expect(parseKitStockLimit('20')).toEqual({ data: 20 })

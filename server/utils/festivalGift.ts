@@ -4,15 +4,16 @@ import { prisma } from '@/server/utils/prisma'
 import { getCachedPublicData, clearPublicCacheKeys } from '@/server/utils/publicCache'
 import { findGrantableAuthUsers } from '@/server/utils/memberAdmin'
 import { lockCoupon, toCouponRule } from '@/server/utils/coupon'
-import { KIT_STOCK_LOCK_TRANSACTION, lockKitStock } from '@/server/utils/digitalKit'
+import { KIT_STOCK_LOCK_TRANSACTION, kitStockQueries, lockKitStock, toKitStock, type KitStock } from '@/server/utils/digitalKit'
 import { findKit, listKits } from '@/server/kits'
+import { SHOP_KITS_CACHE_KEY } from '@/server/utils/kitShop'
 import { CouponDistribution } from '~/types/coupon'
 import type {
     AdminFestivalGift, AdminFestivalGiftClaim, FestivalGiftBanner, FestivalGiftClaimResult, FestivalGiftDetail, FestivalGiftInput,
     FestivalGiftMode, FestivalGiftOption, FestivalGiftOptionKey, MyFestivalGiftStatus, UnclaimedFestivalGift,
 } from '~/types/festivalGift'
 import { getCouponLimitError, toCouponSummary } from '~/utils/coupon'
-import { getKitStockRemaining, toKitSummary } from '~/utils/digitalKit'
+import { toKitSummary } from '~/utils/digitalKit'
 import { getFestivalGiftPhase, isFestivalGiftActive, isFestivalGiftSlug, listFestivalGiftOptionKeys, pickFestivalGiftClaim, toCouponOptionKey, toKitOptionKey } from '~/utils/festivalGift'
 import { parsePositiveInt } from '~/utils/parsePositiveInt'
 
@@ -33,18 +34,6 @@ function toSummary(coupon: Coupon) {
     return toCouponSummary({ ...coupon, ...toCouponRule(coupon), distribution: coupon.distribution as CouponDistribution })
 }
 
-// 套件限量：查詢分成兩段，讓呼叫端跟其他讀取放進同一個 $transaction 批次送出，再用 toKitStock 算出每盒剩下幾盒
-const kitSettingsQuery = (slugs: string[]) => prisma.digitalKitSetting.findMany({ where: { kitSlug: { in: slugs } }, select: { kitSlug: true, stockLimit: true } })
-const kitGivenQuery = (slugs: string[]) => prisma.digitalKitGift.groupBy({ by: ['kitSlug'], where: { kitSlug: { in: slugs } }, _count: { _all: true }, orderBy: { kitSlug: 'asc' } })
-interface KitStock { remaining: number | null, limited: boolean } // remaining：null 不限量
-function toKitStock(slugs: string[], settings: { kitSlug: string, stockLimit: number | null }[], counts: { kitSlug: string, _count: unknown }[]): Map<string, KitStock> {
-    const limits = new Map(settings.map(setting => [setting.kitSlug, setting.stockLimit]))
-    const given = new Map(counts.map(row => [row.kitSlug, (row._count as { _all: number })._all]))
-    return new Map(slugs.map((slug) => {
-        const limit = limits.get(slug) ?? null
-        return [slug, { remaining: getKitStockRemaining(limit, given.get(slug) ?? 0), limited: limit !== null }]
-    }))
-}
 
 function kitIssue(slug: string, stock: Map<string, KitStock>): string | null {
     if (!findKit(slug)) return '套件已下架'
@@ -97,12 +86,11 @@ export async function listAdminFestivalGifts(): Promise<AdminFestivalGift[]> {
     const rows = await prisma.festivalGift.findMany({ orderBy: { id: 'desc' }, include: { claims: { select: { kitSlugs: true, couponIds: true } } } })
     const couponIds = [...new Set(rows.flatMap(row => row.couponIds))]
     const kitSlugs = [...new Set(rows.flatMap(row => row.kitSlugs))]
-    const [coupons, settings, counts] = await prisma.$transaction([
+    const [coupons, settings, counts, reserved] = await prisma.$transaction([
         prisma.coupon.findMany({ where: { id: { in: couponIds } } }),
-        kitSettingsQuery(kitSlugs),
-        kitGivenQuery(kitSlugs),
+        ...kitStockQueries(kitSlugs),
     ])
-    const remaining = toKitStock(kitSlugs, settings, counts)
+    const remaining = toKitStock(kitSlugs, settings, counts, reserved)
     const couponById = new Map(coupons.map(coupon => [coupon.id, coupon]))
     return rows.map(row => ({
         id: row.id,
@@ -193,12 +181,11 @@ export async function getPublicFestivalGiftBanners(): Promise<FestivalGiftBanner
 async function loadPublicFestivalGifts(): Promise<CachedFestivalGift[]> {
     const rows = await prisma.festivalGift.findMany({ where: { isActive: true, endsAt: { gt: new Date() } }, orderBy: { startsAt: 'asc' } })
     const kitSlugs = [...new Set(rows.flatMap(row => row.kitSlugs))]
-    const [coupons, settings, counts] = await prisma.$transaction([
+    const [coupons, settings, counts, reserved] = await prisma.$transaction([
         prisma.coupon.findMany({ where: { id: { in: [...new Set(rows.flatMap(row => row.couponIds))] } } }),
-        kitSettingsQuery(kitSlugs),
-        kitGivenQuery(kitSlugs),
+        ...kitStockQueries(kitSlugs),
     ])
-    const stock = toKitStock(kitSlugs, settings, counts)
+    const stock = toKitStock(kitSlugs, settings, counts, reserved)
     const couponById = new Map(coupons.map(coupon => [coupon.id, coupon]))
     return rows.map((row) => {
         const claimable = listClaimableOptions(row, stock, couponById)
@@ -233,12 +220,11 @@ export async function getFestivalGiftDetail(event: H3Event): Promise<FestivalGif
 
 // 依活動產生領取頁資料：前台與站長預覽共用（站長預覽不管活動有沒有啟用）
 export async function buildFestivalGiftDetail(gift: FestivalGift): Promise<FestivalGiftDetail> {
-    const [coupons, settings, counts] = await prisma.$transaction([
+    const [coupons, settings, counts, reserved] = await prisma.$transaction([
         prisma.coupon.findMany({ where: { id: { in: gift.couponIds } } }),
-        kitSettingsQuery(gift.kitSlugs),
-        kitGivenQuery(gift.kitSlugs),
+        ...kitStockQueries(gift.kitSlugs),
     ])
-    const stock = toKitStock(gift.kitSlugs, settings, counts)
+    const stock = toKitStock(gift.kitSlugs, settings, counts, reserved)
     const options: FestivalGiftOption[] = [
         ...gift.kitSlugs.flatMap((slug) => {
             const kit = findKit(slug)
@@ -372,7 +358,7 @@ export async function claimFestivalGift(event: H3Event, user: { id: string }, re
         throw error
     })
 
-    //套件送出會改到剩下的盒數，買就送宣傳要跟著更新（送完的活動不再宣傳）；領走最後一盒時節慶禮橫幅與會員提示也要更新
-    if (result.grantedKits.length) await clearPublicCacheKeys(result.soldOut ? ['kit-promotions', FESTIVAL_GIFTS_CACHE_KEY] : ['kit-promotions'])
+    //套件送出會改到剩下的盒數，買就送宣傳要跟著更新（送完的活動不再宣傳）；領走最後一盒時節慶禮橫幅、會員提示與商店的售完標示也要更新
+    if (result.grantedKits.length) await clearPublicCacheKeys(result.soldOut ? ['kit-promotions', FESTIVAL_GIFTS_CACHE_KEY, SHOP_KITS_CACHE_KEY] : ['kit-promotions'])
     return { kitGiftIds: result.kitGiftIds, couponIds: result.couponIds, items: result.items }
 }

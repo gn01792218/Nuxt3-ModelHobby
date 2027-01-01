@@ -9,8 +9,8 @@ import { findKit } from '@/server/kits'
 import { ListingStatus } from '~/types/shop'
 import type { AdminKitCampaign, KitCampaignInput, KitPromotion } from '~/types/digitalKit'
 import { getKitCampaignGrantCount, isKitCampaignActive, matchKitCampaigns } from '~/utils/kitCampaign'
-import { getKitBoxArtMailUrl, getKitStockRemaining } from '~/utils/digitalKit'
-import { withKitStockLock } from '@/server/utils/digitalKit'
+import { getKitBoxArtMailUrl } from '~/utils/digitalKit'
+import { kitStockQueries, toKitStock, withKitStockLock } from '@/server/utils/digitalKit'
 import { buildKitGiftMail } from '~/utils/digitalKitMail'
 import { parsePositiveInt } from '~/utils/parsePositiveInt'
 
@@ -89,21 +89,19 @@ async function loadPublicKitPromotions(): Promise<KitPromotion[]> {
     if (!rows.length) return []
     const ids = [...new Set(rows.flatMap(row => row.listingIds))]
     const slugs = [...new Set(rows.map(row => row.kitSlug))]
-    const [listings, settings, counts] = await prisma.$transaction([
+    const [listings, settings, counts, reserved] = await prisma.$transaction([
         prisma.listing.findMany({ where: { id: { in: ids }, status: ListingStatus.上架中 }, select: { id: true } }),
-        prisma.digitalKitSetting.findMany({ where: { kitSlug: { in: slugs } }, select: { kitSlug: true, stockLimit: true } }),
-        prisma.digitalKitGift.groupBy({ by: ['kitSlug'], where: { kitSlug: { in: slugs } }, _count: { _all: true }, orderBy: { kitSlug: 'asc' } }),
+        ...kitStockQueries(slugs),
     ])
     const listed = new Set(listings.map(listing => listing.id))
-    const limits = new Map(settings.map(setting => [setting.kitSlug, setting.stockLimit]))
-    const given = new Map(counts.map(row => [row.kitSlug, (row._count as { _all: number })._all]))
+    const stock = toKitStock(slugs, settings, counts, reserved)
     return rows.flatMap((row) => {
         const kit = findKit(row.kitSlug)
         const listingIds = row.listingIds.filter(id => listed.has(id))
-        if (!kit || !listingIds.length || getKitStockRemaining(limits.get(kit.slug) ?? null, given.get(kit.slug) ?? 0) === 0) return []
+        if (!kit || !listingIds.length || stock.get(kit.slug)?.remaining === 0) return []
         return [{
             id: row.id, title: row.title, kitSlug: kit.slug, kitTitle: kit.title, listingIds,
-            perOrder: row.perOrder, perItem: row.perItem, perUserLimit: row.perUserLimit, limited: (limits.get(kit.slug) ?? null) !== null,
+            perOrder: row.perOrder, perItem: row.perItem, perUserLimit: row.perUserLimit, limited: stock.get(kit.slug)?.limited ?? false,
             startsAt: row.startsAt.toISOString(), endsAt: row.endsAt.toISOString(),
         }]
     })

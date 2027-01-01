@@ -1,6 +1,7 @@
 import { CVS_TRACKING_LINKS, MYSHIP_HOST, SHOP_RULES, ShippingMethod, type CvsShippingMethod } from "~/data/shop"
 import { OrderStatus, type Order, type ShopPaymentInfo } from "~/types/order"
-import { formatOrderTime, getMapSearchUrl, getOrderStatusLabel, getShippingMethodLabel, isCvsShipping, isMyshipShipping } from "./order"
+import { formatOrderTime, getMapSearchUrl, getOrderStatusLabel, getShippingMethodLabel, isCvsShipping, isDigitalOrder, isMyshipShipping } from "./order"
+import { KIT_NO_REFUND_NOTICE } from "./kitShop"
 import { isPaymentInfoConfigured, maskAccountNo } from "./shopPaymentInfo"
 import { mailBrand } from "./siteSetting"
 
@@ -57,7 +58,7 @@ function itemsBlock(order: MailOrder): string[] {
       ? `，加購優惠${item.addOnTitle ? `「${oneLine(item.addOnTitle)}」` : ''} ${item.addOnQuantity} 件 -${money(item.addOnDiscount)}`
       : ''}`),
     `商品總額：${money(order.itemsTotal)}`,
-    `運費：${money(order.shippingFee)}`,
+    ...(isDigitalOrder(order) ? [] : [`運費：${money(order.shippingFee)}`]),
     ...(order.discount ? [`優惠折抵${order.couponTitle ? `（${oneLine(order.couponTitle)}）` : ''}：-${money(order.discount)}`] : []),
     ...(order.extraShippingFee ? [`追加運費：${money(order.extraShippingFee)}${order.extraFeeNote ? `（${oneLine(order.extraFeeNote)}）` : ''}`] : []),
     `應付總額：${money(order.total)}`,
@@ -65,6 +66,9 @@ function itemsBlock(order: MailOrder): string[] {
 }
 
 function shippingBlock(order: MailOrder): string[] {
+  if (isDigitalOrder(order)) {
+    return ['【取得方式】', '數位套件：賣家確認入帳後直接派發到您的帳號，到網站的「我的禮物」就能拆開組裝。', `${KIT_NO_REFUND_NOTICE}。`]
+  }
   if (isMyshipShipping(order.shippingMethod)) {
     return ['【取貨方式】', `${getShippingMethodLabel(order.shippingMethod)}（取件門市於賣貨便下單時選擇）`]
   }
@@ -122,7 +126,7 @@ export function buildOrderMail(event: OrderMailEvent, order: MailOrder, context:
   const brand = mailBrand(context.brand)
   const body = (title: string, lines: string[]) => ({
     subject: oneLine(`【${brand}】${title}（${order.orderNo}）`),
-    text: [`${oneLine(order.receiverName)} 您好：`, '', ...lines, '', head, link, '', '此信由系統自動寄出，請勿直接回覆。'].join('\n'),
+    text: [`${order.receiverName ? `${oneLine(order.receiverName)} ` : ''}您好：`, '', ...lines, '', head, link, '', '此信由系統自動寄出，請勿直接回覆。'].join('\n'),
   })
   const ownerBody = (title: string, lines: string[]) => ({
     subject: oneLine(`【${brand}站長】${title}（${order.orderNo}）`),
@@ -143,7 +147,7 @@ export function buildOrderMail(event: OrderMailEvent, order: MailOrder, context:
         ])
       }
       return body('訂單已成立，請於期限內匯款', [
-        '感謝您的訂購，訂單已成立，商品已為您保留。',
+        isDigitalOrder(order) ? '感謝您的購買，訂單已成立，套件已為您保留；確認入帳後會直接派發到您的帳號。' : '感謝您的訂購，訂單已成立，商品已為您保留。',
         '',
         ...paymentBlock(context.paymentInfo, order.total, order.expiresAt),
         '',
@@ -152,8 +156,8 @@ export function buildOrderMail(event: OrderMailEvent, order: MailOrder, context:
         ...shippingBlock(order),
       ])
     case OrderMailEvent.站長新訂單:
-      return ownerBody(isMyshipShipping(order.shippingMethod) ? '新訂單（賣貨便，請開立賣場）' : '新訂單', [
-        `買家：${oneLine(order.receiverName)}`,
+      return ownerBody(isMyshipShipping(order.shippingMethod) ? '新訂單（賣貨便，請開立賣場）' : isDigitalOrder(order) ? '新訂單（數位套件）' : '新訂單', [
+        ...(order.receiverName ? [`買家：${oneLine(order.receiverName)}`] : []),
         ...(isMyshipShipping(order.shippingMethod)
           ? [
             `請開立賣貨便賣場（應付金額 ${money(order.total)}，付款方式只開線上付款），再到訂單管理按「提供賣場連結」。`,

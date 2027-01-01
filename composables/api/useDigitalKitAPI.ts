@@ -2,6 +2,7 @@ import type { AdminDigitalKit, AdminKitCampaign, DigitalKit, KitCampaignInput, K
 import useApiBase from "./useApiBase";
 import type { KitSaveResult } from "~/utils/digitalKit";
 import { pickFreshCache } from "~/utils/freshCache";
+import type { KitSaleSettingInput } from "~/utils/kitShop";
 
 // 「買就送」宣傳資料超過這麼久就重抓：活動被停用或商品賣完後，開著的分頁不會一直顯示舊的宣傳
 const KIT_PROMOTIONS_MAX_AGE = 5 * 60 * 1000
@@ -56,6 +57,10 @@ export default () => {
   async function setKitStockLimit(slug: string, stockLimit: number | null) {
     return await fetchApiBase(`/api/admin/digital-kits/${encodeURIComponent(slug)}/settings`, "put", { stockLimit }) as AdminDigitalKit[] | null
   }
+  //站長：販售設定（售價、上架、商品說明）
+  async function setKitSale(slug: string, sale: KitSaleSettingInput) {
+    return await fetchApiBase(`/api/admin/digital-kits/${encodeURIComponent(slug)}/sale`, "put", sale) as AdminDigitalKit[] | null
+  }
   async function revokeKitGift(id: number) {
     return await fetchApiBase(`/api/admin/digital-kits/gifts/${id}`, "delete") as AdminDigitalKit[] | null
   }
@@ -86,5 +91,5 @@ export default () => {
     })
   }
 
-  return { openGift, getKitCampaigns, createKitCampaign, updateKitCampaign, deleteKitCampaign, useKitPromotions, getMyGifts, getUnopenedGiftCount, getMyGift, saveGiftProgress, setGiftShare, getShowcase, getAdminKits, getAdminKit, grantKit, revokeKitGift, setGiftTitle, setKitStockLimit }
+  return { openGift, getKitCampaigns, createKitCampaign, updateKitCampaign, deleteKitCampaign, useKitPromotions, getMyGifts, getUnopenedGiftCount, getMyGift, saveGiftProgress, setGiftShare, getShowcase, getAdminKits, getAdminKit, grantKit, revokeKitGift, setGiftTitle, setKitStockLimit, setKitSale }
 }

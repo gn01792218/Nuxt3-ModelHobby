@@ -216,8 +216,21 @@ export interface AdminKitGift {
 
 export interface AdminDigitalKit extends DigitalKitSummary {
     retired: boolean // 已從 server/kits 移除（不能試玩，只能收回禮物）
-    stockLimit: number | null // 限量總數（手動送與所有活動合計），null 不限
+    stockLimit: number | null // 限量總數（手動送、所有活動與販售合計），null 不限
+    reserved: number // 尚未確認付款的數位套件訂單佔住的份數（算進限量）
+    price: number | null // 販售價格，null 沒有設定
+    onSale: boolean
+    saleNote: string
     gifts: AdminKitGift[]
+}
+
+// 商店販售的數位套件（公開）：只帶套件摘要、售價、說明與是否售完，不帶剩下幾盒與零件內容
+export interface ShopKit extends DigitalKitSummary {
+    movableParts: string[] // 可動部位名稱（例如「頭部旋轉」）
+    decalCount: number
+    price: number
+    saleNote: string
+    soldOut: boolean
 }
 
 export interface KitGrantResult {

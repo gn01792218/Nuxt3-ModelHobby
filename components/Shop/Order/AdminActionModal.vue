@@ -51,7 +51,7 @@
 import useOrderAPI from "~/composables/api/useOrderAPI"
 import { OrderAction, OrderStatus, type AdminOrder, type OrderActionRequest } from "~/types/order"
 import { MYSHIP_HOST, SHOP_RULES } from "~/data/shop"
-import { EXTRA_SHIPPING_FEE_MAX, MEETUP_PLACE_MAX_LENGTH, MYSHIP_URL_MAX_LENGTH, ORDER_TEXT_MAX_LENGTH, isMyshipShipping } from "~/utils/order"
+import { EXTRA_SHIPPING_FEE_MAX, MEETUP_PLACE_MAX_LENGTH, MYSHIP_URL_MAX_LENGTH, ORDER_TEXT_MAX_LENGTH, isDigitalOrder, isMyshipShipping } from "~/utils/order"
 
 // 站長訂單動作的彈窗：依動作顯示說明與要填的欄位，送出後回傳更新後的訂單；檢查以 server 為準
 type Field = 'myshipUrl' | 'trackingNo' | 'extraShippingFee' | 'extraFeeNote' | 'meetupDate' | 'meetupPlace' | 'cancelReason' | 'adminNote'
@@ -73,6 +73,8 @@ const soldNote = (order: AdminOrder) => {
         ...(order.items.some(item => item.addOnDiscount > 0) ? ['加購優惠'] : []),
         ...(order.items.some(item => item.discountShare > 0) ? ['分攤的優惠折抵'] : []),
     ]
+    //數位套件沒有購買紀錄：確認後直接派發
+    if (isDigitalOrder(order)) return '確認後套件會立刻派發到買家帳號並寄信通知，訂單直接完成（數位商品不可退款）。'
     return `確認後商品對應的購買紀錄會改成已賣出（通路：本站，賣價為下單單價${deductions.length ? `扣掉${deductions.join('與')}` : ''}），並通知買家。`
 }
 const ACTION_CONFIG: Partial<Record<OrderAction, { icon: string, fields: Field[], description: (order: AdminOrder) => string }>> = {

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { ShippingMethod } from '~/data/shop'
 import { OrderStatus, PaymentMethod } from '~/types/order'
 import { getOrderTimeline } from '~/utils/orderTimeline'
+import { DIGITAL_SHIPPING_METHOD } from '~/utils/order'
 import { buildOrder } from '../fixtures/orders'
 
 const keys = (steps: ReturnType<typeof getOrderTimeline>) => steps.map(step => step.key)
@@ -37,5 +38,13 @@ describe('getOrderTimeline', () => {
     expect(keys(refunded)).toEqual(['created', 'transfer', 'paid', 'cancelled'])
     expect(refunded.at(-1)?.label).toBe('已退款')
     expect(refunded.some(step => step.current)).toBe(false)
+  })
+})
+
+describe('getOrderTimeline 數位套件', () => {
+  it('下單 → 回報匯款 → 確認入帳 → 派發套件，沒有出貨步驟', () => {
+    const steps = getOrderTimeline(buildOrder({ shippingMethod: DIGITAL_SHIPPING_METHOD as ShippingMethod, status: OrderStatus.待確認入帳, transferAt: '2026-12-26T01:00:00.000Z' }))
+    expect(keys(steps)).toEqual(['created', 'transfer', 'paid', 'completed'])
+    expect(steps.find(step => step.current)?.key).toBe('paid')
   })
 })

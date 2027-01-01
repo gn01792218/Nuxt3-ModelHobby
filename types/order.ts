@@ -52,7 +52,8 @@ export declare interface CartItem {
 export declare interface OrderItem {
     id: number
     listingId: number | null
-    modelId: number
+    modelId: number | null //數位套件明細為 null
+    kitSlug: string | null //數位套件明細：套件代碼（圖片用套件封繪、連到商店的套件頁）
     title: string
     unitPrice: number
     quantity: number
@@ -102,13 +103,14 @@ export declare interface Order {
     note: string | null
     couponTitle: string | null //使用的優惠券名稱（下單當下的快照）
     discount: number //優惠折抵金額
+    noRefundAgreedAt: string | null //數位套件訂單：買家勾選同意不可退款的時間
     createdAt: string
     items: OrderItem[]
 }
 
 // 站長版訂單：多帶站長備註、下單者 id 與明細的庫存來源
 export declare interface AdminOrderItem extends OrderItem {
-    sourcePurchaseInfoId: number
+    sourcePurchaseInfoId: number | null //數位套件明細為 null
     soldPurchaseInfoId: number | null
     alsoOnShopee: boolean //商品同時掛蝦皮時提醒站長調整蝦皮庫存
     discountShare: number //這一列分攤的優惠折抵（整列合計），確認入帳時賣出價扣掉這部分
@@ -164,6 +166,16 @@ export declare interface CheckoutRequest {
     coupon?: CheckoutCoupon | null //選用的優惠券（一筆最多一張）
     agreeTerms: boolean
     expectedTotal: number //結帳頁看到的應付總額，與 server 重新計算的不同時回 409，避免價格變動後照舊下單
+}
+
+// 數位套件結帳（獨立結帳：只能匯款、派發到下單者自己的帳號，沒有收件人與運費，不適用優惠券與加購）
+export declare interface KitCheckoutRequest {
+    kitSlug: string
+    quantity: number
+    note?: string | null
+    agreeTerms: boolean
+    agreeNoRefund: boolean //同意數位商品付款派發後不可退款
+    expectedTotal: number
 }
 
 // 訂單動作的附帶欄位：依動作取用，其餘忽略

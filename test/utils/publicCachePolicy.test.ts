@@ -62,10 +62,13 @@ describe('getPublicCacheKeysToClear', () => {
     expect(getPublicCacheKeysToClear('DELETE', '/api/site-settings/image')).toBeNull()
     expect(getPublicCacheKeysToClear('GET', '/api/site-settings')).toBeNull()
   })
-  it('數位套件管理只清買就送宣傳與節慶禮的快取', () => {
-    expect(getPublicCacheKeysToClear('POST', '/api/admin/digital-kits/mini/gifts')).toEqual(['kit-promotions', 'festival-gifts'])
-    expect(getPublicCacheKeysToClear('PUT', '/api/admin/digital-kits/mini/settings')).toEqual(['kit-promotions', 'festival-gifts'])
-    expect(getPublicCacheKeysToClear('DELETE', '/api/admin/digital-kits/gifts/3')).toEqual(['kit-promotions', 'festival-gifts'])
+  it('數位套件管理只清買就送宣傳、節慶禮與商店數位套件的快取', () => {
+    expect(getPublicCacheKeysToClear('POST', '/api/admin/digital-kits/mini/gifts')).toEqual(['kit-promotions', 'festival-gifts', 'shop-kits'])
+    expect(getPublicCacheKeysToClear('PUT', '/api/admin/digital-kits/mini/settings')).toEqual(['kit-promotions', 'festival-gifts', 'shop-kits'])
+    expect(getPublicCacheKeysToClear('DELETE', '/api/admin/digital-kits/gifts/3')).toEqual(['kit-promotions', 'festival-gifts', 'shop-kits'])
+    expect(getPublicCacheKeysToClear('PUT', '/api/admin/digital-kits/mini/sale')).toEqual(['kit-promotions', 'festival-gifts', 'shop-kits'])
+    // 數位套件下單在 /api/shop 底下，會改到套件保留份數，全部清
+    expect(getPublicCacheKeysToClear('POST', '/api/shop/kit-orders')).toBe('all')
     expect(getPublicCacheKeysToClear('GET', '/api/admin/digital-kits')).toBeNull()
   })
   it('節慶禮管理只清節慶禮橫幅的快取，會員領取不清', () => {

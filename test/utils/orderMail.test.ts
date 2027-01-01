@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { OrderStatus } from '~/types/order'
 import { buildOrderMail, buildPaymentInfoChangedMail, OrderMailEvent } from '~/utils/orderMail'
-import { formatOrderTime, getMapSearchUrl } from '~/utils/order'
+import { DIGITAL_SHIPPING_METHOD, formatOrderTime, getMapSearchUrl } from '~/utils/order'
+import { KIT_NO_REFUND_NOTICE } from '~/utils/kitShop'
 import { CVS_TRACKING_LINKS, SHOP_RULES, ShippingMethod } from '~/data/shop'
 import { buildOrder } from '../fixtures/orders'
 
@@ -164,5 +165,21 @@ describe('取消通知信的優惠券退回說明', () => {
   it('沒用優惠券就不提', () => {
     const order = buildOrder({ status: OrderStatus.已取消 })
     expect(buildOrderMail(OrderMailEvent.已取消, order, { orderUrl: '' }).text).not.toContain('優惠券')
+  })
+})
+
+describe('數位套件訂單通知', () => {
+  const digital = buildOrder({ shippingMethod: DIGITAL_SHIPPING_METHOD as ShippingMethod, receiverName: '', receiverPhone: '', shippingFee: 0, total: 199, itemsTotal: 199 })
+  it('下單信沒有運費與收件資料，說明派發方式與不可退款', () => {
+    const { text } = buildOrderMail(OrderMailEvent.下單, digital, { orderUrl: '', paymentInfo })
+    expect(text.startsWith('您好：')).toBe(true)
+    expect(text).not.toContain('運費')
+    expect(text).toContain('派發到您的帳號')
+    expect(text).toContain(KIT_NO_REFUND_NOTICE)
+  })
+  it('站長新訂單標示數位套件，沒有暱稱時不列買家', () => {
+    const { subject, text } = buildOrderMail(OrderMailEvent.站長新訂單, digital, { orderUrl: '' })
+    expect(subject).toContain('數位套件')
+    expect(text).not.toContain('買家：')
   })
 })

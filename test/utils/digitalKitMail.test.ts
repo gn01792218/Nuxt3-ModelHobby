@@ -27,4 +27,10 @@ describe('buildKitGiftMail', () => {
         const mail = buildKitGiftMail('小鋼丸', '', { giftsUrl: 'https://example.com/User/Gifts', brand: '模型店', campaignTitle: '新年買就送' })
         expect(mail.text).toContain('感謝您參加「新年買就送」活動，模型店 送您一盒數位組裝模型「小鋼丸」！')
     })
+    it('購買派發：主旨與內文說明是購買的套件並附訂單編號', () => {
+        const mail = buildKitGiftMail('小鋼丸', '', { giftsUrl: 'https://example.com/User/Gifts', brand: '模型店', count: 2, orderNo: '270101-ABCDEFGH' })
+        expect(mail.subject).toContain('您購買的數位組裝模型已派發')
+        expect(mail.text).toContain('訂單 270101-ABCDEFGH')
+        expect(mail.text).toContain('2 盒')
+    })
 })

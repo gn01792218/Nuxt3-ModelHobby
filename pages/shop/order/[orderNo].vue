@@ -11,12 +11,15 @@
         <template v-else>
             <PanelCard class="space-y-3">
                 <div class="flex flex-wrap items-center justify-between gap-2">
-                    <h1 class="text-lg font-black text-steel-50">訂單 {{ order!.orderNo }}</h1>
+                    <h1 class="flex items-center gap-2 text-lg font-black text-steel-50">訂單 {{ order!.orderNo }}<ShopOrderDigitalBadge v-if="digital" /></h1>
                     <ShopOrderStatusBadge :status="order!.status" />
                 </div>
                 <p class="text-sm text-steel-200">{{ getBuyerOrderHint(order!) }}</p>
                 <p class="text-xs text-steel-300">下單時間：{{ formatOrderTime(order!.createdAt) }}</p>
                 <p v-if="order!.cancelReason" class="text-sm text-acent-300">原因：{{ order!.cancelReason }}</p>
+                <p v-if="digital && isOrderOpen(order!.status)" class="text-xs font-bold text-acent-300">{{ KIT_NO_REFUND_NOTICE }}；付款前可以取消訂單。</p>
+                <!-- 數位套件派發後：直接到我的禮物拆開 -->
+                <UButton v-if="digital && order!.status === OrderStatus.已完成" to="/User/Gifts" color="primary" icon="i-heroicons-gift" label="到我的禮物拆開套件" />
                 <div v-if="actions.length" class="flex flex-wrap gap-2">
                     <UButton v-if="actions.includes(OrderAction.回報匯款)" color="primary" icon="i-heroicons-banknotes" label="回報匯款" @click="showTransfer = true" />
                     <UButton v-if="actions.includes(OrderAction.回報補匯)" color="primary" icon="i-heroicons-banknotes" :label="order!.extraTransferLast5 ? '重新回報補匯' : '回報補匯運費'" @click="showExtraTransfer = true" />
@@ -54,7 +57,7 @@
             </PanelCard>
 
             <PanelCard class="space-y-3">
-                <h2 class="font-bold text-steel-50">收件與取貨</h2>
+                <h2 class="font-bold text-steel-50">{{ digital ? '取得方式' : '收件與取貨' }}</h2>
                 <ShopOrderDeliveryInfo :order="order!" />
             </PanelCard>
 
@@ -71,6 +74,7 @@
 <script setup lang="ts">
 import useOrderAPI from "~/composables/api/useOrderAPI"
 import { OrderAction, OrderStatus, type OrderActionRequest, type OrderDetailResponse } from "~/types/order"
+import { KIT_NO_REFUND_NOTICE } from "~/utils/kitShop"
 
 // 買家的訂單明細（限下單者本人）：待匯款時顯示收款帳號、賣貨便待付款時顯示賣場連結，可回報匯款、取消待付款訂單、確認收貨
 const orderNo = String(useRoute().params.orderNo)
@@ -79,6 +83,7 @@ const { getOrder, runBuyerOrderAction } = useOrderAPI()
 const detail = ref<OrderDetailResponse | null>(null)
 const loading = ref(true)
 const order = computed(() => detail.value?.order)
+const digital = computed(() => !!order.value && isDigitalOrder(order.value))
 const actions = computed(() => order.value ? getAvailableOrderActions(order.value, 'buyer') : [])
 
 onMounted(async () => {
@@ -94,7 +99,7 @@ const confirmOpen = computed({
     set: (open) => { if (!open) confirmAction.value = null },
 })
 const confirmText = computed(() => confirmAction.value === OrderAction.買家取消
-    ? { title: '取消訂單', description: '取消後保留的商品會釋出給其他買家，確定要取消嗎？若已經匯款，請改為聯絡賣家處理。', label: '取消訂單' }
+    ? { title: '取消訂單', description: `取消後保留的${digital.value ? '套件' : '商品'}會釋出給其他買家，確定要取消嗎？若已經匯款，請改為聯絡賣家處理。`, label: '取消訂單' }
     : { title: '確認收貨', description: '確認已收到商品後，訂單會標記為完成。', label: '確認收貨' })
 
 const acting = ref(false)

@@ -8,6 +8,7 @@ import {
   parseCheckoutInput, parseExtraShippingFee, parseTrackingNo, parseTransferReport, resolveOrderAction,
   getPaymentMethod, isOwnerTodoOrder, isPaymentOverdue, parseMyshipUrl,
   buildMyshipListingText, getAdminOrderPath, getMyshipLinkDeadline, getOwnerActionLabel, getShippingMethodLabel,
+  DIGITAL_SHIPPING_METHOD, isDigitalOrder, isStorePickupShipping,
 } from '~/utils/order'
 import { SHOP_RULES } from '~/data/shop'
 import { buildOrder } from '../fixtures/orders'
@@ -374,5 +375,23 @@ describe('尚未確認付款的訂單上限', () => {
 describe('getAdminOrderPath', () => {
   it('站長訂單管理用訂單編號搜尋全部分頁', () => {
     expect(getAdminOrderPath('261226-ABC')).toBe(`/User/MyModel/Orders?tab=${encodeURIComponent('全部')}&q=261226-ABC`)
+  })
+})
+
+describe('數位套件訂單', () => {
+  const digital = (status: OrderStatus) => buildOrder({ shippingMethod: DIGITAL_SHIPPING_METHOD as ShippingMethod, status })
+  it('確認入帳後直接完成，不能追加運費、出貨或退款', () => {
+    expect(isDigitalOrder(digital(OrderStatus.待付款))).toBe(true)
+    expect(isDigitalOrder(buildOrder())).toBe(false)
+    expect(resolveOrderAction(digital(OrderStatus.待確認入帳), OrderAction.確認入帳, 'owner')).toEqual({ data: OrderStatus.已完成 })
+    expect(resolveOrderAction(digital(OrderStatus.待付款), OrderAction.追加運費, 'owner').error).toContain('沒有運費')
+    expect(getAvailableOrderActions(digital(OrderStatus.已完成), 'owner')).toEqual([OrderAction.站長備註])
+    expect(getAvailableOrderActions(digital(OrderStatus.待付款), 'buyer')).toEqual([OrderAction.回報匯款, OrderAction.買家取消])
+  })
+  it('取貨方式名稱與狀態說明', () => {
+    expect(getShippingMethodLabel(DIGITAL_SHIPPING_METHOD)).toContain('數位套件')
+    expect(isStorePickupShipping(DIGITAL_SHIPPING_METHOD)).toBe(false)
+    expect(getBuyerOrderHint(digital(OrderStatus.已完成))).toContain('我的禮物')
+    expect(getBuyerOrderHint(digital(OrderStatus.待付款))).toContain('派發')
   })
 })

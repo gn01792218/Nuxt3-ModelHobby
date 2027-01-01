@@ -11,6 +11,7 @@ import type { AdminDigitalKit, DigitalKit, KitGrantResult, KitProgress, MyKitGif
 import { KIT_GRANT_MAX, getKitBoxArtMailUrl, getKitStockRemaining, parseKitProgress, toKitSummary } from '~/utils/digitalKit'
 import { buildKitGiftMail } from '~/utils/digitalKitMail'
 import { parsePositiveInt } from '~/utils/parsePositiveInt'
+import { HOLDING_ORDER_STATUSES } from '~/utils/order'
 import { isUuid } from '~/utils/uuid'
 
 // 數位組裝套件禮物的讀寫：送禮、收回、列表限 owner（呼叫端第一行先 requireOwner）；禮物與進度只有收禮者本人能讀寫
@@ -34,14 +35,16 @@ export async function listAdminKits(): Promise<AdminDigitalKit[]> {
     const userIds = [...new Set(gifts.map(gift => gift.userId))]
     const orderIds = [...new Set(gifts.flatMap(gift => gift.orderId ? [gift.orderId] : []))]
     const festivalIds = [...new Set(gifts.flatMap(gift => gift.festivalGiftId ? [gift.festivalGiftId] : []))]
-    const [profiles, orders, settings, festivals] = await prisma.$transaction([
+    const [profiles, orders, settings, festivals, reserved] = await prisma.$transaction([
         prisma.profile.findMany({ where: { userId: { in: userIds } }, select: { userId: true, name: true } }),
         prisma.order.findMany({ where: { id: { in: orderIds } }, select: { id: true, orderNo: true } }),
-        prisma.digitalKitSetting.findMany({ select: { kitSlug: true, stockLimit: true } }),
+        prisma.digitalKitSetting.findMany({ select: { kitSlug: true, stockLimit: true, price: true, onSale: true, saleNote: true } }),
         prisma.festivalGift.findMany({ where: { id: { in: festivalIds } }, select: { id: true, name: true } }),
+        kitReservedQuery(),
     ])
+    const reservedBySlug = toReservedMap(reserved)
     const festivalNames = new Map(festivals.map(festival => [festival.id, festival.name]))
-    const stockLimits = new Map(settings.map(setting => [setting.kitSlug, setting.stockLimit]))
+    const settingBySlug = new Map(settings.map(setting => [setting.kitSlug, setting]))
     const orderNos = new Map(orders.map(order => [order.id, order.orderNo]))
     const nicknames = new Map(profiles.map(profile => [profile.userId, profile.name]))
     //已從 server/kits 移除的套件：收禮者看不到，但資料還在，列出來讓站長能收回
@@ -53,7 +56,11 @@ export async function listAdminKits(): Promise<AdminDigitalKit[]> {
     ]
     return summaries.map(kit => ({
         ...kit,
-        stockLimit: stockLimits.get(kit.slug) ?? null,
+        stockLimit: settingBySlug.get(kit.slug)?.stockLimit ?? null,
+        reserved: reservedBySlug.get(kit.slug) ?? 0,
+        price: settingBySlug.get(kit.slug)?.price ?? null,
+        onSale: settingBySlug.get(kit.slug)?.onSale ?? false,
+        saleNote: settingBySlug.get(kit.slug)?.saleNote ?? '',
         gifts: gifts.filter(gift => gift.kitSlug === kit.slug).map(gift => ({
             id: gift.id,
             userId: gift.userId,
@@ -71,6 +78,44 @@ export async function listAdminKits(): Promise<AdminDigitalKit[]> {
     }))
 }
 
+// 尚未確認付款（待付款、待確認入帳）的數位套件訂單佔住的份數：算進限量，取消或逾期時自動還回（訂單狀態改變就不再計入）
+// 不給 slugs 時查全部套件
+export function kitReservedQuery(slugs?: string[], client: Prisma.TransactionClient = prisma) {
+    return client.orderItem.groupBy({
+        by: ['kitSlug'],
+        where: { kitSlug: slugs ? { in: slugs } : { not: null }, order: { status: { in: HOLDING_ORDER_STATUSES } } },
+        _sum: { quantity: true },
+        orderBy: { kitSlug: 'asc' },
+    })
+}
+function toReservedMap(rows: { kitSlug: string | null, _sum?: unknown }[]): Map<string, number> {
+    return new Map(rows.flatMap(row => row.kitSlug ? [[row.kitSlug, (row._sum as { quantity: number | null } | undefined)?.quantity ?? 0] as const] : []))
+}
+
+// 套件限量的查詢：分成三段，讓呼叫端跟其他讀取放進同一個 $transaction 批次送出（展開在陣列裡），再用 toKitStock 算出每盒剩下幾盒
+export function kitStockQueries(slugs: string[]) {
+    return [
+        prisma.digitalKitSetting.findMany({ where: { kitSlug: { in: slugs } }, select: { kitSlug: true, stockLimit: true } }),
+        prisma.digitalKitGift.groupBy({ by: ['kitSlug'], where: { kitSlug: { in: slugs } }, _count: { _all: true }, orderBy: { kitSlug: 'asc' } }),
+        kitReservedQuery(slugs),
+    ] as const
+}
+export interface KitStock { remaining: number | null, limited: boolean } // remaining：null 不限量
+export function toKitStock(
+    slugs: string[],
+    settings: { kitSlug: string, stockLimit: number | null }[],
+    counts: { kitSlug: string, _count: unknown }[],
+    reserved: { kitSlug: string | null, _sum?: unknown }[],
+): Map<string, KitStock> {
+    const limits = new Map(settings.map(setting => [setting.kitSlug, setting.stockLimit]))
+    const given = new Map(counts.map(row => [row.kitSlug, (row._count as { _all: number })._all]))
+    const held = toReservedMap(reserved)
+    return new Map(slugs.map((slug) => {
+        const limit = limits.get(slug) ?? null
+        return [slug, { remaining: getKitStockRemaining(limit, (given.get(slug) ?? 0) + (held.get(slug) ?? 0)), limited: limit !== null }]
+    }))
+}
+
 // 送出套件一律包在這裡：同一盒的送禮依序進行（交易內的 advisory lock），讀剩下的盒數到寫入之間不會被同時送出的請求插隊，限量不會超送
 // task 拿到交易用的 client 與剩下的盒數（null 不限量；收回的禮物已刪除，會還回名額），在同一個交易裡寫入
 // 同一盒的送禮會排隊等鎖（例如站長連續確認多筆買就送訂單），交易模式連線每次查詢都要多趟往返；放寬 Prisma 預設的 2 秒等待／5 秒逾時，避免排隊的送禮逾時失敗
@@ -80,14 +125,17 @@ export async function withKitStockLock<T>(slug: string, task: (tx: Prisma.Transa
     return await prisma.$transaction(async tx => await task(tx, await lockKitStock(tx, slug)), KIT_STOCK_LOCK_TRANSACTION)
 }
 
+// 剩下的盒數已扣掉尚未確認付款的數位套件訂單佔住的份數（kitReservedQuery）；販售下單也鎖同一把鎖
 // 在呼叫端自己的交易裡鎖住一盒套件的送禮並讀剩下的盒數（一次要送好幾盒時用，例如節慶禮全部一起領）；同一個交易要鎖多盒時依 slug 排序再鎖，避免互相等待
 // 交易要用 KIT_STOCK_LOCK_TRANSACTION 的等待與逾時設定
 export async function lockKitStock(tx: Prisma.TransactionClient, slug: string): Promise<{ stockLimit: number | null, remaining: number | null }> {
     await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtext(${`digital-kit-stock:${slug}`}))`
     const setting = await tx.digitalKitSetting.findUnique({ where: { kitSlug: slug }, select: { stockLimit: true } })
     const stockLimit = setting?.stockLimit ?? null
-    const given = stockLimit === null ? 0 : await tx.digitalKitGift.count({ where: { kitSlug: slug } })
-    return { stockLimit, remaining: getKitStockRemaining(stockLimit, given) }
+    if (stockLimit === null) return { stockLimit, remaining: null }
+    const given = await tx.digitalKitGift.count({ where: { kitSlug: slug } })
+    const [held] = await kitReservedQuery([slug], tx)
+    return { stockLimit, remaining: getKitStockRemaining(stockLimit, given + ((held?._sum as { quantity: number | null } | undefined)?.quantity ?? 0)) }
 }
 
 // 站長：送一盒套件給勾選的會員（每人一盒，已經有這盒的照樣再送一份）；只送給 Email 已驗證的帳號並寄信通知（寄信失敗不影響送禮）

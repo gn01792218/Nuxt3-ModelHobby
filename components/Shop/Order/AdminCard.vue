@@ -4,6 +4,7 @@
             <div class="flex flex-wrap items-center gap-2">
                 <span class="font-bold text-steel-50">{{ order.orderNo }}</span>
                 <ShopOrderStatusBadge :status="order.status" />
+                <ShopOrderDigitalBadge v-if="digital" />
                 <UBadge v-if="!order.extraFeePaid" color="ochre" variant="subtle" :label="order.extraTransferLast5 ? '補匯已回報' : '待補運費'" />
                 <!-- 賣貨便逾期不自動取消：提醒站長到賣貨便核對，沒付款再手動取消 -->
                 <UBadge v-if="isMyshipShipping(order.shippingMethod) && order.myshipUrl && isPaymentOverdue(order)" color="ochre" variant="subtle" label="付款已逾期，請到賣貨便核對" />
@@ -21,8 +22,8 @@
 
         <div class="space-y-2 rounded-xl bg-steel-950/40 p-3">
             <div class="flex items-center justify-between">
-                <p class="text-sm font-bold text-steel-100">收件與取貨</p>
-                <UButton size="2xs" color="gray" variant="link" :padded="false" class="text-steel-300 hover:text-steel-100 dark:text-steel-300 dark:hover:text-steel-100" :label="showFull ? '隱藏個資' : '顯示完整'" @click="showFull = !showFull" />
+                <p class="text-sm font-bold text-steel-100">{{ digital ? '取得方式' : '收件與取貨' }}</p>
+                <UButton v-if="!digital" size="2xs" color="gray" variant="link" :padded="false" class="text-steel-300 hover:text-steel-100 dark:text-steel-300 dark:hover:text-steel-100" :label="showFull ? '隱藏個資' : '顯示完整'" @click="showFull = !showFull" />
             </div>
             <ShopOrderDeliveryInfo :order="order" :masked="!showFull" />
             <dl v-if="hasExtraInfo" class="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -50,6 +51,7 @@ const props = defineProps<{ order: AdminOrder }>()
 const emit = defineEmits<{ action: [action: OrderAction] }>()
 
 const showFull = ref(false)
+const digital = computed(() => isDigitalOrder(props.order))
 const hasExtraInfo = computed(() => props.order.status === OrderStatus.待付款 || !!(props.order.transferLast5 || props.order.extraTransferLast5 || props.order.cancelReason || props.order.adminNote))
 const mainActions = computed(() => getAvailableOrderActions(props.order, 'owner').filter(action => action !== OrderAction.站長備註))
 function isDanger(action: OrderAction) {

@@ -10,7 +10,7 @@
             <li v-for="order in shownOrders" :key="order.id">
                 <NuxtLink :to="`/shop/order/${order.orderNo}`" class="block rounded-2xl bg-steel-900/60 p-4 ring-1 ring-steel-500/30 transition-colors hover:bg-steel-800/60">
                     <div class="flex flex-wrap items-center justify-between gap-2">
-                        <span class="font-bold text-steel-50">{{ order.orderNo }}</span>
+                        <span class="flex items-center gap-2 font-bold text-steel-50">{{ order.orderNo }}<ShopOrderDigitalBadge v-if="isDigitalOrder(order)" /></span>
                         <ShopOrderStatusBadge :status="order.status" />
                     </div>
                     <TruncateText class="mt-1 text-sm text-steel-200" :text="order.items.map(item => `${item.title} × ${item.quantity}`).join('、')" />

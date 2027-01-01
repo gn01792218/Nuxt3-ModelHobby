@@ -3,7 +3,7 @@
 - 資安是開發流程的最高指導原則（見 [CLAUDE.md](../CLAUDE.md)「最高指導原則：資安優先」），本文件記錄具體規則；開發中發現的新風險一律加進「待處理風險」，處理完就從清單刪除並把作法寫進對應規則章節。
 
 ## 權限與身分
-- 所有寫入 API（含 R2 上傳/刪除）第一行呼叫 `requireOwner`；開放一般會員寫入的例外只有收藏（見 [favorites.md](favorites.md)）、下單／買家訂單動作（見 [shop.md](shop.md)「購物車與訂單」）、結帳的優惠試算（見 [coupon.md](coupon.md)）、修改自己的暱稱／簡介（見 [members.md](members.md)）、數位套件的進度、作品名稱及公開展示頁開關（見 [digital-kit.md](digital-kit.md)）與領取節慶禮（見 [festival-gift.md](festival-gift.md)，另外要求 Email 已驗證）：userId 一律取自登入 token、查詢都加上本人條件（別人的資料回 404）、加頻率限制。
+- 所有寫入 API（含 R2 上傳/刪除）第一行呼叫 `requireOwner`；開放一般會員寫入的例外只有收藏（見 [favorites.md](favorites.md)）、下單／買家訂單動作（見 [shop.md](shop.md)「購物車與訂單」；購買數位套件另外要求 Email 已驗證，見 [digital-kit.md](digital-kit.md)「販售」）、結帳的優惠試算（見 [coupon.md](coupon.md)）、修改自己的暱稱／簡介（見 [members.md](members.md)）、數位套件的進度、作品名稱及公開展示頁開關（見 [digital-kit.md](digital-kit.md)）與領取節慶禮（見 [festival-gift.md](festival-gift.md)，另外要求 Email 已驗證）：userId 一律取自登入 token、查詢都加上本人條件（別人的資料回 404）、加頻率限制。
 - 唯一開放未登入訪客寫入的是瀏覽統計的計次（`POST /api/analytics/view`、`POST /api/analytics/cart`，見 [analytics.md](analytics.md)）：只收白名單欄位、不存 IP 與 User-Agent、依 IP 限制頻率、不清公開快取；統計結果的讀取 API 限站長，瀏覽次數與轉換數字不出現在公開 API 與 SSR 輸出。
 - 模型選項（品牌／比例／題材）的清單讀取公開（只有名稱），新增、改名、刪除、排序與含使用數量的後台清單限站長；名稱在 server 端檢查長度、控制字元與格式（見 [model-options.md](model-options.md)）。
 - 站長 email 只放在 server 端的 `runtimeConfig.ownerEmail`（環境變數 `OWNER_EMAIL`），不准放進 `runtimeConfig.public`；server 判斷用 [server/utils/requireOwner.ts](../server/utils/requireOwner.ts) 的 `isOwnerRequest`/`requireOwner`。

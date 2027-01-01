@@ -109,7 +109,11 @@ export const ORDER_ACTION_RULES: Record<OrderAction, ActionRule> = {
   [OrderAction.確認入帳]: {
     actor: 'owner',
     from: [OrderStatus.待付款, OrderStatus.待確認入帳],
-    to: order => order.shippingMethod === ShippingMethod.面交 ? OrderStatus.待面交 : OrderStatus.待出貨,
+    //數位套件訂單確認入帳時就派發到買家帳號，訂單直接完成
+    to: (order) => {
+      if (isDigitalOrder(order)) return OrderStatus.已完成
+      return order.shippingMethod === ShippingMethod.面交 ? OrderStatus.待面交 : OrderStatus.待出貨
+    },
     check: (order) => {
       if (order.status !== OrderStatus.待付款) return null
       if (!isMyshipShipping(order.shippingMethod)) return '買家尚未回報匯款'
@@ -137,6 +141,7 @@ export const ORDER_ACTION_RULES: Record<OrderAction, ActionRule> = {
     actor: 'owner',
     from: [OrderStatus.待付款, OrderStatus.待確認入帳, OrderStatus.待出貨],
     check: (order) => {
+      if (isDigitalOrder(order)) return '數位套件訂單沒有運費'
       if (order.shippingMethod === ShippingMethod.面交) return '面交訂單不需要追加運費'
       if (isMyshipShipping(order.shippingMethod)) return '賣貨便訂單不能追加運費'
       if (order.extraShippingFee > 0) return '這筆訂單已經追加過運費'
@@ -213,6 +218,12 @@ export function getShippingMethodError(lines: { meetupOnly: boolean }[], method:
   return `${getShippingMethodLabel(method)}目前暫停服務，請回結帳頁改選其他取貨方式`
 }
 
+// 數位套件訂單：沒有收件人、取貨方式與運費，取貨方式欄位存這個值（不在 ShippingMethod 裡，結帳頁與運費設定不會出現）
+export const DIGITAL_SHIPPING_METHOD = 'digital'
+export function isDigitalOrder(order: { shippingMethod: ShippingMethod | string }): boolean {
+  return order.shippingMethod === DIGITAL_SHIPPING_METHOD
+}
+
 // 交貨便／店到店：買家在結帳填門市店號與名稱
 export function isCvsShipping(method: ShippingMethod | string): boolean {
   return method === ShippingMethod.SEVEN_ELEVEN || method === ShippingMethod.全家
@@ -223,7 +234,7 @@ export function isMyshipShipping(method: ShippingMethod | string): boolean {
 }
 // 寄到超商取貨（交貨便、店到店、賣貨便）：超商理賠上限、取貨期限等提醒都適用
 export function isStorePickupShipping(method: ShippingMethod | string): boolean {
-  return method !== ShippingMethod.面交
+  return method !== ShippingMethod.面交 && method !== DIGITAL_SHIPPING_METHOD
 }
 // 取貨方式的顯示名稱（結帳選項、訂單頁、通知信共用）
 export function getShippingMethodLabel(method: ShippingMethod | string): string {
@@ -232,6 +243,7 @@ export function getShippingMethodLabel(method: ShippingMethod | string): string 
     case ShippingMethod.SEVEN_ELEVEN: return '7-11 交貨便'
     case ShippingMethod.全家: return '全家店到店'
     case ShippingMethod.賣貨便: return '7-11 賣貨便'
+    case DIGITAL_SHIPPING_METHOD: return '數位套件（派發到您的帳號）'
     default: return String(method)
   }
 }
@@ -475,6 +487,13 @@ export function toDateTimeLocalValue(date: Date): string {
 export function getBuyerOrderHint(order: Pick<Order, 'status' | 'shippingMethod' | 'extraFeePaid' | 'extraTransferLast5' | 'myshipUrl'>): string {
   if (!order.extraFeePaid && order.status !== OrderStatus.待付款) {
     return order.extraTransferLast5 ? '已回報補匯運費，等待賣家確認。' : '賣家追加了運費，請補匯後回報，補足前無法出貨。'
+  }
+  if (isDigitalOrder(order)) {
+    switch (order.status) {
+      case OrderStatus.待付款: return '請依下方匯款資訊轉帳，完成後按「回報匯款」；賣家確認入帳後套件會直接派發到您的帳號。'
+      case OrderStatus.待確認入帳: return '已收到您的匯款回報，賣家確認入帳後套件會派發到您的帳號並寄信通知。'
+      case OrderStatus.已完成: return '套件已派發到您的帳號，到「我的禮物」就能拆開組裝。'
+    }
   }
   const myship = isMyshipShipping(order.shippingMethod)
   switch (order.status) {

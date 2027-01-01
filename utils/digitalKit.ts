@@ -407,6 +407,13 @@ export const KIT_STOCK_LIMIT_MAX = 100000
 export function getKitStockRemaining(stockLimit: number | null, given: number): number | null {
     return stockLimit === null ? null : Math.max(0, stockLimit - given)
 }
+// 站長畫面的已用份數與剩下幾盒：已送出的禮物加上尚未確認付款的數位套件訂單佔住的份數
+export function getAdminKitUsed(kit: { gifts: unknown[], reserved: number }): number {
+    return kit.gifts.length + kit.reserved
+}
+export function getAdminKitRemaining(kit: { stockLimit: number | null, gifts: unknown[], reserved: number }): number | null {
+    return getKitStockRemaining(kit.stockLimit, getAdminKitUsed(kit))
+}
 export function parseKitStockLimit(raw: unknown): InputResult<number | null> {
     if (raw === null || raw === undefined || raw === '') return { data: null }
     const value = Number(raw)

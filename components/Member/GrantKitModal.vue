@@ -73,7 +73,7 @@
 import useDigitalKitAPI from '~/composables/api/useDigitalKitAPI'
 import type { AdminDigitalKit, KitGrantResult } from '~/types/digitalKit'
 import type { AdminMember } from '~/types/member'
-import { KIT_GIFT_MESSAGE_MAX_LENGTH, KIT_GRANT_MAX, formatKitGrantResult, getKitStockRemaining } from '~/utils/digitalKit'
+import { KIT_GIFT_MESSAGE_MAX_LENGTH, KIT_GRANT_MAX, formatKitGrantResult, getAdminKitRemaining } from '~/utils/digitalKit'
 import { getMemberDisplayName } from '~/utils/member'
 
 // 從會員管理送數位套件：列出每位勾選會員已經有幾盒，有人已經有就先確認再送；套件限量不夠時前端先擋
@@ -102,7 +102,7 @@ const subtitle = computed(() => {
 //已下架的套件只能收回，不能送
 const grantableKits = computed(() => (kits.value ?? []).filter(kit => !kit.retired).map(kit => ({
     ...kit,
-    remaining: getKitStockRemaining(kit.stockLimit, kit.gifts.length),
+    remaining: getAdminKitRemaining(kit),
 })))
 const selectedKit = computed(() => grantableKits.value.find(kit => kit.slug === form.value.slug) ?? null)
 

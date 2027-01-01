@@ -1,0 +1,75 @@
+import type { DigitalKit, ShopKit } from "~/types/digitalKit"
+import type { InputResult } from "./modelInput"
+import { MAX_HELD_ITEM_QUANTITY, ORDER_NOTE_MAX_LENGTH, cleanOrderText } from "./order"
+import { getKitJointParts, toKitSummary } from "./digitalKit"
+
+// 數位套件販售的共用規則（商店商品頁、結帳、後台販售設定與 server 檢查共用）；規則見 docs/digital-kit.md「販售」
+
+// 商店的數位套件商品頁
+export function getShopKitPath(slug: string): string {
+    return `/shop/kits/${encodeURIComponent(slug)}`
+}
+
+export const KIT_NO_REFUND_NOTICE = '數位商品，付款派發後不可退款'
+export const KIT_NO_REFUND_CONSENT = '我了解數位商品付款派發後不可退款'
+export const KIT_PRICE_MAX = 100000
+export const KIT_SALE_NOTE_MAX_LENGTH = 1000
+// 一筆數位套件訂單最多買幾份（另受每位買家尚未確認付款的件數上限限制）
+export const KIT_ORDER_MAX_QUANTITY = MAX_HELD_ITEM_QUANTITY
+
+export interface KitSaleSettingInput {
+    price: number | null
+    onSale: boolean
+    saleNote: string
+}
+
+// 後台販售設定：售價 1～KIT_PRICE_MAX 的整數（留空代表沒有售價），上架中一定要有售價；商品說明是純文字
+export function parseKitSaleSetting(raw: unknown): InputResult<KitSaleSettingInput> {
+    const source = (raw ?? {}) as Record<string, unknown>
+    let price: number | null = null
+    if (source.price !== null && source.price !== undefined && source.price !== '') {
+        const value = Number(source.price)
+        if (!Number.isInteger(value) || value < 1 || value > KIT_PRICE_MAX) return { error: `售價要是 1～${KIT_PRICE_MAX} 的整數` }
+        price = value
+    }
+    if (typeof source.onSale !== 'boolean') return { error: '請選擇是否上架' }
+    if (source.onSale && price === null) return { error: '上架前請先設定售價' }
+    const note = cleanOrderText(source.saleNote, '商品說明', KIT_SALE_NOTE_MAX_LENGTH, { multiline: true })
+    if (note.error !== undefined) return { error: note.error }
+    return { data: { price, onSale: source.onSale, saleNote: note.data ?? '' } }
+}
+
+// 商店的數位套件商品：套件摘要＋可動部位、水貼數＋售價與說明；soldOut 由呼叫端依限量算好傳入（公開資料不帶剩下幾盒）
+export function toShopKit(kit: DigitalKit, setting: { price: number, saleNote: string }, soldOut: boolean): ShopKit {
+    return {
+        ...toKitSummary(kit),
+        movableParts: getKitJointParts(kit).map(part => part.joint!.label),
+        decalCount: kit.decals.length,
+        price: setting.price,
+        saleNote: setting.saleNote,
+        soldOut,
+    }
+}
+
+export interface KitCheckoutInput {
+    kitSlug: string
+    quantity: number
+    note: string | null
+    expectedTotal: number
+}
+
+// 數位套件結帳（前端與 server 共用，欄位白名單）：要同意服務條款與不可退款；套件是否存在、上架與金額由 server 檢查
+export function parseKitCheckoutInput(body: unknown): InputResult<KitCheckoutInput> {
+    const source = (body ?? {}) as Record<string, unknown>
+    const kitSlug = typeof source.kitSlug === 'string' ? source.kitSlug.trim() : ''
+    if (!/^[a-z0-9-]{1,60}$/.test(kitSlug)) return { error: '找不到這盒套件' }
+    const quantity = Number(source.quantity)
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > KIT_ORDER_MAX_QUANTITY) return { error: `數量必須是 1～${KIT_ORDER_MAX_QUANTITY} 的整數` }
+    const note = cleanOrderText(source.note, '備註', ORDER_NOTE_MAX_LENGTH, { multiline: true })
+    if (note.error !== undefined) return { error: note.error }
+    if (source.agreeTerms !== true) return { error: '請先閱讀並同意服務條款與下單須知' }
+    if (source.agreeNoRefund !== true) return { error: `請勾選「${KIT_NO_REFUND_CONSENT}」` }
+    const expectedTotal = Number(source.expectedTotal)
+    if (!Number.isInteger(expectedTotal) || expectedTotal < 0) return { error: '訂單金額不正確，請重新整理後再試' }
+    return { data: { kitSlug, quantity, note: note.data, expectedTotal } }
+}

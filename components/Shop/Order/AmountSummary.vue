@@ -2,7 +2,7 @@
     <dl class="space-y-1 text-sm">
         <div class="flex justify-between"><dt class="text-steel-300">商品總額</dt><dd class="text-steel-50">NT$ {{ itemsTotal.toLocaleString('en-US') }}</dd></div>
         <p v-if="addOnSaving" class="text-right text-xs text-olive-200">已含加購優惠，共省 NT$ {{ addOnSaving.toLocaleString('en-US') }}</p>
-        <div class="flex justify-between">
+        <div v-if="!isDigitalOrder({ shippingMethod })" class="flex justify-between">
             <dt class="text-steel-300">運費（{{ shippingMethod }}）</dt>
             <dd class="text-steel-50">{{ shippingFee ? `NT$ ${shippingFee.toLocaleString('en-US')}` : '免運' }}</dd>
         </div>
@@ -22,7 +22,8 @@
 </template>
 
 <script setup lang="ts">
-// 訂單金額明細（購物車、結帳頁、訂單頁、站長訂單管理共用）；商品總額已扣掉加購少收的金額，addOnSaving 只是說明省了多少
+import { isDigitalOrder } from "~/utils/order"
+// 訂單金額明細（購物車、結帳頁、訂單頁、站長訂單管理共用，數位套件訂單沒有運費列）；商品總額已扣掉加購少收的金額，addOnSaving 只是說明省了多少
 withDefaults(defineProps<{
     itemsTotal: number
     addOnSaving?: number

@@ -1,5 +1,5 @@
 import { OrderStatus, PaymentMethod, type Order } from "~/types/order"
-import { isCvsShipping, isMyshipShipping } from "./order"
+import { isCvsShipping, isDigitalOrder, isMyshipShipping } from "./order"
 import { ShippingMethod } from "~/data/shop"
 
 // 買家訂單頁的進度時間軸：依取貨方式列出各步驟，時間取自訂單上的時間欄位
@@ -29,7 +29,11 @@ export function getOrderTimeline(order: TimelineOrder): OrderTimelineStep[] {
     steps.push({ key: 'paid', label: '賣家確認入帳', time: order.paidAt, done: !!order.paidAt })
   }
 
-  if (order.shippingMethod === ShippingMethod.面交) {
+  if (isDigitalOrder(order)) {
+    //數位套件：確認入帳時同時派發，訂單直接完成
+    steps.push({ key: 'completed', label: '派發套件到帳號', time: order.completedAt, done: !!order.completedAt })
+  }
+  else if (order.shippingMethod === ShippingMethod.面交) {
     steps.push({ key: 'meetup', label: '約定面交時間', time: order.meetupDate, done: !!order.meetupDate })
     steps.push({ key: 'completed', label: '面交完成', time: order.completedAt, done: !!order.completedAt })
   }
