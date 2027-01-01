@@ -41,14 +41,14 @@
                 <UButton size="sm" color="red" variant="soft" icon="i-heroicons-trash" label="撕掉這張" @click="emit('removeDecal', selected.uid)" />
             </div>
             <p v-else class="text-xs text-steel-300">點已貼上的水貼可以調整大小、角度或撕掉重貼。</p>
-            <UButton block color="primary" icon="i-heroicons-arrow-right" trailing label="完成作品" @click="emit('goStage', 'done')" />
+            <UButton v-if="nextStage" block color="primary" icon="i-heroicons-arrow-right" trailing :label="nextStage.label" @click="emit('goStage', nextStage.stage)" />
         </template>
     </div>
 </template>
 
 <script setup lang="ts">
 import type { DigitalKit, KitPlacedDecal, KitProgress, KitStage } from '~/types/digitalKit'
-import { KIT_DECALS_MAX } from '~/utils/digitalKit'
+import { KIT_DECALS_MAX, getKitNextStage } from '~/utils/digitalKit'
 
 // 水貼面板：水貼紙（選一張再點模型表面貼上）＋已貼水貼的大小、角度調整與撕掉
 const props = defineProps<{ kit: DigitalKit, progress: KitProgress, selectedDecal: string | null }>()
@@ -60,6 +60,7 @@ const emit = defineEmits<{
 const pendingDecal = defineModel<string | null>('pendingDecal', { default: null })
 
 const thumbnails = useKitDecalThumbnails(() => props.kit)
+const nextStage = computed(() => getKitNextStage(props.kit, 'decal'))
 
 const selected = computed(() => props.progress.decals.find(decal => decal.uid === props.selectedDecal) ?? null)
 const decalLabel = (decalId: string) => props.kit.decals.find(decal => decal.id === decalId)?.label ?? '水貼'

@@ -7,6 +7,8 @@ import {
     getKitZoneHex,
     describeKitNextAction,
     getKitJointParts,
+    getKitCoachTipId,
+    getKitNextStage,
     getKitNextAction,
     getKitPaint,
     getKitStages,
@@ -309,10 +311,48 @@ describe('下一步引導', () => {
         expect(getKitNextAction(testKit, progress({ mode: 'free', cutGates: ALL_TEST_GATES, assembled: ['body', 'head', 'arm', 'stand'] }))).toEqual({ kind: 'done' })
         expect(describeKitNextAction(testKit, { kind: 'cut', partId: 'body', remainingGates: 2 })).toContain('A1「身體」')
         expect(describeKitNextAction(testKit, { kind: 'cut', partId: 'body', remainingGates: 2 })).toContain('還剩 2 個')
-        expect(describeKitNextAction(testKit, { kind: 'attach', partId: 'head' })).toContain('拖到模型上')
+        expect(describeKitNextAction(testKit, { kind: 'attach', partId: 'head' })).toContain('點模型上發光的位置')
         expect(describeKitNextAction(testKit, { kind: 'done' })).toContain('上色')
         expect(describeKitNextAction(testKit, { kind: 'cut', partId: 'body', remainingGates: 2 }, true)).toBe('剪 A1 身體・湯口剩 2')
-        expect(describeKitNextAction(testKit, { kind: 'attach', partId: 'head' }, true)).toMatch(/^A\d .+ 拖到發光處$/)
+        expect(describeKitNextAction(testKit, { kind: 'attach', partId: 'head' }, true)).toMatch(/^點發光處裝上 A\d .+$/)
         expect(describeKitNextAction(testKit, { kind: 'done' }, true)).toContain('上色')
+    })
+})
+
+describe('邊做邊教與下一階段', () => {
+    const empty = { cutGates: [], assembled: [], paints: {}, decals: [], poses: {} }
+    const base = { stage: 'build' as const, view: 'runner' as const, next: { kind: 'cut' as const, partId: 'body', remainingGates: 1 }, progress: empty, selectedPart: null, pendingDecal: null, hasJoints: false, learned: [] }
+
+    it('組裝：還沒剪過在板件教剪湯口，還沒裝過在模型教裝上，換到別的畫面不顯示', () => {
+        expect(getKitCoachTipId(base)).toBe('cut')
+        expect(getKitCoachTipId({ ...base, view: 'model' })).toBeNull()
+        expect(getKitCoachTipId({ ...base, progress: { ...empty, cutGates: ['body:0'] }, view: 'model', next: { kind: 'attach', partId: 'body' } })).toBe('attach')
+        expect(getKitCoachTipId({ ...base, progress: { ...empty, cutGates: ['body:0'] }, next: { kind: 'attach', partId: 'body' } })).toBeNull()
+    })
+
+    it('做過或按過知道了就不再出現', () => {
+        expect(getKitCoachTipId({ ...base, learned: ['cut'] })).toBeNull()
+    })
+
+    it('上色、水貼、擺姿勢依選取狀態換提示，做過一次就不顯示', () => {
+        const built = { ...empty, assembled: ['body', 'arm'] }
+        const paint = { ...base, stage: 'paint' as const, progress: built }
+        expect(getKitCoachTipId(paint)).toBe('paint-select')
+        expect(getKitCoachTipId({ ...paint, selectedPart: 'body' })).toBe('paint-color')
+        expect(getKitCoachTipId({ ...paint, progress: { ...built, paints: { body: { color: 'red', finish: 'matte' } } } })).toBeNull()
+        const decal = { ...base, stage: 'decal' as const, progress: built }
+        expect(getKitCoachTipId(decal)).toBe('decal-pick')
+        expect(getKitCoachTipId({ ...decal, pendingDecal: 'star' })).toBe('decal-place')
+        expect(getKitCoachTipId({ ...base, stage: 'pose', progress: built, hasJoints: true })).toBe('pose')
+        expect(getKitCoachTipId({ ...base, stage: 'pose', progress: built, hasJoints: false })).toBeNull()
+        expect(getKitCoachTipId({ ...base, stage: 'paint', progress: empty })).toBeNull()
+    })
+
+    it('下一階段：有可動關節時水貼之後去擺姿勢，沒有就直接完成', () => {
+        expect(getKitNextStage(testKit, 'decal')).toEqual({ stage: 'pose', label: '去擺姿勢' })
+        expect(getKitNextStage(testKit, 'pose')).toEqual({ stage: 'done', label: '完成，去拍照' })
+        const noJoint = { ...testKit, parts: testKit.parts.map(({ joint: _joint, ...part }) => part) }
+        expect(getKitNextStage(noJoint, 'decal')).toEqual({ stage: 'done', label: '完成作品' })
+        expect(getKitNextStage(testKit, 'done')).toBeNull()
     })
 })

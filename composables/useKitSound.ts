@@ -1,6 +1,6 @@
 import type { Ref } from 'vue'
 
-// 數位套件工作台的音效（Web Audio 即時合成，不用音檔）：剪湯口、零件取下、裝上、打磨；enabled 關掉時全部靜音
+// 數位套件工作台的音效（Web Audio 即時合成，不用音檔）：剪湯口、零件取下、裝上、打磨、拍照快門；enabled 關掉時全部靜音
 // 手機另外用短震動加強剪湯口的手感（不支援的裝置自動略過）
 export function useKitSound(enabled: Ref<boolean>) {
     let audio: AudioContext | null = null
@@ -78,10 +78,20 @@ export function useKitSound(enabled: Ref<boolean>) {
         noise(ctx, 0.25, 0.25, { type: 'lowpass', frequency: 1800 }, t => Math.sin(Math.PI * t))
     }
 
+    // 拍照快門：「喀－嚓」兩段機械聲
+    function shutter() {
+        if (enabled.value) navigator.vibrate?.(12)
+        const ctx = context()
+        if (!ctx) return
+        noise(ctx, 0.05, 0.45, { type: 'bandpass', frequency: 3200 }, t => (1 - t) ** 3)
+        tone(ctx, 900, 300, 0.05, 0.2, 'square')
+        noise(ctx, 0.07, 0.4, { type: 'bandpass', frequency: 2000 }, t => (1 - t) ** 2, 0.09)
+    }
+
     onBeforeUnmount(() => {
         void audio?.close()
         audio = null
     })
 
-    return { snip, pop, click, sand }
+    return { snip, pop, click, sand, shutter }
 }

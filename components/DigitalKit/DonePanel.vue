@@ -3,7 +3,7 @@
         <template v-if="complete">
             <div class="rounded-xl bg-ochre-400/15 p-3 ring-1 ring-ochre-300/50">
                 <p class="flex items-center gap-1.5 font-bold text-ochre-200"><UIcon name="i-heroicons-trophy" class="h-5 w-5" aria-hidden="true" />完成了！</p>
-                <p class="mt-1 text-sm text-steel-100">轉到喜歡的角度，下載一張完成圖留念吧。</p>
+                <p class="mt-1 text-sm text-steel-100">把模型轉到喜歡的角度，按下畫面上的快門拍一張完成圖，看過滿意再儲存或分享。</p>
             </div>
             <!-- 湯口痕：打磨是選做，提醒一下還有幾個零件沒磨 -->
             <p v-if="unsandedIds.length" class="text-sm text-steel-200">
@@ -11,10 +11,7 @@
                 <button type="button" class="text-ochre-300 underline" @click="emit('sand', unsandedIds)">全部打磨</button>
             </p>
             <p v-else class="flex items-center gap-1 text-sm text-olive-300"><UIcon name="i-heroicons-check-badge" class="h-5 w-5" aria-hidden="true" />湯口痕全部打磨乾淨，細節滿分！</p>
-            <div class="grid grid-cols-2 gap-2">
-                <UButton block color="primary" icon="i-heroicons-arrow-down-tray" label="下載完成圖" @click="emit('download')" />
-                <UButton block color="primary" variant="soft" icon="i-heroicons-share" label="分享完成圖" @click="emit('shareImage')" />
-            </div>
+            <UButton block color="primary" icon="i-heroicons-camera" label="拍照（用目前的角度）" @click="emit('photo')" />
 
             <!-- 公開展示頁：收禮者自己決定要不要開 -->
             <div v-if="shareable" class="space-y-2 rounded-xl bg-white/5 p-3 ring-1 ring-white/10">
@@ -44,9 +41,9 @@
 import type { DigitalKit, KitProgress, KitStage } from '~/types/digitalKit'
 import { getKitJointParts, isKitComplete } from '~/utils/digitalKit'
 
-// 完成面板：下載完成圖、開關公開展示頁、回去改配色、水貼與姿勢、重組
+// 完成面板：拍完成圖（快門也在 3D 畫面上）、開關公開展示頁、回去改配色、水貼與姿勢、重組
 const props = defineProps<{ kit: DigitalKit, progress: KitProgress, shareable: boolean, shareToken: string | null, shareBusy: boolean }>()
-const emit = defineEmits<{ download: [], shareImage: [], sand: [partIds: string[]], share: [enabled: boolean], reset: [], goStage: [stage: KitStage] }>()
+const emit = defineEmits<{ photo: [], sand: [partIds: string[]], share: [enabled: boolean], reset: [], goStage: [stage: KitStage] }>()
 
 const { copyText } = useCopyText()
 const complete = computed(() => isKitComplete(props.kit, props.progress.assembled))

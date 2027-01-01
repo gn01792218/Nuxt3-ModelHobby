@@ -1,5 +1,5 @@
 <template>
-    <DigitalKitStripShell icon="i-heroicons-sparkles" next-label="完成作品" @next="emit('next')">
+    <DigitalKitStripShell icon="i-heroicons-sparkles" :next-label="nextStage?.label" :nudge="count > 0" @next="nextStage && emit('next', nextStage.stage)">
         <template #header>
             <span class="font-bold">水貼紙</span>
             <span class="min-w-0 flex-1 text-steel-300">・已貼 {{ count }}/{{ KIT_DECALS_MAX }}</span>
@@ -25,11 +25,13 @@
 
 <script setup lang="ts">
 import type { DigitalKit } from '~/types/digitalKit'
-import { KIT_DECALS_MAX } from '~/utils/digitalKit'
+import type { KitStage } from '~/types/digitalKit'
+import { KIT_DECALS_MAX, getKitNextStage } from '~/utils/digitalKit'
 
 // 3D 畫面底部的水貼列（手機用）：水貼紙縮圖橫排，點一張再點模型表面貼上；貼上後的調整用畫面上的把手
 const props = defineProps<{ kit: DigitalKit, count: number }>()
-const emit = defineEmits<{ next: [] }>()
+const emit = defineEmits<{ next: [stage: KitStage] }>()
 const pendingDecal = defineModel<string | null>('pendingDecal', { default: null })
 const thumbnails = useKitDecalThumbnails(() => props.kit)
+const nextStage = computed(() => getKitNextStage(props.kit, 'decal'))
 </script>

@@ -39,6 +39,7 @@ export interface KitSceneState {
     selectedDecal: string | null
     placingDecal?: boolean // 已選好新水貼紙、等著點模型貼上：這時按住舊水貼不會拖動它
     showGhost: boolean // 組裝階段要不要顯示選取零件的安裝位置（零件可以裝時才顯示）
+    autoRotate?: boolean // 完成階段要不要自動旋轉（公開展示頁轉，工作台的拍照模式不轉，讓使用者自己喬角度）
 }
 
 // 拖動中的水貼：offset 是按住位置到水貼中心的距離；pending 是還沒換算的最新指標位置，frame 是排定的畫面更新
@@ -116,7 +117,7 @@ export class KitScene {
     private placements = new Map<string, { position: THREE.Vector3, quaternion: THREE.Quaternion }>()
     private decalMeshes = new Map<string, { mesh: THREE.Mesh, signature: string, partId: string }>()
     private nubs = new Map<string, THREE.Group>() // 組裝後零件上的湯口痕（沒打磨時顯示）
-    private ghost: { partId: string, group: THREE.Group, material: THREE.MeshBasicMaterial } | null = null
+    private ghost: { partId: string, group: THREE.Group, material: THREE.MeshBasicMaterial, arrow: THREE.Group, arrowY: number } | null = null
     private ghostHot = false
     private ground: THREE.Mesh
 
@@ -519,7 +520,7 @@ export class KitScene {
 
         this.syncGhost(state)
         this.syncDecals(state)
-        this.controls.autoRotate = state.stage === 'done' && !this.reducedMotion
+        this.controls.autoRotate = state.stage === 'done' && state.autoRotate !== false && !this.reducedMotion
         this.dirty = true
     }
 
@@ -619,6 +620,7 @@ export class KitScene {
         if (this.ghost?.partId === partId) return
         if (this.ghost) {
             this.modelRoot.remove(this.ghost.group)
+            this.ghost.arrow.removeFromParent()
             this.ghost.material.dispose()
             this.ghost = null
         }
@@ -634,7 +636,15 @@ export class KitScene {
         this.placeAt(group, part.id)
         group.renderOrder = 5
         this.modelRoot.add(group)
-        this.ghost = { partId: part.id, group, material }
+        // 安裝位置上方也放浮動箭頭（跟板件上要剪的零件同一種），一眼看出要點、要拖到哪裡
+        this.modelRoot.updateMatrixWorld(true)
+        const box = new THREE.Box3().setFromObject(group)
+        const top = this.modelRoot.worldToLocal(new THREE.Vector3((box.min.x + box.max.x) / 2, box.max.y, (box.min.z + box.max.z) / 2))
+        const arrow = this.createFocusArrow()
+        const arrowY = top.y + 0.2
+        arrow.position.set(top.x, arrowY, top.z)
+        this.modelRoot.add(arrow)
+        this.ghost = { partId: part.id, group, material, arrow, arrowY }
     }
 
     private decalTexture(decal: KitDecal) {
@@ -1179,6 +1189,7 @@ export class KitScene {
         const pulse = 0.5 + 0.5 * Math.sin(now / 260)
         if (this.ghost) {
             this.ghost.material.opacity = this.ghostHot ? 0.8 : this.reducedMotion ? 0.45 : 0.3 + 0.25 * pulse
+            if (!this.reducedMotion) this.ghost.arrow.position.y = this.ghost.arrowY + 0.2 * pulse
             if (!this.reducedMotion || this.ghostHot) this.dirty = true
         }
         if (this.focusGates.size && this.view === 'runner' && !this.reducedMotion) {

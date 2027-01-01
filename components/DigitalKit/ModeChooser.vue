@@ -1,6 +1,6 @@
 <template>
-    <UModal v-model="isOpen" :prevent-close="!dismissible">
-        <ModalLayout title="選擇組裝方式" description="之後也可以隨時切換。" icon="i-heroicons-wrench-screwdriver" :busy="!dismissible" @close="isOpen = false">
+    <UModal v-model="isOpen">
+        <ModalLayout title="選擇組裝方式" description="之後也可以隨時切換。" icon="i-heroicons-wrench-screwdriver" @close="isOpen = false">
             <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <button
                     v-for="option in OPTIONS"
@@ -23,8 +23,8 @@
 import type { KitMode } from '~/types/digitalKit'
 import { KIT_MODE_LABELS } from '~/utils/digitalKit'
 
-// 組裝方式：自由模式不限順序（還是要先有身體才能裝手），說明書模式照步驟一步一步來；第一次選擇前不能關閉（busy 停用關閉鈕）
-defineProps<{ current: KitMode | null, dismissible: boolean }>()
+// 組裝方式：自由模式不限順序（還是要先有身體才能裝手），說明書模式照步驟一步一步來；隨時可以關閉，還沒選時照自由模式的規則運作，面板上的「選擇組裝方式」按鈕可再打開
+defineProps<{ current: KitMode | null }>()
 const emit = defineEmits<{ choose: [mode: KitMode] }>()
 const isOpen = defineModel<boolean>({ default: false })
 

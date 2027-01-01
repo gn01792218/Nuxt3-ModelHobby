@@ -64,13 +64,24 @@
                                     v-if="!notice && guideAction"
                                     type="button"
                                     class="shrink-0 rounded-full bg-earth-950 px-2.5 py-1 text-xs font-bold text-ochre-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-acent-300 sm:px-3"
-                                    :class="guideAction.switchesView ? 'max-sm:hidden' : ''"
                                     @click="guideAction.run()"
                                 >
                                     {{ guideAction.label }}
                                 </button>
                             </div>
-                            <p v-else-if="hint" class="w-fit max-w-full rounded-full bg-earth-950/85 px-3 py-1.5 text-xs text-steel-50 ring-1 ring-white/10 sm:text-sm" aria-live="polite">{{ hint }}</p>
+                            <!-- 其他階段：同樣的引導列，這一階段做過事後帶「下一步」按鈕 -->
+                            <div v-else-if="hint" class="pointer-events-auto flex items-center gap-1.5 rounded-xl bg-ochre-400 px-2 py-1.5 text-earth-950 shadow-lg ring-1 ring-ochre-200 sm:gap-2 sm:px-3 sm:py-2" aria-live="polite">
+                                <UIcon :name="STAGE_HINT_ICONS[activeStage]" class="h-4 w-4 shrink-0 sm:h-5 sm:w-5" aria-hidden="true" />
+                                <p class="min-w-0 flex-1 text-xs font-bold leading-snug sm:text-sm">{{ hint }}</p>
+                                <button
+                                    v-if="stageAction"
+                                    type="button"
+                                    class="shrink-0 rounded-full bg-earth-950 px-2.5 py-1 text-xs font-bold text-ochre-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-acent-300 sm:px-3"
+                                    @click="stageAction.run()"
+                                >
+                                    {{ stageAction.label }}
+                                </button>
+                            </div>
                         </div>
                         <!-- 板件／模型切換與畫面工具 -->
                         <div class="pointer-events-auto flex shrink-0 items-center gap-1.5 sm:flex-col sm:items-end sm:gap-2">
@@ -84,7 +95,7 @@
                                     :aria-pressed="view === option.value"
                                     :aria-label="`看${option.label}`"
                                     :title="option.label"
-                                    @click="view = option.value"
+                                    @click="setView(option.value)"
                                 >
                                     <UIcon :name="option.icon" class="h-4 w-4" aria-hidden="true" /><span class="max-sm:hidden">{{ option.label }}</span>
                                 </button>
@@ -116,11 +127,29 @@
                                 <DigitalKitStepGuide class="w-80 max-w-[calc(100vw-2rem)] p-3" :kit="kit" :step="currentStep" :step-index="currentStepIndex" :images="stepImages" />
                             </template>
                         </UPopover>
+                        <!-- 關掉組裝方式彈窗、還沒選的時候，手機面板收起來看不到面板上的按鈕，這裡也給一顆 -->
+                        <UButton v-if="activeStage === 'build' && !progress.mode" class="lg:hidden" size="sm" color="primary" variant="solid" icon="i-heroicons-wrench-screwdriver" label="選擇組裝方式" @click="showModeChooser = true" />
                         <!-- 手機組裝時面板不顯示：進度與零件清單（給點不到湯口或用鍵盤的人）收在這個按鈕 -->
                         <UButton v-if="inCanvasTools" class="lg:hidden" size="sm" color="gray" variant="solid" icon="i-heroicons-list-bullet" :aria-label="activeStage === 'build' ? '零件清單與進度' : '更多選項'" :aria-expanded="toolSheetOpen" @click="openToolSheet" />
-                        <UButton v-if="activeStage !== 'done'" size="sm" color="gray" variant="solid" :icon="soundOn ? 'i-heroicons-speaker-wave' : 'i-heroicons-speaker-x-mark'" :aria-label="soundOn ? '關閉音效' : '開啟音效'" @click="soundOn = !soundOn" />
+                        <UButton size="sm" color="gray" variant="solid" :icon="soundOn ? 'i-heroicons-speaker-wave' : 'i-heroicons-speaker-x-mark'" :aria-label="soundOn ? '關閉音效' : '開啟音效'" @click="soundOn = !soundOn" />
                         <UButton size="sm" color="gray" variant="solid" icon="i-heroicons-arrows-pointing-in" aria-label="重設視角" @click="scene.resetView()" />
                     </div>
+
+                    <!-- 邊做邊教：動作第一次出現時，提示泡泡疊在要操作的位置旁邊（要點模型的放在上方，要點工具列的放在工具列上方；桌機沒有工具列時指向右側面板） -->
+                    <template v-if="coachTip">
+                        <div v-if="coachTip.anchor === 'scene'" class="pointer-events-none absolute inset-x-2 top-16 flex justify-center sm:top-20">
+                            <DigitalKitCoachTip :key="coachTip.id" :text="coachTip.text" @dismiss="learnCoach(coachTip.id)" />
+                        </div>
+                        <div v-else-if="toolStripHeight" class="pointer-events-none absolute inset-x-2 flex justify-center pr-12" :style="{ bottom: `${toolStripHeight + 18}px` }">
+                            <DigitalKitCoachTip :key="coachTip.id" :text="coachTip.text" @dismiss="learnCoach(coachTip.id)" />
+                        </div>
+                        <div v-else class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2">
+                            <DigitalKitCoachTip :key="coachTip.id" :text="coachTip.text" pointer="right" @dismiss="learnCoach(coachTip.id)" />
+                        </div>
+                    </template>
+
+                    <!-- 完成階段：相機觀景窗＋快門，自己轉好角度再拍 -->
+                    <DigitalKitViewfinder v-if="activeStage === 'done' && complete" @shoot="takePhoto" />
 
                     <!-- 零件列：剪下的零件飛進來，按住拖到模型上 -->
                     <DigitalKitPartStrip
@@ -132,13 +161,21 @@
                         :thumbs="thumbs"
                         :blockers="blockers"
                         :target-id="next.kind === 'attach' ? next.partId : null"
+                        :drag-hint-id="dragHintId"
                         :step-part-ids="stepPartIds"
                         :selected-part="selectedPart"
                         :dragging-id="dragging?.partId ?? null"
-                        :empty-text="complete ? '全部零件都裝上了！' : '剪下的零件會出現在這裡'"
+                        :empty-text="complete ? '全部零件都裝上了！' : emptyStripGoesToRunner ? '零件還在板件上，先剪下來' : '剪下的零件會出現在這裡'"
                         @select="selectStripPart"
                         @drag-start="startDrag"
-                    />
+                    >
+                        <template v-if="emptyStripGoesToRunner" #empty-action>
+                            <button type="button" class="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-ochre-400 px-3 py-1.5 text-sm font-bold text-earth-950 hover:bg-ochre-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-acent-300" @click="setView('runner')">
+                                <UIcon name="i-heroicons-scissors" class="h-4 w-4" aria-hidden="true" />
+                                去板件剪
+                            </button>
+                        </template>
+                    </DigitalKitPartStrip>
                     <!-- 手機上色、水貼：色盤與水貼紙直接放在 3D 畫面底部，不用開面板 -->
                     <DigitalKitPaintStrip
                         v-else-if="activeStage === 'paint' && progress.assembled.length"
@@ -160,7 +197,7 @@
                         class="absolute inset-x-2 bottom-2 lg:hidden"
                         :kit="kit"
                         :count="progress.decals.length"
-                        @next="setStage('done')"
+                        @next="setStage"
                     />
                 </template>
             </div>
@@ -191,8 +228,8 @@
                                 <p class="text-sm text-steel-300">
                                     已剪下 {{ summary.cutParts }}/{{ summary.totalParts }}・已組裝 {{ summary.assembledParts }}/{{ summary.totalParts }}<span v-if="summary.cutParts">・打磨 {{ summary.sandedParts }}/{{ summary.totalParts }}</span>
                                 </p>
-                                <button v-if="progress.mode" type="button" class="shrink-0 rounded-full bg-white/5 px-2 py-0.5 text-xs text-steel-100 ring-1 ring-white/15 hover:bg-white/10" @click="showModeChooser = true">
-                                    {{ KIT_MODE_LABELS[progress.mode] }}・切換
+                                <button type="button" class="shrink-0 rounded-full px-2 py-0.5 text-xs ring-1" :class="progress.mode ? 'bg-white/5 text-steel-100 ring-white/15 hover:bg-white/10' : 'bg-ochre-400 font-bold text-steel-950 ring-ochre-300 hover:bg-ochre-300'" @click="showModeChooser = true">
+                                    {{ progress.mode ? `${KIT_MODE_LABELS[progress.mode]}・切換` : '選擇組裝方式' }}
                                 </button>
                             </div>
                             <ProgressBar :value="summary.percent" :max="100" :label="`完成度 ${summary.percent}%`" track-class="bg-white/10" bar-class="bg-ochre-400" />
@@ -259,8 +296,7 @@
                             :shareable="shareable"
                             :share-token="shareToken"
                             :share-busy="shareBusy"
-                            @download="download"
-                            @share-image="shareImage"
+                            @photo="takePhoto"
                             @sand="sandParts"
                             @share="enabled => emit('share', enabled)"
                             @reset="showReset = true"
@@ -291,9 +327,9 @@
             </div>
         </Teleport>
 
-        <DigitalKitModeChooser v-model="showModeChooser" :current="progress.mode" :dismissible="!!progress.mode" @choose="chooseMode" />
+        <DigitalKitModeChooser v-model="showModeChooser" :current="progress.mode" @choose="chooseMode" />
         <DigitalKitTutorialModal v-model="showTutorial" />
-        <DigitalKitSaveImageModal v-model="showSavePreview" :url="savePreview?.url ?? null" :title="kit.title" :can-share="savePreview?.canShare ?? false" @share="shareImage" />
+        <DigitalKitPhotoModal v-model="showPhoto" :url="photo?.url ?? null" :title="kit.title" :touch="photo?.touch ?? false" :can-share="photo?.canShare ?? false" @save="savePhoto" @share="sharePhoto" />
         <ConfirmModal v-model="showReset" title="重組這盒套件？" description="會清掉剪好的零件、組裝、上色、水貼與姿勢，從板件重新開始；公開展示頁也會一併關閉。" confirm-label="重新開始" danger @confirm="resetProgress" />
     </div>
 </template>
@@ -304,8 +340,9 @@ import { KIT_LAST_FINISH } from '~/composables/useKitPaintPicker'
 import type { DigitalKit, KitFinish, KitMode, KitPaint, KitPlacedDecal, KitProgress, KitStage, KitVec3 } from '~/types/digitalKit'
 import {
     KIT_DECALS_MAX, KIT_MODE_LABELS, KIT_STAGE_LABELS, applyKitPaint, cloneKitProgress, createInitialKitProgress, createKitDecalUid, describeKitNextAction, gateKey, getCurrentKitStep,
-    getKitAttachBlocker, getKitNextAction, getKitPartStatus, getKitStages, isKitComplete, isPartFree, summarizeKitProgress,
+    getKitAttachBlocker, getKitCoachTipId, getKitJointParts, getKitNextAction, getKitNextStage, getKitPartStatus, getKitStages, isKitComplete, isPartFree, KIT_COACH_TIPS, summarizeKitProgress,
 } from '~/utils/digitalKit'
+import type { KitCoachTipId } from '~/utils/digitalKit'
 
 // 數位套件工作台：剪下與組裝（同一個畫面切換板件／模型，零件列拖曳安裝）→ 上色 → 水貼 → 擺姿勢 → 完成；進度用 v-model 交給呼叫端儲存
 // 收禮者頁面會自動存到伺服器，站長試玩只留在畫面上
@@ -320,7 +357,7 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{ share: [enabled: boolean] }>()
 const progress = defineModel<KitProgress>({ required: true })
 
-const TUTORIAL_KEY = 'kit-tutorial-v1'
+const COACH_KEY = 'kit-coach-v1'
 const NOTICE_MS = 3800
 const VIEW_OPTIONS = [
     { value: 'runner', label: '板件', icon: 'i-heroicons-scissors' },
@@ -342,7 +379,8 @@ const showReset = ref(false)
 const partListOpen = ref(false)
 // 手機抽屜：closed 只剩把手、peek 一般高度、open 展開；換階段時回到一般高度
 type SheetState = 'closed' | 'peek' | 'open'
-const sheetState = ref<SheetState>('peek')
+// 完成階段的拍照模式預設收起，讓 3D 畫面拉高、快門不被面板蓋住
+const sheetState = ref<SheetState>(progress.value.stage === 'done' ? 'closed' : 'peek')
 const SHEET_HEIGHTS: Record<SheetState, string> = {
     closed: 'max-lg:max-h-0 max-lg:pb-0 max-lg:invisible',
     peek: 'max-lg:max-h-[30dvh]',
@@ -393,7 +431,7 @@ function setStage(stage: KitStage) {
     selectedDecal.value = null
     pendingDecal.value = null
     toolSheetOpen.value = false
-    sheetState.value = 'peek'
+    sheetState.value = stage === 'done' ? 'closed' : 'peek'
     update({ stage })
 }
 
@@ -408,16 +446,47 @@ function isStageDone(stage: KitStage) {
 function chooseMode(mode: KitMode) {
     update({ mode })
     showModeChooser.value = false
-    //第一次玩跳出操作教學
+}
+
+// ---------- 邊做邊教 ----------
+// 做過的動作記在瀏覽器（每個提示只教一次，換一盒也不再出現）；完整的操作教學在畫面上的「？」按鈕
+const coachLearned = ref<string[]>([])
+onMounted(() => {
     try {
-        if (!localStorage.getItem(TUTORIAL_KEY)) {
-            showTutorial.value = true
-            localStorage.setItem(TUTORIAL_KEY, '1')
-        }
+        const saved = JSON.parse(localStorage.getItem(COACH_KEY) ?? '[]')
+        if (Array.isArray(saved)) coachLearned.value = saved.filter((id): id is string => typeof id === 'string')
     } catch {
-        //無痕模式等不能用 localStorage 時就不記
+        //無痕模式等不能用 localStorage 時每次都教
+    }
+})
+function learnCoach(...ids: KitCoachTipId[]) {
+    const added = ids.filter(id => !coachLearned.value.includes(id))
+    if (!added.length) return
+    coachLearned.value = [...coachLearned.value, ...added]
+    try {
+        localStorage.setItem(COACH_KEY, JSON.stringify(coachLearned.value))
+    } catch {
+        //不能存就只記在這次
     }
 }
+const coachTip = computed(() => {
+    //拖曳中、錯誤說明中、手機面板打開時不疊提示
+    if (dragging.value || notice.value || toolSheetOpen.value || sceneError.value) return null
+    const id = getKitCoachTipId({
+        stage: activeStage.value,
+        view: view.value,
+        next: next.value,
+        progress: progress.value,
+        selectedPart: selectedPart.value,
+        pendingDecal: pendingDecal.value,
+        hasJoints: hasAssembledJoints.value,
+        learned: coachLearned.value,
+    })
+    return id ? { id, ...KIT_COACH_TIPS[id] } : null
+})
+watch(pendingDecal, (decalId) => {
+    if (decalId) learnCoach('decal-pick')
+})
 
 // ---------- 引導 ----------
 const notice = ref('')
@@ -434,13 +503,17 @@ const guideShortText = computed(() => describeKitNextAction(props.kit, next.valu
 //說明書模式在桌機提示前面加上目前步驟
 const guidePrefix = computed(() => progress.value.mode === 'manual' && currentStep.value && next.value.kind !== 'done' ? `步驟 ${currentStepIndex.value + 1}/${props.kit.steps.length}「${currentStep.value.title}」：` : '')
 const guideIcon = computed(() => ({ cut: 'i-heroicons-scissors', attach: 'i-heroicons-cursor-arrow-ripple', done: 'i-heroicons-sparkles' })[next.value.kind])
+// 在模型畫面、零件列是空的、下一步要剪：零件列直接帶使用者去板件，不用找上方的切換鈕
+const emptyStripGoesToRunner = computed(() => view.value === 'model' && next.value.kind === 'cut' && !stripParts.value.length)
+// 下一步要做的事不在目前畫面時，提示列帶一顆按鈕直接切過去（手機也顯示，板件／模型切換鈕不夠明顯）
 const guideAction = computed(() => {
-    if (next.value.kind === 'done') return { label: '去上色', switchesView: false, run: () => setStage('paint') }
-    //切換畫面的按鈕手機上不顯示（提示列旁就有板件／模型切換）
-    if (next.value.kind === 'cut' && view.value === 'model') return { label: '去板件剪', switchesView: true, run: () => { view.value = 'runner' } }
-    if (next.value.kind === 'attach' && view.value === 'runner') return { label: '看模型', switchesView: true, run: () => { view.value = 'model' } }
+    if (next.value.kind === 'done') return { label: '去上色', run: () => setStage('paint') }
+    if (next.value.kind === 'cut' && view.value === 'model') return { label: '去板件剪', run: () => setView('runner') }
+    if (next.value.kind === 'attach' && view.value === 'runner') return { label: '去裝上', run: () => setView('model') }
     return null
 })
+// 前兩次組裝：零件列要裝的零件疊上「往上拖」動畫，教使用者可以拖上去（拖曳中不顯示）
+const dragHintId = computed(() => next.value.kind === 'attach' && progress.value.assembled.length < 2 && !dragging.value ? next.value.partId : null)
 
 // 點到板件上的零件本體時，把它的湯口閃給使用者看
 const focusOverride = ref<string | null>(null)
@@ -465,8 +538,10 @@ function cutGates(keys: string[]) {
     sound.snip()
     const freed = props.kit.parts.filter(part => !isPartFree(part, before) && isPartFree(part, cutGates))
     update({ cutGates })
+    learnCoach('cut')
     if (!freed.length) return
     setTimeout(sound.pop, 140)
+    autoSwitchView(freed.map(part => part.id))
     notice.value = ''
     if (cutGates.length === props.kit.parts.reduce((sum, part) => sum + part.gates.length, 0)) {
         sendToast({ id: 'kit-all-cut', title: '零件全部剪下來了！把零件列的零件拖到模型上', color: 'green', icon: 'i-heroicons-sparkles' })
@@ -488,6 +563,29 @@ function sandParts(partIds: string[]) {
     sound.sand()
     update({ sanded: [...progress.value.sanded, ...added] })
 }
+
+// ---------- 板件／模型畫面 ----------
+// 下一步換到另一個畫面做時自動切過去（等零件飛進零件列、裝上的動畫播完），使用者不用自己找切換鈕：
+// 剛剪下的零件就是下一個要裝的 → 切到模型；裝好後下一步要剪、零件列也空了 → 切回板件
+const AUTO_VIEW_MS = 800
+let autoViewTimer: ReturnType<typeof setTimeout> | undefined
+function autoSwitchView(freedIds?: string[]) {
+    clearTimeout(autoViewTimer)
+    autoViewTimer = setTimeout(() => {
+        if (activeStage.value !== 'build' || dragging.value) return
+        const action = next.value
+        if (freedIds) {
+            if (action.kind === 'attach' && freedIds.includes(action.partId)) view.value = 'model'
+        }
+        else if (action.kind === 'cut' && !stripParts.value.length) view.value = 'runner'
+    }, AUTO_VIEW_MS)
+}
+// 使用者自己切換就取消自動切換
+function setView(value: 'runner' | 'model') {
+    clearTimeout(autoViewTimer)
+    view.value = value
+}
+onBeforeUnmount(() => clearTimeout(autoViewTimer))
 
 // ---------- 組裝 ----------
 // 零件列：已剪下、還沒裝上；下一步要裝的排第一，說明書這一步的零件排前面
@@ -524,6 +622,8 @@ function attachPart(partId: string) {
     notice.value = ''
     sound.click()
     update({ assembled })
+    learnCoach('attach')
+    autoSwitchView()
     if (isKitComplete(props.kit, assembled)) sendToast({ id: 'kit-assembled', title: '組裝完成！接下來可以上色、貼水貼', color: 'green', icon: 'i-heroicons-sparkles' })
 }
 
@@ -593,17 +693,22 @@ const ghostPart = computed(() => {
 
 // ---------- 上色 ----------
 function selectPaintTarget(partId: string | null, zoneId: string | null) {
+    if (partId) learnCoach('paint-select')
     selectedPart.value = partId
     selectedZone.value = partId && findPart(partId)?.zones?.some(zone => zone.id === zoneId) ? zoneId : null
 }
 // 上一次塗的顏色＋質感，給色盤的「套用上一個」按鈕連續塗好幾個零件用
 const lastPaint = ref<KitPaint | null>(null)
 function paintPart(partId: string, zoneId: string | null, paint: KitPaint | null) {
-    if (paint) lastPaint.value = paint
+    if (paint) {
+        lastPaint.value = paint
+        learnCoach('paint-select', 'paint-color')
+    }
     update({ paints: applyKitPaint(progress.value.paints, partId, zoneId, paint) })
 }
 function paintAll(paint: KitPaint) {
     lastPaint.value = paint
+    learnCoach('paint-select', 'paint-color')
     let paints = progress.value.paints
     for (const partId of progress.value.assembled) paints = applyKitPaint(paints, partId, null, paint)
     update({ paints })
@@ -627,6 +732,7 @@ function placeDecal(hit: { partId: string, piece: number, position: KitVec3, nor
         angle: 0,
     }
     update({ decals: [...progress.value.decals, decal] })
+    learnCoach('decal-pick', 'decal-place')
     selectedDecal.value = decal.uid
     pendingDecal.value = null
 }
@@ -649,6 +755,7 @@ function setPose(partId: string, angle: number) {
     if (angle) poses[partId] = angle
     else delete poses[partId]
     update({ poses })
+    learnCoach('pose')
 }
 
 // ---------- 3D 畫面 ----------
@@ -715,46 +822,53 @@ function captureFile() {
 }
 const canShareFile = (file: File) => !!navigator.canShare?.({ files: [file] })
 
-// 手機儲存完成圖的預覽（長按存到相簿）；關閉時釋放圖片網址
-const savePreview = ref<{ url: string, canShare: boolean } | null>(null)
-const showSavePreview = ref(false)
-watch(showSavePreview, (open) => {
-    if (open || !savePreview.value) return
-    URL.revokeObjectURL(savePreview.value.url)
-    savePreview.value = null
+// 拍照：按下快門後先顯示照片預覽，滿意再儲存或分享（儲存、分享用的是同一張，不會重拍）；關閉預覽時釋放圖片網址
+const photo = ref<{ file: File, url: string, touch: boolean, canShare: boolean } | null>(null)
+const showPhoto = ref(false)
+function releasePhoto() {
+    if (photo.value) URL.revokeObjectURL(photo.value.url)
+    photo.value = null
+}
+watch(showPhoto, (open) => {
+    if (!open) releasePhoto()
 })
-onBeforeUnmount(() => {
-    if (savePreview.value) URL.revokeObjectURL(savePreview.value.url)
-})
+onBeforeUnmount(releasePhoto)
 
-// 下載完成圖：觸控裝置顯示圖片讓使用者存到相簿（iOS 的下載只會存到「檔案」），電腦直接下載
-function download() {
+function takePhoto() {
     const file = captureFile()
     if (!file) return
-    if (window.matchMedia('(pointer: coarse)').matches) {
-        if (savePreview.value) URL.revokeObjectURL(savePreview.value.url)
-        savePreview.value = { url: URL.createObjectURL(file), canShare: canShareFile(file) }
-        showSavePreview.value = true
-        return
+    sound.shutter()
+    releasePhoto()
+    photo.value = {
+        file,
+        url: URL.createObjectURL(file),
+        // 觸控裝置（iOS 的下載只會存到「檔案」）改教長按圖片存到相簿
+        touch: window.matchMedia('(pointer: coarse)').matches,
+        canShare: canShareFile(file),
     }
-    const url = URL.createObjectURL(file)
-    const link = document.createElement('a')
-    link.href = url
-    link.download = file.name
-    link.click()
-    setTimeout(() => URL.revokeObjectURL(url), 1000)
+    //等閃光播一下再跳預覽
+    setTimeout(() => { showPhoto.value = true }, 300)
 }
 
-// 分享完成圖：支援分享檔案的裝置（多半是手機）直接叫出系統分享（選「儲存影像」可存到相簿），其餘改成下載
-async function shareImage() {
-    const file = captureFile()
-    if (!file) return
-    if (!canShareFile(file)) return download()
+// 電腦直接下載這張照片
+function savePhoto() {
+    if (!photo.value) return
+    const link = document.createElement('a')
+    link.href = photo.value.url
+    link.download = photo.value.file.name
+    link.click()
+}
+
+// 叫出系統分享（手機選「儲存影像」也能存到相簿）
+async function sharePhoto() {
+    if (!photo.value) return
     try {
-        await navigator.share({ files: [file], title: props.kit.title })
+        await navigator.share({ files: [photo.value.file], title: props.kit.title })
     } catch (error) {
-        //使用者自己取消分享不用處理，其他失敗改成下載
-        if (!(error instanceof DOMException && error.name === 'AbortError')) download()
+        //使用者自己取消分享不用處理
+        if (!(error instanceof DOMException && error.name === 'AbortError')) {
+            sendToast({ id: 'kit-photo-share', title: '分享失敗，請改用長按圖片或下載儲存', color: 'ochre', icon: 'i-heroicons-exclamation-triangle' })
+        }
     }
 }
 
@@ -782,6 +896,7 @@ watchEffect(() => {
         selectedDecal: selectedDecal.value,
         placingDecal: !!pendingDecal.value,
         showGhost: !!ghost && !blockers.value[ghost],
+        autoRotate: false,
     })
 })
 
@@ -821,17 +936,35 @@ function sheetPointerUp(event: PointerEvent) {
     else toggleSheet()
 }
 
+// 上色、水貼、擺姿勢、完成的引導文字：跟組裝一樣說清楚現在要做什麼
+const STAGE_HINT_ICONS: Record<KitStage, string> = { build: 'i-heroicons-scissors', paint: 'i-heroicons-paint-brush', decal: 'i-heroicons-sparkles', pose: 'i-heroicons-hand-raised', done: 'i-heroicons-camera' }
+const hasAssembledJoints = computed(() => getKitJointParts(props.kit).some(part => progress.value.assembled.includes(part.id)))
 const hint = computed(() => {
+    const assembled = progress.value.assembled.length > 0
     switch (activeStage.value) {
-        case 'paint': return progress.value.assembled.length ? (selectedPart.value ? '' : '點模型上的零件來上色，會直接選到點到的那一區') : ''
+        case 'paint':
+            if (!assembled) return '先組裝好零件才能上色'
+            if (!selectedPart.value) return '點模型上的零件來上色，會直接選到點到的那一區'
+            return isStageDone('paint') ? '繼續點其他零件上色，滿意了就往下一步' : '選一個顏色塗上去'
         case 'decal':
+            if (!assembled) return '先組裝好零件才能貼水貼'
             if (pendingDecal.value) return '點模型表面，把水貼貼上去'
             if (selectedDecal.value) return '按住水貼拖動換位置，用旁邊的把手旋轉、縮放'
-            return progress.value.assembled.length ? '從水貼紙選一張，或點已貼上的水貼調整' : ''
-        case 'pose': return '按住可動的零件左右或上下拖曳擺姿勢'
-        case 'done': return '單指拖曳旋轉・雙指或滾輪縮放'
+            return progress.value.decals.length ? '再選一張水貼，或點已貼上的水貼調整' : '從水貼紙選一張貼到模型上'
+        case 'pose':
+            if (!hasAssembledJoints.value) return '裝上頭、手臂這些可動的零件後就能擺姿勢'
+            return '按住可動的零件左右或上下拖曳擺姿勢'
+        case 'done': return complete.value ? '拍照模式：轉動模型找個好角度，按下面的快門' : '還有零件沒裝上，先去組裝'
         default: return ''
     }
+})
+// 引導列右邊的按鈕：還沒組裝就回去組裝；這一階段做過事就往下一階段
+const stageAction = computed(() => {
+    const stage = activeStage.value
+    if (stage === 'build' || stage === 'done') return null
+    if (!progress.value.assembled.length || (stage === 'pose' && !hasAssembledJoints.value)) return { label: '去組裝', run: () => setStage('build') }
+    const nextStage = getKitNextStage(props.kit, stage)
+    return nextStage && isStageDone(stage) ? { label: nextStage.label, run: () => setStage(nextStage.stage) } : null
 })
 const sceneLabel = computed(() => `${props.kit.title} 3D 畫面：${KIT_STAGE_LABELS[activeStage.value]}，可拖曳旋轉、雙指或滾輪縮放`)
 const saveText = computed(() => ({ idle: '', saving: '儲存中…', saved: '已自動儲存', error: '儲存失敗，稍後自動重試', stopped: props.stoppedText })[props.saveStatus])

@@ -26,7 +26,7 @@
 </template>
 
 <script setup lang="ts">
-// 第一次進工作台的操作教學（剪下 → 組裝 → 3D 手勢），之後可以從畫面上的「？」按鈕再打開
+// 完整的操作教學（剪下 → 組裝 → 3D 手勢），從畫面上的「？」按鈕打開；第一次操作時改由邊做邊教的提示泡泡（CoachTip）帶著做
 const isOpen = defineModel<boolean>({ default: false })
 
 const STEPS = [
@@ -43,7 +43,7 @@ const STEPS = [
         title: '組裝',
         icon: 'i-heroicons-cursor-arrow-ripple',
         lines: [
-            '按住零件列裡的零件，拖到模型上發光的位置放開，就裝上去了。',
+            '點模型上發光的位置就能裝上；也可以按住零件列裡的零件，拖到發光處放開。',
             '也可以先點一下零件，再點模型上發光的位置。',
             '裝不上時零件會彈回去，畫面上方會說明原因。',
             '畫面上方的黃色提示一直會告訴你下一步做什麼。',

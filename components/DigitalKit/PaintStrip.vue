@@ -1,5 +1,5 @@
 <template>
-    <DigitalKitStripShell icon="i-heroicons-paint-brush" next-label="去貼水貼" @next="emit('next')">
+    <DigitalKitStripShell icon="i-heroicons-paint-brush" next-label="去貼水貼" :nudge="Object.keys(progress.paints).length > 0" @next="emit('next')">
         <template #header>
             <template v-if="selected">
                 <span class="shrink-0 font-mono font-bold text-ochre-300">{{ selected.code }}</span>

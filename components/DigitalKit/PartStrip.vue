@@ -4,7 +4,11 @@
             <span class="font-bold">零件列</span>
             <span class="text-steel-300">・按住拖到模型上，或點一下再點發光處</span>
         </template>
-        <p v-if="!parts.length" class="px-1 py-3 text-center text-sm text-steel-200">{{ emptyText }}</p>
+        <div v-if="!parts.length" class="flex flex-wrap items-center justify-center gap-x-3 gap-y-2 px-1 py-3">
+            <p class="text-center text-sm text-steel-200">{{ emptyText }}</p>
+            <!-- 空的時候告訴使用者下一步去哪裡（例如去板件剪零件） -->
+            <slot name="empty-action" />
+        </div>
         <TransitionGroup v-else tag="ul" name="strip" class="flex gap-2 overflow-x-auto pb-1" aria-label="已剪下、還沒裝上的零件">
             <li v-for="part in parts" :key="part.id" class="shrink-0">
                 <button
@@ -27,6 +31,13 @@
                         <UIcon v-if="blockers[part.id]" name="i-heroicons-lock-closed" class="h-3.5 w-3.5 text-steel-300" aria-hidden="true" />
                     </span>
                     <TruncateText :text="part.name" tag="span" class="block w-full text-center text-xs text-steel-50" :touch-lines="1" />
+                    <!-- 教使用者往上拖：手指圖示往上滑 -->
+                    <span v-if="part.id === dragHintId" class="pointer-events-none absolute inset-x-0 top-1 flex flex-col items-center" aria-hidden="true">
+                        <span class="drag-hint flex h-7 w-7 items-center justify-center rounded-full bg-ochre-400 text-earth-950 shadow-lg">
+                            <UIcon name="i-heroicons-arrow-up" class="h-4 w-4" />
+                        </span>
+                        <span class="mt-0.5 rounded bg-earth-950/90 px-1 text-xs font-bold text-ochre-200">往上拖</span>
+                    </span>
                     <span v-if="stepPartIds.includes(part.id)" class="absolute -right-1 -top-1 rounded bg-main-500 px-1 text-xs text-white">這一步</span>
                 </button>
             </li>
@@ -45,6 +56,7 @@ const props = defineProps<{
     thumbs: Record<string, string>
     blockers: Record<string, string | null> // 現在不能裝的原因
     targetId: string | null // 引導下一步要裝的零件
+    dragHintId?: string | null // 疊上「往上拖」動畫提示的零件
     stepPartIds: string[]
     selectedPart: string | null
     draggingId: string | null
@@ -136,8 +148,19 @@ onBeforeUnmount(clear)
     50% { box-shadow: 0 0 0 6px rgb(240 196 25 / 0); }
 }
 
+/* 往上拖提示：箭頭往上滑再淡出，重複播放 */
+.drag-hint {
+    animation: drag-hint 1.4s ease-out infinite;
+}
+@keyframes drag-hint {
+    0% { transform: translateY(14px); opacity: 0; }
+    25% { opacity: 1; }
+    70% { transform: translateY(-6px); opacity: 1; }
+    100% { transform: translateY(-6px); opacity: 0; }
+}
+
 @media (prefers-reduced-motion: reduce) {
     .strip-enter-active, .strip-leave-active { transition: none; }
-    .strip-target { animation: none; }
+    .strip-target, .drag-hint { animation: none; }
 }
 </style>

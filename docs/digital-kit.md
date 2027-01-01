@@ -1,6 +1,6 @@
 # 數位組裝套件（數位小禮物）
 
-站長送給會員的 3D 數位組裝模型：收禮者從板件剪下零件、組裝、上色、貼水貼、擺姿勢，完成後可下載、分享完成圖或開公開展示頁。可以站長手動送、設「買就送」活動在確認入帳時自動送，或放進節慶禮讓會員自己領（見 [festival-gift.md](festival-gift.md)）；同一盒可以重複送給同一個人（像同一款模型買好幾盒做不同塗裝）。
+站長送給會員的 3D 數位組裝模型：收禮者從板件剪下零件、組裝、上色、貼水貼、擺姿勢，完成後可拍照（預覽後儲存、分享）或開公開展示頁。可以站長手動送、設「買就送」活動在確認入帳時自動送，或放進節慶禮讓會員自己領（見 [festival-gift.md](festival-gift.md)）；同一盒可以重複送給同一個人（像同一款模型買好幾盒做不同塗裝）。
 
 ## 套件定義
 - 每盒套件是 [server/kits/](../server/kits/) 底下的一份資料（型別見 [types/digitalKit.ts](../types/digitalKit.ts)），在 [server/kits/index.ts](../server/kits/index.ts) 註冊；只放 server 端，經 API 給收禮者與站長，不要在前端程式 import。
@@ -26,17 +26,20 @@
 
 ## 組裝規則（[utils/digitalKit.ts](../utils/digitalKit.ts)）
 - 流程：剪下與組裝 → 上色 → 水貼 → 擺姿勢（只有套件有可動關節時出現）→ 完成（`getKitStages`），階段可以隨時來回切換；全部裝上時只提示，不自動換階段。
-- 剪下與組裝在同一個畫面，用「板件／模型」切換 3D 畫面；畫面上方的引導列用文字說明下一步要做什麼（`getKitNextAction`、`describeKitNextAction`），並在畫面上標出下一個要剪的零件：板件上的零件有橘紅色光暈外框、塑膠部分呼吸發光（固定顏色的眼睛、燈維持原色）、上方有浮動箭頭，湯口黃色閃爍（減少動態效果時改成靜態），要裝的零件在模型上的位置發光。
+- 剪下與組裝在同一個畫面，用「板件／模型」切換 3D 畫面；畫面上方的引導列用文字說明下一步要做什麼（`getKitNextAction`、`describeKitNextAction`），並在畫面上標出下一個要剪的零件：板件上的零件有橘紅色光暈外框、塑膠部分呼吸發光（固定顏色的眼睛、燈維持原色）、上方有浮動箭頭，湯口黃色閃爍（減少動態效果時改成靜態），要裝的零件在模型上的位置發光、上方有同樣的浮動箭頭。
+- 使用者不需要自己找「板件／模型」切換：剛剪下的零件就是下一個要裝的時自動切到模型，裝上後下一步要剪、零件列也空了就自動切回板件（使用者自己按切換就取消這次自動切換）；下一步不在目前畫面時，引導列帶「去板件剪」「去裝上」按鈕（手機也顯示），模型畫面零件列空著又還有零件要剪時，零件列也放「去板件剪」按鈕。
 - 剪零件：零件的湯口全部剪斷才算取下（`isPartFree`），剪斷時有零件彈開動畫與剪刀音效（[composables/useKitSound.ts](../composables/useKitSound.ts)，可關閉）；點板件上還沒剪下的零件會提示要先剪湯口。清單上的「剪下」一次剪完一個零件，給點不到湯口或用鍵盤的人。
 - 打磨（選做）：取下的零件在湯口位置留著小凸點（湯口痕），點模型上的凸點或按清單上的「打磨」磨掉，可一次全部打磨；沒磨也能完成，完成面板會提醒還有幾個零件沒磨。進度存在 `sanded`，只接受已取下的零件，舊進度沒有這個欄位時當成都沒打磨。
-- 組裝（`getKitAttachBlocker`）：要先取下、上一層零件要先裝上；說明書模式另外只能裝目前步驟（`getCurrentKitStep`）的零件，主要靠畫面引導（提示列寫出步驟、零件列標「這一步」、安裝位置發光）；步驟說明與對照圖（由 3D 模型自動畫，這一步的零件 → 裝好後新零件發亮）收在 3D 畫面右下的「說明書」按鈕（[components/DigitalKit/StepGuide.vue](../components/DigitalKit/StepGuide.vue)），需要時才打開。操作是把畫面下方零件列（[components/DigitalKit/PartStrip.vue](../components/DigitalKit/PartStrip.vue)）的零件拖到模型上發光的位置放開，或點零件再點發光的位置；放錯位置會彈回並說明原因。
-- 第一次進工作台先選自由／說明書模式（之後可以切換），接著跳出三頁操作教學（[components/DigitalKit/TutorialModal.vue](../components/DigitalKit/TutorialModal.vue)，記在瀏覽器只跳一次）；3D 畫面的「手勢」按鈕隨時可看手機／電腦的旋轉、縮放、移動畫面操作（[components/DigitalKit/GestureGuide.vue](../components/DigitalKit/GestureGuide.vue)）。
+- 組裝（`getKitAttachBlocker`）：要先取下、上一層零件要先裝上；說明書模式另外只能裝目前步驟（`getCurrentKitStep`）的零件，主要靠畫面引導（提示列寫出步驟、零件列標「這一步」、安裝位置發光）；步驟說明與對照圖（由 3D 模型自動畫，這一步的零件 → 裝好後新零件發亮）收在 3D 畫面右下的「說明書」按鈕（[components/DigitalKit/StepGuide.vue](../components/DigitalKit/StepGuide.vue)），需要時才打開。操作是把畫面下方零件列（[components/DigitalKit/PartStrip.vue](../components/DigitalKit/PartStrip.vue)）的零件拖到模型上發光的位置放開，或直接點發光的位置（裝引導下一步的零件，點選零件列的零件則改裝那一個）；前兩次組裝時零件列要裝的零件疊上「往上拖」動畫提示；放錯位置會彈回並說明原因。
+- 第一次進工作台跳出自由／說明書模式選擇（可以先關掉，沒選時照自由模式的規則，畫面上的「選擇組裝方式」按鈕可再打開；之後可以切換）。
+- 邊做邊教：剪湯口、裝零件、選零件上色、選顏色、選水貼、貼水貼、擺姿勢，每個動作第一次出現時，在要操作的位置旁邊跳出提示泡泡（[components/DigitalKit/CoachTip.vue](../components/DigitalKit/CoachTip.vue)，何時出現由 `getKitCoachTipId` 判斷），做過一次或按「知道了」就記在瀏覽器不再出現；完整的三頁操作教學（[components/DigitalKit/TutorialModal.vue](../components/DigitalKit/TutorialModal.vue)）只在按畫面上的「？」時打開。
+- 每個階段畫面上方都有黃色引導列說明現在要做什麼；上色、水貼、擺姿勢做過事後，引導列帶前往下一階段的按鈕（`getKitNextStage`，沒有可動關節時水貼之後直接完成），底部工具列的下一步按鈕也閃動光暈提醒；還沒組裝就帶「去組裝」；3D 畫面的「手勢」按鈕隨時可看手機／電腦的旋轉、縮放、移動畫面操作（[components/DigitalKit/GestureGuide.vue](../components/DigitalKit/GestureGuide.vue)）。
 - 手機版的操作面板是底部面板，有收起／一般／拉高三段（往上下拉或點把手切換），收起時 3D 畫面拉高。剪下與組裝、上色、水貼時工具直接放在 3D 畫面底部，面板預設不顯示：組裝是零件列（[components/DigitalKit/PartStrip.vue](../components/DigitalKit/PartStrip.vue)），提示列縮成一行（`describeKitNextAction` 的精簡版）；上色是色盤（[components/DigitalKit/PaintStrip.vue](../components/DigitalKit/PaintStrip.vue)，點模型選零件後選塗裝區、顏色、質感）；水貼是水貼紙列（[components/DigitalKit/DecalStrip.vue](../components/DigitalKit/DecalStrip.vue)），三者共用外框與「下一步」按鈕 [components/DigitalKit/StripShell.vue](../components/DigitalKit/StripShell.vue)；較少用的功能（進度、零件清單、同色套用到全部等）收在畫面上的清單按鈕，打開完整面板，從清單裝上零件或選了水貼紙後自動收回。
 - 上色：選零件後選整個零件或某個塗裝區（也可以直接點模型上的那一區），換成色盤顏色，質感分消光／亮面／金屬；可還原塑膠原色或同色套用到全部已組裝零件。顏色存在 `paints`，key 是零件 id 或「零件 id:塗裝區」（`kitPaintKey`）；塗裝區沒有自己的顏色時沿用整個零件的顏色（`getKitPaint`），舊進度整個零件的顏色會套到所有塗裝區。
 - 上色面板與畫面上的色盤共用 [composables/useKitPaintPicker.ts](../composables/useKitPaintPicker.ts)（目前塗裝、質感沿用規則，上一次選的質感由工作台提供一份兩邊共用），色票、塗裝範圍、質感標籤共用 [components/DigitalKit/PaletteSwatch.vue](../components/DigitalKit/PaletteSwatch.vue)、[ZoneChips.vue](../components/DigitalKit/ZoneChips.vue)、[OptionChip.vue](../components/DigitalKit/OptionChip.vue)（`compact` 是畫面上的小尺寸）；工作台記住上一次塗的顏色＋質感，選到別的範圍時兩邊都有「套用上一個」按鈕（[components/DigitalKit/LastPaintButton.vue](../components/DigitalKit/LastPaintButton.vue)），水貼紙縮圖共用 [composables/useKitDecalThumbnails.ts](../composables/useKitDecalThumbnails.ts)。
 - 水貼：選水貼紙再點模型表面貼上（位置存零件座標），選中的水貼在 3D 畫面上有外框與把手，可直接按住拖動換位置、拖把手旋轉／縮放、按叉叉撕掉（[components/DigitalKit/DecalHandles.vue](../components/DigitalKit/DecalHandles.vue)，把手與水貼保持最小距離，水貼很小時也不會蓋住水貼、彼此不重疊，超出畫面或進到底部工具列時往內收；按住的位置跟水貼中心的距離拖動時不變，拖動時每一格畫面最多更新一次位置（每次都會重建水貼網格）；被模型擋住（貼在背面）的水貼點不到也拖不到，已選好新水貼紙時按住舊水貼不會拖動它；把手支援方向鍵；位置由 `useKitScene` 的 `getDecalScreen` 畫面重畫時換算），面板上的滑桿也能調；每份最多 `KIT_DECALS_MAX` 張，只能貼在已組裝零件上。
 - 擺姿勢：用滑桿或直接在 3D 畫面拖動零件調整關節角度（[components/DigitalKit/PosePanel.vue](../components/DigitalKit/PosePanel.vue)），存在 `poses`（夾在關節範圍內、取到小數一位，0 不存）；完成圖與公開展示頁都照姿勢呈現。
-- 完成：全部零件裝上（`isKitComplete`）；完成圖用目前視角重畫並疊上工作台的漸層背景；「下載完成圖」在觸控裝置改顯示圖片預覽（[components/DigitalKit/SaveImageModal.vue](../components/DigitalKit/SaveImageModal.vue)），長按存到相簿或用系統分享（iOS 的下載只會存到「檔案」），電腦直接下載；「分享完成圖」在支援分享檔案的裝置叫出系統分享，不支援時改成下載；重組會清空所有進度並關閉公開展示頁。
+- 完成：全部零件裝上（`isKitComplete`）後是拍照模式：工作台的模型不自動旋轉（公開展示頁照樣旋轉），3D 畫面疊上相機觀景窗與快門（[components/DigitalKit/Viewfinder.vue](../components/DigitalKit/Viewfinder.vue)），使用者自己轉好角度再按快門；照片用目前視角重畫並疊上工作台的漸層背景（觀景窗框線不會拍進去），拍完先顯示預覽（[components/DigitalKit/PhotoModal.vue](../components/DigitalKit/PhotoModal.vue)），滿意再儲存或分享、不滿意重拍：電腦直接下載，觸控裝置教長按圖片存到相簿（iOS 的下載只會存到「檔案」），支援分享檔案的裝置另有系統分享；手機版進到完成階段時底部面板預設收起，快門不被蓋住；重組會清空所有進度並關閉公開展示頁。
 
 ## 進度儲存
 - 收禮者的進度存在 `DigitalKitGift.progress`，[composables/useKitAutosave.ts](../composables/useKitAutosave.ts) 停手 1.5 秒自動存、關閉分頁前有未存變動會提醒；網路或伺服器錯誤、逾時、頻率限制稍後重試，禮物被收回、登入過期等重試也不會成功的錯誤（`isKitSaveRetryable`）就停止自動存檔並在畫面上說明原因。
@@ -78,4 +81,4 @@
 
 ## 畫面
 - 3D 畫面：[composables/useKitScene.ts](../composables/useKitScene.ts)（Three.js，只在瀏覽器端建立，只負責呈現、回報點擊與拖放判斷，也負責畫零件縮圖、說明書圖與封繪用的模型圖）；工作台 [components/DigitalKit/Workshop.vue](../components/DigitalKit/Workshop.vue) 用 `Lazy` 前綴載入，Three.js 不進其他頁面的程式包；唯讀展示用 [components/DigitalKit/Viewer.vue](../components/DigitalKit/Viewer.vue)。
-- 動畫（零件掉落、剪湯口彈開、飛入安裝、安裝位置閃爍、完成自動旋轉、拆禮盒）在 `prefers-reduced-motion: reduce` 時停用。
+- 動畫（零件掉落、剪湯口彈開、飛入安裝、安裝位置閃爍、公開展示頁自動旋轉、拍照閃光、拆禮盒）在 `prefers-reduced-motion: reduce` 時停用。

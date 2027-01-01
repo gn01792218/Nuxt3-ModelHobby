@@ -105,11 +105,11 @@ export function describeKitNextAction(kit: DigitalKit, action: KitNextAction, sh
     const part = kit.parts.find(item => item.id === action.partId)
     if (short) {
         const name = part ? `${part.code} ${part.name}` : '零件'
-        return action.kind === 'cut' ? `剪 ${name}・湯口剩 ${action.remainingGates}` : `${name} 拖到發光處`
+        return action.kind === 'cut' ? `剪 ${name}・湯口剩 ${action.remainingGates}` : `點發光處裝上 ${name}`
     }
     const label = part ? `${part.code}「${part.name}」` : '零件'
     if (action.kind === 'cut') return `在板件上點 ${label} 旁的湯口（細條）剪下來，還剩 ${action.remainingGates} 個`
-    return `把下方零件列的 ${label} 拖到模型上發光的位置`
+    return `點模型上發光的位置裝上 ${label}，或把下方零件列的零件拖上去`
 }
 
 export function gateKey(partId: string, index: number): string {
@@ -412,4 +412,52 @@ export function parseKitStockLimit(raw: unknown): InputResult<number | null> {
     const value = Number(raw)
     if (!Number.isInteger(value) || value < 1 || value > KIT_STOCK_LIMIT_MAX) return { error: `限量要是 1～${KIT_STOCK_LIMIT_MAX} 的整數，不限量請留空` }
     return { data: value }
+}
+
+// ---------- 邊做邊教：每個動作第一次出現時，在要操作的位置旁邊跳出提示泡泡 ----------
+// anchor：scene 是 3D 畫面上方（要點模型或板件的動作），strip 是底部工具列上方（要點零件列、色盤、水貼紙的動作）
+export const KIT_COACH_TIPS = {
+    cut: { anchor: 'scene', text: '點閃爍的黃色細條（湯口）就能剪斷，湯口全部剪斷，零件就會取下' },
+    attach: { anchor: 'strip', text: '點模型上發光的位置就能裝上，也可以按住下面的零件往上拖' },
+    'paint-select': { anchor: 'scene', text: '點模型上想上色的零件，會直接選到點到的那一區' },
+    'paint-color': { anchor: 'strip', text: '選一個顏色就塗上了，還可以換消光、亮面、金屬質感' },
+    'decal-pick': { anchor: 'strip', text: '從水貼紙選一張喜歡的' },
+    'decal-place': { anchor: 'scene', text: '點模型表面，把水貼貼上去' },
+    pose: { anchor: 'scene', text: '按住頭、手臂這些可動的零件，左右或上下拖曳擺姿勢' },
+} as const satisfies Record<string, { anchor: 'scene' | 'strip', text: string }>
+export type KitCoachTipId = keyof typeof KIT_COACH_TIPS
+
+export interface KitCoachState {
+    stage: KitStage
+    view: 'runner' | 'model'
+    next: KitNextAction
+    progress: Pick<KitProgress, 'cutGates' | 'assembled' | 'paints' | 'decals' | 'poses'>
+    selectedPart: string | null
+    pendingDecal: string | null
+    hasJoints: boolean // 已裝上的零件裡有沒有可動關節
+    learned: readonly string[] // 做過（或按過知道了）的提示，不再出現
+}
+// 現在要顯示哪個提示：只在還沒做過這個動作、而且使用者正停在那個動作的畫面時出現
+export function getKitCoachTipId(state: KitCoachState): KitCoachTipId | null {
+    const { stage, view, next, progress } = state
+    const pick = (id: KitCoachTipId) => state.learned.includes(id) ? null : id
+    if (stage === 'build') {
+        if (next.kind === 'cut' && view === 'runner' && !progress.cutGates.length) return pick('cut')
+        if (next.kind === 'attach' && view === 'model' && !progress.assembled.length) return pick('attach')
+        return null
+    }
+    if (!progress.assembled.length) return null
+    if (stage === 'paint' && !Object.keys(progress.paints).length) return pick(state.selectedPart ? 'paint-color' : 'paint-select')
+    if (stage === 'decal' && !progress.decals.length) return pick(state.pendingDecal ? 'decal-place' : 'decal-pick')
+    if (stage === 'pose' && state.hasJoints && !Object.keys(progress.poses).length) return pick('pose')
+    return null
+}
+
+// 下一個階段與按鈕文字（依套件的階段：沒有可動關節時水貼之後直接完成）
+const KIT_NEXT_STAGE_LABELS: Record<KitStage, string> = { build: '去上色', paint: '去貼水貼', decal: '去擺姿勢', pose: '完成，去拍照', done: '' }
+export function getKitNextStage(kit: DigitalKit, stage: KitStage): { stage: KitStage, label: string } | null {
+    const stages = getKitStages(kit)
+    const next = stages[stages.indexOf(stage) + 1]
+    if (!next) return null
+    return { stage: next, label: next === 'done' && stage === 'decal' ? '完成作品' : KIT_NEXT_STAGE_LABELS[stage] }
 }
