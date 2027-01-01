@@ -39,7 +39,7 @@ import { gateKey, getKitPartStatus } from '~/utils/digitalKit'
 const props = defineProps<{
     kit: DigitalKit
     progress: KitProgress
-    stepPartIds: string[] // 說明書模式這一步要用的零件
+    stepPartIds: string[] // 說明書目前這一步要用的零件
     targetId: string | null // 引導下一步的零件
 }>()
 const emit = defineEmits<{ cutPart: [partId: string], attach: [partId: string], sand: [partIds: string[]] }>()

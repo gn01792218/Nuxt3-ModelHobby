@@ -12,6 +12,9 @@ import { createKitDecalCanvas } from '~/utils/kitDecalArt'
 // 數位套件的 3D 畫面（Three.js，只在瀏覽器端建立）：組裝階段可切換板件／模型，其他階段顯示模型
 // 畫面只負責呈現與回報點擊、拖曳，進度的判斷與儲存由工作台元件（components/DigitalKit/Workshop.vue）處理
 
+// 說明書一步的對照圖：這一步的零件、裝好後的樣子（data URL）
+export interface KitStepImages { parts: string, after: string }
+
 export interface KitSceneHandlers {
     onGateCut?: (key: string) => void
     onRunnerPartPick?: (partId: string) => void // 點到板件上的零件本體（不是湯口）
@@ -154,6 +157,10 @@ export class KitScene {
     private state: KitSceneState | null = null
     private view: 'runner' | 'model' | null = null
     private stacked: boolean | null = null
+    // 疊在 3D 畫面上下方的工具列高度（px）：取景時扣掉，讓板件、模型不被引導列與零件列蓋住
+    private insets = { top: 0, bottom: 0 }
+    private userMoved = false // 使用者自己轉動、移動、縮放過鏡頭（工具列高度改變時就不重新取景）
+    private panBounds = new THREE.Box3() // 鏡頭中心可以移動的範圍（目前畫面的板件或模型範圍），板件不會被拖出畫面
     private hoveredGate: string | null = null
     private focusGates = new Set<string>()
     private pointerDown: { x: number, y: number } | null = null
@@ -217,7 +224,11 @@ export class KitScene {
         this.controls.minDistance = 3
         this.controls.maxDistance = 40
         this.controls.autoRotateSpeed = 1.6
-        this.controls.addEventListener('change', () => { this.dirty = true })
+        this.controls.addEventListener('change', () => {
+            this.clampPan()
+            this.dirty = true
+        })
+        this.controls.addEventListener('start', () => { this.userMoved = true })
 
         const canvas = this.renderer.domElement
         //擺姿勢的拖曳要比鏡頭控制先判斷，所以掛在外層容器的捕獲階段
@@ -510,6 +521,7 @@ export class KitScene {
             this.view = view
             this.runnerRoot.visible = view === 'runner'
             this.modelRoot.visible = view === 'model'
+            this.applyControlMode()
             this.fitView()
         }
 
@@ -879,6 +891,48 @@ export class KitScene {
         return box
     }
 
+    // 板件是平的：單指（左鍵）拖曳改成移動畫面、不旋轉，往上滑就能看到下面的板件；模型照常旋轉
+    private applyControlMode() {
+        const flat = this.view === 'runner'
+        this.controls.enableRotate = !flat
+        this.controls.touches.ONE = flat ? THREE.TOUCH.PAN : THREE.TOUCH.ROTATE
+        this.controls.mouseButtons.LEFT = flat ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE
+    }
+
+    // 鏡頭的投影往上／下偏移，讓畫面中心落在上下工具列之間的可見區域
+    private applyViewOffset() {
+        const width = this.container.clientWidth
+        const height = this.container.clientHeight
+        if (!width || !height) return
+        const shift = (this.insets.bottom - this.insets.top) / 2
+        if (shift) this.camera.setViewOffset(width, height, 0, shift, width, height)
+        else this.camera.clearViewOffset()
+        this.camera.updateProjectionMatrix()
+        this.dirty = true
+    }
+
+    // 移動畫面時鏡頭中心不超出範圍：超出就把鏡頭和中心一起拉回來（角度、距離不變）
+    private clampPan() {
+        if (this.panBounds.isEmpty()) return
+        const target = this.controls.target
+        const clamped = this.panBounds.clampPoint(target, new THREE.Vector3())
+        if (clamped.equals(target)) return
+        const delta = clamped.sub(target)
+        target.add(delta)
+        this.camera.position.add(delta)
+    }
+
+    setInsets(top: number, bottom: number) {
+        const height = this.container.clientHeight
+        //工具列加起來太高（畫面很矮）時不扣，避免取景縮成一點
+        const next = height && top + bottom < height * 0.7 ? { top: Math.max(0, top), bottom: Math.max(0, bottom) } : { top: 0, bottom: 0 }
+        if (Math.abs(next.top - this.insets.top) + Math.abs(next.bottom - this.insets.bottom) < 1) return
+        this.insets = next
+        this.applyViewOffset()
+        //使用者還沒自己調過鏡頭才重新取景，不打斷正在看的角度
+        if (!this.userMoved) this.fitView()
+    }
+
     private fitView() {
         const box = new THREE.Box3()
         if (this.view === 'runner') {
@@ -887,14 +941,19 @@ export class KitScene {
             box.copy(this.modelBox())
         }
         if (box.isEmpty()) return
+        this.panBounds.copy(box)
         const center = box.getCenter(new THREE.Vector3())
         const size = box.getSize(new THREE.Vector3())
         const halfFov = (this.camera.fov * DEG) / 2
-        const distance = Math.max(size.y / 2 / Math.tan(halfFov), size.x / 2 / (Math.tan(halfFov) * this.camera.aspect)) * 1.15 + size.z / 2
+        //上下工具列蓋住的部分不算可見高度
+        const height = this.container.clientHeight
+        const visible = height ? Math.max(0.3, (height - this.insets.top - this.insets.bottom) / height) : 1
+        const distance = Math.max(size.y / 2 / (Math.tan(halfFov) * visible), size.x / 2 / (Math.tan(halfFov) * this.camera.aspect)) * 1.12 + size.z / 2
         const direction = this.view === 'runner' ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(0.45, 0.28, 1).normalize()
         this.camera.position.copy(center).add(direction.multiplyScalar(distance))
         this.controls.target.copy(center)
         this.controls.update()
+        this.userMoved = false
         this.dirty = true
     }
 
@@ -906,7 +965,7 @@ export class KitScene {
         this.renderer.domElement.style.width = '100%'
         this.renderer.domElement.style.height = '100%'
         this.camera.aspect = width / height
-        this.camera.updateProjectionMatrix()
+        this.applyViewOffset()
         this.layoutRunners()
         this.fitView()
     }
@@ -1312,10 +1371,10 @@ export class KitScene {
     }
 
     // 說明書插圖：parts 是這一步要用的零件並排，after 是裝完這一步的模型（這一步的零件標亮），都用塑膠原色與初始姿勢
-    renderStepImages(stepIndex: number, width = 360, height = 270): { parts: string, after: string } | null {
+    renderStepImages(stepIndex: number, width = 360, height = 270): KitStepImages | null {
         const key = `step:${stepIndex}:${width}x${height}`
         const cached = this.imageCache.get(key)
-        if (cached) return JSON.parse(cached) as { parts: string, after: string }
+        if (cached) return JSON.parse(cached) as KitStepImages
         const step = this.kit.steps[stepIndex]
         if (!step) return null
         const stepParts = this.kit.parts.filter(part => step.partIds.includes(part.id))
@@ -1437,12 +1496,14 @@ export function useKitScene(container: Ref<HTMLElement | null>, kit: () => Digit
     const ready = ref(false)
     let scene: KitScene | null = null
     let pending: KitSceneState | null = null
+    let pendingInsets: [number, number] | null = null
 
     onMounted(() => {
         if (!container.value) return
         try {
             scene = new KitScene(container.value, kit(), handlers)
             if (pending) scene.update(pending)
+            if (pendingInsets) scene.setInsets(...pendingInsets)
             ready.value = true
         } catch (cause) {
             console.error('[useKitScene] 建立 3D 畫面失敗', cause)
@@ -1464,6 +1525,10 @@ export function useKitScene(container: Ref<HTMLElement | null>, kit: () => Digit
         },
         capture: () => scene?.capture() ?? null,
         resetView: () => scene?.resetView(),
+        setInsets: (top: number, bottom: number) => {
+            pendingInsets = [top, bottom]
+            scene?.setInsets(top, bottom)
+        },
         renderPartThumbnail: (partId: string) => scene?.renderPartThumbnail(partId) ?? null,
         renderStepImages: (stepIndex: number) => scene?.renderStepImages(stepIndex) ?? null,
         isNearGhost: (clientX: number, clientY: number) => scene?.isNearGhost(clientX, clientY) ?? false,

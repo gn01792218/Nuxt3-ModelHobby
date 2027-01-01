@@ -67,24 +67,21 @@ describe('剪湯口與零件狀態', () => {
 describe('組裝規則', () => {
     const allCut = { cutGates: ALL_TEST_GATES }
     it('沒剪下不能裝', () => {
-        expect(getKitAttachBlocker(testKit, progress({ mode: 'free' }), 'body')).toContain('湯口')
+        expect(getKitAttachBlocker(testKit, progress(), 'body')).toContain('湯口')
     })
-    it('自由模式：上一層零件要先裝', () => {
-        expect(getKitAttachBlocker(testKit, progress({ mode: 'free', ...allCut }), 'head')).toBe('要先裝上「身體」')
-        expect(getKitAttachBlocker(testKit, progress({ mode: 'free', ...allCut, assembled: ['body'] }), 'head')).toBeNull()
-        //自由模式不限步驟：底座可以最後裝
-        expect(getKitAttachBlocker(testKit, progress({ mode: 'free', ...allCut, assembled: ['body', 'head', 'arm'] }), 'stand')).toBeNull()
+    it('上一層零件要先裝', () => {
+        expect(getKitAttachBlocker(testKit, progress(allCut), 'head')).toBe('要先裝上「身體」')
+        expect(getKitAttachBlocker(testKit, progress({ ...allCut, assembled: ['body'] }), 'head')).toBeNull()
     })
-    it('說明書模式：只能裝目前步驟的零件', () => {
-        const state = progress({ mode: 'manual', ...allCut, assembled: ['body'] })
+    it('不限說明書步驟：還在步驟 1 也能先裝後面步驟的零件，底座可以最後裝', () => {
+        const state = progress({ ...allCut, assembled: ['body'] })
         expect(getCurrentKitStep(testKit, state.assembled)).toBe(0)
-        expect(getKitAttachBlocker(testKit, state, 'head')).toContain('步驟 1')
-        expect(getKitAttachBlocker(testKit, state, 'stand')).toBeNull()
+        expect(getKitAttachBlocker(testKit, state, 'head')).toBeNull()
+        expect(getKitAttachBlocker(testKit, progress({ ...allCut, assembled: ['body', 'head', 'arm'] }), 'stand')).toBeNull()
         expect(getCurrentKitStep(testKit, ['body', 'stand'])).toBe(1)
-        expect(getKitAttachBlocker(testKit, progress({ mode: 'manual', ...allCut, assembled: ['body', 'stand'] }), 'head')).toBeNull()
     })
     it('已經裝上的不能再裝', () => {
-        expect(getKitAttachBlocker(testKit, progress({ mode: 'free', ...allCut, assembled: ['body'] }), 'body')).toBe('已經裝上了')
+        expect(getKitAttachBlocker(testKit, progress({ ...allCut, assembled: ['body'] }), 'body')).toBe('已經裝上了')
     })
     it('全部裝上才算完成、步驟回傳 -1', () => {
         expect(isKitComplete(testKit, ['body', 'head', 'arm'])).toBe(false)
@@ -99,7 +96,6 @@ describe('組裝規則', () => {
 
 describe('parseKitProgress', () => {
     const valid = {
-        mode: 'manual',
         stage: 'decal',
         cutGates: ALL_TEST_GATES,
         sanded: ['body', 'arm'],
@@ -111,6 +107,10 @@ describe('parseKitProgress', () => {
     it('合法的進度原樣接受', () => {
         expect(parseKitProgress(valid, testKit)).toEqual({ data: valid })
     })
+    it('舊進度的組裝方式（mode）不保留，不論值是什麼', () => {
+        expect(parseKitProgress({ ...valid, mode: 'manual' }, testKit)).toEqual({ data: valid })
+        expect(parseKitProgress({ ...valid, mode: 'god' }, testKit)).toEqual({ data: valid })
+    })
     it('打磨：舊進度沒有欄位當成都沒打磨，只留已剪下的已知零件', () => {
         const { sanded: _, ...legacy } = valid
         expect(parseKitProgress(legacy, testKit).data?.sanded).toEqual([])
@@ -121,7 +121,6 @@ describe('parseKitProgress', () => {
     it('格式錯誤回傳錯誤', () => {
         expect(parseKitProgress(null, testKit).error).toBeTruthy()
         expect(parseKitProgress({ ...valid, stage: 'hack' }, testKit).error).toBeTruthy()
-        expect(parseKitProgress({ ...valid, mode: 'god' }, testKit).error).toBeTruthy()
         expect(parseKitProgress({ ...valid, cutGates: 'body:0' }, testKit).error).toBeTruthy()
         expect(parseKitProgress({ ...valid, decals: [{ ...valid.decals[0], uid: '<script>' }] }, testKit).error).toBeTruthy()
         expect(parseKitProgress({ ...valid, decals: [{ ...valid.decals[0], position: [0, 0] }] }, testKit).error).toBeTruthy()
@@ -304,17 +303,21 @@ describe('擺姿勢與階段', () => {
 })
 
 describe('下一步引導', () => {
-    it('說明書模式：照目前步驟，剪下的零件優先去裝', () => {
-        expect(getKitNextAction(testKit, progress({ mode: 'manual' }))).toEqual({ kind: 'cut', partId: 'body', remainingGates: 2 })
-        expect(getKitNextAction(testKit, progress({ mode: 'manual', cutGates: ['body:0'] }))).toEqual({ kind: 'cut', partId: 'body', remainingGates: 1 })
-        expect(getKitNextAction(testKit, progress({ mode: 'manual', cutGates: ['stand:0'] }))).toEqual({ kind: 'attach', partId: 'stand' })
-        expect(getKitNextAction(testKit, progress({ mode: 'manual', cutGates: ALL_TEST_GATES, assembled: ['body', 'stand'] }))).toEqual({ kind: 'attach', partId: 'head' })
+    it('照說明書目前步驟，剪下的零件優先去裝', () => {
+        expect(getKitNextAction(testKit, progress())).toEqual({ kind: 'cut', partId: 'body', remainingGates: 2 })
+        expect(getKitNextAction(testKit, progress({ cutGates: ['body:0'] }))).toEqual({ kind: 'cut', partId: 'body', remainingGates: 1 })
+        expect(getKitNextAction(testKit, progress({ cutGates: ['stand:0'] }))).toEqual({ kind: 'attach', partId: 'stand' })
+        expect(getKitNextAction(testKit, progress({ cutGates: ALL_TEST_GATES, assembled: ['body', 'stand'] }))).toEqual({ kind: 'attach', partId: 'head' })
     })
-    it('自由模式：上一層沒裝的不會被引導', () => {
-        expect(getKitNextAction(testKit, progress({ mode: 'free', cutGates: ['head:0'] }))).toEqual({ kind: 'cut', partId: 'body', remainingGates: 2 })
+    it('上一層沒裝的不會被引導，其他步驟剪下的零件也不搶在目前步驟前面', () => {
+        expect(getKitNextAction(testKit, progress({ cutGates: ['head:0'] }))).toEqual({ kind: 'cut', partId: 'body', remainingGates: 2 })
+        expect(getKitNextAction(testKit, progress({ cutGates: ALL_TEST_GATES, assembled: ['body'] }))).toEqual({ kind: 'attach', partId: 'stand' })
+    })
+    it('不照順序先裝了後面步驟的零件，引導仍回到還沒做完的步驟', () => {
+        expect(getKitNextAction(testKit, progress({ cutGates: ALL_TEST_GATES, assembled: ['body', 'head', 'arm'] }))).toEqual({ kind: 'attach', partId: 'stand' })
     })
     it('全部裝完是 done，引導文字帶零件編號與名稱', () => {
-        expect(getKitNextAction(testKit, progress({ mode: 'free', cutGates: ALL_TEST_GATES, assembled: ['body', 'head', 'arm', 'stand'] }))).toEqual({ kind: 'done' })
+        expect(getKitNextAction(testKit, progress({ cutGates: ALL_TEST_GATES, assembled: ['body', 'head', 'arm', 'stand'] }))).toEqual({ kind: 'done' })
         expect(describeKitNextAction(testKit, { kind: 'cut', partId: 'body', remainingGates: 2 })).toContain('A1「身體」')
         expect(describeKitNextAction(testKit, { kind: 'cut', partId: 'body', remainingGates: 2 })).toContain('還剩 2 個')
         expect(describeKitNextAction(testKit, { kind: 'attach', partId: 'head' })).toContain('點模型上發光的位置')

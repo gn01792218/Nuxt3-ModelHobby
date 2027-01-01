@@ -1,6 +1,12 @@
 <template>
-    <div class="space-y-3">
-        <div class="flex items-center gap-2">
+    <!-- 全螢幕：蓋滿整個視窗（蓋住頁首），3D 畫面撐滿剩下的高度；縮小後回到頁面裡的版面 -->
+    <div
+        :class="fullscreen ? 'fixed inset-0 z-40 flex flex-col gap-2 bg-steel-950 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-[max(0.5rem,env(safe-area-inset-top))] sm:px-3' : 'space-y-3'"
+        :aria-label="fullscreen ? `${kit.title} 工作台（全螢幕）` : undefined"
+        :role="fullscreen ? 'region' : undefined"
+        @pointerup.capture="enterNativeFullscreenOnce"
+    >
+        <div class="flex shrink-0 items-center gap-2">
             <!-- 階段切換：隨時可以來回切換，各階段沒有東西可做時會說明原因 -->
             <nav aria-label="組裝階段" class="-mx-1 flex min-w-0 flex-1 gap-1 overflow-x-auto px-1 pb-1">
                 <button
@@ -19,13 +25,27 @@
                     {{ KIT_STAGE_LABELS[stage] }}
                 </button>
             </nav>
-            <p v-if="saveText" class="shrink-0 text-xs" :class="saveStatus === 'error' || saveStatus === 'stopped' ? 'text-ochre-300' : 'text-steel-300'" role="status">{{ saveText }}</p>
+            <p v-if="saveText" class="shrink-0 text-xs max-sm:max-w-[6rem]" :class="saveStatus === 'error' || saveStatus === 'stopped' ? 'text-ochre-300' : 'text-steel-300'" role="status">{{ saveText }}</p>
+            <UButton
+                class="shrink-0"
+                size="sm"
+                color="gray"
+                variant="solid"
+                :icon="fullscreen ? 'i-heroicons-arrows-pointing-in' : 'i-heroicons-arrows-pointing-out'"
+                :aria-label="fullscreen ? '縮小，回到頁面' : '全螢幕操作'"
+                @click="setFullscreen(!fullscreen)"
+            >
+                <span class="max-sm:hidden">{{ fullscreen ? '縮小' : '全螢幕' }}</span>
+            </UButton>
         </div>
 
-        <div class="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1fr)_360px]">
+        <div class="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1fr)_360px]" :class="fullscreen ? 'min-h-0 flex-1 grid-rows-[minmax(0,1fr)]' : ''">
             <!-- 3D 畫面 -->
-            <!-- 手機組裝時不顯示操作面板、其他階段把面板整個收起時，3D 畫面拉高 -->
-            <div class="relative min-h-[340px] min-w-0 overflow-hidden rounded-2xl bg-gradient-to-b from-steel-800 via-steel-900 to-earth-950 ring-1 ring-white/10 lg:h-[660px]" :class="inCanvasTools || sheetState === 'closed' ? 'h-[72dvh]' : 'h-[56dvh]'">
+            <!-- 全螢幕時撐滿剩下的高度；在頁面裡時，手機組裝時不顯示操作面板、其他階段把面板整個收起時，3D 畫面拉高 -->
+            <div
+                class="relative min-w-0 overflow-hidden rounded-2xl bg-gradient-to-b from-steel-800 via-steel-900 to-earth-950 ring-1 ring-white/10"
+                :class="fullscreen ? 'h-full min-h-0' : ['min-h-[340px] lg:h-[660px]', inCanvasTools || sheetState === 'closed' ? 'h-[72dvh]' : 'h-[56dvh]']"
+            >
                 <div ref="canvasHost" class="absolute inset-0" @pointerdown="cancelAutoView" :aria-label="sceneLabel" role="img" />
                 <p v-if="sceneError" class="absolute inset-0 flex items-center justify-center p-6 text-center text-steel-100">{{ sceneError }}</p>
 
@@ -43,7 +63,7 @@
                         @remove="removeDecal(selectedDecalData!.uid)"
                     />
                     <!-- 手機：提示列一行精簡版，工具都在同一列右側；桌機：完整提示，工具疊在右側 -->
-                    <div class="pointer-events-none absolute inset-x-2 top-2 flex items-start gap-1.5 sm:gap-2">
+                    <div ref="topBar" class="pointer-events-none absolute inset-x-2 top-2 flex items-start gap-1.5 sm:gap-2">
                         <!-- 引導：清楚寫出下一步要做的動作；裝錯或點錯時改成說明原因 -->
                         <div class="min-w-0 flex-1">
                             <div
@@ -118,21 +138,33 @@
                     </div>
 
                     <div class="absolute right-2 flex flex-col items-end gap-1.5" :style="{ bottom: `${toolStripHeight ? toolStripHeight + 16 : 8}px` }">
-                        <!-- 說明書模式：需要時才打開這一步的說明與對照圖 -->
-                        <UPopover v-if="activeStage === 'build' && progress.mode === 'manual' && currentStep" :popper="{ placement: 'top-end' }">
-                            <UButton size="sm" color="primary" variant="solid" icon="i-heroicons-book-open" :aria-label="`說明書，目前步驟 ${currentStepIndex + 1}/${kit.steps.length}「${currentStep.title}」`">
-                                <span class="tabular-nums">{{ currentStepIndex + 1 }}/{{ kit.steps.length }}</span>
+                        <!-- 說明書：想看時才打開，停在目前步驟，可以前後翻 -->
+                        <UPopover v-if="activeStage === 'build' && kit.steps.length" :popper="{ placement: 'top-end' }">
+                            <UButton
+                                size="sm"
+                                color="primary"
+                                variant="solid"
+                                icon="i-heroicons-book-open"
+                                :aria-label="currentStep ? `說明書，目前步驟 ${currentStepIndex + 1}/${kit.steps.length}「${currentStep.title}」` : '說明書'"
+                            >
+                                <span class="max-sm:hidden">說明書</span>
+                                <span v-if="currentStep" class="tabular-nums">{{ currentStepIndex + 1 }}/{{ kit.steps.length }}</span>
                             </UButton>
                             <template #panel>
-                                <DigitalKitStepGuide class="w-80 max-w-[calc(100vw-2rem)] p-3" :kit="kit" :step="currentStep" :step-index="currentStepIndex" :images="stepImages" />
+                                <DigitalKitStepGuide
+                                    class="w-80 max-w-[calc(100vw-2rem)] p-3"
+                                    :kit="kit"
+                                    :current-index="currentStepIndex"
+                                    :assembled="progress.assembled"
+                                    :images="stepImages"
+                                    @view="index => viewedStep = index"
+                                />
                             </template>
                         </UPopover>
-                        <!-- 關掉組裝方式彈窗、還沒選的時候，手機面板收起來看不到面板上的按鈕，這裡也給一顆 -->
-                        <UButton v-if="activeStage === 'build' && !progress.mode" class="lg:hidden" size="sm" color="primary" variant="solid" icon="i-heroicons-wrench-screwdriver" label="選擇組裝方式" @click="showModeChooser = true" />
                         <!-- 手機組裝時面板不顯示：進度與零件清單（給點不到湯口或用鍵盤的人）收在這個按鈕 -->
                         <UButton v-if="inCanvasTools" class="lg:hidden" size="sm" color="gray" variant="solid" icon="i-heroicons-list-bullet" :aria-label="activeStage === 'build' ? '零件清單與進度' : '更多選項'" :aria-expanded="toolSheetOpen" @click="openToolSheet" />
                         <UButton size="sm" color="gray" variant="solid" :icon="soundOn ? 'i-heroicons-speaker-wave' : 'i-heroicons-speaker-x-mark'" :aria-label="soundOn ? '關閉音效' : '開啟音效'" @click="soundOn = !soundOn" />
-                        <UButton size="sm" color="gray" variant="solid" icon="i-heroicons-arrows-pointing-in" aria-label="重設視角" @click="scene.resetView()" />
+                        <UButton size="sm" color="gray" variant="solid" icon="i-heroicons-viewfinder-circle" aria-label="重設視角" @click="scene.resetView()" />
                     </div>
 
                     <!-- 邊做邊教：動作第一次出現時，提示泡泡疊在要操作的位置旁邊（要點模型的放在上方，要點工具列的放在工具列上方；桌機沒有工具列時指向右側面板） -->
@@ -214,7 +246,7 @@
             </div>
 
             <!-- 操作面板：桌機在右側，手機是可以拉起的抽屜（只剩把手／一般／展開三段）；手機組裝、上色、水貼時工具在 3D 畫面裡，面板預設不顯示，按畫面上的清單按鈕才滑出 -->
-            <div :class="inCanvasTools && !toolSheetOpen ? 'max-lg:hidden' : ''" class="max-lg:fixed max-lg:inset-x-0 max-lg:bottom-0 max-lg:z-30 max-lg:rounded-t-2xl max-lg:bg-steel-900 max-lg:shadow-[0_-8px_24px_rgba(0,0,0,0.45)] max-lg:ring-1 max-lg:ring-white/15">
+            <div :class="[inCanvasTools && !toolSheetOpen ? 'max-lg:hidden' : '', fullscreen ? 'lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain' : '']" class="max-lg:fixed max-lg:inset-x-0 max-lg:bottom-0 max-lg:z-30 max-lg:rounded-t-2xl max-lg:bg-steel-900 max-lg:shadow-[0_-8px_24px_rgba(0,0,0,0.45)] max-lg:ring-1 max-lg:ring-white/15">
                 <button
                     type="button"
                     class="flex w-full touch-none flex-col items-center gap-1 px-4 pb-1 pt-2 lg:hidden"
@@ -235,17 +267,12 @@
                 <div class="max-lg:overflow-y-auto max-lg:overscroll-contain max-lg:px-3 max-lg:pb-[max(0.75rem,env(safe-area-inset-bottom))] max-lg:transition-[max-height] max-lg:duration-200 motion-reduce:transition-none" :class="SHEET_HEIGHTS[inCanvasTools ? 'open' : sheetState]" :aria-hidden="!inCanvasTools && sheetState === 'closed' ? true : undefined">
                     <PanelCard class="space-y-4 max-lg:bg-transparent max-lg:p-1 max-lg:ring-0">
                         <template v-if="activeStage === 'build'">
-                            <div class="flex items-center justify-between gap-2">
-                                <p class="text-sm text-steel-300">
-                                    已剪下 {{ summary.cutParts }}/{{ summary.totalParts }}・已組裝 {{ summary.assembledParts }}/{{ summary.totalParts }}<span v-if="summary.cutParts">・打磨 {{ summary.sandedParts }}/{{ summary.totalParts }}</span>
-                                </p>
-                                <button type="button" class="shrink-0 rounded-full px-2 py-0.5 text-xs ring-1" :class="progress.mode ? 'bg-white/5 text-steel-100 ring-white/15 hover:bg-white/10' : 'bg-ochre-400 font-bold text-steel-950 ring-ochre-300 hover:bg-ochre-300'" @click="showModeChooser = true">
-                                    {{ progress.mode ? `${KIT_MODE_LABELS[progress.mode]}・切換` : '選擇組裝方式' }}
-                                </button>
-                            </div>
+                            <p class="text-sm text-steel-300">
+                                已剪下 {{ summary.cutParts }}/{{ summary.totalParts }}・已組裝 {{ summary.assembledParts }}/{{ summary.totalParts }}<span v-if="summary.cutParts">・打磨 {{ summary.sandedParts }}/{{ summary.totalParts }}</span>
+                            </p>
                             <ProgressBar :value="summary.percent" :max="100" :label="`完成度 ${summary.percent}%`" track-class="bg-white/10" bar-class="bg-ochre-400" />
 
-                            <!-- 說明書模式的步驟說明在 3D 畫面右下的「說明書」按鈕，不佔面板空間 -->
+                            <!-- 說明書的步驟說明在 3D 畫面右下的「說明書」按鈕，不佔面板空間 -->
                             <UButton v-if="complete" block color="primary" icon="i-heroicons-arrow-right" trailing label="組裝完成，去上色" @click="setStage('paint')" />
                             <p class="text-xs text-steel-300">選做：點模型上零件的小凸點可以打磨湯口痕，完成品更乾淨。</p>
 
@@ -318,7 +345,7 @@
             </div>
         </div>
         <!-- 手機版抽屜收起時的高度，讓頁面最下方的內容不會被蓋住（工具在 3D 畫面裡的階段沒有抽屜） -->
-        <div v-if="!inCanvasTools" class="lg:hidden" :class="sheetState === 'closed' ? 'h-14' : 'h-[34dvh]'" aria-hidden="true" />
+        <div v-if="!inCanvasTools" class="shrink-0 lg:hidden" :class="sheetState === 'closed' ? 'h-14' : 'h-[34dvh]'" aria-hidden="true" />
 
         <!-- 拖曳中的零件：跟著手指／游標，靠近安裝位置時提示放開就會裝上；沒裝上時飛回原位 -->
         <Teleport to="body">
@@ -338,25 +365,31 @@
             </div>
         </Teleport>
 
-        <DigitalKitModeChooser v-model="showModeChooser" :current="progress.mode" @choose="chooseMode" />
         <DigitalKitTutorialModal v-model="showTutorial" />
         <DigitalKitPhotoModal v-model="showPhoto" :url="photo?.url ?? null" :title="kit.title" :touch="photo?.touch ?? false" :can-share="photo?.canShare ?? false" @save="savePhoto" @share="sharePhoto" />
+        <ConfirmModal
+            v-model="showLeave"
+            title="離開工作台？"
+            :description="shareable ? '進度會自動儲存，之後回到這份禮物可以繼續做。' : '試玩的進度不會儲存。'"
+            confirm-label="離開"
+            @confirm="answerLeave(true)"
+        />
         <ConfirmModal v-model="showReset" title="重組這盒套件？" description="會清掉剪好的零件、組裝、上色、水貼與姿勢，從板件重新開始；公開展示頁也會一併關閉。" confirm-label="重新開始" danger @confirm="resetProgress" />
     </div>
 </template>
 
 <script setup lang="ts">
-import type { KitDecalScreen } from '~/composables/useKitScene'
+import type { KitDecalScreen, KitStepImages } from '~/composables/useKitScene'
 import { KIT_LAST_FINISH } from '~/composables/useKitPaintPicker'
-import type { DigitalKit, KitFinish, KitMode, KitPaint, KitPlacedDecal, KitProgress, KitStage, KitVec3 } from '~/types/digitalKit'
+import type { DigitalKit, KitFinish, KitPaint, KitPlacedDecal, KitProgress, KitStage, KitVec3 } from '~/types/digitalKit'
 import {
-    KIT_DECALS_MAX, KIT_MODE_LABELS, KIT_STAGE_LABELS, applyKitPaint, cloneKitProgress, createInitialKitProgress, createKitDecalUid, describeKitNextAction, gateKey, getCurrentKitStep,
+    KIT_DECALS_MAX, KIT_STAGE_LABELS, applyKitPaint, cloneKitProgress, createInitialKitProgress, createKitDecalUid, describeKitNextAction, gateKey, getCurrentKitStep,
     getKitAttachBlocker, getKitCoachTipId, getKitJointParts, getKitNextAction, getKitNextStage, getKitPartStatus, getKitStages, isKitComplete, isPartFree, KIT_COACH_TIPS, summarizeKitProgress,
 } from '~/utils/digitalKit'
 import type { KitCoachTipId } from '~/utils/digitalKit'
 
 // 數位套件工作台：剪下與組裝（同一個畫面切換板件／模型，零件列拖曳安裝）→ 上色 → 水貼 → 擺姿勢 → 完成；進度用 v-model 交給呼叫端儲存
-// 收禮者頁面會自動存到伺服器，站長試玩只留在畫面上
+// 收禮者頁面會自動存到伺服器，站長試玩只留在畫面上；一打開就是全螢幕，可以縮回頁面裡
 const props = withDefaults(defineProps<{
     kit: DigitalKit
     saveStatus?: 'idle' | 'saving' | 'saved' | 'error' | 'stopped'
@@ -384,7 +417,6 @@ const selectedDecal = ref<string | null>(null)
 const pendingDecal = ref<string | null>(null)
 // 上一次選的質感，畫面色盤與完整面板共用
 provide(KIT_LAST_FINISH, ref<KitFinish>('matte'))
-const showModeChooser = ref(!progress.value.mode)
 const showTutorial = ref(false)
 const showReset = ref(false)
 const partListOpen = ref(false)
@@ -414,6 +446,93 @@ watch(() => toolStrip.value?.$el, (element) => {
 }, { flush: 'post' })
 onBeforeUnmount(() => toolStripObserver?.disconnect())
 
+// ---------- 全螢幕 ----------
+// 一打開就蓋滿整個視窗（所有裝置都能用），頁面不捲動；支援的瀏覽器（電腦、Android）在第一次點畫面時再進入瀏覽器全螢幕，連網址列都藏起來
+// （瀏覽器全螢幕一定要由點擊觸發，不能一打開就進入）；使用者自己退出瀏覽器全螢幕後不再自動進入，按「縮小」兩者都離開
+// 使用者按過「縮小」就記在瀏覽器，下次打開維持頁面版面
+const FULLSCREEN_KEY = 'kit-fullscreen'
+function readFullscreenPreference() {
+    try {
+        return localStorage.getItem(FULLSCREEN_KEY) !== '0'
+    } catch {
+        return true
+    }
+}
+const fullscreen = ref(readFullscreenPreference())
+let nativeTried = false
+let enteredNative = false
+function setPageScrollLock(locked: boolean) {
+    document.documentElement.style.overflow = locked ? 'hidden' : ''
+}
+function enterNativeFullscreen() {
+    nativeTried = true
+    if (!document.fullscreenEnabled || document.fullscreenElement) return
+    document.documentElement.requestFullscreen({ navigationUI: 'hide' })
+        .then(() => {
+            enteredNative = true
+            //第一次點的就是「縮小」時，進入完成前已經縮小了，直接退出
+            if (!fullscreen.value) exitNativeFullscreen()
+        })
+        .catch(() => { /* 瀏覽器拒絕時維持網頁內蓋滿 */ })
+}
+function enterNativeFullscreenOnce() {
+    if (fullscreen.value && !nativeTried) enterNativeFullscreen()
+}
+function exitNativeFullscreen() {
+    if (enteredNative && document.fullscreenElement) document.exitFullscreen().catch(() => {})
+    enteredNative = false
+}
+function setFullscreen(value: boolean) {
+    fullscreen.value = value
+    if (value) enterNativeFullscreen()
+    else exitNativeFullscreen()
+    try {
+        localStorage.setItem(FULLSCREEN_KEY, value ? '1' : '0')
+    } catch {
+        //不能存就只記在這次
+    }
+}
+
+// 全螢幕時按上一頁（或手機返回手勢）先確認，避免以為是關掉面板卻離開了工作台；頁面版面有返回連結，不用確認
+const showLeave = ref(false)
+let leaveAnswer: ((leave: boolean) => void) | null = null
+onBeforeRouteLeave(() => {
+    if (!fullscreen.value) return true
+    leaveAnswer?.(false)
+    showLeave.value = true
+    return new Promise<boolean>((resolve) => { leaveAnswer = resolve })
+})
+function answerLeave(leave: boolean) {
+    const answer = leaveAnswer
+    leaveAnswer = null
+    showLeave.value = false
+    answer?.(leave)
+}
+watch(showLeave, (open) => {
+    if (!open) answerLeave(false)
+})
+watch(fullscreen, setPageScrollLock)
+onMounted(() => setPageScrollLock(fullscreen.value))
+onBeforeUnmount(() => {
+    setPageScrollLock(false)
+    exitNativeFullscreen()
+})
+
+// 3D 畫面上下疊著引導列與零件列（色盤、水貼列），取景時扣掉，板件與模型不會被蓋住
+const topBar = ref<HTMLElement | null>(null)
+const topBarHeight = ref(0)
+let topBarObserver: ResizeObserver | null = null
+watch(topBar, (element) => {
+    topBarObserver?.disconnect()
+    topBarHeight.value = element?.offsetHeight ?? 0
+    if (!element) return
+    topBarObserver ??= new ResizeObserver((entries) => {
+        topBarHeight.value = (entries[0]?.target as HTMLElement | undefined)?.offsetHeight ?? 0
+    })
+    topBarObserver.observe(element)
+}, { flush: 'post' })
+onBeforeUnmount(() => topBarObserver?.disconnect())
+
 const stages = computed(() => getKitStages(props.kit))
 // 沒有可動關節的套件不會有擺姿勢階段
 const activeStage = computed<KitStage>(() => stages.value.includes(progress.value.stage) ? progress.value.stage : 'done')
@@ -426,7 +545,7 @@ const summary = computed(() => summarizeKitProgress(props.kit, progress.value))
 const complete = computed(() => isKitComplete(props.kit, progress.value.assembled))
 const currentStepIndex = computed(() => getCurrentKitStep(props.kit, progress.value.assembled))
 const currentStep = computed(() => props.kit.steps[currentStepIndex.value] ?? null)
-const stepPartIds = computed(() => progress.value.mode === 'manual' ? currentStep.value?.partIds ?? [] : [])
+const stepPartIds = computed(() => currentStep.value?.partIds ?? [])
 const next = computed(() => getKitNextAction(props.kit, progress.value))
 const blockers = computed(() => Object.fromEntries(props.kit.parts.map(part => [part.id, getKitAttachBlocker(props.kit, progress.value, part.id)])) as Record<string, string | null>)
 const findPart = (partId: string) => props.kit.parts.find(part => part.id === partId)
@@ -456,11 +575,6 @@ function isStageDone(stage: KitStage) {
     if (stage === 'decal') return progress.value.decals.length > 0
     if (stage === 'pose') return Object.keys(progress.value.poses).length > 0
     return false
-}
-
-function chooseMode(mode: KitMode) {
-    update({ mode })
-    showModeChooser.value = false
 }
 
 // ---------- 邊做邊教 ----------
@@ -515,8 +629,8 @@ onBeforeUnmount(() => clearTimeout(noticeTimer))
 
 const guideText = computed(() => describeKitNextAction(props.kit, next.value))
 const guideShortText = computed(() => describeKitNextAction(props.kit, next.value, true))
-//說明書模式在桌機提示前面加上目前步驟
-const guidePrefix = computed(() => progress.value.mode === 'manual' && currentStep.value && next.value.kind !== 'done' ? `步驟 ${currentStepIndex.value + 1}/${props.kit.steps.length}「${currentStep.value.title}」：` : '')
+//桌機提示前面加上說明書目前步驟
+const guidePrefix = computed(() => currentStep.value && next.value.kind !== 'done' ?`步驟 ${currentStepIndex.value + 1}/${props.kit.steps.length}「${currentStep.value.title}」：` : '')
 const guideIcon = computed(() => ({ cut: 'i-heroicons-scissors', attach: 'i-heroicons-cursor-arrow-ripple', done: 'i-heroicons-sparkles' })[next.value.kind])
 // 在模型畫面、零件列是空的、下一步要剪：零件列直接帶使用者去板件，不用找上方的切換鈕
 const emptyStripGoesToRunner = computed(() => view.value === 'model' && next.value.kind === 'cut' && !stripParts.value.length)
@@ -828,9 +942,17 @@ watch(scene.ready, (ready) => {
         return url ? [[part.id, url]] : []
     }))
 }, { immediate: true })
-const stepImages = ref<{ parts: string, after: string } | null>(null)
-watch([scene.ready, currentStepIndex, () => progress.value.mode], ([ready, index, mode]) => {
-    stepImages.value = ready && mode === 'manual' && index >= 0 ? scene.renderStepImages(index) : null
+// 說明書翻到哪一步才畫那一步的對照圖（畫好的留著，翻回來不用重畫）
+const stepImages = ref<Record<number, KitStepImages>>({})
+const viewedStep = ref(-1)
+watch([scene.ready, viewedStep], ([ready, index]) => {
+    if (!ready || index < 0 || stepImages.value[index]) return
+    const images = scene.renderStepImages(index)
+    if (images) stepImages.value = { ...stepImages.value, [index]: images }
+}, { immediate: true })
+
+watch([scene.ready, topBarHeight, toolStripHeight], ([ready, top, bottom]) => {
+    if (ready) scene.setInsets(top ? top + 8 : 0, bottom ? bottom + 8 : 0)
 }, { immediate: true })
 
 // 完成圖：同步把 data URL 轉成檔案（中間不等網路，系統分享才不會因為點擊授權過期被瀏覽器擋下）
@@ -907,7 +1029,6 @@ function resetProgress() {
     pendingDecal.value = null
     view.value = 'runner'
     showReset.value = false
-    showModeChooser.value = true
 }
 
 // 3D 畫面跟著進度與選取更新（傳複本，避免把響應式物件交給 Three.js）

@@ -134,9 +134,6 @@ export interface DigitalKitSummary {
 export const KIT_FINISHES = ['matte', 'gloss', 'metal'] as const
 export type KitFinish = typeof KIT_FINISHES[number]
 
-export const KIT_MODES = ['free', 'manual'] as const
-export type KitMode = typeof KIT_MODES[number]
-
 // 剪零件與組裝在同一個階段（畫面可以切換板件／模型）；擺姿勢只在有可動關節的套件出現
 export const KIT_STAGES = ['build', 'paint', 'decal', 'pose', 'done'] as const
 export type KitStage = typeof KIT_STAGES[number]
@@ -159,7 +156,6 @@ export interface KitPlacedDecal {
 }
 
 export interface KitProgress {
-    mode: KitMode | null
     stage: KitStage
     cutGates: string[] // 「零件 id:湯口序號」
     sanded: string[] // 已打磨掉湯口痕的零件（選做，沒打磨的零件組裝後看得到小凸點）

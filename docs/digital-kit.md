@@ -26,12 +26,14 @@
 
 ## 組裝規則（[utils/digitalKit.ts](../utils/digitalKit.ts)）
 - 流程：剪下與組裝 → 上色 → 水貼 → 擺姿勢（只有套件有可動關節時出現）→ 完成（`getKitStages`），階段可以隨時來回切換；全部裝上時只提示，不自動換階段。
+- 工作台一打開就是全螢幕（[components/DigitalKit/Workshop.vue](../components/DigitalKit/Workshop.vue)）：蓋滿整個視窗、頁面不捲動，支援的瀏覽器（電腦、Android）在第一次點畫面時再進入瀏覽器全螢幕（一定要由點擊觸發；使用者自己退出後不再自動進入）；右上「縮小」回到頁面裡的版面（可改作品名稱、回上一頁），再按「全螢幕」放大；按過縮小或放大記在瀏覽器，下次打開照上次的選擇。全螢幕時換頁（上一頁、手機返回手勢）先跳確認，頁面版面不確認。收禮者與站長試玩共用。
+- 3D 畫面取景時扣掉上方引導列與下方工具列（零件列、色盤等）的高度（`useKitScene` 的 `setInsets`），板件、模型不會被蓋住；使用者自己調過鏡頭後工具列高度改變不重新取景。
+- 板件畫面是平的：單指（左鍵）拖曳是移動畫面、不旋轉，看得到上下左右的板件，雙指捏合或滾輪縮放；模型畫面照常單指旋轉、雙指移動。移動畫面時鏡頭中心限制在目前畫面的板件或模型範圍內，不會整片拖出畫面。
 - 剪下與組裝在同一個畫面，用「板件／模型」切換 3D 畫面；畫面上方的引導列用文字說明下一步要做什麼（`getKitNextAction`、`describeKitNextAction`），並在畫面上標出下一個要剪的零件：板件上的零件有橘紅色光暈外框、塑膠部分呼吸發光（固定顏色的眼睛、燈維持原色）、上方有浮動箭頭，湯口黃色閃爍（減少動態效果時改成靜態），要裝的零件在模型上的位置發光、上方有同樣的浮動箭頭。
 - 使用者不需要自己找「板件／模型」切換：剛剪下的零件就是下一個要裝的時自動切到模型，裝上後下一步要剪、零件列也空了就自動切回板件（使用者自己按切換就取消這次自動切換）；下一步不在目前畫面時，引導列帶「去板件剪」「去裝上」按鈕（手機也顯示），模型畫面零件列空著又還有零件要剪時，零件列也放「去板件剪」按鈕。
 - 剪零件：零件的湯口全部剪斷才算取下（`isPartFree`），剪斷時有零件彈開動畫與剪刀音效（[composables/useKitSound.ts](../composables/useKitSound.ts)，可關閉）；點板件上還沒剪下的零件會提示要先剪湯口。清單上的「剪下」一次剪完一個零件，給點不到湯口或用鍵盤的人。
 - 打磨（選做）：取下的零件在湯口位置留著小凸點（湯口痕），點模型上的凸點或按清單上的「打磨」磨掉，可一次全部打磨；沒磨也能完成，完成面板會提醒還有幾個零件沒磨。進度存在 `sanded`，只接受已取下的零件，舊進度沒有這個欄位時當成都沒打磨。
-- 組裝（`getKitAttachBlocker`）：要先取下、上一層零件要先裝上；說明書模式另外只能裝目前步驟（`getCurrentKitStep`）的零件，主要靠畫面引導（提示列寫出步驟、零件列標「這一步」、安裝位置發光）；步驟說明與對照圖（由 3D 模型自動畫，這一步的零件 → 裝好後新零件發亮）收在 3D 畫面右下的「說明書」按鈕（[components/DigitalKit/StepGuide.vue](../components/DigitalKit/StepGuide.vue)），需要時才打開。操作是把畫面下方零件列（[components/DigitalKit/PartStrip.vue](../components/DigitalKit/PartStrip.vue)）的零件拖到模型上發光的位置放開，或直接點發光的位置（裝引導下一步的零件，點選零件列的零件則改裝那一個）；前兩次組裝時零件列要裝的零件疊上「往上拖」動畫提示；放錯位置會彈回並說明原因。
-- 第一次進工作台跳出自由／說明書模式選擇（可以先關掉，沒選時照自由模式的規則，畫面上的「選擇組裝方式」按鈕可再打開；之後可以切換）。
+- 組裝（`getKitAttachBlocker`）：要先取下、上一層零件要先裝上，不限說明書步驟，想先裝哪個都可以；引導（提示列寫出步驟、零件列標「這一步」、安裝位置發光）照說明書目前步驟（`getCurrentKitStep`），先裝了後面步驟的零件，引導仍回到還沒做完的步驟。步驟說明與對照圖（由 3D 模型自動畫，這一步的零件 → 裝好後新零件發亮）收在 3D 畫面右下的「說明書」按鈕（[components/DigitalKit/StepGuide.vue](../components/DigitalKit/StepGuide.vue)），打開時停在目前步驟（全部裝完停在最後一步），可以前後翻，翻到哪一步才畫那一步的對照圖。操作是把畫面下方零件列（[components/DigitalKit/PartStrip.vue](../components/DigitalKit/PartStrip.vue)）的零件拖到模型上發光的位置放開，或直接點發光的位置（裝引導下一步的零件，點選零件列的零件則改裝那一個）；前兩次組裝時零件列要裝的零件疊上「往上拖」動畫提示；放錯位置會彈回並說明原因。
 - 邊做邊教：剪湯口、裝零件、選零件上色、選顏色、選水貼、貼水貼、擺姿勢，每個動作第一次出現時，在要操作的位置旁邊跳出提示泡泡（[components/DigitalKit/CoachTip.vue](../components/DigitalKit/CoachTip.vue)，何時出現由 `getKitCoachTipId` 判斷），做過一次或按「知道了」就記在瀏覽器不再出現；完整的三頁操作教學（[components/DigitalKit/TutorialModal.vue](../components/DigitalKit/TutorialModal.vue)）只在按畫面上的「？」時打開。
 - 每個階段畫面上方都有黃色引導列說明現在要做什麼；上色、水貼、擺姿勢做過事後，引導列帶前往下一階段的按鈕（`getKitNextStage`，沒有可動關節時水貼之後直接完成），底部工具列的下一步按鈕也閃動光暈提醒；還沒組裝就帶「去組裝」；3D 畫面的「手勢」按鈕隨時可看手機／電腦的旋轉、縮放、移動畫面操作（[components/DigitalKit/GestureGuide.vue](../components/DigitalKit/GestureGuide.vue)）。
 - 手機版的操作面板是底部面板，有收起／一般／拉高三段（往上下拉或點把手切換），收起時 3D 畫面拉高。剪下與組裝、上色、水貼、擺姿勢時工具直接放在 3D 畫面底部，面板預設不顯示：組裝是零件列（[components/DigitalKit/PartStrip.vue](../components/DigitalKit/PartStrip.vue)），提示列縮成一行（`describeKitNextAction` 的精簡版）；上色是色盤（[components/DigitalKit/PaintStrip.vue](../components/DigitalKit/PaintStrip.vue)，點模型選零件後選塗裝區、顏色、質感）；水貼是水貼紙列（[components/DigitalKit/DecalStrip.vue](../components/DigitalKit/DecalStrip.vue)），擺姿勢是可動部位列（[components/DigitalKit/PoseStrip.vue](../components/DigitalKit/PoseStrip.vue)，點部位或直接拖模型選取，滑桿微調、回正），四者共用外框與「下一步」按鈕 [components/DigitalKit/StripShell.vue](../components/DigitalKit/StripShell.vue)；較少用的功能（進度、零件清單、同色套用到全部等）收在畫面上的清單按鈕，打開完整面板，從清單裝上零件或選了水貼紙後自動收回。
@@ -43,7 +45,7 @@
 
 ## 進度儲存
 - 收禮者的進度存在 `DigitalKitGift.progress`，[composables/useKitAutosave.ts](../composables/useKitAutosave.ts) 停手 1.5 秒自動存、關閉分頁前有未存變動會提醒；網路或伺服器錯誤、逾時、頻率限制稍後重試，禮物被收回、登入過期等重試也不會成功的錯誤（`isKitSaveRetryable`）就停止自動存檔並在畫面上說明原因。
-- server 端一律用 `parseKitProgress` 檢查整理後才存：只接受這盒有的湯口、零件、顏色、塗裝區、水貼、關節，組裝清單依規則重算（沒剪下或上一層沒裝的不算），數值夾在範圍內；舊進度的階段 `cut` 讀成 `build`。
+- server 端一律用 `parseKitProgress` 檢查整理後才存：只接受這盒有的湯口、零件、顏色、塗裝區、水貼、關節，組裝清單依規則重算（沒剪下或上一層沒裝的不算），數值夾在範圍內；舊進度的階段 `cut` 讀成 `build`，舊的組裝方式欄位 `mode` 直接丟掉。
 - 第一次全部裝完記下 `completedAt`；存進度時沒有全部裝上就清掉公開展示頁代碼。
 - 站長試玩用同一個工作台，進度不儲存。
 

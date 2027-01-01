@@ -19,9 +19,10 @@
 withDefaults(defineProps<{ tone?: 'dark' | 'adaptive' }>(), { tone: 'adaptive' })
 
 const GESTURES = [
-    { action: '旋轉視角', icon: 'i-heroicons-arrow-path', touch: '單指拖曳', mouse: '按住左鍵拖曳' },
+    { action: '移動板件（看上下左右的板件）', icon: 'i-heroicons-hand-raised', touch: '單指拖曳', mouse: '按住左鍵拖曳' },
+    { action: '旋轉模型', icon: 'i-heroicons-arrow-path', touch: '單指拖曳', mouse: '按住左鍵拖曳' },
     { action: '放大縮小', icon: 'i-heroicons-magnifying-glass-plus', touch: '雙指捏合／張開', mouse: '滾輪' },
-    { action: '移動畫面', icon: 'i-heroicons-arrows-pointing-out', touch: '雙指一起拖曳', mouse: '按住右鍵拖曳' },
-    { action: '回到預設角度', icon: 'i-heroicons-arrows-pointing-in', touch: '按右下角的按鈕', mouse: '按右下角的按鈕' },
+    { action: '移動模型畫面', icon: 'i-heroicons-arrows-up-down', touch: '雙指一起拖曳', mouse: '按住右鍵拖曳' },
+    { action: '回到預設角度', icon: 'i-heroicons-viewfinder-circle', touch: '按右下角的按鈕', mouse: '按右下角的按鈕' },
 ]
 </script>

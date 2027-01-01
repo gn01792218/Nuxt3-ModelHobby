@@ -1,7 +1,7 @@
 import type {
-    DigitalKit, DigitalKitSummary, KitFinish, KitGate, KitGrantResult, KitMode, KitPaint, KitPart, KitPlacedDecal, KitProgress, KitRunner, KitStage, KitVec2, KitVec3, MyKitGift,
+    DigitalKit, DigitalKitSummary, KitFinish, KitGate, KitGrantResult, KitPaint, KitPart, KitPlacedDecal, KitProgress, KitRunner, KitStage, KitVec2, KitVec3, MyKitGift,
 } from '~/types/digitalKit'
-import { KIT_FINISHES, KIT_MODES, KIT_STAGES } from '~/types/digitalKit'
+import { KIT_FINISHES, KIT_STAGES } from '~/types/digitalKit'
 import { COUPON_GRANT_EMAILS_MAX } from './coupon'
 import type { InputResult } from './modelInput'
 
@@ -14,7 +14,6 @@ export const KIT_DECALS_MAX = 40
 // 進度裡座標的合理範圍（套件單位），超出代表資料被竄改
 const KIT_COORD_LIMIT = 50
 
-export const KIT_MODE_LABELS: Record<KitMode, string> = { free: '自由模式', manual: '說明書模式' }
 export const KIT_STAGE_LABELS: Record<KitStage, string> = { build: '剪下與組裝', paint: '上色', decal: '水貼', pose: '擺姿勢', done: '完成' }
 export const KIT_FINISH_LABELS: Record<KitFinish, string> = { matte: '消光', gloss: '亮面', metal: '金屬' }
 
@@ -32,7 +31,7 @@ export function getKitBoxArtMailUrl(slug: string): string {
 }
 
 export function createInitialKitProgress(): KitProgress {
-    return { mode: null, stage: 'build', cutGates: [], sanded: [], assembled: [], paints: {}, decals: [], poses: {} }
+    return { stage: 'build', cutGates: [], sanded: [], assembled: [], paints: {}, decals: [], poses: {} }
 }
 
 // 上色的 key：整個零件是零件 id，只塗一區是「零件 id/塗裝區 id」
@@ -78,23 +77,23 @@ export function getKitStages(kit: DigitalKit): KitStage[] {
     return KIT_STAGES.filter(stage => stage !== 'pose' || getKitJointParts(kit).length > 0)
 }
 
-// 組裝階段下一步要做什麼（畫面上方的引導文字與要標亮的零件）：
-// 說明書模式找目前步驟還沒裝的零件，自由模式找第一個上一層已裝好、自己還沒裝的零件；還在板件上就是去剪，剪下了就是去裝
+// 組裝階段下一步要做什麼（畫面上方的引導文字與要標亮的零件）：照說明書目前步驟找還沒裝、上一層已裝好的零件，
+// 這一步找不到時（例如上一層在後面的步驟）改從所有零件找；還在板件上就是去剪，剪下了就是去裝。只是引導，不限制安裝順序
 export type KitNextAction =
     | { kind: 'cut', partId: string, remainingGates: number }
     | { kind: 'attach', partId: string }
     | { kind: 'done' }
-export function getKitNextAction(kit: DigitalKit, progress: Pick<KitProgress, 'mode' | 'cutGates' | 'assembled'>): KitNextAction {
+export function getKitNextAction(kit: DigitalKit, progress: Pick<KitProgress, 'cutGates' | 'assembled'>): KitNextAction {
     const done = new Set(progress.assembled)
-    const stepIndex = progress.mode === 'manual' ? getCurrentKitStep(kit, progress.assembled) : -1
-    const candidates = stepIndex >= 0
-        ? kit.parts.filter(part => kit.steps[stepIndex]!.partIds.includes(part.id))
-        : kit.parts
-    const next = candidates.find(part => !done.has(part.id) && (!part.attach.parent || done.has(part.attach.parent)))
+    const attachable = (part: KitPart) => !done.has(part.id) && (!part.attach.parent || done.has(part.attach.parent))
+    const stepIndex = getCurrentKitStep(kit, progress.assembled)
+    const stepParts = stepIndex >= 0 ? kit.parts.filter(part => kit.steps[stepIndex]!.partIds.includes(part.id) && attachable(part)) : []
+    const candidates = stepParts.length ? stepParts : kit.parts.filter(attachable)
+    const next = candidates[0]
     if (!next) return { kind: 'done' }
     const cut = new Set(progress.cutGates)
     //同一步裡已經剪下、可以直接裝的零件優先
-    const ready = candidates.find(part => !done.has(part.id) && (!part.attach.parent || done.has(part.attach.parent)) && isPartFree(part, cut))
+    const ready = candidates.find(part => isPartFree(part, cut))
     if (ready) return { kind: 'attach', partId: ready.id }
     return { kind: 'cut', partId: next.id, remainingGates: next.gates.filter((_, index) => !cut.has(gateKey(next.id, index))).length }
 }
@@ -128,7 +127,7 @@ export function getKitPartStatus(part: KitPart, progress: Pick<KitProgress, 'cut
     return isPartFree(part, progress.cutGates) ? 'free' : 'runner'
 }
 
-// 說明書模式目前的步驟：第一個還有零件沒裝上的步驟；全部裝完回傳 -1
+// 說明書目前的步驟（引導與說明書打開時停的那一頁）：第一個還有零件沒裝上的步驟；全部裝完回傳 -1
 export function getCurrentKitStep(kit: DigitalKit, assembled: string[]): number {
     const done = new Set(assembled)
     return kit.steps.findIndex(step => step.partIds.some(id => !done.has(id)))
@@ -139,8 +138,8 @@ export function isKitComplete(kit: DigitalKit, assembled: string[]): boolean {
     return kit.parts.every(part => done.has(part.id))
 }
 
-// 零件現在不能組裝的原因（給使用者看）；可以組裝時回傳 null
-export function getKitAttachBlocker(kit: DigitalKit, progress: Pick<KitProgress, 'cutGates' | 'assembled' | 'mode'>, partId: string): string | null {
+// 零件現在不能組裝的原因（給使用者看）；可以組裝時回傳 null。不限說明書步驟，只要接得上（上一層已裝好）就能裝
+export function getKitAttachBlocker(kit: DigitalKit, progress: Pick<KitProgress, 'cutGates' | 'assembled'>, partId: string): string | null {
     const part = kit.parts.find(item => item.id === partId)
     if (!part) return '找不到這個零件'
     if (progress.assembled.includes(part.id)) return '已經裝上了'
@@ -148,11 +147,6 @@ export function getKitAttachBlocker(kit: DigitalKit, progress: Pick<KitProgress,
     if (part.attach.parent && !progress.assembled.includes(part.attach.parent)) {
         const parent = kit.parts.find(item => item.id === part.attach.parent)
         return `要先裝上「${parent?.name ?? '前一個零件'}」`
-    }
-    if (progress.mode === 'manual') {
-        const stepIndex = getCurrentKitStep(kit, progress.assembled)
-        const step = kit.steps[stepIndex]
-        if (step && !step.partIds.includes(part.id)) return `說明書模式要照步驟來：現在是步驟 ${stepIndex + 1}「${step.title}」`
     }
     return null
 }
@@ -247,7 +241,6 @@ export function parseKitProgress(raw: unknown, kit: DigitalKit): InputResult<Kit
     try {
         if (!raw || typeof raw !== 'object' || Array.isArray(raw)) fail()
         const source = raw as Record<string, unknown>
-        const mode = source.mode === null || source.mode === undefined ? null : KIT_MODES.includes(source.mode as KitMode) ? source.mode as KitMode : fail()
         //舊進度的「剪零件」階段已併進組裝
         const stage = source.stage === 'cut' ? 'build' : KIT_STAGES.includes(source.stage as KitStage) ? source.stage as KitStage : fail()
 
@@ -329,7 +322,8 @@ export function parseKitProgress(raw: unknown, kit: DigitalKit): InputResult<Kit
             }
         }
 
-        return { data: { mode, stage, cutGates, sanded, assembled, paints, decals, poses } }
+        //舊進度的組裝方式（mode）已取消，不再保留
+        return { data: { stage, cutGates, sanded, assembled, paints, decals, poses } }
     } catch (error) {
         if (error instanceof ProgressError) return { error: error.message }
         throw error
@@ -424,7 +418,7 @@ export function parseKitStockLimit(raw: unknown): InputResult<number | null> {
 // ---------- 邊做邊教：每個動作第一次出現時，在要操作的位置旁邊跳出提示泡泡 ----------
 // anchor：scene 是 3D 畫面上方（要點模型或板件的動作），strip 是底部工具列上方（要點零件列、色盤、水貼紙的動作）
 export const KIT_COACH_TIPS = {
-    cut: { anchor: 'scene', text: '點閃爍的黃色細條（湯口）就能剪斷，湯口全部剪斷，零件就會取下' },
+    cut: { anchor: 'scene', text: '點閃爍的黃色細條（湯口）就能剪斷，湯口全部剪斷，零件就會取下；單指拖曳可以移動板件，看到下面的板件' },
     attach: { anchor: 'strip', text: '點模型上發光的位置就能裝上，也可以按住下面的零件往上拖' },
     'paint-select': { anchor: 'scene', text: '點模型上想上色的零件，會直接選到點到的那一區' },
     'paint-color': { anchor: 'strip', text: '選一個顏色就塗上了，還可以換消光、亮面、金屬質感' },
