@@ -12,9 +12,9 @@ const FAVORITES_PATH_PATTERN = /^\/api\/favorites\/([^/]+)$/
 // 網站設定只影響自己的快取（key 與 server/utils/siteSetting.ts 的 SITE_SETTINGS_CACHE_KEY 相同）；上傳/刪除圖片本身不改公開資料，不清
 const SITE_SETTINGS_PATH = '/api/site-settings'
 const SITE_SETTINGS_IMAGE_PATH = '/api/site-settings/image'
-// 數位套件管理（送禮、收回、限量設定）會改到套件剩下的盒數，送完的套件前台不再宣傳買就送：只清活動宣傳的快取
+// 數位套件管理（送禮、收回、限量設定）會改到套件剩下的盒數，送完的套件前台不再宣傳買就送、節慶禮送完不再顯示：只清這兩個快取
 const DIGITAL_KIT_ADMIN_PATH = '/api/admin/digital-kits'
-// 節慶禮管理只影響首頁與商店的節慶禮橫幅（key 與 server/utils/festivalGift.ts 的 FESTIVAL_GIFTS_CACHE_KEY 相同）；會員領取不改橫幅內容，不清
+// 節慶禮管理只影響首頁與商店的節慶禮橫幅（key 與 server/utils/festivalGift.ts 的 FESTIVAL_GIFTS_CACHE_KEY 相同）；會員領取只在領走最後一盒時由領取流程自己清
 const FESTIVAL_GIFT_ADMIN_PATH = '/api/admin/festival-gifts'
 
 function matchesPrefix(path: string, prefix: string): boolean {
@@ -27,7 +27,7 @@ export function getPublicCacheKeysToClear(method: string, path: string): 'all' |
   const cleanPath = path.split('?')[0]
   if (cleanPath === SITE_SETTINGS_IMAGE_PATH) return null
   if (cleanPath === SITE_SETTINGS_PATH) return ['site-settings']
-  if (matchesPrefix(cleanPath, DIGITAL_KIT_ADMIN_PATH)) return ['kit-promotions']
+  if (matchesPrefix(cleanPath, DIGITAL_KIT_ADMIN_PATH)) return ['kit-promotions', 'festival-gifts']
   if (matchesPrefix(cleanPath, FESTIVAL_GIFT_ADMIN_PATH)) return ['festival-gifts']
   if (NON_PUBLIC_PATH_PREFIXES.some(prefix => matchesPrefix(cleanPath, prefix))) return null
   if (!INVALIDATING_PATH_PREFIXES.some(prefix => matchesPrefix(cleanPath, prefix))) return null

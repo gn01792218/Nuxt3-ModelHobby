@@ -16,10 +16,11 @@
     </div>
 
     <!-- 快門：像相機 App 的白色圓形按鈕 -->
-    <div class="absolute inset-x-0 bottom-5 flex flex-col items-center gap-1.5">
+    <!-- 整列不接收點擊，只有快門本身能點，右下角的重設視角、音效按鈕與轉動模型不受影響 -->
+    <div class="pointer-events-none absolute inset-x-0 bottom-5 flex flex-col items-center gap-1.5">
         <button
             type="button"
-            class="group grid h-[4.5rem] w-[4.5rem] place-items-center rounded-full border-4 border-white bg-white/15 shadow-xl backdrop-blur-sm transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-acent-300 motion-reduce:transition-none"
+            class="group pointer-events-auto grid h-[4.5rem] w-[4.5rem] place-items-center rounded-full border-4 border-white bg-white/15 shadow-xl backdrop-blur-sm transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-acent-300 motion-reduce:transition-none"
             aria-label="按下快門，拍一張完成圖"
             @click="shoot"
         >

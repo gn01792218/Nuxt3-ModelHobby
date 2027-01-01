@@ -1,4 +1,6 @@
 import { Authority } from '~/types/Auth'
+import { describeFestivalGiftEndingSoon } from '~/utils/festivalGift'
+import useFestivalGiftNotice from '~/composables/useFestivalGiftNotice'
 
 export interface SiteNavItem {
   label: string
@@ -88,6 +90,14 @@ export default () => {
 
   const mainNavs = computed(() => MAIN_NAVS.filter(isVisible))
   const memberLinks = computed(() => MEMBER_LINKS.filter(isVisible))
+  // 頭像選單最上方的節慶禮領取項目：依登入者還沒領的活動動態產生（資料來自 useFestivalGiftNotice），快結束時加上剩幾天
+  const { unclaimedFestivalGifts } = useFestivalGiftNotice()
+  const festivalLinks = computed<SiteNavItem[]>(() => user.value
+    ? unclaimedFestivalGifts.value.map((gift) => {
+        const endingSoon = describeFestivalGiftEndingSoon(gift.endsAt)
+        return { label: `領取${gift.title}${endingSoon ? `（${endingSoon}）` : ''}`, to: `/gift/${gift.slug}`, icon: 'i-heroicons-sparkles-solid', authority: Authority.MEMBER }
+      })
+    : [])
   const ownerNavGroups = computed(() => OWNER_NAV_GROUPS
     .map(group => ({ ...group, items: group.items.filter(isVisible) }))
     .filter(group => group.items.length))
@@ -102,5 +112,5 @@ export default () => {
   const isMemberActive = computed(() => memberLinks.value.some(link => isActive(link.to)))
   const isOwnerActive = computed(() => ownerLinks.value.some(link => isActive(link.to)))
 
-  return { mainNavs, cartNav: CART_NAV, memberLinks, ownerNavGroups, isActive, isMemberActive, isOwnerActive }
+  return { mainNavs, cartNav: CART_NAV, memberLinks, festivalLinks, ownerNavGroups, isActive, isMemberActive, isOwnerActive }
 }

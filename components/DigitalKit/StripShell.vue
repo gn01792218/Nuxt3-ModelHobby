@@ -29,8 +29,8 @@ const emit = defineEmits<{ next: [] }>()
     animation: next-nudge 1.4s ease-in-out infinite;
 }
 @keyframes next-nudge {
-    0%, 100% { box-shadow: 0 0 0 0 rgb(251 191 36 / 0.7); }
-    50% { box-shadow: 0 0 0 7px rgb(251 191 36 / 0); }
+    0%, 100% { box-shadow: 0 0 0 0 theme('colors.ochre.400 / 70%'); }
+    50% { box-shadow: 0 0 0 7px theme('colors.ochre.400 / 0%'); }
 }
 @media (prefers-reduced-motion: reduce) {
     .next-nudge { animation: none; }

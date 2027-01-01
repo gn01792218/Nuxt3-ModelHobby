@@ -26,7 +26,7 @@
             <!-- 3D 畫面 -->
             <!-- 手機組裝時不顯示操作面板、其他階段把面板整個收起時，3D 畫面拉高 -->
             <div class="relative min-h-[340px] min-w-0 overflow-hidden rounded-2xl bg-gradient-to-b from-steel-800 via-steel-900 to-earth-950 ring-1 ring-white/10 lg:h-[660px]" :class="inCanvasTools || sheetState === 'closed' ? 'h-[72dvh]' : 'h-[56dvh]'">
-                <div ref="canvasHost" class="absolute inset-0" :aria-label="sceneLabel" role="img" />
+                <div ref="canvasHost" class="absolute inset-0" @pointerdown="cancelAutoView" :aria-label="sceneLabel" role="img" />
                 <p v-if="sceneError" class="absolute inset-0 flex items-center justify-center p-6 text-center text-steel-100">{{ sceneError }}</p>
 
                 <template v-if="!sceneError">
@@ -380,7 +380,7 @@ const partListOpen = ref(false)
 // 手機抽屜：closed 只剩把手、peek 一般高度、open 展開；換階段時回到一般高度
 type SheetState = 'closed' | 'peek' | 'open'
 // 完成階段的拍照模式預設收起，讓 3D 畫面拉高、快門不被面板蓋住
-const sheetState = ref<SheetState>(progress.value.stage === 'done' ? 'closed' : 'peek')
+const sheetState = ref<SheetState>(getKitStages(props.kit).includes(progress.value.stage) && progress.value.stage !== 'done' ? 'peek' : 'closed')
 const SHEET_HEIGHTS: Record<SheetState, string> = {
     closed: 'max-lg:max-h-0 max-lg:pb-0 max-lg:invisible',
     peek: 'max-lg:max-h-[30dvh]',
@@ -431,6 +431,7 @@ function setStage(stage: KitStage) {
     selectedDecal.value = null
     pendingDecal.value = null
     toolSheetOpen.value = false
+    clearTimeout(photoTimer)
     sheetState.value = stage === 'done' ? 'closed' : 'peek'
     update({ stage })
 }
@@ -535,6 +536,7 @@ function cutGates(keys: string[]) {
     const added = keys.filter(key => !before.has(key))
     if (!added.length) return
     const cutGates = [...progress.value.cutGates, ...added]
+    cancelAutoView()
     sound.snip()
     const freed = props.kit.parts.filter(part => !isPartFree(part, before) && isPartFree(part, cutGates))
     update({ cutGates })
@@ -580,12 +582,15 @@ function autoSwitchView(freedIds?: string[]) {
         else if (action.kind === 'cut' && !stripParts.value.length) view.value = 'runner'
     }, AUTO_VIEW_MS)
 }
-// 使用者自己切換就取消自動切換
-function setView(value: 'runner' | 'model') {
+// 使用者還在操作（點、拖、自己切換畫面）就取消這次自動切換，不在點到一半時換掉畫面
+function cancelAutoView() {
     clearTimeout(autoViewTimer)
+}
+function setView(value: 'runner' | 'model') {
+    cancelAutoView()
     view.value = value
 }
-onBeforeUnmount(() => clearTimeout(autoViewTimer))
+onBeforeUnmount(cancelAutoView)
 
 // ---------- 組裝 ----------
 // 零件列：已剪下、還沒裝上；下一步要裝的排第一，說明書這一步的零件排前面
@@ -598,6 +603,7 @@ const stripParts = computed(() => {
 })
 
 function selectStripPart(partId: string) {
+    cancelAutoView()
     if (selectedPart.value === partId) {
         selectedPart.value = null
         return
@@ -832,7 +838,12 @@ function releasePhoto() {
 watch(showPhoto, (open) => {
     if (!open) releasePhoto()
 })
-onBeforeUnmount(releasePhoto)
+// 按快門後等閃光播完才跳預覽；這段時間換階段或離開頁面就不跳
+let photoTimer: ReturnType<typeof setTimeout> | undefined
+onBeforeUnmount(() => {
+    clearTimeout(photoTimer)
+    releasePhoto()
+})
 
 function takePhoto() {
     const file = captureFile()
@@ -846,17 +857,19 @@ function takePhoto() {
         touch: window.matchMedia('(pointer: coarse)').matches,
         canShare: canShareFile(file),
     }
-    //等閃光播一下再跳預覽
-    setTimeout(() => { showPhoto.value = true }, 300)
+    clearTimeout(photoTimer)
+    photoTimer = setTimeout(() => { showPhoto.value = true }, 300)
 }
 
-// 電腦直接下載這張照片
+// 電腦直接下載這張照片：另外建一個網址、等瀏覽器讀完再釋放，按完馬上重拍或關掉預覽也不會下載失敗
 function savePhoto() {
     if (!photo.value) return
+    const url = URL.createObjectURL(photo.value.file)
     const link = document.createElement('a')
-    link.href = photo.value.url
+    link.href = url
     link.download = photo.value.file.name
     link.click()
+    setTimeout(() => URL.revokeObjectURL(url), 10_000)
 }
 
 // 叫出系統分享（手機選「儲存影像」也能存到相簿）
@@ -961,7 +974,9 @@ const hint = computed(() => {
 // 引導列右邊的按鈕：還沒組裝就回去組裝；這一階段做過事就往下一階段
 const stageAction = computed(() => {
     const stage = activeStage.value
-    if (stage === 'build' || stage === 'done') return null
+    if (stage === 'build') return null
+    //還沒組完就到完成：手機面板收起來看不到完成面板，引導列直接帶回組裝
+    if (stage === 'done') return complete.value ? null : { label: '去組裝', run: () => setStage('build') }
     if (!progress.value.assembled.length || (stage === 'pose' && !hasAssembledJoints.value)) return { label: '去組裝', run: () => setStage('build') }
     const nextStage = getKitNextStage(props.kit, stage)
     return nextStage && isStageDone(stage) ? { label: nextStage.label, run: () => setStage(nextStage.stage) } : null

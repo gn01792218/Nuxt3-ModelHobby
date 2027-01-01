@@ -457,7 +457,9 @@ export function getKitCoachTipId(state: KitCoachState): KitCoachTipId | null {
 const KIT_NEXT_STAGE_LABELS: Record<KitStage, string> = { build: '去上色', paint: '去貼水貼', decal: '去擺姿勢', pose: '完成，去拍照', done: '' }
 export function getKitNextStage(kit: DigitalKit, stage: KitStage): { stage: KitStage, label: string } | null {
     const stages = getKitStages(kit)
-    const next = stages[stages.indexOf(stage) + 1]
+    const index = stages.indexOf(stage)
+    //套件沒有這個階段（例如沒有可動關節的擺姿勢）就沒有下一階段
+    const next = index < 0 ? undefined : stages[index + 1]
     if (!next) return null
     return { stage: next, label: next === 'done' && stage === 'decal' ? '完成作品' : KIT_NEXT_STAGE_LABELS[stage] }
 }

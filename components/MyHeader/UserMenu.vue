@@ -37,23 +37,19 @@
 </template>
 
 <script setup lang="ts">
-import type { SiteNavItem } from '~/composables/useSiteNav'
-import { Authority } from '~/types/Auth'
-import { describeFestivalGiftEndingSoon } from '~/utils/festivalGift'
 const { user } = useUser()
 const { logout } = useAuth()
-const { memberLinks, isActive, isMemberActive } = useSiteNav()
+const { memberLinks, festivalLinks, isActive, isMemberActive } = useSiteNav()
 
 const { displayName, loadProfile, resetIfUserChanged } = useMyProfile()
 const { unopened, loadGiftNotice } = useGiftNotice()
-const { unclaimedFestivalGifts, loadFestivalGiftNotice } = useFestivalGiftNotice()
-// 快結束時在選單項目後面加上剩幾天，提醒趕快領
-function endingSoonSuffix(endsAt: string) {
-    const text = describeFestivalGiftEndingSoon(endsAt)
-    return text ? `（${text}）` : ''
-}
+const { unclaimedFestivalGifts, loadFestivalGiftNotice, refreshFestivalGiftNotice } = useFestivalGiftNotice()
 const hasNotice = computed(() => unopened.value > 0 || unclaimedFestivalGifts.value.length > 0)
-const festivalLinks = computed<SiteNavItem[]>(() => unclaimedFestivalGifts.value.map(gift => ({ label: `領取${gift.title}${endingSoonSuffix(gift.endsAt)}`, to: `/gift/${gift.slug}`, icon: 'i-heroicons-sparkles-solid', authority: Authority.MEMBER })))
+//換頁時隔一段時間重讀節慶禮提示：在別的分頁或裝置領完、活動結束或送完後，提示會跟著消失
+const route = useRoute()
+watch(() => route.path, () => {
+    if (import.meta.client) void refreshFestivalGiftNotice()
+})
 const GIFTS_PATH = '/User/Gifts'
 //名稱優先顯示會員自己設定的暱稱，背景讀取，失敗就顯示登入帳號的名稱
 watch(() => user.value?.id, () => {

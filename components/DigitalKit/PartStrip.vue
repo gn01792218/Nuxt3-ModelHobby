@@ -144,8 +144,8 @@ onBeforeUnmount(clear)
     animation: strip-pulse 1.2s ease-in-out infinite;
 }
 @keyframes strip-pulse {
-    0%, 100% { box-shadow: 0 0 0 0 rgb(240 196 25 / 0.55); }
-    50% { box-shadow: 0 0 0 6px rgb(240 196 25 / 0); }
+    0%, 100% { box-shadow: 0 0 0 0 theme('colors.ochre.400 / 55%'); }
+    50% { box-shadow: 0 0 0 6px theme('colors.ochre.400 / 0%'); }
 }
 
 /* 往上拖提示：箭頭往上滑再淡出，重複播放 */

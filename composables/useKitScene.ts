@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { DecalGeometry } from 'three/examples/jsm/geometries/DecalGeometry.js'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import type { Ref } from 'vue'
 import type { DigitalKit, KitDecal, KitFinish, KitPart, KitPiece, KitPlacedDecal, KitProgress, KitRunner, KitShape, KitStage, KitVec3 } from '~/types/digitalKit'
@@ -46,6 +47,35 @@ export interface KitSceneState {
 interface DecalDrag { uid: string, pointerId: number, startX: number, startY: number, offsetX: number, offsetY: number, moved: boolean, pending: { clientX: number, clientY: number } | null, frame: number }
 
 const DEG = Math.PI / 180
+// 水貼只留下大致面向貼上方向的面：跟投影方向幾乎平行的側面（例如部位的厚度邊緣）貼上去會變成拉長的條紋
+const DECAL_MIN_FACING = 0.2
+function keepFacingTriangles(geometry: THREE.BufferGeometry, direction: THREE.Vector3) {
+    const position = geometry.getAttribute('position')
+    const normal = geometry.getAttribute('normal')
+    const uv = geometry.getAttribute('uv')
+    if (!position || !normal || !uv) return geometry
+    const keep: number[] = []
+    const facing = new THREE.Vector3()
+    for (let start = 0; start + 2 < position.count; start += 3) {
+        facing.set(0, 0, 0)
+        for (let offset = 0; offset < 3; offset++) facing.add(new THREE.Vector3().fromBufferAttribute(normal, start + offset))
+        if (facing.normalize().dot(direction) >= DECAL_MIN_FACING) keep.push(start, start + 1, start + 2)
+    }
+    if (keep.length === position.count) return geometry
+    const pick = (attribute: THREE.BufferAttribute | THREE.InterleavedBufferAttribute) => {
+        const values = new Float32Array(keep.length * attribute.itemSize)
+        keep.forEach((index, row) => {
+            for (let item = 0; item < attribute.itemSize; item++) values[row * attribute.itemSize + item] = attribute.getComponent(index, item)
+        })
+        return new THREE.Float32BufferAttribute(values, attribute.itemSize)
+    }
+    const filtered = new THREE.BufferGeometry()
+    filtered.setAttribute('position', pick(position))
+    filtered.setAttribute('normal', pick(normal))
+    filtered.setAttribute('uv', pick(uv))
+    geometry.dispose()
+    return filtered
+}
 const TAP_MAX_MOVE = 6
 const DECAL_HIT_TOLERANCE = 0.02
 const BAR_THICKNESS = 0.12
@@ -696,7 +726,18 @@ export class KitScene {
         helper.lookAt(position.clone().add(normal))
         helper.rotateZ(placed.angle * DEG)
         const depth = Math.min(placed.size * 0.6, 0.5)
-        const geometry = new DecalGeometry(target, position, helper.rotation, new THREE.Vector3(placed.size * decal.aspect, placed.size, depth))
+        const size = new THREE.Vector3(placed.size * decal.aspect, placed.size, depth)
+        //像實體水貼一樣整張貼上去：投影到這個零件的所有部位（例如胸口徽章旁的胸甲側片、胸口本體），不會只剩點到的那一塊、超出的部分被裁掉或被旁邊的部位擋住
+        //只投影到同一個零件，擺姿勢時水貼跟著零件動
+        const pieces = model.meshes
+            .map(mesh => keepFacingTriangles(new DecalGeometry(mesh, position, helper.rotation, size), normal))
+            .filter((piece) => {
+                if (piece.getAttribute('position').count) return true
+                piece.dispose()
+                return false
+            })
+        const geometry = (pieces.length > 1 ? mergeGeometries(pieces) : pieces[0]) ?? new DecalGeometry(target, position, helper.rotation, size)
+        if (pieces.length > 1) for (const piece of pieces) piece.dispose()
         //DecalGeometry 產生的是世界座標，換成零件座標後掛到零件底下
         geometry.applyMatrix4(model.group.matrixWorld.clone().invert())
         const material = new THREE.MeshStandardMaterial({

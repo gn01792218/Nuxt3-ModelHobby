@@ -133,15 +133,22 @@ export function toMyKitGift(gift: DigitalKitGift, kit: DigitalKit, campaignTitle
 // 禮物來源活動（買就送或節慶禮）的會員看到的名稱（只回 title，不回站長用的名稱）；回傳查詢函式，活動已刪除或站長手動送的是 null
 type GiftSource = Pick<DigitalKitGift, 'campaignId' | 'festivalGiftId'>
 export async function findGiftSourceTitles(gifts: GiftSource[]): Promise<(gift: GiftSource) => string | null> {
+    if (!gifts.some(gift => gift.campaignId !== null || gift.festivalGiftId !== null)) return () => null
+    const [campaignQuery, festivalQuery] = giftSourceQueries(gifts)
+    const [campaigns, festivals] = await prisma.$transaction([campaignQuery, festivalQuery])
+    return toGiftSourceTitles(campaigns, festivals)
+}
+
+// 來源名稱的兩段查詢：要跟其他讀取放在同一個 $transaction 批次送出時用，結果交給 toGiftSourceTitles
+export function giftSourceQueries(gifts: GiftSource[]) {
     const ids = (key: keyof GiftSource) => [...new Set(gifts.flatMap(gift => gift[key] === null ? [] : [gift[key] as number]))]
-    const campaignIds = ids('campaignId')
-    const festivalIds = ids('festivalGiftId')
-    const [campaigns, festivals] = campaignIds.length || festivalIds.length
-        ? await prisma.$transaction([
-            prisma.digitalKitCampaign.findMany({ where: { id: { in: campaignIds } }, select: { id: true, title: true } }),
-            prisma.festivalGift.findMany({ where: { id: { in: festivalIds } }, select: { id: true, title: true } }),
-        ])
-        : [[], []]
+    return [
+        prisma.digitalKitCampaign.findMany({ where: { id: { in: ids('campaignId') } }, select: { id: true, title: true } }),
+        prisma.festivalGift.findMany({ where: { id: { in: ids('festivalGiftId') } }, select: { id: true, title: true } }),
+    ] as const
+}
+
+export function toGiftSourceTitles(campaigns: { id: number, title: string }[], festivals: { id: number, title: string }[]): (gift: GiftSource) => string | null {
     const campaignTitles = new Map(campaigns.map(row => [row.id, row.title]))
     const festivalTitles = new Map(festivals.map(row => [row.id, row.title]))
     return gift => (gift.campaignId !== null ? campaignTitles.get(gift.campaignId) : undefined)

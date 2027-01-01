@@ -6,7 +6,7 @@
                 <li>在期間內，Email 已驗證的會員到領取頁（/gift/網址代碼）自己領取，每人每個活動一次；首頁與商店會顯示橫幅，還沒領的會員頭像有提示。</li>
                 <li>禮物可以放數位套件與「指定會員專屬」的優惠券；領取方式可設「只能選一個」或「全部都能領」。</li>
                 <li>套件的限量在<NuxtLink to="/User/MyModel/DigitalKits" class="text-main-300 underline">數位套件</NuxtLink>設定（與手動送、買就送合計），送完就不能再選；券停用、過期或用完也不能再領。</li>
-                <li>領取不寄通知信，領完直接帶會員去拆禮物或看優惠券；刪除活動不會收回已領走的禮物。</li>
+                <li>領取不寄通知信，領完直接帶會員去拆禮物或看優惠券；已經有人領過的活動不能刪除，要結束請在編輯裡停用（保留領取紀錄，也避免刪掉後用同一個網址重建讓人重複領）。</li>
             </ul>
         </section>
 
@@ -32,7 +32,7 @@
                         <UButton size="xs" color="gray" variant="soft" icon="i-heroicons-link" label="複製連結" @click="copyText(`${siteUrl}/gift/${gift.slug}`, '領取頁連結')" />
                         <UButton size="xs" color="gray" variant="soft" icon="i-heroicons-users" label="領取紀錄" @click="claimsTarget = gift" />
                         <UButton size="xs" color="gray" variant="soft" icon="i-heroicons-pencil-square" label="編輯" @click="openEdit(gift)" />
-                        <UButton size="xs" color="gray" variant="soft" icon="i-heroicons-trash" label="刪除" @click="deleteTarget = gift" />
+                        <UButton v-if="!gift.claimCount" size="xs" color="gray" variant="soft" icon="i-heroicons-trash" label="刪除" @click="deleteTarget = gift" />
                     </div>
                     <ul class="flex flex-wrap gap-1.5">
                         <li v-for="option in gift.options" :key="option.key" class="rounded px-2 py-0.5 text-xs" :class="option.issue ? 'bg-acent-900 text-acent-100' : 'bg-steel-800 text-steel-100'">
@@ -50,7 +50,7 @@
         <ConfirmModal
             :model-value="!!deleteTarget"
             title="刪除這個節慶禮？"
-            :description="deleteTarget ? `「${deleteTarget.name}」的領取頁與領取紀錄會刪除，已領走的 ${deleteTarget.claimCount} 份禮物會保留。只想暫停可以改用停用。` : ''"
+            :description="deleteTarget ? `「${deleteTarget.name}」的領取頁會刪除。只想暫停可以改用停用。` : ''"
             confirm-label="刪除"
             danger
             :loading="deleting"

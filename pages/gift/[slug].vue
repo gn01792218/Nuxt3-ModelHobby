@@ -113,19 +113,20 @@ if (import.meta.server) {
     if (error.value?.statusCode === 404) setResponseStatus(useRequestEvent()!, 404)
 }
 
-// 登入者的狀態：只在瀏覽器端讀，換帳號時重讀
+// 登入者的狀態：只在瀏覽器端讀，換帳號時重讀；活動本身讀不到（不存在、已停用）時不讀，避免頁面顯示找不到之外又多跳一則錯誤通知
 const status = ref<MyFestivalGiftStatus | null>(null)
 const statusFailed = ref(false)
 const justClaimed = ref(false)
-watch(() => user.value?.id, async (userId) => {
+watch([() => user.value?.id, () => !!detail.value], async ([userId, hasDetail]) => {
     status.value = null
     statusFailed.value = false
     justClaimed.value = false
-    if (!userId || !import.meta.client) return
+    if (!userId || !hasDetail || !import.meta.client) return
     const result = await getMyFestivalGiftStatus(slug)
     if (user.value?.id !== userId) return
     status.value = result
     statusFailed.value = !result
+    if (result?.claimed) markFestivalGiftClaimed(slug)
 }, { immediate: true })
 
 const claimed = computed<(FestivalGiftClaimResult) | null>(() => status.value?.claimed ?? null)
@@ -143,9 +144,12 @@ const { submitting, submit } = useSubmitting(async () => {
     const result = await claimFestivalGift(slug, detail.value?.mode === 'one' ? selectedOption.value?.key ?? null : null)
     confirmOpen.value = false
     if (!result) {
-        //可能剛好被領完或已經領過：重讀最新狀態
+        //可能剛好被領完或已經領過：重讀最新狀態（重讀也失敗時保留原本的狀態，按鈕不會消失）
         await refresh()
-        status.value = await getMyFestivalGiftStatus(slug)
+        const latest = await getMyFestivalGiftStatus(slug)
+        if (latest) status.value = latest
+        //在別的分頁或裝置領過了：頭像提示也一起拿掉
+        if (latest?.claimed) markFestivalGiftClaimed(slug)
         return
     }
     markFestivalGiftClaimed(slug)

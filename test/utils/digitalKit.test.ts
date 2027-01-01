@@ -353,6 +353,8 @@ describe('邊做邊教與下一階段', () => {
         expect(getKitNextStage(testKit, 'pose')).toEqual({ stage: 'done', label: '完成，去拍照' })
         const noJoint = { ...testKit, parts: testKit.parts.map(({ joint: _joint, ...part }) => part) }
         expect(getKitNextStage(noJoint, 'decal')).toEqual({ stage: 'done', label: '完成作品' })
+        //套件沒有這個階段（沒有可動關節卻停在擺姿勢）不會錯回組裝
+        expect(getKitNextStage(noJoint, 'pose')).toBeNull()
         expect(getKitNextStage(testKit, 'done')).toBeNull()
     })
 })
