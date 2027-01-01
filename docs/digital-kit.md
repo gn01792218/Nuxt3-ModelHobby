@@ -26,7 +26,7 @@
 
 ## 組裝規則（[utils/digitalKit.ts](../utils/digitalKit.ts)）
 - 流程：剪下與組裝 → 上色 → 水貼 → 擺姿勢（只有套件有可動關節時出現）→ 完成（`getKitStages`），階段可以隨時來回切換；全部裝上時只提示，不自動換階段。
-- 工作台一打開就是全螢幕（[components/DigitalKit/Workshop.vue](../components/DigitalKit/Workshop.vue)）：蓋滿整個視窗、頁面不捲動，支援的瀏覽器（電腦、Android）在第一次點畫面時再進入瀏覽器全螢幕（一定要由點擊觸發；使用者自己退出後不再自動進入）；右上「縮小」回到頁面裡的版面（可改作品名稱、回上一頁），再按「全螢幕」放大；按過縮小或放大記在瀏覽器，下次打開照上次的選擇。全螢幕時換頁（上一頁、手機返回手勢）先跳確認，頁面版面不確認。收禮者與站長試玩共用。
+- 工作台一打開就是全螢幕（[components/DigitalKit/Workshop.vue](../components/DigitalKit/Workshop.vue)）：蓋滿整個視窗、頁面不捲動，支援的瀏覽器（電腦、Android）在第一次點畫面時再進入瀏覽器全螢幕（一定要由點擊觸發；使用者自己退出後不再自動進入）；右上「縮小」回到頁面裡的版面（可改作品名稱、回上一頁），再按「全螢幕」放大；電腦按過縮小或放大記在瀏覽器，下次打開照上次的選擇；手機與平板（小於 `lg` 的版面）每次打開都是全螢幕，縮小只算這一次。全螢幕時換頁（上一頁、手機返回手勢）先跳確認，頁面版面不確認。收禮者與站長試玩共用。
 - 3D 畫面取景時扣掉上方引導列與下方工具列（零件列、色盤等）的高度（`useKitScene` 的 `setInsets`），板件、模型不會被蓋住；使用者自己調過鏡頭後工具列高度改變不重新取景。
 - 板件畫面是平的：單指（左鍵）拖曳是移動畫面、不旋轉，看得到上下左右的板件，雙指捏合或滾輪縮放；模型畫面照常單指旋轉、雙指移動。移動畫面時鏡頭中心限制在目前畫面的板件或模型範圍內，不會整片拖出畫面。
 - 剪下與組裝在同一個畫面，用「板件／模型」切換 3D 畫面；畫面上方的引導列用文字說明下一步要做什麼（`getKitNextAction`、`describeKitNextAction`），並在畫面上標出下一個要剪的零件：板件上的零件有橘紅色光暈外框、塑膠部分呼吸發光（固定顏色的眼睛、燈維持原色）、上方有浮動箭頭，湯口黃色閃爍（減少動態效果時改成靜態），要裝的零件在模型上的位置發光、上方有同樣的浮動箭頭。
@@ -71,7 +71,8 @@
 
 ## 販售（[utils/kitShop.ts](../utils/kitShop.ts)、[server/utils/kitShop.ts](../server/utils/kitShop.ts)）
 - 只有本站賣：站長在後台「數位套件」頁按「販售設定」（[components/DigitalKit/SaleModal.vue](../components/DigitalKit/SaleModal.vue)，檢查用 `parseKitSaleSetting`）填售價、上架與商品說明（純文字，最多 `KIT_SALE_NOTE_MAX_LENGTH` 字，畫面用 `whitespace-pre-line` 顯示，不用 `v-html`），存在 `DigitalKitSetting` 的 `price`、`onSale`、`saleNote`；上架一定要有售價，下架不影響已成立的訂單。
-- 前台：商店列表最後一個分頁「數位套件」（網址 `tab=digital`，卡片 [components/Shop/KitCard.vue](../components/Shop/KitCard.vue)，不受模型篩選影響；「全部」分頁在沒有套用品牌、類型、比例、題材篩選時也把套件排在最前面，關鍵字比對套件名稱與簡介）；我的禮物在商店有上架的套件時附購買入口；商品頁 `/shop/kits/[slug]`（[pages/shop/kits/[slug].vue](../pages/shop/kits/[slug].vue)）只有封繪、難度、零件數、可動部位、水貼數與說明，不提供 3D 預覽；商品頁與結帳都標示 `KIT_NO_REFUND_NOTICE`。
+- 前台：商店列表最後一個分頁「數位套件」（網址 `tab=digital`，卡片 [components/Shop/KitCard.vue](../components/Shop/KitCard.vue)，不受模型篩選影響；「全部」分頁在沒有套用品牌、類型、比例、題材篩選時也把套件排在最前面，關鍵字比對套件名稱與簡介）；商品頁 `/shop/kits/[slug]`（[pages/shop/kits/[slug].vue](../pages/shop/kits/[slug].vue)）只有封繪、難度、零件數、可動部位、水貼數與說明，不提供 3D 預覽；商品頁與結帳都標示 `KIT_NO_REFUND_NOTICE`。連到數位套件分頁用 `SHOP_DIGITAL_TAB_ROUTE`。
+- 引導購買：要推薦商店的數位套件時用 [components/DigitalKit/ShopSuggest.vue](../components/DigitalKit/ShopSuggest.vue)（`cards` 商店卡片、`compact` 窄欄小列表、`link` 一行連結；挑選用 `pickShopKitSuggestions`：不推售完的，`exclude` 排除剛領到或正在玩的那盒，`prefer` 排前面），沒有可推薦的套件就不顯示。放在：節慶禮領取頁（見 [festival-gift.md](festival-gift.md)）、節慶禮橫幅已領取那一行下方、工作台組完後的完成面板（工作台的 `done` 插槽，收禮者頁面才放，站長試玩不放）、我的禮物清單底部。
 - 獨立結帳，不經購物車（[components/Shop/KitCheckoutModal.vue](../components/Shop/KitCheckoutModal.vue)，欄位白名單 `parseKitCheckoutInput`）：只能匯款、沒有收件人與運費、不適用優惠券與加購、不算進買就送與加購門檻；要登入且 Email 已驗證，一定要勾同意服務條款與「`KIT_NO_REFUND_CONSENT`」，同意時間存在 `Order.noRefundAgreedAt`；一筆最多 `KIT_ORDER_MAX_QUANTITY` 份，派發到下單者自己的帳號（買多份時沿用同一盒多份的自動編號）。
 - 訂單沿用實體訂單的表與流程（`Order.shippingMethod` 存 `DIGITAL_SHIPPING_METHOD`，判斷用 `isDigitalOrder`；明細 `OrderItem.kitSlug` 有值、`modelId`／`sourcePurchaseInfoId` 為空）：回報匯款、付款期限、逾期取消、每人待付款筆數與件數上限都跟實體訂單相同。
 - 建立訂單（`createKitOrder`）：價格、上架、全站休假、收款帳號、限量都以資料庫最新狀態為準，跟前端送來的 `expectedTotal` 不同回 409；在同一盒的送禮鎖裡檢查剩下的盒數，待付款、待確認入帳的訂單就佔住名額，取消或逾期（訂單狀態改變）自動還回。

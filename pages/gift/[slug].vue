@@ -67,6 +67,15 @@
             </div>
         </section>
 
+        <!-- 引導去商店買其他數位套件：領完的人排除領到的那盒、活動裡沒選的排前面；錯過的人（結束或送完）把活動的套件排前面 -->
+        <DigitalKitShopSuggest
+            v-if="shopSuggest"
+            :title="shopSuggest.title"
+            :description="shopSuggest.description"
+            :exclude="shopSuggest.exclude"
+            :prefer="festivalKitSlugs"
+        />
+
         <ConfirmModal
             v-model="confirmOpen"
             title="確定領取這份禮物？"
@@ -138,6 +147,14 @@ const optionLabel = (option: FestivalGiftOption) => option.type === 'kit' ? `數
 const selected = ref<string | null>(null)
 const selectedOption = computed(() => detail.value?.options.find(option => option.key === selected.value && !optionBlocker(option)) ?? null)
 const claimableCount = computed(() => detail.value?.options.filter(option => !optionBlocker(option)).length ?? 0)
+
+const festivalKitSlugs = computed(() => detail.value?.options.flatMap(option => option.type === 'kit' ? [option.kit.slug] : []) ?? [])
+const shopSuggest = computed(() => {
+    if (!detail.value) return null
+    if (claimed.value) return { title: '喜歡的話，商店還有更多數位套件', description: '付款後直接派發到你的帳號，可以一次組好幾盒。', exclude: claimed.value.kitSlugs }
+    const missed = detail.value.status === 'ended' || (detail.value.status === 'active' && detail.value.options.every(option => !option.available))
+    return missed ? { title: '錯過了？數位套件在商店也買得到', description: '付款後直接派發到你的帳號。', exclude: [] } : null
+})
 
 const confirmOpen = ref(false)
 const { submitting, submit } = useSubmitting(async () => {

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { testKit } from '../fixtures/digitalKit'
-import { KIT_ORDER_MAX_QUANTITY, KIT_PRICE_MAX, getShopKitPath, parseKitCheckoutInput, parseKitSaleSetting, toShopKit } from '~/utils/kitShop'
+import { KIT_ORDER_MAX_QUANTITY, KIT_PRICE_MAX, getShopKitPath, parseKitCheckoutInput, parseKitSaleSetting, pickShopKitSuggestions, toShopKit } from '~/utils/kitShop'
 
 describe('parseKitSaleSetting', () => {
     it('上架要有售價，售價是正整數，說明去頭尾空白', () => {
@@ -42,5 +42,31 @@ describe('toShopKit', () => {
     })
     it('商品頁網址會編碼', () => {
         expect(getShopKitPath('mini-robot-mk1')).toBe('/shop/kits/mini-robot-mk1')
+    })
+})
+
+describe('pickShopKitSuggestions', () => {
+    const kits = [
+        { slug: 'a', soldOut: false },
+        { slug: 'b', soldOut: true },
+        { slug: 'c', soldOut: false },
+        { slug: 'd', soldOut: false },
+        { slug: 'e', soldOut: false },
+    ]
+    const slugs = (result: { kits: { slug: string }[] }) => result.kits.map(kit => kit.slug)
+
+    it('不推售完與排除的套件，照原本順序取前幾個，total 是可推薦的總數', () => {
+        const result = pickShopKitSuggestions(kits, { exclude: ['a'], limit: 2 })
+        expect(slugs(result)).toEqual(['c', 'd'])
+        expect(result.total).toBe(3)
+    })
+
+    it('prefer 的排前面，彼此維持原本順序', () => {
+        expect(slugs(pickShopKitSuggestions(kits, { prefer: ['e', 'c', 'b'], limit: 3 }))).toEqual(['c', 'e', 'a'])
+    })
+
+    it('沒有可推薦的套件時回空清單', () => {
+        expect(pickShopKitSuggestions(kits, { exclude: ['a', 'c', 'd', 'e'], limit: 3 })).toEqual({ kits: [], total: 0 })
+        expect(pickShopKitSuggestions(kits, { limit: 0 }).kits).toEqual([])
     })
 })

@@ -280,7 +280,7 @@ export async function getMyFestivalGiftStatus(event: H3Event, userId: string): P
         emailVerified: !!email,
         //領到的套件依目前還在的禮物列出：站長收回後就不再顯示（也就沒有拆禮物按鈕）
         claimed: claim
-            ? { createdAt: claim.createdAt.toISOString(), kitGiftIds: kitGifts.map(item => item.id), couponIds: claim.couponIds, items: describeClaimItems(kitGifts.map(item => item.kitSlug), coupons, claim.couponIds) }
+            ? { createdAt: claim.createdAt.toISOString(), kitGiftIds: kitGifts.map(item => item.id), kitSlugs: kitGifts.map(item => item.kitSlug), couponIds: claim.couponIds, items: describeClaimItems(kitGifts.map(item => item.kitSlug), coupons, claim.couponIds) }
             : null,
         ownedCouponIds: grants.map(grant => grant.couponId),
     }
@@ -366,5 +366,5 @@ export async function claimFestivalGift(event: H3Event, user: { id: string }, re
 
     //套件送出會改到剩下的盒數，買就送宣傳要跟著更新（送完的活動不再宣傳）；領走最後一盒時節慶禮橫幅、會員提示與商店的售完標示也要更新
     if (result.grantedKits.length) await clearPublicCacheKeys(result.soldOut ? ['kit-promotions', FESTIVAL_GIFTS_CACHE_KEY, SHOP_KITS_CACHE_KEY] : ['kit-promotions'])
-    return { kitGiftIds: result.kitGiftIds, couponIds: result.couponIds, items: result.items }
+    return { kitGiftIds: result.kitGiftIds, kitSlugs: result.grantedKits, couponIds: result.couponIds, items: result.items }
 }

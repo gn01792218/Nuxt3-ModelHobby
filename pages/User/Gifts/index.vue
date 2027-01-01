@@ -6,7 +6,7 @@
         <div v-else-if="!gifts.length" class="py-16 text-center text-steel-300">
             <UIcon name="i-heroicons-gift" class="mx-auto mb-3 h-10 w-10 text-steel-400" aria-hidden="true" />
             <p>目前還沒有禮物，收到時會寄信通知你。</p>
-            <UButton v-if="kitsOnSale" class="mt-4" :to="{ path: '/shop', query: { tab: 'digital' } }" color="primary" icon="i-heroicons-shopping-bag" label="到商店看數位套件" />
+            <UButton v-if="kitsOnSale" class="mt-4" :to="SHOP_DIGITAL_TAB_ROUTE" color="primary" icon="i-heroicons-shopping-bag" label="到商店看數位套件" />
         </div>
         <ul v-else class="space-y-5">
             <!-- 同一盒有好幾份時放在同一組，標出共幾盒 -->
@@ -50,9 +50,9 @@
             </li>
         </ul>
         <!-- 商店有販售數位套件時，提供再買一盒的入口 -->
-        <NuxtLink v-if="gifts?.length && kitsOnSale" :to="{ path: '/shop', query: { tab: 'digital' } }" class="mt-6 flex items-center justify-center gap-1 text-sm text-main-300 underline hover:text-main-200">
-            <UIcon name="i-heroicons-shopping-bag" aria-hidden="true" />想再組一盒？到商店看數位套件
-        </NuxtLink>
+        <div v-if="gifts?.length" class="mt-6 text-center">
+            <DigitalKitShopSuggest variant="link" title="想再組一盒？到商店看數位套件" />
+        </div>
     </main>
 </template>
 
@@ -63,6 +63,7 @@ import useDigitalKitAPI from '~/composables/api/useDigitalKitAPI'
 import type { MyKitGift } from '~/types/digitalKit'
 import { formatMemberDate } from '~/utils/member'
 import { getKitGiftCopyLabel, groupKitGifts } from '~/utils/digitalKit'
+import { SHOP_DIGITAL_TAB_ROUTE } from '~/utils/kitShop'
 
 // 我的禮物（限登入）：站長送的數位組裝模型，未拆封的用發光外框標示；同一盒有好幾份時放在同一組並標出作品名稱或第幾盒
 const { getMyGifts } = useDigitalKitAPI()

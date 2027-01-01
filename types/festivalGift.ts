@@ -78,12 +78,13 @@ export interface FestivalGiftDetail {
 // 登入者在這個活動的狀態：claimed 有值代表領過（只能領一次）
 export interface MyFestivalGiftStatus {
     emailVerified: boolean
-    claimed: { createdAt: string, kitGiftIds: number[], couponIds: number[], items: string[] } | null
+    claimed: (FestivalGiftClaimResult & { createdAt: string }) | null
     ownedCouponIds: number[] // 已經有的會員專屬券（選項標示「你已經有這張券」）
 }
 
 export interface FestivalGiftClaimResult {
     kitGiftIds: number[]
+    kitSlugs: string[] // 領到、目前還在的套件（領取頁推薦商店的其他套件時排除）
     couponIds: number[]
     items: string[]
 }

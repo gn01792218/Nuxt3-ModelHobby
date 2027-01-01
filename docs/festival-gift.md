@@ -20,8 +20,8 @@
 
 ## 頁面與元件
 - 站長：`/User/MyModel/FestivalGifts`（後台「會員」分組），新增／編輯 [components/FestivalGift/EditModal.vue](../components/FestivalGift/EditModal.vue)、領取紀錄 [ClaimsModal.vue](../components/FestivalGift/ClaimsModal.vue)、預覽領取頁 [PreviewModal.vue](../components/FestivalGift/PreviewModal.vue)（停用、還沒開始的活動也能看）；列表顯示每個選項領走幾份、目前不能領的原因，還沒結束的活動所有選項都不能領（或只能選一個卻只剩一個）時提醒。
-- 領取頁：[pages/gift/[slug].vue](../pages/gift/[slug].vue)（公開，SSR，找不到回 404）；禮物選項用 [components/FestivalGift/OptionList.vue](../components/FestivalGift/OptionList.vue)（與站長預覽共用，不能選的原因用 `getFestivalGiftOptionBlocker`），`one` 是單選卡片＋確認視窗；未登入顯示「登入後領取」並帶回原頁，Email 未驗證說明要先驗證；標題旁有分享按鈕，領完後另外邀請分享給朋友一起領。
-- 橫幅：[components/FestivalGift/Banner.vue](../components/FestivalGift/Banner.vue) 放在首頁與商店頁最上方，進行中、而且還有禮物可以領的活動才顯示（套件都送完或下架、券都停用或結束的活動不再宣傳），只在瀏覽器端抓；登入者已經領過的活動縮成一行「已領取＋活動名稱」，連結由 `getClaimedFestivalGiftLink` 決定（領到一盒套件直接進那一盒、好幾盒到我的禮物、沒有套件到我的優惠券），登入者要等讀到自己的領取狀況（`useFestivalGiftNotice` 的 `claimedFestivalGifts`）才顯示，不會先出現大橫幅再縮小；快取在站長管理節慶禮、數位套件、優惠券時清除，會員領走最後一盒套件時由領取流程清除。
+- 領取頁：[pages/gift/[slug].vue](../pages/gift/[slug].vue)（公開，SSR，找不到回 404）；禮物選項用 [components/FestivalGift/OptionList.vue](../components/FestivalGift/OptionList.vue)（與站長預覽共用，不能選的原因用 `getFestivalGiftOptionBlocker`），`one` 是單選卡片＋確認視窗；未登入顯示「登入後領取」並帶回原頁，Email 未驗證說明要先驗證；標題旁有分享按鈕，領完後另外邀請分享給朋友一起領。領完後推薦商店的其他數位套件（排除領到的那盒，活動裡沒選的排前面；領取結果帶 `kitSlugs`）；活動結束或禮物都送完時改成「錯過了？」推薦，活動的套件排前面（元件見 [digital-kit.md](digital-kit.md)「販售」）。
+- 橫幅：[components/FestivalGift/Banner.vue](../components/FestivalGift/Banner.vue) 放在首頁與商店頁最上方，進行中、而且還有禮物可以領的活動才顯示（套件都送完或下架、券都停用或結束的活動不再宣傳），只在瀏覽器端抓；登入者已經領過的活動縮成一行「已領取＋活動名稱」，連結由 `getClaimedFestivalGiftLink` 決定（領到一盒套件直接進那一盒、好幾盒到我的禮物、沒有套件到我的優惠券），下方附一行連到商店數位套件的連結，登入者要等讀到自己的領取狀況（`useFestivalGiftNotice` 的 `claimedFestivalGifts`）才顯示，不會先出現大橫幅再縮小；快取在站長管理節慶禮、數位套件、優惠券時清除，會員領走最後一盒套件時由領取流程清除。
 - 快結束提醒：剩 `FESTIVAL_GIFT_ENDING_SOON_DAYS` 天以內時，橫幅、頭像選單項目與領取頁標出「只剩 N 天」「今天最後一天」（`describeFestivalGiftEndingSoon`）。
 - 頭像提示：[composables/useFestivalGiftNotice.ts](../composables/useFestivalGiftNotice.ts) 讀進行中、還沒領、而且還有東西可以領的活動（能領的只剩自己已經有的券也不算），頭像紅點亮起、會員選單最上方出現「領取＋活動名稱」（選單項目由 `useSiteNav` 的 `festivalLinks` 產生）；領完直接從清單拿掉並記成已領過（橫幅跟著縮小），換頁時每隔一分鐘重讀一次，在別的分頁或裝置領完、活動結束或送完後提示跟著消失。
 

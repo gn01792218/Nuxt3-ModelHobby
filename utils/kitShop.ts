@@ -10,7 +10,10 @@ export function getShopKitPath(slug: string): string {
     return `/shop/kits/${encodeURIComponent(slug)}`
 }
 
-export const KIT_NO_REFUND_NOTICE = '數位商品，付款派發後不可退款'
+// 商店列表的「數位套件」分頁
+export const SHOP_DIGITAL_TAB_ROUTE = { path: '/shop', query: { tab: 'digital' } }
+
+export const KIT_NO_REFUND_NOTICE ='數位商品，付款派發後不可退款'
 export const KIT_NO_REFUND_CONSENT = '我了解數位商品付款派發後不可退款'
 export const KIT_PRICE_MAX = 100000
 export const KIT_SALE_NOTE_MAX_LENGTH = 1000
@@ -72,4 +75,18 @@ export function parseKitCheckoutInput(body: unknown): InputResult<KitCheckoutInp
     const expectedTotal = Number(source.expectedTotal)
     if (!Number.isInteger(expectedTotal) || expectedTotal < 0) return { error: '訂單金額不正確，請重新整理後再試' }
     return { data: { kitSlug, quantity, note: note.data, expectedTotal } }
+}
+
+// 推薦商店的數位套件（節慶禮領取頁、工作台完成後、我的禮物）：不推售完與 exclude 的套件（剛領到或正在玩的那盒），
+// prefer 的排前面（例如活動裡沒選的其他套件），其餘照商店原本的順序；total 是可推薦的總數（「看全部」連結用）
+export function pickShopKitSuggestions<T extends Pick<ShopKit, 'slug' | 'soldOut'>>(
+    kits: readonly T[],
+    options: { exclude?: readonly string[], prefer?: readonly string[], limit: number },
+): { kits: T[], total: number } {
+    const exclude = new Set(options.exclude ?? [])
+    const prefer = options.prefer ?? []
+    const eligible = kits.filter(kit => !kit.soldOut && !exclude.has(kit.slug))
+    const rank = (kit: T) => prefer.includes(kit.slug) ? 0 : 1
+    const sorted = eligible.map((kit, index) => ({ kit, index })).sort((a, b) => rank(a.kit) - rank(b.kit) || a.index - b.index).map(item => item.kit)
+    return { kits: sorted.slice(0, Math.max(0, options.limit)), total: eligible.length }
 }

@@ -41,6 +41,10 @@
                 {{ link.label }}<UIcon name="i-heroicons-chevron-right-20-solid" class="h-5 w-5" aria-hidden="true" />
             </span>
         </NuxtLink>
+        <!-- 領過的人：引導去商店看其他數位套件（沒有上架中的套件就不顯示） -->
+        <div v-if="claimedBanners.length" class="text-right">
+            <DigitalKitShopSuggest variant="link" title="喜歡嗎？商店還有更多數位套件" />
+        </div>
     </section>
 </template>
 

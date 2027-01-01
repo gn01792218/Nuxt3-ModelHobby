@@ -327,8 +327,8 @@
                             @reset-poses="update({ poses: {} })"
                             @go-stage="setStage"
                         />
+                        <template v-else>
                         <DigitalKitDonePanel
-                            v-else
                             :kit="kit"
                             :progress="progress"
                             :shareable="shareable"
@@ -340,6 +340,9 @@
                             @reset="showReset = true"
                             @go-stage="setStage"
                         />
+                        <!-- 組完後的額外內容（收禮者頁面放商店的其他數位套件） -->
+                        <slot v-if="complete" name="done" />
+                        </template>
                     </PanelCard>
                 </div>
             </div>
@@ -449,9 +452,11 @@ onBeforeUnmount(() => toolStripObserver?.disconnect())
 // ---------- 全螢幕 ----------
 // 一打開就蓋滿整個視窗（所有裝置都能用），頁面不捲動；支援的瀏覽器（電腦、Android）在第一次點畫面時再進入瀏覽器全螢幕，連網址列都藏起來
 // （瀏覽器全螢幕一定要由點擊觸發，不能一打開就進入）；使用者自己退出瀏覽器全螢幕後不再自動進入，按「縮小」兩者都離開
-// 使用者按過「縮小」就記在瀏覽器，下次打開維持頁面版面
+// 手機與平板（小於 lg 的版面）每次打開都是全螢幕；電腦按過「縮小」就記在瀏覽器，下次打開維持頁面版面
 const FULLSCREEN_KEY = 'kit-fullscreen'
+const isCompactScreen = () => window.matchMedia('(max-width: 1023px)').matches
 function readFullscreenPreference() {
+    if (isCompactScreen()) return true
     try {
         return localStorage.getItem(FULLSCREEN_KEY) !== '0'
     } catch {
@@ -486,6 +491,8 @@ function setFullscreen(value: boolean) {
     fullscreen.value = value
     if (value) enterNativeFullscreen()
     else exitNativeFullscreen()
+    //手機與平板的縮小只算這一次，不影響下次打開
+    if (isCompactScreen()) return
     try {
         localStorage.setItem(FULLSCREEN_KEY, value ? '1' : '0')
     } catch {

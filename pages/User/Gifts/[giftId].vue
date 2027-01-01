@@ -44,7 +44,18 @@
                     :share-token="shareToken"
                     :share-busy="shareBusy"
                     @share="toggleShare"
-                />
+                >
+                    <template #done>
+                        <DigitalKitShopSuggest
+                            variant="compact"
+                            class="border-t border-white/10 pt-4"
+                            title="想再組一盒？"
+                            description="商店還有其他數位套件，付款後直接派發到你的帳號。"
+                            :exclude="[gift.kit.slug]"
+                            :limit="3"
+                        />
+                    </template>
+                </LazyDigitalKitWorkshop>
                 <template #fallback>
                     <p class="py-16 text-center text-steel-300" role="status">工作台準備中…</p>
                 </template>

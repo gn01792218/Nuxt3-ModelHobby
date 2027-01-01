@@ -1,6 +1,6 @@
 <template>
     <main v-if="kit" class="mx-auto max-w-5xl">
-        <NuxtLink :to="{ path: '/shop', query: { tab: 'digital' } }" class="mb-3 inline-flex items-center gap-1 text-sm text-steel-300 hover:text-steel-100">
+        <NuxtLink :to="SHOP_DIGITAL_TAB_ROUTE" class="mb-3 inline-flex items-center gap-1 text-sm text-steel-300 hover:text-steel-100">
             <UIcon name="i-heroicons-arrow-left" /> 回數位套件列表
         </NuxtLink>
         <div class="grid grid-cols-1 gap-6 md:grid-cols-2">
@@ -63,7 +63,7 @@
     <div v-else-if="error" class="py-20 text-center text-steel-300">
         <template v-if="error.statusCode === 404">
             <p class="mb-4">找不到這盒套件，可能已經下架。</p>
-            <UButton :to="{ path: '/shop', query: { tab: 'digital' } }" color="primary" label="回數位套件列表" />
+            <UButton :to="SHOP_DIGITAL_TAB_ROUTE" color="primary" label="回數位套件列表" />
         </template>
         <template v-else>
             <p class="mb-4">商品載入失敗，請稍後再試。</p>
@@ -80,7 +80,7 @@
 import useKitShopAPI from "~/composables/api/useKitShopAPI"
 import { SHOP_RULES } from "~/data/shop"
 import { getKitBoxArtUrl } from "~/utils/digitalKit"
-import { KIT_NO_REFUND_NOTICE } from "~/utils/kitShop"
+import { KIT_NO_REFUND_NOTICE, SHOP_DIGITAL_TAB_ROUTE } from "~/utils/kitShop"
 
 // 商店的數位套件商品頁：封繪、難度、零件數、可動部位、水貼數與說明（不提供 3D 預覽），登入且 Email 已驗證才能購買
 const route = useRoute()
