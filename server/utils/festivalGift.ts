@@ -2,7 +2,7 @@ import type { H3Event } from 'h3'
 import type { Coupon, FestivalGift } from '@prisma/client'
 import { prisma } from '@/server/utils/prisma'
 import { getCachedPublicData, clearPublicCacheKeys } from '@/server/utils/publicCache'
-import { findGrantableAuthUsers } from '@/server/utils/memberAdmin'
+import { accountNameQuery, findGrantableAuthUsers } from '@/server/utils/memberAdmin'
 import { getCouponGrantIssue, lockCoupon, settleCoinCouponGrants, toCouponRule } from '@/server/utils/coupon'
 import { KIT_STOCK_LOCK_TRANSACTION, kitStockQueries, lockKitStock, toKitStock, type KitStock } from '@/server/utils/digitalKit'
 import { findKit, listKits } from '@/server/kits'
@@ -15,6 +15,7 @@ import type {
 import { toCouponSummary } from '~/utils/coupon'
 import { toKitSummary } from '~/utils/digitalKit'
 import { FESTIVAL_COIN_COUPON_LATE_ERROR, buildMyFestivalGiftNotice, getFestivalCouponSetupIssue, getFestivalGiftPhase, isFestivalGiftActive, isFestivalGiftSlug, listFestivalGiftOptionKeys, pickFestivalGiftClaim, toCouponOptionKey, toFestivalCouponReason, toKitOptionKey } from '~/utils/festivalGift'
+import { getAccountName } from '~/utils/member'
 import { parsePositiveInt } from '~/utils/parsePositiveInt'
 
 // 節慶禮的 server 端流程：站長管理（呼叫端第一行要先 requireOwner）、前台橫幅與領取頁、會員領取；規則見 docs/festival-gift.md
@@ -130,26 +131,31 @@ export async function getFestivalGiftChoices() {
     }
 }
 
-// 站長：誰領了什麼（含 Email），新的在前
+// 站長：誰領了什麼（含 Email、暱稱與登入帳號名稱），新的在前
 export async function listFestivalGiftClaims(gift: FestivalGift): Promise<AdminFestivalGiftClaim[]> {
     const claims = await prisma.festivalGiftClaim.findMany({ where: { festivalGiftId: gift.id }, orderBy: { id: 'desc' } })
+    if (!claims.length) return []
     const userIds = [...new Set(claims.map(claim => claim.userId))]
     const couponIds = [...new Set(claims.flatMap(claim => claim.couponIds))]
-    const [profiles, coupons] = await prisma.$transaction([
+    const [profiles, coupons, accounts] = await prisma.$transaction([
         prisma.profile.findMany({ where: { userId: { in: userIds } }, select: { userId: true, name: true } }),
         prisma.coupon.findMany({ where: { id: { in: couponIds } }, select: { id: true, name: true } }),
+        accountNameQuery(userIds),
     ])
     const nicknames = new Map(profiles.map(profile => [profile.userId, profile.name]))
+    const accountNames = new Map(accounts.map(account => [account.id, getAccountName(account.raw_user_meta_data)]))
     const couponNames = new Map(coupons.map(coupon => [coupon.id, coupon.name]))
     return claims.map(claim => ({
         id: claim.id,
         userId: claim.userId,
         email: claim.email,
         nickname: nicknames.get(claim.userId) ?? '',
+        accountName: accountNames.get(claim.userId) ?? '',
         items: [
             ...claim.kitSlugs.map(slug => findKit(slug)?.title ?? slug),
             ...claim.couponIds.map(id => couponNames.get(id) ?? `已刪除的優惠券 #${id}`),
         ],
+        optionKeys: [...claim.kitSlugs.map(toKitOptionKey), ...claim.couponIds.map(toCouponOptionKey)],
         createdAt: claim.createdAt.toISOString(),
     }))
 }

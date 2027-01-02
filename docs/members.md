@@ -26,6 +26,7 @@
   - 最近下單不分訂單狀態。
   - 專屬券是拿到的會員專屬券張數；用券次數包含優惠碼與自動套用等所有券，不算確認入帳前取消而退回的紀錄。
 - 詳細彈窗 [components/Member/DetailModal.vue](../components/Member/DetailModal.vue)：訂單與收藏用 `useIncrementalList` 每批 10 筆分批顯示；單筆訂單連到訂單管理的「全部」分頁並以訂單編號搜尋；「在訂單管理查看」帶 `?member=會員 id`，訂單管理只列這位會員的訂單並顯示可清除的篩選標籤（網址值不是 UUID 就忽略）。
+- 會員管理網址帶 `?member=會員 id` 時，讀完清單直接打開這位會員的詳細彈窗（關閉時拿掉，找不到帳號時提示），其他後台紀錄要連到某位會員時用這個網址（範例：[components/FestivalGift/ClaimsModal.vue](../components/FestivalGift/ClaimsModal.vue)）；網址值不是 UUID 就忽略。
 - 詳細彈窗也顯示模幣餘額與異動，站長可以手動加減（`POST /api/admin/members/[userId]/coins`，規則見 [coin.md](coin.md)）。
 - 送數位套件：勾選會員後按「送數位套件」，規則見 [digital-kit.md](digital-kit.md)，勾選限制與發券相同。
 - 發券：勾選會員（或在詳細彈窗按「發優惠券」）後用 [components/Member/GrantCouponModal.vue](../components/Member/GrantCouponModal.vue) 選一張可發放的會員專屬券，沿用優惠券的發券 API 與通知信（規則見 [coupon.md](coupon.md)），一次最多 `COUPON_GRANT_EMAILS_MAX` 位。

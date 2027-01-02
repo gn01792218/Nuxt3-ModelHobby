@@ -110,6 +110,11 @@ export async function getAdminMemberDetail(userId: string): Promise<AdminMemberD
 
 type AuthUserRow = { id: string, email: string | null }
 
+// 依會員 id 查登入帳號帶的名稱（例如 Google 名稱，getAccountName），給站長的紀錄顯示會員名稱用；回傳查詢讓呼叫端放進同一批 $transaction，已刪除的帳號不列出
+export function accountNameQuery(userIds: string[]) {
+    return prisma.$queryRaw<{ id: string, raw_user_meta_data: Record<string, unknown> | null }[]>`SELECT "id"::text AS "id", "raw_user_meta_data" FROM auth.users WHERE "id" = ANY(${userIds}::uuid[]) AND "deleted_at" IS NULL`
+}
+
 // 依 id 或 Email 找可以發券、送禮的登入帳號（Supabase auth.users，只在 server 端查）：只取 Email 已驗證、沒被刪除的帳號，避免通知信寄到不屬於本人的信箱
 export async function findGrantableAuthUsers(userIds: string[], emails: string[]): Promise<AuthUserRow[]> {
     const [byId, byEmail] = await Promise.all([

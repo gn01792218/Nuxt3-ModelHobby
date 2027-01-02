@@ -30,13 +30,13 @@
                         <span class="rounded px-2 py-0.5 text-xs font-bold" :class="getFestivalGiftAdminStatus(gift).active ? 'bg-olive-500 text-white' : 'bg-steel-600 text-white'">{{ getFestivalGiftAdminStatus(gift).label }}</span>
                         <UButton size="xs" color="gray" variant="soft" icon="i-heroicons-eye" label="預覽" @click="previewTarget = gift" />
                         <UButton size="xs" color="gray" variant="soft" icon="i-heroicons-link" label="複製連結" @click="copyText(`${siteUrl}/gift/${gift.slug}`, '領取頁連結')" />
-                        <UButton size="xs" color="gray" variant="soft" icon="i-heroicons-users" label="領取紀錄" @click="claimsTarget = gift" />
+                        <UButton size="xs" color="gray" variant="soft" icon="i-heroicons-users" label="領取紀錄" @click="openClaims(gift, null)" />
                         <UButton size="xs" color="gray" variant="soft" icon="i-heroicons-pencil-square" label="編輯" @click="openEdit(gift)" />
                         <UButton v-if="!gift.claimCount" size="xs" color="gray" variant="soft" icon="i-heroicons-trash" label="刪除" @click="deleteTarget = gift" />
                     </div>
                     <ul class="flex flex-wrap gap-1.5">
                         <li v-for="option in gift.options" :key="option.key" class="rounded px-2 py-0.5 text-xs" :class="option.issue ? 'bg-acent-900 text-acent-100' : 'bg-steel-800 text-steel-100'">
-                            {{ option.label }}・已領 {{ option.claimed }}<template v-if="option.issue">・{{ option.issue }}</template>
+                            {{ option.label }}・<button v-if="option.claimed" type="button" class="underline underline-offset-2 hover:text-white" :aria-label="`已領 ${option.claimed}，查看誰領了「${option.label}」`" @click="openClaims(gift, option.key)">已領 {{ option.claimed }}</button><template v-else>已領 0</template><template v-if="option.issue">・{{ option.issue }}</template>
                         </li>
                     </ul>
                     <p v-if="warning(gift)" class="text-xs font-bold text-ochre-300" role="note">{{ warning(gift) }}</p>
@@ -45,7 +45,7 @@
         </PanelCard>
 
         <FestivalGiftEditModal v-model="showEdit" :source="editing" @saved="value => gifts = value" />
-        <FestivalGiftClaimsModal :gift="claimsTarget" @close="claimsTarget = null" />
+        <FestivalGiftClaimsModal :gift="claimsTarget" :option-key="claimsOptionKey" @close="claimsTarget = null" />
         <FestivalGiftPreviewModal :gift="previewTarget" @close="previewTarget = null" />
         <ConfirmModal
             :model-value="!!deleteTarget"
@@ -95,6 +95,12 @@ function openEdit(gift: AdminFestivalGift | null) {
     showEdit.value = true
 }
 const claimsTarget = ref<AdminFestivalGift | null>(null)
+//點選項的「已領 N」時只列出領了這個選項的紀錄；點「領取紀錄」按鈕列出全部
+const claimsOptionKey = ref<string | null>(null)
+function openClaims(gift: AdminFestivalGift, optionKey: string | null) {
+    claimsOptionKey.value = optionKey
+    claimsTarget.value = gift
+}
 const previewTarget = ref<AdminFestivalGift | null>(null)
 const deleteTarget = ref<AdminFestivalGift | null>(null)
 const deleting = ref(false)

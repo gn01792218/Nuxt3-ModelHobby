@@ -76,6 +76,7 @@ import type { AdminMember } from "~/types/member"
 import { COUPON_GRANT_EMAILS_MAX, formatNtd } from "~/utils/coupon"
 import { filterMembers, MEMBER_TAB_RECENT, MEMBER_TABS, MEMBER_SORT_CODES, MEMBER_SORTS, sortMembers, summarizeMembers, type MemberSort } from "~/utils/member"
 import { QUERY_TEXT_MAX_LENGTH, readQueryOption, readQueryText, tabQueryField } from "~/utils/queryState"
+import { isUuid } from "~/utils/uuid"
 
 // 站長會員管理：所有註冊會員的成交、優惠券、收藏統計，可搜尋、排序、批次發會員專屬券與送數位套件
 const { getAdminMembers } = useMemberAPI()
@@ -93,10 +94,12 @@ const SORT_OPTIONS = MEMBER_SORT_CODES.map(code => ({ value: code, label: MEMBER
 const keyword = ref('')
 const sort = ref<MemberSort>('newest')
 const tabIndex = ref(0)
+const detailId = ref('')
 useQuerySync({
     tab: tabQueryField(tabIndex, MEMBER_TABS.map(tab => tab.label)),
     q: { state: keyword, defaultValue: '', fromQuery: raw => readQueryText(raw), toQuery: value => value.trim() || undefined },
     sort: { state: sort, defaultValue: 'newest', fromQuery: raw => readQueryOption(raw, MEMBER_SORT_CODES), toQuery: value => value },
+    member: { state: detailId, defaultValue: '', fromQuery: (raw) => { const value = readQueryText(raw); return isUuid(value) ? value : undefined }, toQuery: value => value || undefined },
 })
 
 //搜尋結果再依分頁篩選；分頁標籤的人數跟著搜尋關鍵字變
@@ -157,8 +160,18 @@ const detailMember = ref<AdminMember | null>(null)
 const showDetail = ref(false)
 function openDetail(member: AdminMember) {
     detailMember.value = member
+    detailId.value = member.userId
     showDetail.value = true
 }
+//網址帶 ?member=會員 id 時（例如節慶禮領取紀錄的連結）讀完清單直接打開這位會員；關閉詳細資料時拿掉
+watch(showDetail, (open) => { if (!open) detailId.value = '' })
+watch([members, detailId], ([list, id]) => {
+    if (!list || !id || (showDetail.value && detailMember.value?.userId === id)) return
+    const member = list.find(item => item.userId === id)
+    if (member) return openDetail(member)
+    detailId.value = ''
+    sendToast({ title: '找不到這位會員，帳號可能已刪除', color: 'red', icon: 'i-heroicons-exclamation-triangle' })
+}, { immediate: true })
 
 const grantMembers = ref<AdminMember[]>([])
 const showGrant = ref(false)

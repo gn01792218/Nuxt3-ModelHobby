@@ -44,7 +44,9 @@ export interface AdminFestivalGiftClaim {
     userId: string
     email: string
     nickname: string
+    accountName: string //登入帳號帶的名稱（例如 Google 名稱），沒有或帳號已刪除為空字串
     items: string[] // 領到的東西（套件名稱、券名稱）
+    optionKeys: FestivalGiftOptionKey[] // 領到的選項，站長依選項篩選領取紀錄用
     createdAt: string
 }
 
