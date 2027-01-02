@@ -3,6 +3,7 @@ import {
   AnnouncementTone,
   DEFAULT_ANNOUNCEMENT_BUTTON_TEXT,
   DEFAULT_SITE_SETTINGS,
+  omitPokeSettings,
   getAnnouncementButtonText,
   getAnnouncementSignature,
   getAnnouncementStatus,
@@ -25,9 +26,10 @@ function settings(overrides: Partial<SiteSettings> = {}): SiteSettings {
 }
 
 describe('parseSiteSettingsInput', () => {
-  it('預設值本身可以通過檢查，洞洞樂的兩欄不在表單範圍內', () => {
-    const { pokeGameEnabled: _enabled, pokeSpendPerChance: _spend, ...input } = DEFAULT_SITE_SETTINGS
-    expect(parseSiteSettingsInput({ ...DEFAULT_SITE_SETTINGS, pokeGameEnabled: true, pokeSpendPerChance: 500 })).toEqual({ data: input })
+  it('預設值本身可以通過檢查，洞洞樂的設定欄位不在表單範圍內', () => {
+    const input = omitPokeSettings(DEFAULT_SITE_SETTINGS)
+    expect(input).not.toHaveProperty('pokeBuyEnabled')
+    expect(parseSiteSettingsInput({ ...DEFAULT_SITE_SETTINGS, pokeGameEnabled: true, pokeSpendPerChance: 500, pokeBuyEnabled: true })).toEqual({ data: input })
   })
   it('單行文字去掉換行與頭尾空白', () => {
     const result = parseSiteSettingsInput(settings({ siteName: '  我的\n網站  ' }))

@@ -44,7 +44,7 @@
                         :icon="justClaimed ? 'i-heroicons-gift' : 'i-heroicons-wrench-screwdriver'"
                         :label="kitButtonLabel(index, claimed.kitGiftIds.length)"
                     />
-                    <UButton v-if="claimed.couponIds.length" to="/User/Coupons" color="gray" size="lg" icon="i-heroicons-ticket" label="查看我的優惠券" />
+                    <UButton v-if="claimed.couponIds.length" to="/User/Coupons" color="gray" size="lg" icon="i-heroicons-ticket" label="查看優惠券" />
                 </div>
                 <div v-if="detail.status === 'active'" class="flex flex-wrap items-center gap-3 border-t border-white/10 pt-3">
                     <p class="flex-1 text-sm text-earth-100">好東西要分享：朋友登入會員也能領一份（送完為止）。</p>

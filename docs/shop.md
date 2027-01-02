@@ -118,7 +118,7 @@
 - 頁首有購物車圖示（[components/MyHeader/CartButton.vue](../components/MyHeader/CartButton.vue)，件數用 `ClientOnly` 顯示），商品頁主按鈕 [components/Shop/AddToCartButton.vue](../components/Shop/AddToCartButton.vue)（可選數量）；商品卡片（`ListingCard`，商店列表與更多商品）右下角有圖示按鈕 [components/Shop/CardCartButton.vue](../components/Shop/CardCartButton.vue)，每按一次加 1 件、標出購物車已有件數，已售完或面交暫停中的商品不顯示；按鈕疊在連結外面（互動元素不能放進連結）。兩者的加入、已滿與提示邏輯共用 [composables/useAddToCart.ts](../composables/useAddToCart.ts)，新增其他加入購物車的入口也用它。
 - 頁面：`/shop/cart` 購物車（任何人）、`/shop/checkout` 結帳、`/shop/order/[orderNo]` 訂單明細、`/User/Orders` 我的訂單（限登入，見 [utils/restrictedRoutes.ts](../utils/restrictedRoutes.ts)）、`/User/MyModel/Orders` 站長訂單管理；這些頁面不給搜尋引擎收錄。訂單含個資，一律在瀏覽器端抓（[composables/api/useOrderAPI.ts](../composables/api/useOrderAPI.ts)），不走 SSR。
 - 共用計算與檢查在 [utils/order.ts](../utils/order.ts)（前端與 server 共用，有測試）：
-  - 金額用 `calculateOrderAmounts`（商品總額扣掉加購少收的金額，見 [add-on.md](add-on.md)；運費沿用 `getShippingFee`，以加購後、優惠折抵前的商品總額計算；優惠折抵另外扣，規則見 [coupon.md](coupon.md)），能選的取貨方式見「取貨方式的啟用」。
+  - 金額用 `calculateOrderAmounts`（商品總額扣掉加購少收的金額，見 [add-on.md](add-on.md)；運費沿用 `getShippingFee`，以加購後、優惠折抵前的商品總額計算；優惠折抵另外扣，規則見 [coupon.md](coupon.md)；購物金折抵與洞洞樂金錢加購見 [store-credit.md](store-credit.md)），能選的取貨方式見「取貨方式的啟用」。
   - 結帳欄位白名單用 `parseCheckoutInput`：超商必填門市店號與名稱，面交必填希望的區域／時段，手機只收台灣手機（`normalizeMobilePhone`），一律要勾同意條款；一筆最多 `MAX_ORDER_ITEMS` 種、單一商品最多 `MAX_ITEM_QUANTITY` 件。
   - 狀態流程與誰能做什麼集中在 `ORDER_ACTION_RULES`，判斷一律用 `resolveOrderAction`／`getAvailableOrderActions`，畫面依它決定顯示哪些按鈕，不要各自寫狀態判斷。
     - 超商：待付款 →（買家回報匯款）待確認入帳 →（站長確認入帳）待出貨 →（填寄件單號）已出貨 →（站長看到到店通知後按標記到店，可略過）已到店 →（買家確認收貨或站長標記）已完成。

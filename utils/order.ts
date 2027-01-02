@@ -4,6 +4,7 @@ import type { CheckoutCoupon } from "~/types/coupon"
 import type { InputResult } from "./modelInput"
 import { getShippingFee } from "./shippingFee"
 import { COUPON_MIN_PAYABLE } from "./coupon"
+import { POKE_BUY_MAX_PER_ORDER_MAX, calculateCreditUse } from "./storeCredit"
 
 // 訂單（購物車結帳）共用邏輯：前端與 server 共用，計算與檢查都以 server 為準
 
@@ -208,14 +209,22 @@ export function releasesReservation(action: OrderAction): boolean {
   return action === OrderAction.買家取消 || action === OrderAction.站長取消
 }
 
-// 訂單金額：商品總額＋運費（面交免運、超商依商品總額級距整筆收一次）−優惠折抵（由 utils/coupon.ts 的 calculateCouponDiscount 算出）
+// 訂單金額：商品總額＋運費（面交免運、超商依商品總額級距整筆收一次）−優惠折抵（由 utils/coupon.ts 的 calculateCouponDiscount 算出）−購物金折抵＋洞洞樂金錢加購
 // 商品總額已扣掉加購少收的金額（addOnDiscount，見 utils/addOn.ts）；運費級距依加購後、優惠折抵前的商品總額計算（超商依申報價值收費）
-export function calculateOrderAmounts(lines: { unitPrice: number, quantity: number, addOnDiscount?: number }[], shippingMethod: ShippingMethod, feeTable: ShippingFeeTable, discount = 0) {
+// extras.credit 是可用的購物金餘額（只折扣掉優惠後的商品金額，見 utils/storeCredit.ts 的 calculateCreditUse），extras.pokeBuyAmount 是加購金額（不能用購物金付）
+export function calculateOrderAmounts(lines: { unitPrice: number, quantity: number, addOnDiscount?: number }[], shippingMethod: ShippingMethod, feeTable: ShippingFeeTable, discount = 0, extras: { credit?: number, pokeBuyAmount?: number } = {}) {
   const itemsTotal = lines.reduce((sum, line) => sum + line.unitPrice * line.quantity - (line.addOnDiscount ?? 0), 0)
   const shippingFee = getShippingFee(shippingMethod, itemsTotal, feeTable)
   //折抵後至少留 COUPON_MIN_PAYABLE 元（0 元訂單無法走匯款流程）
   const applied = Math.max(Math.min(discount, itemsTotal + shippingFee - COUPON_MIN_PAYABLE), 0)
-  return { itemsTotal, shippingFee, discount: applied, total: itemsTotal + shippingFee - applied }
+  const pokeBuyAmount = Math.max(0, extras.pokeBuyAmount ?? 0)
+  const creditUsed = calculateCreditUse({
+    balance: extras.credit ?? 0,
+    goodsPayable: itemsTotal - applied,
+    totalBeforeCredit: itemsTotal + shippingFee - applied + pokeBuyAmount,
+    minPayable: COUPON_MIN_PAYABLE,
+  })
+  return { itemsTotal, shippingFee, discount: applied, creditUsed, pokeBuyAmount, total: itemsTotal + shippingFee - applied - creditUsed + pokeBuyAmount }
 }
 
 // 這筆訂單能選的取貨方式：只從站長啟用的方式（getEnabledShippingMethods）裡挑；購物車裡有僅限面交的商品時只能選面交，面交被關閉時回傳空陣列（無法結帳）
@@ -390,6 +399,8 @@ export type CheckoutInput = {
   meetupNote: string | null
   note: string | null
   coupon: CheckoutCoupon | null
+  pokeBuyCount: number //洞洞樂金錢加購次數，上限與是否開放由 server 依設定檢查
+  useCredit: boolean //是否用購物金折抵
   expectedTotal: number
 }
 
@@ -429,6 +440,8 @@ export function parseCheckoutInput(body: CheckoutRequest | unknown): InputResult
   if (!Number.isInteger(expectedTotal) || expectedTotal < 0) return { error: '訂單金額不正確，請重新整理後再試' }
   const coupon = parseCheckoutCoupon(source.coupon)
   if (coupon.error !== undefined) return { error: coupon.error }
+  const pokeBuyCount = source.pokeBuyCount === undefined || source.pokeBuyCount === null ? 0 : Number(source.pokeBuyCount)
+  if (!Number.isInteger(pokeBuyCount) || pokeBuyCount < 0 || pokeBuyCount > POKE_BUY_MAX_PER_ORDER_MAX) return { error: '洞洞樂加購次數不正確，請重新選擇' }
 
   return {
     data: {
@@ -441,6 +454,8 @@ export function parseCheckoutInput(body: CheckoutRequest | unknown): InputResult
       meetupNote,
       note: note.data,
       coupon: coupon.data,
+      pokeBuyCount,
+      useCredit: source.useCredit === true,
       expectedTotal,
     },
   }
@@ -537,7 +552,7 @@ export function getOwnerActionLabel(order: Pick<Order, 'shippingMethod'>, action
 }
 
 // 站長開賣貨便賣場時要填的資料（一鍵複製）：商品、數量、應付金額與訂單編號，賣場金額照應付總額開
-export function buildMyshipListingText(order: Pick<Order, 'orderNo' | 'itemsTotal' | 'shippingFee' | 'discount' | 'total'> & { items: (Pick<Order['items'][number], 'title' | 'quantity' | 'unitPrice'> & { addOnDiscount?: number })[] }): string {
+export function buildMyshipListingText(order: Pick<Order, 'orderNo' | 'itemsTotal' | 'shippingFee' | 'discount' | 'total'> & Partial<Pick<Order, 'creditUsed' | 'pokeBuyCount' | 'pokeBuyAmount'>> & { items: (Pick<Order['items'][number], 'title' | 'quantity' | 'unitPrice'> & { addOnDiscount?: number })[] }): string {
   const money = (value: number) => `NT$ ${value.toLocaleString('en-US')}`
   return [
     `訂單編號：${order.orderNo}`,
@@ -545,6 +560,8 @@ export function buildMyshipListingText(order: Pick<Order, 'orderNo' | 'itemsTota
     `商品總額：${money(order.itemsTotal)}`,
     `運費：${money(order.shippingFee)}`,
     ...(order.discount ? [`優惠折抵：-${money(order.discount)}`] : []),
+    ...(order.creditUsed ? [`購物金折抵：-${money(order.creditUsed)}`] : []),
+    ...(order.pokeBuyAmount ? [`洞洞樂加購 ×${order.pokeBuyCount ?? 0}：${money(order.pokeBuyAmount)}`] : []),
     `應付總額：${money(order.total)}`,
   ].join('\n')
 }

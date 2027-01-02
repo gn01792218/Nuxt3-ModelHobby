@@ -22,7 +22,7 @@ import {
     buildPokeLayout, buildPokePrizeMail, countOrderPokeChances, getPokeWinDisplayStatus, isPokeNavDotOn, parsePokeBoostInput, POKE_BOOSTS_MAX, POKE_LAST_HOLE_POSITION, pickRecentPokeWins, POKE_BOARD_CACHE_KEY, POKE_BOARD_CACHE_MAX_AGE_MS, getInitialPokeWinStatus, getOrderPokeAmount, getPokeBlocker, getPokeWinResolvedStatus, isPokeWinTodo,
     parsePokeBoardInput, parsePokeBoardOpenEditableInput, POKE_POSTER_FILE_PREFIX, POKE_POSTER_SPEC, toPublicPokePrizes,
 } from '~/utils/pokeGame'
-import { DEFAULT_SITE_SETTINGS, toSiteSettings, type SiteSettings } from '~/utils/siteSetting'
+import { DEFAULT_SITE_SETTINGS, omitPokeSettings, toSiteSettings, type SiteSettings } from '~/utils/siteSetting'
 import { parsePositiveInt } from '~/utils/parsePositiveInt'
 
 // 洞洞樂的 server 端流程：站長管理（呼叫端第一行要先 requireOwner）、前台盤面、會員戳洞、訂單送／收回次數；規則見 docs/poke-game.md
@@ -42,15 +42,31 @@ async function notifyPokeBoardChanged(extraCacheKeys: string[] = []) {
 
 // ---------- 設定（存在網站設定那一筆，公開資料） ----------
 
-export async function loadPokeSettings(client: Db = prisma): Promise<{ enabled: boolean, spendPerChance: number | null }> {
-    const row = await client.siteSetting.findUnique({ where: { id: SETTING_ID }, select: { pokeGameEnabled: true, pokeSpendPerChance: true } })
-    return { enabled: row?.pokeGameEnabled ?? false, spendPerChance: row?.pokeSpendPerChance ?? null }
+export async function loadPokeSettings(client: Db = prisma): Promise<PokeSettingsInput> {
+    const row = await client.siteSetting.findUnique({
+        where: { id: SETTING_ID },
+        select: { pokeGameEnabled: true, pokeSpendPerChance: true, pokeBuyEnabled: true, pokeBuyPrice: true, pokeBuyMaxPerOrder: true },
+    })
+    const settings = toSiteSettings(row)
+    return {
+        enabled: settings.pokeGameEnabled,
+        spendPerChance: settings.pokeSpendPerChance,
+        buyEnabled: settings.pokeBuyEnabled,
+        buyPrice: settings.pokeBuyPrice,
+        buyMaxPerOrder: settings.pokeBuyMaxPerOrder,
+    }
 }
 
-// 只改洞洞樂的兩欄，回傳整份網站設定讓前端直接換掉（全站立即套用主選單的入口）；清快取由 utils/publicCachePolicy.ts 依路徑處理
+// 只改洞洞樂的設定欄位，回傳整份網站設定讓前端直接換掉（全站立即套用主選單的入口）；清快取由 utils/publicCachePolicy.ts 依路徑處理
 export async function savePokeSettings(input: PokeSettingsInput): Promise<SiteSettings> {
-    const data = { pokeGameEnabled: input.enabled, pokeSpendPerChance: input.spendPerChance }
-    const { pokeGameEnabled: _enabled, pokeSpendPerChance: _spend, announcementStartsAt: _starts, announcementEndsAt: _ends, ...defaults } = DEFAULT_SITE_SETTINGS
+    const data = {
+        pokeGameEnabled: input.enabled,
+        pokeSpendPerChance: input.spendPerChance,
+        pokeBuyEnabled: input.buyEnabled,
+        pokeBuyPrice: input.buyPrice,
+        pokeBuyMaxPerOrder: input.buyMaxPerOrder,
+    }
+    const { announcementStartsAt: _starts, announcementEndsAt: _ends, ...defaults } = omitPokeSettings(DEFAULT_SITE_SETTINGS)
     const saved = toSiteSettings(await prisma.siteSetting.upsert({ where: { id: SETTING_ID }, update: data, create: { id: SETTING_ID, ...defaults, ...data } }))
     await notifyPokeBoardChanged()
     return saved
@@ -347,11 +363,11 @@ export async function grantPokeChances(input: PokeChanceGrantInput): Promise<Pok
 
 // ---------- 訂單送／收回次數（在訂單動作的交易裡呼叫） ----------
 
-// 確認入帳：功能開放、有設定滿額條件時，依商品金額（扣掉優惠、不含運費）送次數；同一筆訂單只送一次（唯一鍵）；回傳這次送了幾次（寫進確認入帳通知信）
-export async function awardOrderPokeChances(tx: Prisma.TransactionClient, order: Pick<Order, 'id' | 'userId' | 'itemsTotal' | 'discount'>): Promise<number> {
+// 確認入帳：功能開放、有設定滿額條件時，依商品金額（扣掉優惠、不含運費、不含加購金額）送次數，再加上金錢加購的次數（已付錢，功能關閉也照送、先存著）；
+// 同一筆訂單只送一次（唯一鍵），退款時整筆收回；回傳這次送了幾次（寫進確認入帳通知信）
+export async function awardOrderPokeChances(tx: Prisma.TransactionClient, order: Pick<Order, 'id' | 'userId' | 'itemsTotal' | 'discount' | 'pokeBuyCount'>): Promise<number> {
     const settings = await loadPokeSettings(tx)
-    if (!settings.enabled) return 0
-    const chances = countOrderPokeChances(getOrderPokeAmount(order), settings.spendPerChance)
+    const chances = (settings.enabled ? countOrderPokeChances(getOrderPokeAmount(order), settings.spendPerChance) : 0) + order.pokeBuyCount
     if (!chances) return 0
     const existing = await tx.pokeChanceLog.findUnique({ where: { orderId_reason: { orderId: order.id, reason: 'order' } }, select: { id: true } })
     if (existing) return 0

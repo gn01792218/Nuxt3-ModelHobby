@@ -28,7 +28,7 @@ export enum OrderMailEvent {
 
 type MailOrder = Pick<Order, 'orderNo' | 'status' | 'itemsTotal' | 'shippingFee' | 'extraShippingFee' | 'extraFeeNote' | 'total' | 'receiverName'
   | 'shippingMethod' | 'cvsStoreId' | 'cvsStoreName' | 'meetupNote' | 'meetupDate' | 'meetupPlace' | 'trackingNo' | 'transferLast5' | 'transferAt'
-  | 'expiresAt' | 'cancelReason' | 'note'> & Partial<Pick<Order, 'discount' | 'couponTitle' | 'myshipUrl' | 'receiverEmail'>>
+  | 'expiresAt' | 'cancelReason' | 'note'> & Partial<Pick<Order, 'discount' | 'couponTitle' | 'creditUsed' | 'pokeBuyCount' | 'pokeBuyAmount' | 'myshipUrl' | 'receiverEmail'>>
   & { items: (Pick<Order['items'][number], 'title' | 'unitPrice' | 'quantity'> & Partial<Pick<Order['items'][number], 'addOnQuantity' | 'addOnDiscount' | 'addOnTitle'>>)[] }
 
 export type OrderMailContext = {
@@ -37,6 +37,7 @@ export type OrderMailContext = {
   brand?: string //主旨開頭用的網站簡稱（網站設定），沒給用預設
   pokeChances?: number //確認入帳時送的洞洞樂次數（0 或沒給就不提）
   pokeUrl?: string //洞洞樂頁網址
+  creditUrl?: string //優惠券與購物金頁網址（確認入帳回饋購物金時附上）
 }
 
 const money = (value: number) => `NT$ ${value.toLocaleString('en-US')}`
@@ -62,6 +63,8 @@ function itemsBlock(order: MailOrder): string[] {
     `商品總額：${money(order.itemsTotal)}`,
     ...(isDigitalOrder(order) ? [] : [`運費：${money(order.shippingFee)}`]),
     ...(order.discount ? [`優惠折抵${order.couponTitle ? `（${oneLine(order.couponTitle)}）` : ''}：-${money(order.discount)}`] : []),
+    ...(order.creditUsed ? [`購物金折抵：-${money(order.creditUsed)}`] : []),
+    ...(order.pokeBuyAmount ? [`洞洞樂加購 ×${order.pokeBuyCount ?? 0}（入帳後回饋同額購物金）：${money(order.pokeBuyAmount)}`] : []),
     ...(order.extraShippingFee ? [`追加運費：${money(order.extraShippingFee)}${order.extraFeeNote ? `（${oneLine(order.extraFeeNote)}）` : ''}`] : []),
     `應付總額：${money(order.total)}`,
   ]
@@ -182,6 +185,7 @@ export function buildOrderMail(event: OrderMailEvent, order: MailOrder, context:
         `已確認收到您的${paidBy}，商品會盡快為您安排。`,
         order.shippingMethod === ShippingMethod.面交 ? '賣家會與您聯繫約定面交時間地點。' : '出貨後會再寄信通知。',
         ...(context.pokeChances ? ['', `這筆訂單另外送您 ${context.pokeChances} 次洞洞樂機會，快去戳戳看：${context.pokeUrl ?? ''}`] : []),
+        ...(order.pokeBuyAmount ? [`洞洞樂加購回饋的 ${money(order.pokeBuyAmount)} 購物金已入帳，下次結帳自動折抵商品金額：${context.creditUrl ?? ''}`] : []),
         '',
         ...itemsBlock(order),
       ])

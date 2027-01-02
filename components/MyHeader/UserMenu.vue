@@ -48,7 +48,7 @@ const { memberLinks, festivalLinks, isActive, isMemberActive } = useSiteNav()
 
 const { displayName, resetIfUserChanged } = useMyProfile()
 const { unopened } = useGiftNotice()
-const { usableCoupons } = useCouponNotice()
+const { usableCoupons, storeCredit } = useCouponNotice()
 const { pokeChances, pokePendingPrizes } = usePokeNotice()
 const { unclaimedFestivalGifts } = useFestivalGiftNotice()
 const { loadMemberSummary, refreshMemberSummary } = useMemberSummary()
@@ -67,8 +67,9 @@ function linkBadge(to: string): { count: number, label: string } {
     if (to === POKE_PAGE_PATH) return { count: Math.max(0, pokeChances.value ?? 0), label: '次可以戳' }
     return { count: 0, label: '' }
 }
-//「我的禮物」下方提醒洞洞樂實體獎品等著跟下一筆訂單一起寄，促進下一次購買
+//「我的禮物」下方提醒洞洞樂實體獎品等著跟下一筆訂單一起寄，促進下一次購買；「優惠券與購物金」下方顯示購物金餘額（有才顯示）
 function linkNote(to: string): string {
+    if (to === COUPONS_PATH) return storeCredit.value > 0 ? `購物金 NT$ ${storeCredit.value.toLocaleString('en-US')}` : ''
     const count = pokePendingPrizes.value?.count ?? 0
     return to === GIFTS_PATH && count > 0 ? `${count} 個洞洞樂獎品待寄` : ''
 }

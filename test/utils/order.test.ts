@@ -91,21 +91,36 @@ describe('resolveOrderAction', () => {
 describe('訂單金額與取貨方式', () => {
   const lines = [{ unitPrice: 600, quantity: 2 }, { unitPrice: 300, quantity: 1 }]
   it('面交免運，超商依商品總額級距整筆收一次', () => {
-    expect(calculateOrderAmounts(lines, ShippingMethod.面交, DEFAULT_SHIPPING_FEE_TABLE)).toEqual({ itemsTotal: 1500, shippingFee: 0, discount: 0, total: 1500 })
-    expect(calculateOrderAmounts(lines, ShippingMethod.SEVEN_ELEVEN, DEFAULT_SHIPPING_FEE_TABLE)).toEqual({ itemsTotal: 1500, shippingFee: 70, discount: 0, total: 1570 })
+    expect(calculateOrderAmounts(lines, ShippingMethod.面交, DEFAULT_SHIPPING_FEE_TABLE)).toEqual({ itemsTotal: 1500, shippingFee: 0, discount: 0, creditUsed: 0, pokeBuyAmount: 0, total: 1500 })
+    expect(calculateOrderAmounts(lines, ShippingMethod.SEVEN_ELEVEN, DEFAULT_SHIPPING_FEE_TABLE)).toEqual({ itemsTotal: 1500, shippingFee: 70, discount: 0, creditUsed: 0, pokeBuyAmount: 0, total: 1570 })
   })
   it('優惠折抵從總額扣掉，運費級距仍依折抵前的商品總額，折抵不會超過總額', () => {
-    expect(calculateOrderAmounts(lines, ShippingMethod.SEVEN_ELEVEN, DEFAULT_SHIPPING_FEE_TABLE, 600)).toEqual({ itemsTotal: 1500, shippingFee: 70, discount: 600, total: 970 })
-    expect(calculateOrderAmounts(lines, ShippingMethod.面交, DEFAULT_SHIPPING_FEE_TABLE, 9999)).toEqual({ itemsTotal: 1500, shippingFee: 0, discount: 1499, total: 1 })
+    expect(calculateOrderAmounts(lines, ShippingMethod.SEVEN_ELEVEN, DEFAULT_SHIPPING_FEE_TABLE, 600)).toEqual({ itemsTotal: 1500, shippingFee: 70, discount: 600, creditUsed: 0, pokeBuyAmount: 0, total: 970 })
+    expect(calculateOrderAmounts(lines, ShippingMethod.面交, DEFAULT_SHIPPING_FEE_TABLE, 9999)).toEqual({ itemsTotal: 1500, shippingFee: 0, discount: 1499, creditUsed: 0, pokeBuyAmount: 0, total: 1 })
   })
   it('商品總額扣掉加購少收的金額，運費級距依加購後的商品總額', () => {
     const withAddOn = [{ unitPrice: 600, quantity: 2 }, { unitPrice: 300, quantity: 1, addOnDiscount: 100 }]
-    expect(calculateOrderAmounts(withAddOn, ShippingMethod.面交, DEFAULT_SHIPPING_FEE_TABLE)).toEqual({ itemsTotal: 1400, shippingFee: 0, discount: 0, total: 1400 })
+    expect(calculateOrderAmounts(withAddOn, ShippingMethod.面交, DEFAULT_SHIPPING_FEE_TABLE)).toEqual({ itemsTotal: 1400, shippingFee: 0, discount: 0, creditUsed: 0, pokeBuyAmount: 0, total: 1400 })
     const expected = calculateOrderAmounts([{ unitPrice: 1400, quantity: 1 }], ShippingMethod.SEVEN_ELEVEN, DEFAULT_SHIPPING_FEE_TABLE)
     expect(calculateOrderAmounts(withAddOn, ShippingMethod.SEVEN_ELEVEN, DEFAULT_SHIPPING_FEE_TABLE)).toEqual(expected)
   })
+  it('購物金只折扣掉優惠後的商品金額，不折運費與洞洞樂加購，至少留 1 元', () => {
+    expect(calculateOrderAmounts(lines, ShippingMethod.SEVEN_ELEVEN, DEFAULT_SHIPPING_FEE_TABLE, 500, { credit: 200 })).toMatchObject({ discount: 500, creditUsed: 200, total: 870 })
+    expect(calculateOrderAmounts(lines, ShippingMethod.SEVEN_ELEVEN, DEFAULT_SHIPPING_FEE_TABLE, 500, { credit: 5000 })).toMatchObject({ creditUsed: 1000, total: 70 })
+    expect(calculateOrderAmounts(lines, ShippingMethod.面交, DEFAULT_SHIPPING_FEE_TABLE, 0, { credit: 5000 })).toMatchObject({ creditUsed: 1499, total: 1 })
+    expect(calculateOrderAmounts(lines, ShippingMethod.面交, DEFAULT_SHIPPING_FEE_TABLE, 0, { credit: 5000, pokeBuyAmount: 60 })).toMatchObject({ creditUsed: 1500, pokeBuyAmount: 60, total: 60 })
+    expect(calculateOrderAmounts(lines, ShippingMethod.面交, DEFAULT_SHIPPING_FEE_TABLE, 0, { credit: -100 })).toMatchObject({ creditUsed: 0, total: 1500 })
+  })
+  it('洞洞樂加購金額併入應付總額', () => {
+    expect(calculateOrderAmounts(lines, ShippingMethod.SEVEN_ELEVEN, DEFAULT_SHIPPING_FEE_TABLE, 0, { pokeBuyAmount: 90 })).toMatchObject({ pokeBuyAmount: 90, total: 1660 })
+  })
   it('結帳的優惠券：沒選為 null，id 要是正整數，代碼轉大寫', () => {
     expect(parseCheckoutInput(validCheckout).data?.coupon).toBeNull()
+    expect(parseCheckoutInput(validCheckout).data).toMatchObject({ pokeBuyCount: 0, useCredit: false })
+    expect(parseCheckoutInput({ ...validCheckout, pokeBuyCount: 2, useCredit: true }).data).toMatchObject({ pokeBuyCount: 2, useCredit: true })
+    expect(parseCheckoutInput({ ...validCheckout, pokeBuyCount: 21 }).error).toBe('洞洞樂加購次數不正確，請重新選擇')
+    expect(parseCheckoutInput({ ...validCheckout, pokeBuyCount: 1.5 }).error).toBe('洞洞樂加購次數不正確，請重新選擇')
+    expect(parseCheckoutInput({ ...validCheckout, useCredit: 'yes' }).data?.useCredit).toBe(false)
     expect(parseCheckoutInput({ ...validCheckout, coupon: { id: 3, code: ' spring-2027 ' } }).data?.coupon).toEqual({ id: 3, code: 'SPRING-2027' })
     expect(parseCheckoutInput({ ...validCheckout, coupon: { id: 3 } }).data?.coupon).toEqual({ id: 3, code: null })
     expect(parseCheckoutInput({ ...validCheckout, coupon: { id: 'x' } }).error).toBeDefined()
@@ -309,6 +324,9 @@ describe('7-11 賣貨便訂單', () => {
     expect(text).toContain(`應付總額：NT$ ${order.total.toLocaleString('en-US')}`)
     expect(text).toContain('優惠折抵')
     expect(buildMyshipListingText(myship({ discount: 0 }))).not.toContain('優惠折抵')
+    const withCredit = buildMyshipListingText(myship({ creditUsed: 100, pokeBuyCount: 2, pokeBuyAmount: 60 }))
+    expect(withCredit).toContain('購物金折抵：-NT$ 100')
+    expect(withCredit).toContain('洞洞樂加購 ×2：NT$ 60')
   })
 
   it('取貨方式名稱共用', () => {

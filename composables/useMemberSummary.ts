@@ -24,7 +24,7 @@ export default () => {
         if (result) {
             setProfile(result.profile)
             setGiftNotice(result.unopenedGifts)
-            setCouponNotice(result.usableCoupons)
+            setCouponNotice(result.usableCoupons, result.storeCredit)
             setPokeNotice(result.pokeChances, result.pokePendingPrizes)
         }
         applyFestivalGiftNotice(userId, result?.festivalGifts ?? null)

@@ -1,4 +1,5 @@
 import type { AdminCoupon, AdminCouponDetail, CouponBuyer, CouponGrantResult, CouponInput, CouponQuoteResponse, MyCouponsResponse, PublicPromotion } from "~/types/coupon";
+import type { StoreCreditSummary } from "~/types/storeCredit";
 import type { CartItem } from "~/types/order";
 import type { ShippingMethod } from "~/data/shop";
 import useApiBase from "./useApiBase";
@@ -23,6 +24,10 @@ export default () => {
   //會員：我的優惠券（專屬券＋全站優惠）
   async function getMyCoupons() {
     return await fetchApiBase(`/api/shop/my-coupons`, "get") as MyCouponsResponse | null
+  }
+  //會員：自己的購物金餘額與異動（洞洞樂金錢加購回饋），背景讀取
+  async function getMyStoreCredit() {
+    return await fetchApiBase(`/api/me/store-credit`, "get", undefined, undefined, { silentError: true }) as StoreCreditSummary | null
   }
   //owner：優惠券管理
   async function getAdminCoupons() {
@@ -54,6 +59,7 @@ export default () => {
     usePromotions,
     quoteCoupons,
     getMyCoupons,
+    getMyStoreCredit,
     getAdminCoupons,
     createCoupon,
     updateCoupon,

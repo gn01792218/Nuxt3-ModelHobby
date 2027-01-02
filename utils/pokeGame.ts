@@ -1,6 +1,7 @@
 import type { InputResult } from './modelInput'
 import { isManagedImageUrl, MANAGED_IMAGE_URL_MAX_LENGTH, type ManagedImageSpec } from './managedImage'
 import { isUuid } from './uuid'
+import { POKE_BUY_MAX_PER_ORDER_MAX, POKE_BUY_PRICE_MAX } from './storeCredit'
 import { OrderStatus } from '~/types/order'
 import {
   POKE_PRIZE_TYPES,
@@ -236,7 +237,12 @@ export function parsePokeSettingsInput(body: unknown): InputResult<PokeSettingsI
   if (typeof source.enabled !== 'boolean') return { error: '開放設定格式不正確' }
   const spend = readOptionalInt(source.spendPerChance, '每滿幾元送 1 次', 1, POKE_SPEND_PER_CHANCE_MAX)
   if (spend.error !== undefined) return spend
-  return { data: { enabled: source.enabled, spendPerChance: spend.data } }
+  if (typeof source.buyEnabled !== 'boolean') return { error: '金錢加購設定格式不正確' }
+  const buyPrice = readInt(source.buyPrice, '加購一次的價格', 1, POKE_BUY_PRICE_MAX)
+  if (buyPrice.error !== undefined) return buyPrice
+  const buyMax = readInt(source.buyMaxPerOrder, '每筆最多加購幾次', 1, POKE_BUY_MAX_PER_ORDER_MAX)
+  if (buyMax.error !== undefined) return buyMax
+  return { data: { enabled: source.enabled, spendPerChance: spend.data, buyEnabled: source.buyEnabled, buyPrice: buyPrice.data, buyMaxPerOrder: buyMax.data } }
 }
 
 export function parsePokeChanceGrantInput(body: unknown): InputResult<PokeChanceGrantInput> {

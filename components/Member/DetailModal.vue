@@ -48,6 +48,11 @@
                     </ul>
                 </section>
 
+                <section v-if="detail.storeCredit.balance !== 0 || detail.storeCredit.logs.length">
+                    <h3 class="mb-1 font-bold">購物金（餘額 <span class="tabular-nums" :class="detail.storeCredit.balance < 0 ? 'text-acent-700 dark:text-acent-300' : ''">{{ formatNtd(detail.storeCredit.balance) }}</span>）</h3>
+                    <StoreCreditLogList :logs="detail.storeCredit.logs" adaptive :order-link="getAdminOrderPath" />
+                </section>
+
                 <section v-if="detail.redemptions.length">
                     <h3 class="mb-1 font-bold">用券紀錄（{{ detail.redemptions.length }}）</h3>
                     <ul class="divide-y divide-steel-200 text-sm dark:divide-steel-800">
@@ -83,7 +88,7 @@ import type { AdminMember, AdminMemberDetail } from '~/types/member'
 import type { Model } from '~/types/model'
 import { formatNtd } from '~/utils/coupon'
 import { formatMemberDate, getMemberDisplayName } from '~/utils/member'
-import { formatOrderTime } from '~/utils/order'
+import { formatOrderTime, getAdminOrderPath } from '~/utils/order'
 
 // 站長看單一會員：基本資料、簡介、全部訂單（連到訂單管理）、專屬券、用券紀錄、收藏的作品
 const props = defineProps<{ member: AdminMember | null }>()

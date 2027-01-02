@@ -29,7 +29,7 @@ export function buildCouponGrantedMail(coupon: CouponSummary, context: { myCoupo
             period,
             '',
             COUPON_REFUND_NOTICE,
-            `我的優惠券：${context.myCouponsUrl}`,
+            `優惠券與購物金：${context.myCouponsUrl}`,
             `去逛逛：${context.shopUrl}`,
             '',
             '此信由系統自動寄出，請勿直接回覆。',

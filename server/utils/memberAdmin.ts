@@ -1,4 +1,5 @@
 import { prisma } from '@/server/utils/prisma'
+import { getStoreCreditSummary } from '@/server/utils/storeCredit'
 import type { AdminMember, AdminMemberDetail } from '~/types/member'
 import type { OrderStatus } from '~/types/order'
 import { mergeMemberStats, type MemberAuthRow } from '~/utils/member'
@@ -55,9 +56,9 @@ export async function listAdminMembers(): Promise<AdminMember[]> {
     return toMembers(await prisma.$transaction([...memberQueries()]))
 }
 
-// 單一會員：清單欄位＋簡介、全部訂單、拿到的專屬券、用券紀錄、收藏的作品，全部一批送出；帳號不存在回 null
+// 單一會員：清單欄位＋簡介、全部訂單、拿到的專屬券、用券紀錄、收藏的作品一批送出，購物金同時另外查；帳號不存在回 null
 export async function getAdminMemberDetail(userId: string): Promise<AdminMemberDetail | null> {
-    const results = await prisma.$transaction([
+    const [results, storeCredit] = await Promise.all([prisma.$transaction([
         ...memberQueries(userId),
         prisma.profile.findUnique({ where: { userId }, select: { bio: true } }),
         prisma.order.findMany({ where: { userId }, select: { orderNo: true, status: true, total: true, createdAt: true }, orderBy: { createdAt: 'desc' } }),
@@ -72,7 +73,7 @@ export async function getAdminMemberDetail(userId: string): Promise<AdminMemberD
             select: { model: { select: { id: true, name_zh: true, display_name: true, main_img: true, finish_infos: { select: { gallery: true } } } } },
             orderBy: { createdAt: 'desc' },
         }),
-    ])
+    ]), getStoreCreditSummary(userId)])
     const [member] = toMembers(results.slice(0, MEMBER_QUERY_COUNT))
     if (!member) return null
     const [profile, orders, grants, redemptions, favorites] = results.slice(MEMBER_QUERY_COUNT) as [
@@ -103,6 +104,7 @@ export async function getAdminMemberDetail(userId: string): Promise<AdminMemberD
             createdAt: redemption.createdAt.toISOString(),
         })),
         favorites: favorites.map(favorite => favorite.model),
+        storeCredit,
     }
 }
 

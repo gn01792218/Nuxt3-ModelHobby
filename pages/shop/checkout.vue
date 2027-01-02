@@ -83,6 +83,18 @@
 
                 <ShopOrderCouponPicker v-model="coupon" v-model:pending="couponPending" :items="cartItems" :shipping-method="form.shippingMethod" />
 
+                <PanelCard v-if="storeCredit > 0" class="space-y-2">
+                    <h2 class="font-bold text-steel-50">購物金</h2>
+                    <UCheckbox v-model="useCredit">
+                        <template #label>
+                            <span class="text-sm text-steel-200">使用購物金折抵（餘額 NT$ {{ storeCredit.toLocaleString('en-US') }}<template v-if="useCredit">，這筆折抵 NT$ {{ amounts.creditUsed.toLocaleString('en-US') }}</template>）</span>
+                        </template>
+                    </UCheckbox>
+                    <p class="text-xs text-steel-300">只折抵商品金額（扣掉優惠後），不折運費與洞洞樂加購；賣家確認收款前取消或逾期未付款、或之後退款，會退回購物金。</p>
+                </PanelCard>
+
+                <PokeBuyPicker v-model="pokeBuyCount" :offer="pokeBuyOffer" :amount="amounts.itemsTotal - amounts.discount" />
+
                 <PanelCard class="space-y-3">
                     <h2 class="font-bold text-steel-50">付款方式</h2>
                     <p v-if="isMyship" class="text-sm text-steel-200">7-11 賣貨便線上付款：收到賣場連結後請於 {{ SHOP_RULES.paymentDeadlineHours }} 小時內在賣貨便下單付款，賣家確認付款後才出貨。</p>
@@ -111,13 +123,13 @@
                         <ShopAddOnLineSubtotal :unit-price="line.listing.price" :quantity="line.quantity" :add-on-discount="pricingOf(line.listing.id).addOnDiscount" class="font-normal" />
                     </li>
                 </ul>
-                <ShopOrderAmountSummary :items-total="amounts.itemsTotal" :add-on-saving="pricing.totalDiscount" :shipping-fee="amounts.shippingFee" :shipping-method="form.shippingMethod" :discount="amounts.discount" :coupon-title="coupon?.title" :total="amounts.total" />
+                <ShopOrderAmountSummary :items-total="amounts.itemsTotal" :add-on-saving="pricing.totalDiscount" :shipping-fee="amounts.shippingFee" :shipping-method="form.shippingMethod" :discount="amounts.discount" :coupon-title="coupon?.title" :credit-used="amounts.creditUsed" :poke-buy-count="pokeBuyCount" :poke-buy-amount="amounts.pokeBuyAmount" :total="amounts.total" />
                 <div v-if="pricing.totalDiscount" class="space-y-1">
                     <p class="text-xs text-earth-200">{{ ADD_ON_CHECKOUT_NOTICE }}</p>
                     <ShopAddOnRulesButton />
                 </div>
                 <ShopKitGiftNotice :promotions="kitGifts" context="cart" />
-                <PokeOrderChanceHint :amount="amounts.itemsTotal - amounts.discount" show-next />
+                <PokeOrderChanceHint :amount="amounts.itemsTotal - amounts.discount" :bought="pokeBuyCount" show-next />
                 <PokeOrderPrizeList :prizes="pokePrizes" title="洞洞樂獎品會跟這筆訂單一起寄出">自己取消訂單或逾期未付款，獎品會作廢。</PokeOrderPrizeList>
                 <p v-if="coupon" class="text-xs text-earth-200">賣家確認收款前取消訂單或逾期未付款，優惠券會退回；確認收款後退款不退還。</p>
                 <UCheckbox v-model="form.agreeTerms">
@@ -148,6 +160,7 @@ import { ADD_ON_CHECKOUT_NOTICE } from "~/utils/addOn"
 import type { CheckoutRequest, CheckoutStatus } from "~/types/order"
 import type { PublicListingSummary } from "~/types/shop"
 import { COUPON_REFUND_NOTICE } from "~/utils/coupon"
+import type { PokeBuyOffer } from "~/utils/storeCredit"
 import { getShippingFee } from "~/utils/shippingFee"
 import { getVacationBlockMessage, type ShopVacation } from "~/utils/shopVacation"
 import {
@@ -166,6 +179,8 @@ const addOnOffers = ref<AddOnOffer[]>([])
 const feeTable = ref<ShippingFeeTable | null>(null)
 const siteVacation = ref<ShopVacation | null>(null)
 const pokePrizes = ref<PokeOrderPrize[]>([])
+const storeCredit = ref(0)
+const pokeBuyOffer = ref<PokeBuyOffer | null>(null)
 const checkoutStatus = ref<CheckoutStatus | null>(null)
 const dataLoaded = ref(false)
 const loadFailed = ref(false)
@@ -185,6 +200,8 @@ async function loadData() {
     feeTable.value = data?.feeTable ?? null
     siteVacation.value = data?.siteVacation ?? null
     pokePrizes.value = data?.pokePrizes ?? []
+    storeCredit.value = data?.storeCredit ?? 0
+    pokeBuyOffer.value = data?.pokeBuy ?? null
     dataLoaded.value = true
 }
 onMounted(loadData)
@@ -233,10 +250,14 @@ const isMyship = computed(() => isMyshipShipping(form.value.shippingMethod))
 const cartItems = computed(() => lines.value.map(line => ({ listingId: line.listing.id, quantity: line.quantity })))
 const coupon = ref<CouponOption | null>(null)
 const couponPending = ref(false)
+//購物金預設全額折抵（可取消勾選）；洞洞樂加購次數（站長打開金錢加購才顯示）
+const useCredit = ref(true)
+const pokeBuyCount = ref(0)
 //運費表載入失敗時整個表單不顯示（loadFailed），預設表只是讓型別不為 null，不會顯示給買家
 const amounts = computed(() => calculateOrderAmounts(
     lines.value.map(line => ({ unitPrice: line.listing.price, quantity: line.quantity, addOnDiscount: pricingOf(line.listing.id).addOnDiscount })),
     form.value.shippingMethod, feeTable.value ?? DEFAULT_SHIPPING_FEE_TABLE, coupon.value?.discount ?? 0,
+    { credit: useCredit.value ? storeCredit.value : 0, pokeBuyAmount: pokeBuyOffer.value ? pokeBuyOffer.value.price * pokeBuyCount.value : 0 },
 ))
 
 const showNotice = ref(false)
@@ -257,6 +278,8 @@ function buildPayload(): CheckoutRequest {
         items: cartItems.value,
         expectedTotal: amounts.value.total,
         coupon: coupon.value ? { id: coupon.value.id, code: coupon.value.code } : null,
+        pokeBuyCount: pokeBuyOffer.value ? pokeBuyCount.value : 0,
+        useCredit: useCredit.value && storeCredit.value > 0,
     }
 }
 

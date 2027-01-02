@@ -53,8 +53,8 @@
                 <h2 class="font-bold text-steel-50">訂購商品</h2>
                 <ShopOrderItemList :items="order!.items" />
                 <ShopOrderAmountSummary :items-total="order!.itemsTotal" :add-on-saving="getOrderAddOnSaving(order!.items)" :shipping-fee="order!.shippingFee" :shipping-method="order!.shippingMethod"
-                    :discount="order!.discount" :coupon-title="order!.couponTitle" :extra-shipping-fee="order!.extraShippingFee" :extra-fee-note="order!.extraFeeNote" :total="order!.total" />
-                <PokeOrderChanceHint :amount="order!.itemsTotal - order!.discount" :paid="!!order!.paidAt || order!.status === OrderStatus.已取消" :awarded="detail?.pokeChances" />
+                    :discount="order!.discount" :coupon-title="order!.couponTitle" :credit-used="order!.creditUsed" :poke-buy-count="order!.pokeBuyCount" :poke-buy-amount="order!.pokeBuyAmount" :extra-shipping-fee="order!.extraShippingFee" :extra-fee-note="order!.extraFeeNote" :total="order!.total" />
+                <PokeOrderChanceHint :amount="order!.itemsTotal - order!.discount" :paid="!!order!.paidAt || order!.status === OrderStatus.已取消" :awarded="detail?.pokeChances" :bought="order!.pokeBuyCount" />
                 <PokeOrderPrizeList :prizes="detail?.pokePrizes ?? []" :title="pokePrizeTitle" />
             </PanelCard>
 

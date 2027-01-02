@@ -79,10 +79,14 @@ describe('parsePokeBoardInput', () => {
 
 describe('parsePokeSettingsInput / parsePokeChanceGrantInput', () => {
   it('設定', () => {
-    expect(parsePokeSettingsInput({ enabled: true, spendPerChance: 1000 }).data).toEqual({ enabled: true, spendPerChance: 1000 })
-    expect(parsePokeSettingsInput({ enabled: false, spendPerChance: null }).data).toEqual({ enabled: false, spendPerChance: null })
+    const buy = { buyEnabled: true, buyPrice: 30, buyMaxPerOrder: 3 }
+    expect(parsePokeSettingsInput({ enabled: true, spendPerChance: 1000, ...buy }).data).toEqual({ enabled: true, spendPerChance: 1000, ...buy })
+    expect(parsePokeSettingsInput({ enabled: false, spendPerChance: null, ...buy, buyEnabled: false }).data).toEqual({ enabled: false, spendPerChance: null, ...buy, buyEnabled: false })
     expect(parsePokeSettingsInput({ enabled: 'yes' }).error).toBe('開放設定格式不正確')
-    expect(parsePokeSettingsInput({ enabled: true, spendPerChance: 0 }).error).toBe('每滿幾元送 1 次要在 1～1000000 之間')
+    expect(parsePokeSettingsInput({ enabled: true, spendPerChance: 0, ...buy }).error).toBe('每滿幾元送 1 次要在 1～1000000 之間')
+    expect(parsePokeSettingsInput({ enabled: true, spendPerChance: null, ...buy, buyEnabled: 'on' }).error).toBe('金錢加購設定格式不正確')
+    expect(parsePokeSettingsInput({ enabled: true, spendPerChance: null, ...buy, buyPrice: 0 }).error).toBe('加購一次的價格要在 1～10000 之間')
+    expect(parsePokeSettingsInput({ enabled: true, spendPerChance: null, ...buy, buyMaxPerOrder: 21 }).error).toBe('每筆最多加購幾次要在 1～20 之間')
   })
   it('手動發次數：會員 id 去重、次數範圍', () => {
     expect(parsePokeChanceGrantInput({ userIds: [USER, USER], amount: 2, note: ' 補償 ' }).data).toEqual({ userIds: [USER], amount: 2, note: '補償' })

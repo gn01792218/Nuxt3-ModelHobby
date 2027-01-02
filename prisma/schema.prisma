@@ -215,7 +215,10 @@ model Order {
   couponId           Int? // 使用的優惠券（一筆最多一張），券被刪除時清空，名稱與折抵金額另存快照
   coupon             Coupon?           @relation(fields: [couponId], references: [id], onDelete: SetNull)
   couponTitle        String? // 下單當下的優惠券名稱（買家看到的名稱）
-  discount           Int               @default(0) // 優惠折抵金額；total = itemsTotal + shippingFee - discount + extraShippingFee
+  discount           Int               @default(0) // 優惠折抵金額；total = itemsTotal + shippingFee - discount - creditUsed + pokeBuyAmount + extraShippingFee
+  creditUsed         Int               @default(0) // 用購物金折抵的金額（只折商品），入帳前取消或退款時退回
+  pokeBuyCount       Int               @default(0) // 金錢加購洞洞樂的次數：確認入帳時送同額購物金與次數，退款時收回
+  pokeBuyAmount      Int               @default(0) // 金錢加購的金額（併入應付總額）
   items              OrderItem[]
   couponRedemption   CouponRedemption?
   createdAt          DateTime          @default(now())
@@ -560,6 +563,9 @@ model SiteSetting {
   announcementEndsAt     DateTime?
   pokeGameEnabled        Boolean   @default(false) // 洞洞樂是否對會員開放（後台「洞洞樂」頁設定，網站設定表單不改這兩欄）
   pokeSpendPerChance     Int? // 訂單商品金額每滿幾元送 1 次戳洞機會，空值代表不送
+  pokeBuyEnabled         Boolean   @default(false) // 結帳時能不能金錢加購洞洞樂（付多少拿回同額購物金，再送 1 次）
+  pokeBuyPrice           Int? // 加購一次的價格（同額購物金），空值用預設
+  pokeBuyMaxPerOrder     Int       @default(3) // 一筆訂單最多加購幾次
   updatedAt              DateTime  @updatedAt
 }
 
@@ -738,6 +744,26 @@ model PokeChanceLog {
   orderId   Int?
   holeId    Int?
   note      String   @default("")
+  createdAt DateTime @default(now())
+
+  @@unique([orderId, reason])
+  @@index([userId])
+}
+
+// 購物金：會員的餘額（可能是負數：退款收回加購的購物金時已經用掉，之後入帳的先抵扣）；只在訂單流程裡增減，規則見 docs/poke-game.md
+model StoreCredit {
+  userId    String   @id @db.Uuid
+  balance   Int      @default(0)
+  updatedAt DateTime @updatedAt
+}
+
+// 購物金異動紀錄：reason 見 types/storeCredit.ts；同一筆訂單同一種原因只記一次
+model StoreCreditLog {
+  id        Int      @id @default(autoincrement())
+  userId    String   @db.Uuid
+  delta     Int
+  reason    String
+  orderId   Int?
   createdAt DateTime @default(now())
 
   @@unique([orderId, reason])

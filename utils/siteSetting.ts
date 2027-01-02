@@ -1,5 +1,6 @@
 import type { InputResult } from './modelInput'
 import { isManagedImageUrl, MANAGED_IMAGE_URL_MAX_LENGTH, type ManagedImageSpec } from './managedImage'
+import { POKE_BUY_DEFAULT_PRICE, POKE_BUY_MAX_PER_ORDER_DEFAULT } from './storeCredit'
 
 // 網站設定（後台「網站設定」）：欄位、預設值與檢查集中在這裡，前端表單與 server 共用
 
@@ -31,10 +32,24 @@ export interface SiteSettings {
   announcementEndsAt: string | null //結束日隔天 00:00（ISO，不含），null 代表不限
   pokeGameEnabled: boolean //洞洞樂是否開放（後台「洞洞樂」頁設定，網站設定表單不改）
   pokeSpendPerChance: number | null //訂單商品金額每滿幾元送 1 次戳洞機會，null 代表不送
+  pokeBuyEnabled: boolean //結帳時能不能金錢加購洞洞樂（付多少拿回同額購物金＋1 次），見 utils/storeCredit.ts
+  pokeBuyPrice: number //加購一次的價格（同額購物金）
+  pokeBuyMaxPerOrder: number //一筆訂單最多加購幾次
 }
 
-// 網站設定表單能改的欄位（洞洞樂的兩欄在「洞洞樂」頁另外改）
-export type SiteSettingsInput = Omit<SiteSettings, 'pokeGameEnabled' | 'pokeSpendPerChance'>
+// 洞洞樂的設定欄位：在「洞洞樂」頁另外改，網站設定表單不改
+export const POKE_SETTING_KEYS = ['pokeGameEnabled', 'pokeSpendPerChance', 'pokeBuyEnabled', 'pokeBuyPrice', 'pokeBuyMaxPerOrder'] as const
+export type PokeSettingKey = typeof POKE_SETTING_KEYS[number]
+
+// 網站設定表單能改的欄位
+export type SiteSettingsInput = Omit<SiteSettings, PokeSettingKey>
+
+// 拿掉洞洞樂的設定欄位（存網站設定、建立預設那一筆時用）
+export function omitPokeSettings<T extends Partial<SiteSettings>>(settings: T): Omit<T, PokeSettingKey> {
+  const result = { ...settings }
+  for (const key of POKE_SETTING_KEYS) delete result[key]
+  return result
+}
 
 export const SITE_NAME_MAX_LENGTH = 40
 export const SITE_SHORT_NAME_MAX_LENGTH = 12
@@ -70,6 +85,9 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   announcementEndsAt: null,
   pokeGameEnabled: false,
   pokeSpendPerChance: null,
+  pokeBuyEnabled: false,
+  pokeBuyPrice: POKE_BUY_DEFAULT_PRICE,
+  pokeBuyMaxPerOrder: POKE_BUY_MAX_PER_ORDER_DEFAULT,
 }
 
 // 公告右側按鈕的文字：沒填用預設「前往」
@@ -240,6 +258,9 @@ export function toSiteSettings(row: Record<string, unknown> | null): SiteSetting
     announcementEndsAt: date(row.announcementEndsAt),
     pokeGameEnabled: row.pokeGameEnabled === true,
     pokeSpendPerChance: typeof row.pokeSpendPerChance === 'number' && row.pokeSpendPerChance > 0 ? row.pokeSpendPerChance : null,
+    pokeBuyEnabled: row.pokeBuyEnabled === true,
+    pokeBuyPrice: typeof row.pokeBuyPrice === 'number' && row.pokeBuyPrice > 0 ? row.pokeBuyPrice : POKE_BUY_DEFAULT_PRICE,
+    pokeBuyMaxPerOrder: typeof row.pokeBuyMaxPerOrder === 'number' && row.pokeBuyMaxPerOrder > 0 ? row.pokeBuyMaxPerOrder : POKE_BUY_MAX_PER_ORDER_DEFAULT,
   }
 }
 
