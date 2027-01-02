@@ -1,26 +1,29 @@
 <template>
     <!-- 滑鼠移入或鍵盤聚焦在公告列時暫停輪播 -->
-    <div v-if="current" role="region" aria-label="網站公告" class="relative h-9 overflow-hidden sm:h-10" :class="TONE_CLASSES[current.tone]"
-        @pointerenter="hovering = true" @pointerleave="hovering = false" @focusin="focused = true" @focusout="focused = false">
+    <div v-if="current" ref="root" role="region" aria-label="網站公告" class="relative h-9 overflow-hidden sm:h-10" :class="TONE_CLASSES[current.tone]"
+        @pointerenter="hovering = true" @pointerleave="hovering = false" @focusin="focused = true" @focusout="onFocusOut">
         <!-- 流光：斜向亮帶定時掃過（裝飾）；減少動態效果時不顯示 -->
         <span class="announcement-shine pointer-events-none absolute inset-y-0 -left-1/3 w-1/3" aria-hidden="true" />
         <!-- 固定一行：圖示、文字、按鈕排成一組置中；文字放不下時文字區撐到最寬並改成跑馬燈（滑鼠移入或鍵盤聚焦時暫停）；右側留出關閉（與下一則）按鈕的位置 -->
-        <div :key="`${current.key}-${index}`" class="relative flex h-full items-center justify-center gap-2 pl-4 text-sm font-bold sm:pl-14 sm:text-base" :class="multiple ? 'pr-20 sm:pr-24' : 'pr-12 sm:pr-14'">
-            <CoinIcon v-if="current.coinIcon" class="announcement-icon !h-5 !w-5 shrink-0 sm:!h-6 sm:!w-6" />
-            <UIcon v-else :name="TONE_ICONS[current.tone]" class="announcement-icon h-5 w-5 shrink-0 sm:h-6 sm:w-6" aria-hidden="true" />
-            <!-- 有連結時文字與右側按鈕是同一個連結（鍵盤只停一次），按鈕固定不跟著跑馬燈移動 -->
-            <component :is="safeLink ? linkTag : 'div'" v-bind="safeLink ? linkAttrs : {}"
-                class="group group/marquee flex min-w-0 items-center gap-2 focus-visible:outline-none">
-                <!-- 報讀只讀一次全文與按鈕文字；畫面上的文字（跑馬燈會有兩份）與按鈕不報讀 -->
-                <span class="sr-only">{{ current.text }}<template v-if="safeLink">，{{ current.buttonText }}</template><template v-if="external">（在新分頁開啟）</template></span>
-                <MarqueeText :text="current.text" @cycle="seconds => cycleSeconds = seconds" />
-                <span v-if="safeLink" aria-hidden="true"
-                    class="inline-flex shrink-0 items-center gap-0.5 rounded-full px-3 py-1 text-xs shadow-md transition-transform group-hover:scale-105 group-focus-visible:ring-2 group-focus-visible:ring-current group-focus-visible:ring-offset-1 motion-reduce:transition-none sm:text-sm"
-                    :class="BUTTON_CLASSES[current.tone]">
-                    {{ current.buttonText }}
-                    <UIcon :name="external ? 'i-heroicons-arrow-top-right-on-square' : 'i-heroicons-arrow-right'" class="h-4 w-4" />
-                </span>
-            </component>
+        <div class="relative flex h-full items-center justify-center pl-4 text-sm font-bold sm:pl-14 sm:text-base" :class="multiple ? 'pr-20 sm:pr-24' : 'pr-12 sm:pr-14'">
+            <!-- 換一則時只重建內容（跑馬燈重新量寬度）；右側按鈕不在裡面，按了之後焦點留在按鈕上 -->
+            <div :key="`${current.key}-${index}`" class="flex min-w-0 items-center gap-2">
+                <CoinIcon v-if="current.coinIcon" class="announcement-icon !h-5 !w-5 shrink-0 sm:!h-6 sm:!w-6" />
+                <UIcon v-else :name="TONE_ICONS[current.tone]" class="announcement-icon h-5 w-5 shrink-0 sm:h-6 sm:w-6" aria-hidden="true" />
+                <!-- 有連結時文字與右側按鈕是同一個連結（鍵盤只停一次），按鈕固定不跟著跑馬燈移動 -->
+                <component :is="safeLink ? linkTag : 'div'" v-bind="safeLink ? linkAttrs : {}"
+                    class="group group/marquee flex min-w-0 items-center gap-2 focus-visible:outline-none">
+                    <!-- 報讀只讀一次全文與按鈕文字；畫面上的文字（跑馬燈會有兩份）與按鈕不報讀 -->
+                    <span class="sr-only">{{ current.text }}<template v-if="safeLink">，{{ current.buttonText }}</template><template v-if="external">（在新分頁開啟）</template></span>
+                    <MarqueeText :text="current.text" @cycle="seconds => cycleSeconds = seconds" />
+                    <span v-if="safeLink" aria-hidden="true"
+                        class="inline-flex shrink-0 items-center gap-0.5 rounded-full px-3 py-1 text-xs shadow-md transition-transform group-hover:scale-105 group-focus-visible:ring-2 group-focus-visible:ring-current group-focus-visible:ring-offset-1 motion-reduce:transition-none sm:text-sm"
+                        :class="BUTTON_CLASSES[current.tone]">
+                        {{ current.buttonText }}
+                        <UIcon :name="external ? 'i-heroicons-arrow-top-right-on-square' : 'i-heroicons-arrow-right'" class="h-4 w-4" />
+                    </span>
+                </component>
+            </div>
             <div class="absolute right-2 top-1/2 flex -translate-y-1/2 items-center">
                 <!-- 兩則以上：手動換下一則（減少動態效果時不自動輪播，靠這個按鈕看下一則） -->
                 <button v-if="multiple" type="button" :aria-label="`下一則公告（共 ${visibleItems.length} 則）`" :class="ICON_BUTTON_CLASS" @click="next">
@@ -90,6 +93,14 @@ function close() {
 const hovering = ref(false)
 const focused = ref(false)
 const cycleSeconds = ref(0)
+// 聚焦狀態以「焦點是否還在公告列裡」為準：聚焦的元素被移除時有些瀏覽器（Firefox）不觸發 focusout，換一則後再確認一次，避免一直停在暫停
+const root = ref<HTMLElement | null>(null)
+function onFocusOut(event: FocusEvent) {
+    focused.value = !!root.value?.contains(event.relatedTarget as Node | null)
+}
+watch(() => current.value && `${current.value.key}-${index.value}`, () => nextTick(() => {
+    focused.value = !!root.value && root.value.contains(document.activeElement)
+}))
 const reducedMotion = ref(false)
 let timer: ReturnType<typeof setTimeout> | null = null
 let motionQuery: MediaQueryList | null = null

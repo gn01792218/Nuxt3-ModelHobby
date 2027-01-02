@@ -61,11 +61,11 @@
                     <fieldset class="space-y-2">
                         <legend class="mb-1 text-sm font-bold">會員專屬優惠券</legend>
                         <p v-if="!choices.coupons.length" class="text-sm text-steel-600 dark:text-steel-300">還沒有「指定會員專屬」的優惠券，請先到<NuxtLink to="/User/MyModel/Coupons" class="underline">優惠券管理</NuxtLink>新增。</p>
-                        <label v-for="coupon in choices.coupons" :key="coupon.id" class="flex items-center gap-3 rounded-lg p-2 ring-1 ring-steel-200 dark:ring-steel-700" :class="coupon.issue && !form.couponIds.includes(coupon.id) ? 'opacity-60' : 'cursor-pointer'">
+                        <label v-for="coupon in couponChoices" :key="coupon.id" class="flex items-center gap-3 rounded-lg p-2 ring-1 ring-steel-200 dark:ring-steel-700" :class="coupon.issue && !form.couponIds.includes(coupon.id) ? 'opacity-60' : 'cursor-pointer'">
                             <input type="checkbox" class="h-4 w-4" :checked="form.couponIds.includes(coupon.id)" :disabled="!!coupon.issue && !form.couponIds.includes(coupon.id)" @change="toggle(form.couponIds, coupon.id)">
                             <span class="min-w-0 text-sm">
                                 {{ coupon.name }}<span class="text-steel-600 dark:text-steel-300">（會員看到「{{ coupon.title }}」）</span>
-                                <span v-if="coupon.issue" class="block text-xs text-acent-700 dark:text-acent-300">{{ coupon.issue }}</span>
+                                <span v-if="coupon.issue" class="block text-xs text-acent-700 dark:text-acent-300">{{ describeCouponIssue(coupon) }}</span>
                             </span>
                         </label>
                         <p v-for="id in staleCoupons" :key="id" class="text-xs text-acent-700 dark:text-acent-300">已刪除的優惠券 #{{ id }}<UButton size="2xs" color="gray" variant="link" label="移除" @click="toggle(form.couponIds, id)" /></p>
@@ -81,8 +81,8 @@ import useFestivalGiftAPI, { type FestivalGiftChoices } from '~/composables/api/
 import { FESTIVAL_GIFT_MODES, type AdminFestivalGift, type FestivalGiftMode } from '~/types/festivalGift'
 import { useMyModelStore } from '~/store/useMyModelStore'
 import {
-    FESTIVAL_GIFT_DESCRIPTION_MAX_LENGTH, FESTIVAL_GIFT_MODE_LABELS, FESTIVAL_GIFT_NAME_MAX_LENGTH, FESTIVAL_GIFT_OPTIONS_MAX,
-    FESTIVAL_GIFT_SLUG_MAX_LENGTH, FESTIVAL_GIFT_TITLE_MAX_LENGTH, parseFestivalGiftInput,
+    FESTIVAL_COIN_COUPON_LATE_ERROR, FESTIVAL_GIFT_DESCRIPTION_MAX_LENGTH, FESTIVAL_GIFT_MODE_LABELS, FESTIVAL_GIFT_NAME_MAX_LENGTH, FESTIVAL_GIFT_OPTIONS_MAX,
+    FESTIVAL_GIFT_SLUG_MAX_LENGTH, FESTIVAL_GIFT_TITLE_MAX_LENGTH, getFestivalCouponSetupIssue, parseFestivalGiftInput,
 } from '~/utils/festivalGift'
 import { KIT_GIFT_MESSAGE_MAX_LENGTH } from '~/utils/digitalKit'
 import { fromCouponPeriod, toCouponPeriod } from '~/utils/coupon'
@@ -95,6 +95,7 @@ const isOpen = defineModel<boolean>({ default: false })
 const { getFestivalGiftChoices, createFestivalGift, updateFestivalGift } = useFestivalGiftAPI()
 const { setLoadingState } = useMyModelStore()
 const { sendToast } = useMyToast()
+const { formatDateYYYYMMDD } = useDate()
 
 function createForm(source: AdminFestivalGift | null) {
     //新活動預設今天開始、14 天後結束
@@ -128,6 +129,15 @@ const choices = ref<FestivalGiftChoices | null>(null)
 const choicesFailed = ref(false)
 //已選但已經不在清單裡的（套件下架、券刪除或改成別的發放方式），讓站長可以移除
 const staleKits = computed(() => choices.value ? form.value.kitSlugs.filter(slug => !choices.value!.kits.some(kit => kit.slug === slug)) : [])
+//券能不能加入依表單目前的開始日判斷：只送模幣的券開始日不晚於活動開始日就能先加入
+const formStartsAt = computed(() => toCouponPeriod(form.value.startDate, null).startsAt)
+const couponChoices = computed(() => (choices.value?.coupons ?? []).map(coupon => ({ ...coupon, issue: getFestivalCouponSetupIssue(coupon.issue, coupon.startsAt, formStartsAt.value) })))
+type CouponChoice = (typeof couponChoices.value)[number]
+//開始日太晚的券附上券的開始日，站長不用另外去查要改到哪天
+function describeCouponIssue(coupon: CouponChoice): string {
+    if (coupon.issue !== FESTIVAL_COIN_COUPON_LATE_ERROR || !coupon.startsAt) return coupon.issue ?? ''
+    return `這張只送模幣的券 ${formatDateYYYYMMDD(coupon.startsAt)} 才開始，晚於節慶禮開始日；把節慶禮開始日改到這天或之後，或把券的開始日提前`
+}
 const staleCoupons = computed(() => choices.value ? form.value.couponIds.filter(id => !choices.value!.coupons.some(coupon => coupon.id === id)) : [])
 
 watch(isOpen, async (open) => {
@@ -146,8 +156,10 @@ const { submitting, submit } = useSubmitting(save)
 async function save() {
     const { startDate, endDate, ...rest } = form.value
     const parsed = parseFestivalGiftInput({ ...rest, ...toCouponPeriod(startDate, endDate) })
-    formError.value = parsed.error ?? ''
-    if (parsed.error !== undefined) return
+    //開始日改得比已選的只送模幣券還早時先擋下（server 也會檢查）
+    const lateCoupon = couponChoices.value.find(coupon => form.value.couponIds.includes(coupon.id) && coupon.issue === FESTIVAL_COIN_COUPON_LATE_ERROR)
+    formError.value = parsed.error ?? (lateCoupon ? `優惠券「${lateCoupon.name}」：${describeCouponIssue(lateCoupon)}` : '')
+    if (parsed.error !== undefined || lateCoupon) return
     setLoadingState(true)
     const saved = props.source ? await updateFestivalGift(props.source.id, parsed.data) : await createFestivalGift(parsed.data)
     setLoadingState(false)

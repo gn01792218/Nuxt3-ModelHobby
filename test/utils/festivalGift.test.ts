@@ -1,8 +1,9 @@
 import { describe, it, expect } from 'vitest'
 import type { FestivalGiftOptionKey } from '~/types/festivalGift'
+import { COIN_COUPON_NOT_STARTED_ERROR } from '~/utils/coupon'
 import {
     FESTIVAL_GIFT_ENDING_SOON_DAYS, FESTIVAL_GIFT_OPTIONS_MAX, buildMyFestivalGiftNotice, describeFestivalGiftEndingSoon, getClaimedFestivalGiftLink, getClaimedKitGiftPaths, getFestivalGiftAdminStatus, getFestivalGiftDaysLeft, getFestivalGiftPhase, isFestivalGiftActive, isFestivalGiftSlug,
-    listFestivalGiftOptionKeys, parseFestivalGiftInput, parseFestivalGiftOptionKey, pickFestivalGiftClaim,
+    FESTIVAL_COIN_COUPON_LATE_ERROR, getFestivalCouponSetupIssue, listFestivalGiftOptionKeys, parseFestivalGiftInput, parseFestivalGiftOptionKey, pickFestivalGiftClaim, toFestivalCouponReason,
 } from '~/utils/festivalGift'
 
 const START = '2027-01-01T00:00:00.000Z'
@@ -161,5 +162,23 @@ describe('buildMyFestivalGiftNotice', () => {
 
     it('沒有進行中的活動時兩邊都是空的', () => {
         expect(buildMyFestivalGiftNotice([], [], [], [])).toEqual({ unclaimed: [], claimed: [] })
+    })
+})
+
+describe('券能不能加進活動與領取頁原因', () => {
+    it('只送模幣的券還沒開始：開始日不晚於活動開始日可以加入，晚於或沒有日期則擋下', () => {
+        expect(getFestivalCouponSetupIssue(COIN_COUPON_NOT_STARTED_ERROR, START, START)).toBeNull()
+        expect(getFestivalCouponSetupIssue(COIN_COUPON_NOT_STARTED_ERROR, '2026-12-31T00:00:00.000Z', START)).toBeNull()
+        expect(getFestivalCouponSetupIssue(COIN_COUPON_NOT_STARTED_ERROR, '2027-01-02T00:00:00.000Z', START)).toBe(FESTIVAL_COIN_COUPON_LATE_ERROR)
+        expect(getFestivalCouponSetupIssue(COIN_COUPON_NOT_STARTED_ERROR, START, null)).toBe(FESTIVAL_COIN_COUPON_LATE_ERROR)
+    })
+    it('其他原因照原樣回傳，可以發的回 null', () => {
+        expect(getFestivalCouponSetupIssue('這張優惠券已過期', START, START)).toBe('這張優惠券已過期')
+        expect(getFestivalCouponSetupIssue(null, null, START)).toBeNull()
+    })
+    it('領取頁：還沒開始照實說，其餘統一說法', () => {
+        expect(toFestivalCouponReason(COIN_COUPON_NOT_STARTED_ERROR)).toBe('優惠券還沒開始')
+        expect(toFestivalCouponReason('這張優惠券已過期')).toBe('優惠券已領完或已結束')
+        expect(toFestivalCouponReason(null)).toBeNull()
     })
 })

@@ -7,7 +7,7 @@ import useApiBase from "./useApiBase";
 
 export interface FestivalGiftChoices {
   kits: DigitalKitSummary[]
-  coupons: { id: number, name: string, title: string, issue: string | null }[]
+  coupons: { id: number, name: string, title: string, issue: string | null, startsAt: string | null }[] // issue 是現在能不能發；只送模幣的券還沒開始時，表單依活動開始日用 getFestivalCouponSetupIssue 判斷
 }
 
 export default () => {

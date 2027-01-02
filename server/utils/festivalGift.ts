@@ -14,7 +14,7 @@ import type {
 } from '~/types/festivalGift'
 import { toCouponSummary } from '~/utils/coupon'
 import { toKitSummary } from '~/utils/digitalKit'
-import { buildMyFestivalGiftNotice, getFestivalGiftPhase, isFestivalGiftActive, isFestivalGiftSlug, listFestivalGiftOptionKeys, pickFestivalGiftClaim, toCouponOptionKey, toKitOptionKey } from '~/utils/festivalGift'
+import { FESTIVAL_COIN_COUPON_LATE_ERROR, buildMyFestivalGiftNotice, getFestivalCouponSetupIssue, getFestivalGiftPhase, isFestivalGiftActive, isFestivalGiftSlug, listFestivalGiftOptionKeys, pickFestivalGiftClaim, toCouponOptionKey, toFestivalCouponReason, toKitOptionKey } from '~/utils/festivalGift'
 import { parsePositiveInt } from '~/utils/parsePositiveInt'
 
 // 節慶禮的 server 端流程：站長管理（呼叫端第一行要先 requireOwner）、前台橫幅與領取頁、會員領取；規則見 docs/festival-gift.md
@@ -50,18 +50,19 @@ export async function requireFestivalGift(event: H3Event): Promise<FestivalGift>
     return row
 }
 
-// 新加入的套件要存在、券要是可以發的會員專屬券；原本就在活動裡的不再檢查（套件送完、券過期後仍能編輯、停用活動）
+// 新加入的套件要存在、券要是可以發的會員專屬券（只送模幣的券開始日不晚於活動開始日也可以，見 getFestivalCouponSetupIssue）；
+// 原本就在活動裡的不再檢查（套件送完、券過期後仍能編輯、停用活動），只檢查活動開始日改得比只送模幣的券還早
 export async function requireValidFestivalGift(input: FestivalGiftInput, current?: FestivalGift) {
     const addedKits = input.kitSlugs.filter(slug => !current?.kitSlugs.includes(slug))
     const missingKit = addedKits.find(slug => !findKit(slug))
     if (missingKit) throw createError({ statusCode: 400, message: `找不到套件「${missingKit}」` })
-    const addedCoupons = input.couponIds.filter(id => !current?.couponIds.includes(id))
-    if (!addedCoupons.length) return
-    const coupons = await prisma.coupon.findMany({ where: { id: { in: addedCoupons } } })
-    for (const id of addedCoupons) {
+    if (!input.couponIds.length) return
+    const coupons = await prisma.coupon.findMany({ where: { id: { in: input.couponIds } } })
+    for (const id of input.couponIds) {
         const coupon = coupons.find(item => item.id === id)
-        const issue = getCouponGrantIssue(coupon)
-        if (issue) throw createError({ statusCode: 400, message: `優惠券 #${id}${coupon ? `「${coupon.name}」` : ''}不能加入：${issue}` })
+        const issue = getFestivalCouponSetupIssue(getCouponGrantIssue(coupon), coupon?.startsAt ?? null, input.startsAt)
+        const added = !current?.couponIds.includes(id)
+        if (issue && (added || issue === FESTIVAL_COIN_COUPON_LATE_ERROR)) throw createError({ statusCode: 400, message: `優惠券 #${id}${coupon ? `「${coupon.name}」` : ''}不能加入：${issue}` })
     }
 }
 
@@ -113,7 +114,7 @@ export async function listAdminFestivalGifts(): Promise<AdminFestivalGift[]> {
                     key: toCouponOptionKey(id),
                     label: coupon ? `${coupon.name}（${coupon.title}）` : `已刪除的優惠券 #${id}`,
                     claimed: row.claims.filter(claim => claim.couponIds.includes(id)).length,
-                    issue: getCouponGrantIssue(coupon),
+                    issue: getFestivalCouponSetupIssue(getCouponGrantIssue(coupon), coupon?.startsAt ?? null, row.startsAt),
                 }
             }),
         ],
@@ -125,7 +126,7 @@ export async function getFestivalGiftChoices() {
     const coupons = await prisma.coupon.findMany({ where: { distribution: CouponDistribution.會員專屬 }, orderBy: { id: 'desc' } })
     return {
         kits: listKits().map(toKitSummary),
-        coupons: coupons.map(coupon => ({ id: coupon.id, name: coupon.name, title: coupon.title, issue: getCouponGrantIssue(coupon) })),
+        coupons: coupons.map(coupon => ({ id: coupon.id, name: coupon.name, title: coupon.title, issue: getCouponGrantIssue(coupon), startsAt: coupon.startsAt?.toISOString() ?? null })),
     }
 }
 
@@ -228,8 +229,8 @@ export async function buildFestivalGiftDetail(gift: FestivalGift): Promise<Festi
         ...gift.couponIds.flatMap((id) => {
             const coupon = coupons.find(item => item.id === id)
             if (!coupon || coupon.distribution !== CouponDistribution.會員專屬) return []
-            const reason = getCouponGrantIssue(coupon)
-            return [{ key: toCouponOptionKey(id), type: 'coupon' as const, coupon: toSummary(coupon), available: !reason, reason: reason ? '優惠券已領完或已結束' : null }]
+            const issue = getCouponGrantIssue(coupon)
+            return [{ key: toCouponOptionKey(id), type: 'coupon' as const, coupon: toSummary(coupon), available: !issue, reason: toFestivalCouponReason(issue) }]
         }),
     ]
     return {

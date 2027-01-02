@@ -1,5 +1,6 @@
 import { FESTIVAL_GIFT_MODES, type FestivalGiftInput, type FestivalGiftMode, type FestivalGiftOption, type FestivalGiftOptionKey, type MyFestivalGiftNotice } from '~/types/festivalGift'
 import { parseKitGiftMessage } from './digitalKit'
+import { COIN_COUPON_NOT_STARTED_ERROR } from './coupon'
 import type { InputResult } from './modelInput'
 
 // 節慶禮的共用規則（後台表單、server 檢查、前台領取頁共用）；規則見 docs/festival-gift.md
@@ -13,6 +14,20 @@ export const FESTIVAL_GIFT_OPTIONS_MAX = 6
 // 網址代碼：小寫英文、數字、連字號，開頭結尾不能是連字號
 const SLUG_PATTERN = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/
 const KIT_SLUG_PATTERN = /^[a-z0-9-]{1,60}$/
+
+// 券能不能加進節慶禮：只送模幣的券要到開始日才能發，但券開始日不晚於活動開始日時，活動一開放券就已開始，可以先加進活動（會員領取時仍會再檢查）
+export const FESTIVAL_COIN_COUPON_LATE_ERROR = '只送模幣的券要到開始日才能發放，券的開始日不能晚於節慶禮開始日'
+export function getFestivalCouponSetupIssue(grantIssue: string | null, couponStartsAt: Date | string | null, giftStartsAt: Date | string | null): string | null {
+    if (grantIssue !== COIN_COUPON_NOT_STARTED_ERROR) return grantIssue
+    if (couponStartsAt && giftStartsAt && new Date(couponStartsAt).getTime() <= new Date(giftStartsAt).getTime()) return null
+    return FESTIVAL_COIN_COUPON_LATE_ERROR
+}
+
+// 領取頁給會員看的券不能領原因：還沒開始的照實說，其餘統一說法
+export function toFestivalCouponReason(grantIssue: string | null): string | null {
+    if (!grantIssue) return null
+    return grantIssue === COIN_COUPON_NOT_STARTED_ERROR ? '優惠券還沒開始' : '優惠券已領完或已結束'
+}
 
 export const FESTIVAL_GIFT_MODE_LABELS: Record<FestivalGiftMode, string> = {
     one: '只能選一個',

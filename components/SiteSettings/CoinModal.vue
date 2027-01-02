@@ -29,8 +29,8 @@
                     </div>
                 </div>
                 <MyFormGroup :label="`全站回饋比例（%，0～${COIN_REWARD_PERCENT_MAX}，最多小數 ${COIN_REWARD_PERCENT_DECIMALS} 位）`">
-                    <MyInput v-model="form.coinRewardPercent" type="number" step="0.01" inputmode="decimal" :placeholder="String(COIN_REWARD_PERCENT_DEFAULT)" :disabled="!form.coinRewardEnabled" />
-                    <p class="mt-1 text-xs text-steel-600 dark:text-steel-300">依實付商品金額計算，合計後無條件捨去（例如 0.1% 時 1,500 元回饋 1 枚）；填 0 不回饋。</p>
+                    <MyInput v-model="form.coinRewardPercent" type="number" step="0.01" inputmode="decimal" :placeholder="String(COIN_REWARD_PERCENT_DEFAULT)" />
+                    <p class="mt-1 text-xs text-steel-600 dark:text-steel-300">依實付商品金額計算，合計後無條件捨去（例如 0.1% 時 1,500 元回饋 1 枚）；填 0 不回饋。全站回饋關閉時也能先改好，打開後照這個比例回饋。</p>
                 </MyFormGroup>
                 <MyFormGroup label="每筆最多折抵（%，0～100）">
                     <MyInput v-model="form.coinMaxUsePercent" type="number" :placeholder="String(COIN_MAX_USE_PERCENT_DEFAULT)" />
@@ -56,7 +56,7 @@
 </template>
 
 <script setup lang="ts">
-import { ANNOUNCEMENT_TEXT_MAX_LENGTH, COIN_ANNOUNCEMENT_BUTTON_TEXT, SITE_IMAGE_SPECS, getDefaultCoinAnnouncementText, isCoinAnnouncementActive, toCoinAnnouncementItem } from '~/utils/siteSetting'
+import { ANNOUNCEMENT_TEXT_MAX_LENGTH, COIN_ANNOUNCEMENT_BUTTON_TEXT, SITE_IMAGE_SPECS, getDefaultCoinAnnouncementText, isCoinAnnouncementActive, readSettingPercent, toCoinAnnouncementItem } from '~/utils/siteSetting'
 import { formatCoins, COIN_DEFAULT_IMAGE, COIN_MAX_USE_PERCENT_DEFAULT, COIN_REWARD_PERCENT_DECIMALS, COIN_REWARD_PERCENT_DEFAULT, COIN_REWARD_PERCENT_MAX } from '~/utils/coin'
 
 // 網站設定：模幣圖示、全站回饋開關與比例、回饋公告文字、每筆最多折抵比例
@@ -69,30 +69,25 @@ const { form, base, loadFailed, errorMessage, isDirty, submitting, submit, setIm
     coinMaxUsePercent: settings.coinMaxUsePercent as number | string,
 }), { successTitle: '已儲存模幣設定' })
 
-// 留空時儲存為預設值（跟 parseSiteSettingsInput 一致）；decimals：最多幾位小數
-function readPercentInput(value: number | string | null, fallback: number, decimals = 0): number | null {
-    if (value === '' || value === null) return fallback
-    const number = Number(value)
-    if (!Number.isFinite(number) || number < 0) return null
-    const scaled = number * 10 ** decimals
-    return Math.abs(scaled - Math.round(scaled)) < 1e-6 ? number : null
-}
+// 檢查規則與 parseSiteSettingsInput 相同（留空用預設值、超出範圍或小數太多不合法）
+const rewardInput = computed(() => readSettingPercent(form.value.coinRewardPercent, '全站回饋比例', COIN_REWARD_PERCENT_MAX, COIN_REWARD_PERCENT_DEFAULT, COIN_REWARD_PERCENT_DECIMALS))
+const maxUseInput = computed(() => readSettingPercent(form.value.coinMaxUsePercent, '模幣折抵上限', 100, COIN_MAX_USE_PERCENT_DEFAULT))
 
 const previewIcon = computed(() => imageSrc('coin') || COIN_DEFAULT_IMAGE)
 
-// 依目前輸入的比例試算，讓站長看得到設定的效果；數值不合法時提示，儲存時會再檢查
+// 依目前輸入的比例試算，讓站長看得到設定的效果；數值不合法時改顯示原因，儲存時會再檢查
 const exampleText = computed(() => {
-    const reward = readPercentInput(form.value.coinRewardPercent, COIN_REWARD_PERCENT_DEFAULT, COIN_REWARD_PERCENT_DECIMALS)
-    const maxUse = readPercentInput(form.value.coinMaxUsePercent, COIN_MAX_USE_PERCENT_DEFAULT)
-    if (reward === null) return `回饋比例請填 0 以上、最多小數 ${COIN_REWARD_PERCENT_DECIMALS} 位的數字`
-    if (maxUse === null) return '折抵比例請填 0 以上的整數'
+    if (rewardInput.value.error !== undefined) return rewardInput.value.error
+    if (maxUseInput.value.error !== undefined) return maxUseInput.value.error
+    const reward = rewardInput.value.data
+    const maxUse = maxUseInput.value.data
     const rewardText = !form.value.coinRewardEnabled ? '全站回饋關閉，只有另外設定枚數的商品回饋' : reward > 0 ? `售價 1,500 元的商品回饋 ${formatCoins(getListingCoinReward(1500, null, reward))}` : '商品預設不回饋（可在商品個別設定）'
     const useText = maxUse > 0 ? `1,000 元的訂單最多折 ${Math.floor(1000 * Math.min(maxUse, 100) / 100).toLocaleString('en-US')} 元` : '結帳不能用模幣折抵'
     return `${rewardText}；${useText}。`
 })
 
 // 回饋公告：留空時的預設文字跟著目前輸入的比例；預覽用還沒儲存的表單內容
-const formRewardPercent = computed(() => readPercentInput(form.value.coinRewardPercent, COIN_REWARD_PERCENT_DEFAULT, COIN_REWARD_PERCENT_DECIMALS) ?? 0)
+const formRewardPercent = computed(() => rewardInput.value.data ?? 0)
 const defaultAnnouncementText = computed(() => getDefaultCoinAnnouncementText(formRewardPercent.value))
 const previewAnnouncement = computed(() => {
     const settings = { coinRewardEnabled: form.value.coinRewardEnabled, coinRewardPercent: formRewardPercent.value, coinAnnouncementText: form.value.coinAnnouncementText }

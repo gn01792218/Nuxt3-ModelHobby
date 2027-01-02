@@ -227,7 +227,8 @@ function readImageUrl(value: unknown, kind: SiteImageKind): InputResult<string> 
 
 // 百分比欄位：0～max 的整數，沒帶用預設值
 // decimals：最多幾位小數（0 代表只能填整數）
-function readPercent(value: unknown, label: string, max: number, fallback: number, decimals = 0): InputResult<number> {
+// 百分比欄位：留空用預設值；後台表單試算與 parseSiteSettingsInput 共用，錯誤訊息一致
+export function readSettingPercent(value: unknown, label: string, max: number, fallback: number, decimals = 0): InputResult<number> {
   if (value === undefined || value === null || value === '') return { data: fallback }
   const number = Number(value)
   if (!isPercentValue(number, max, decimals)) return { error: decimals ? `${label}必須是 0～${max} 的數字，最多小數 ${decimals} 位` : `${label}必須是 0～${max} 的整數` }
@@ -274,11 +275,11 @@ export function parseSiteSettingsInput(body: unknown): InputResult<SiteSettingsI
   if (coinImageUrl.error !== undefined) return coinImageUrl
   if (source.coinRewardEnabled !== undefined && typeof source.coinRewardEnabled !== 'boolean') return { error: '全站回饋開關格式不正確' }
   const coinRewardEnabled = typeof source.coinRewardEnabled === 'boolean' ? source.coinRewardEnabled : DEFAULT_SITE_SETTINGS.coinRewardEnabled
-  const coinRewardPercent = readPercent(source.coinRewardPercent, '全站回饋比例', COIN_REWARD_PERCENT_MAX, COIN_REWARD_PERCENT_DEFAULT, COIN_REWARD_PERCENT_DECIMALS)
+  const coinRewardPercent = readSettingPercent(source.coinRewardPercent, '全站回饋比例', COIN_REWARD_PERCENT_MAX, COIN_REWARD_PERCENT_DEFAULT, COIN_REWARD_PERCENT_DECIMALS)
   if (coinRewardPercent.error !== undefined) return coinRewardPercent
   const coinAnnouncementText = readLine(source.coinAnnouncementText, '回饋公告文字', ANNOUNCEMENT_TEXT_MAX_LENGTH, false)
   if (coinAnnouncementText.error !== undefined) return coinAnnouncementText
-  const coinMaxUsePercent = readPercent(source.coinMaxUsePercent, '模幣折抵上限', 100, COIN_MAX_USE_PERCENT_DEFAULT)
+  const coinMaxUsePercent = readSettingPercent(source.coinMaxUsePercent, '模幣折抵上限', 100, COIN_MAX_USE_PERCENT_DEFAULT)
   if (coinMaxUsePercent.error !== undefined) return coinMaxUsePercent
 
   if (source.announcementEnabled !== undefined && typeof source.announcementEnabled !== 'boolean') return { error: '公告開關格式不正確' }

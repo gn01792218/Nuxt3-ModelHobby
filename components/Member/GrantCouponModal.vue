@@ -54,7 +54,7 @@ const couponOptions = computed(() => (coupons.value ?? []).map(coupon => ({
     label: `${coupon.title}（${coupon.name}）・${describeCouponRule(coupon)}`,
 })))
 
-//跟 server 一樣：停用、過期、用完的券不能發；還沒開始的可以先發
+//跟 server 一樣（getCouponGrantError）：停用、過期、用完的券不能發；還沒開始的一般券可以先發，只送模幣的券要到開始日才能發
 const isGrantable = (coupon: AdminCoupon) =>
     coupon.distribution === CouponDistribution.會員專屬 && !getCouponGrantError(coupon)
 

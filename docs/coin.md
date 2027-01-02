@@ -44,7 +44,7 @@
 ## 資料
 - `CoinBalance`：每位會員的餘額；`CoinLog`：異動紀錄（原因 `CoinReason`，見 [types/coin.ts](../types/coin.ts)），同一筆訂單同一種原因只記一次（唯一鍵），重複觸發也只算一次。
 - 訂單記下 `coinUsed`、`coinReward`、`couponCoinReward`；金額明細 [components/Shop/Order/AmountSummary.vue](../components/Shop/Order/AmountSummary.vue) 列出模幣折抵。
-- SQL：[prisma/sql/coins.sql](../prisma/sql/coins.sql)、[prisma/sql/coin-reward-settings.sql](../prisma/sql/coin-reward-settings.sql)（部署前執行；後者部署後再執行 [coin-reward-settings-cleanup.sql](../prisma/sql/coin-reward-settings-cleanup.sql) 刪掉舊的整數比例欄位）；移除舊購物金欄位與資料表的 [prisma/sql/coins-cleanup.sql](../prisma/sql/coins-cleanup.sql)（部署後執行，還有購物金餘額或舊訂單資料時會中止）。
+- SQL：[prisma/sql/coins.sql](../prisma/sql/coins.sql)、[prisma/sql/coin-reward-settings.sql](../prisma/sql/coin-reward-settings.sql)（部署前執行；後者執行後到部署完成前不要改全站回饋比例，部署後在網站設定確認比例正確再執行 [coin-reward-settings-cleanup.sql](../prisma/sql/coin-reward-settings-cleanup.sql) 刪掉舊的整數比例欄位）；移除舊購物金欄位與資料表的 [prisma/sql/coins-cleanup.sql](../prisma/sql/coins-cleanup.sql)（部署後執行，還有購物金餘額或舊訂單資料時會中止）。
 
 ## API 與資安
 - 餘額只經 [server/utils/coin.ts](../server/utils/coin.ts) 在交易裡增減，扣款一律條件式更新。

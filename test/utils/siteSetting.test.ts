@@ -18,6 +18,7 @@ import {
   isSafeAnnouncementLink,
   isSiteImageUrl,
   parseSiteSettingsInput,
+  readSettingPercent,
   toSiteSettings,
   type SiteSettings,
 } from '~/utils/siteSetting'
@@ -193,5 +194,15 @@ describe('getReplacedSiteImageUrls', () => {
   })
   it('不是網站設定上傳的網址不刪', () => {
     expect(getReplacedSiteImageUrls(settings({ logoUrl: `${R2}/model_main_img_1.webp` }), settings())).toEqual([])
+  })
+})
+
+describe('readSettingPercent', () => {
+  it('留空用預設值，超出上限或小數太多回錯誤', () => {
+    expect(readSettingPercent('', '全站回饋比例', 50, 1, 2)).toEqual({ data: 1 })
+    expect(readSettingPercent('0.15', '全站回饋比例', 50, 1, 2)).toEqual({ data: 0.15 })
+    expect(readSettingPercent(80, '全站回饋比例', 50, 1, 2).error).toBe('全站回饋比例必須是 0～50 的數字，最多小數 2 位')
+    expect(readSettingPercent('0.125', '全站回饋比例', 50, 1, 2).error).toBeDefined()
+    expect(readSettingPercent(1.5, '模幣折抵上限', 100, 30).error).toBe('模幣折抵上限必須是 0～100 的整數')
   })
 })
