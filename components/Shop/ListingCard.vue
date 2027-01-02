@@ -60,8 +60,8 @@ const hasKitGift = computed(() => forListing(props.listing.id).length > 0)
 const { getListingVacation } = useShopVacation()
 const vacation = computed(() => getListingVacation(props.listing))
 //買一件回饋幾枚模幣：商品有設定用固定枚數，否則依全站比例；0 不顯示
-const { siteSettings } = useSiteSettings()
-const coinReward = computed(() => getListingCoinReward(props.listing.price, props.listing.coinReward, siteSettings.value.coinRewardPercent))
+const { coinRewardPercent } = useSiteSettings()
+const coinReward = computed(() => getListingCoinReward(props.listing.price, props.listing.coinReward, coinRewardPercent.value))
 //卡片上直接加入購物車：已售完、面交暫停中（僅限面交）、休假中的商品不顯示按鈕
 const canAddToCart = computed(() => available.value > 0 && !(props.listing.meetupOnly && !meetupEnabled.value) && !vacation.value)
 </script>

@@ -30,7 +30,7 @@
                 <UCheckbox :model-value="isAllChecked('alsoOnShopee')" :indeterminate="isPartlyChecked('alsoOnShopee')" label="全部同時掛蝦皮" @update:model-value="(value: boolean) => setAll('alsoOnShopee', value)" />
             </div>
             <div class="flex flex-wrap items-center gap-2">
-                <p class="text-xs text-steel-600 dark:text-steel-300">回饋模幣（每件）留空時依全站 {{ siteSettings.coinRewardPercent }}% 計算，填 0 不回饋。</p>
+                <p class="text-xs text-steel-600 dark:text-steel-300">回饋模幣（每件）{{ describeCoinRewardBlank(coinRewardPercent) }}，填 0 不回饋。</p>
                 <UButton label="全部清空＝依全站比例" size="xs" color="gray" variant="soft" @click="clearAllCoinReward" />
             </div>
             <p class="text-xs text-steel-600 dark:text-steel-300">蝦皮售價留空時依加價規則計算：{{ describePriceRule(shopeePriceRule) }}（在「賣場設定 → 蝦皮匯出設定」修改）。</p>
@@ -61,7 +61,7 @@
                         <MyInput v-model="rows[purchaseInfo.id].quantity" type="number" placeholder="數量" />
                     </MyFormGroup>
                     <MyFormGroup label="回饋模幣" class="w-32">
-                        <MyInput v-model="rows[purchaseInfo.id].coinReward" type="number" :placeholder="getCoinRewardPlaceholder(rows[purchaseInfo.id].price, siteSettings.coinRewardPercent, true)" />
+                        <MyInput v-model="rows[purchaseInfo.id].coinReward" type="number" :placeholder="getCoinRewardPlaceholder(rows[purchaseInfo.id].price, coinRewardPercent, true)" />
                     </MyFormGroup>
                     <UCheckbox v-model="rows[purchaseInfo.id].meetupOnly" label="僅限面交" class="pb-2" />
                     <UCheckbox v-model="rows[purchaseInfo.id].alsoOnShopee" label="同時掛蝦皮" class="pb-2" />
@@ -98,7 +98,7 @@ type RowFlag = 'meetupOnly' | 'alsoOnShopee'
 const { addListingsBatch } = useShopAPI()
 const { getPurchaseUnitPriceTWD: getUnitCost } = usePurchaseUnitPrice()
 const { sendToast } = useMyToast()
-const { siteSettings } = useSiteSettings()
+const { coinRewardPercent } = useSiteSettings()
 const { priceRule: shopeePriceRule, loadSetting: loadShopeeSetting } = useShopeeExportSetting()
 
 const statusOptions = [

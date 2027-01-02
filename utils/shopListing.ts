@@ -4,7 +4,7 @@ import { ListingSort, ListingStatus, SalesPlatform, type BatchEditListingItem, t
 import { getModelDisplayName, type ModelNameSource } from "./modelShowcase"
 import { resolveFinishInfoAuthor, type CreatorSummary, type ResolvedAuthor } from "./creator"
 import { getPlatformComparePrices, validatePlatformPriceInput } from "./platformPrice"
-import { formatCoins, getListingCoinReward, readCoinAmount } from "./coin"
+import { formatCoinRewardPercent, formatCoins, getListingCoinReward, readCoinAmount } from "./coin"
 
 // 可上架的購買紀錄狀態（未入庫、已賣出不能上架）；不能用 isInStatus，它的未組裝分類包含未入庫
 export const LISTABLE_STATUSES: ModelStatus[] = [ModelStatus.未組裝, ModelStatus.已組裝, ModelStatus.完成品]
@@ -164,12 +164,19 @@ export function parseCoinRewardInput(value: unknown): number | null {
 }
 
 // 回饋模幣留空時的提示：依目前售價與全站比例算出約幾枚；short 給批次表單的窄欄位用
+// rewardPercent 傳實際套用的比例（useSiteSettings 的 coinRewardPercent），全站回饋關閉或比例 0 時提示留空不回饋
 export function getCoinRewardPlaceholder(priceInput: unknown, rewardPercent: number, short = false): string {
+  if (rewardPercent <= 0) return '留空不回饋'
   const price = Number(priceInput)
   const valid = Number.isInteger(price) && price > 0
   if (short) return valid ? `留空 ${formatCoins(getListingCoinReward(price, null, rewardPercent))}` : '依全站比例'
-  const base = `留空依全站 ${rewardPercent}%`
+  const base = `留空依全站 ${formatCoinRewardPercent(rewardPercent)}`
   return valid ? `${base}，約 ${formatCoins(getListingCoinReward(price, null, rewardPercent))}` : base
+}
+
+// 上架表單說明「回饋模幣留空」的規則
+export function describeCoinRewardBlank(rewardPercent: number): string {
+  return rewardPercent > 0 ? `留空時依全站 ${formatCoinRewardPercent(rewardPercent)} 計算` : '全站回饋未開啟，留空不回饋'
 }
 
 export const MAX_BATCH_LISTINGS = 50

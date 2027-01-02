@@ -4,8 +4,8 @@
         <header ref="headerRef"
             :class="isScrolling ? 'bg-main-950/85 shadow-lg shadow-main-950/30 backdrop-blur-md' : 'bg-main'"
             class="fixed z-[10] w-full text-main-50 transition-[background-color,box-shadow] duration-300 motion-reduce:transition-none">
-            <!-- 全站公告：只在前台頁面顯示，放在頁首最上方跟著固定，往下捲也看得到（訪客可關閉） -->
-            <SiteAnnouncement v-if="showAnnouncementBar" :announcement="siteSettings" />
+            <!-- 全站公告：只在前台頁面顯示，放在頁首最上方跟著固定，往下捲也看得到；站長公告與回饋公告輪播（訪客可各自關閉） -->
+            <SiteAnnouncement v-if="showAnnouncementBar" :items="shownAnnouncements" />
             <!-- 手機兩列：第一列站名＋會員，第二列導覽＋搜尋；md 以上排成一列。站長第一列多一顆後台按鈕，320px 寬仍要放得下（手機版按鈕只留圖示、不顯示箭頭） -->
             <div class="flex flex-wrap items-center gap-x-2 gap-y-3 px-4 py-3 sm:gap-x-3 sm:px-10 md:flex-nowrap md:gap-x-6">
                 <NuxtLink to="/" :aria-label="`${siteSettings.siteName} 首頁`"
@@ -52,9 +52,10 @@ const isShopPage = computed(() => route.path === '/shop' || route.path.startsWit
 const { user } = useUser()
 const { siteSettings, siteImages } = useSiteSettings()
 //公告列在頁首裡面：量到實際高度前的預估佔位要加上公告那一行（h-9／sm:h-10）
-const { isShown: isAnnouncementShown } = useAnnouncementDismissal()
+const { getShownItems } = useAnnouncementDismissal()
 const showAnnouncementBar = computed(() => !isOwnerOnlyPath(route.path))
-const announcementShown = computed(() => showAnnouncementBar.value && isAnnouncementShown(siteSettings.value))
+const shownAnnouncements = computed(() => getShownItems(siteSettings.value))
+const announcementShown = computed(() => showAnnouncementBar.value && shownAnnouncements.value.length > 0)
 
 //pinan資料取用
 const { allModelList, allfinishedModels } = storeToRefs(useMyModelStore())

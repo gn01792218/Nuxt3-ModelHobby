@@ -31,7 +31,7 @@
 import useCouponAPI from '~/composables/api/useCouponAPI'
 import { CouponDistribution, type AdminCoupon, type CouponGrantResult } from '~/types/coupon'
 import type { AdminMember } from '~/types/member'
-import { COUPON_GRANT_EMAILS_MAX, describeCouponRule, formatGrantResultMessage, getCouponLimitError } from '~/utils/coupon'
+import { COUPON_GRANT_EMAILS_MAX, describeCouponRule, formatGrantResultMessage, getCouponGrantError } from '~/utils/coupon'
 import { describeMemberTargets } from '~/utils/member'
 
 // 從會員管理發會員專屬券：沿用優惠券管理的發券 API（server 會再檢查券的狀態、略過已發過的會員並寄通知信）
@@ -56,7 +56,7 @@ const couponOptions = computed(() => (coupons.value ?? []).map(coupon => ({
 
 //跟 server 一樣：停用、過期、用完的券不能發；還沒開始的可以先發
 const isGrantable = (coupon: AdminCoupon) =>
-    coupon.distribution === CouponDistribution.會員專屬 && !getCouponLimitError({ ...coupon, startsAt: null, perUserLimit: null }, 0)
+    coupon.distribution === CouponDistribution.會員專屬 && !getCouponGrantError(coupon)
 
 //讀取可發的券：失敗時顯示重試，不要誤當成「沒有券」；快速關掉再打開時只採用最後一次請求的結果
 let requestId = 0

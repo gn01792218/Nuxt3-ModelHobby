@@ -10,6 +10,7 @@ export const COIN_PAGE_PATH = '/User/Coupons' //優惠券與模幣頁
 export const COIN_LOG_LIMIT = 50 //我的模幣最多列幾筆異動
 export const COIN_REWARD_PERCENT_DEFAULT = 1
 export const COIN_REWARD_PERCENT_MAX = 50
+export const COIN_REWARD_PERCENT_DECIMALS = 2 //全站回饋比例最多小數幾位
 export const COIN_MAX_USE_PERCENT_DEFAULT = 30
 export const COIN_AMOUNT_MAX = 100_000 //單品回饋、優惠券贈送、套件兌換價、站長一次調整的上限
 export const COIN_NOTE_MAX_LENGTH = 50 //站長手動調整的原因
@@ -29,10 +30,27 @@ export function formatCoins(value: number): string {
   return `${value.toLocaleString('en-US')} ${COIN_NAME}`
 }
 
+// 實際套用的全站回饋比例：全站回饋關閉時是 0（只停依比例的回饋，商品另外設定的固定枚數照送）
+export function getEffectiveCoinRewardPercent(settings: { coinRewardEnabled: boolean, coinRewardPercent: number }): number {
+  return settings.coinRewardEnabled ? settings.coinRewardPercent : 0
+}
+
+// 金額乘上回饋比例後無條件捨去：比例可到小數 2 位，先換成萬分之幾的整數再算，避免浮點誤差（例如 10000 × 0.57% 算成 56.99）
+export function applyCoinRewardPercent(amount: number, rewardPercent: number): number {
+  const basisPoints = Math.round(rewardPercent * 100)
+  return Math.max(0, Math.floor(Math.round(amount * basisPoints * 100) / 1_000_000))
+}
+
+// 比例的顯示文字：最多小數 2 位，不補多餘的 0（例如 1%、0.1%、0.25%）
+export function formatCoinRewardPercent(rewardPercent: number): string {
+  return `${Number(rewardPercent.toFixed(COIN_REWARD_PERCENT_DECIMALS))}%`
+}
+
 // 一件商品回饋幾枚：商品有另外設定就用固定枚數（0 代表不回饋），否則依全站比例以售價計算（無條件捨去）；商品卡片、商品頁顯示用
+// rewardPercent 傳實際套用的比例（getEffectiveCoinRewardPercent）
 export function getListingCoinReward(price: number, coinReward: number | null | undefined, rewardPercent: number): number {
   if (coinReward !== null && coinReward !== undefined) return Math.max(0, coinReward)
-  return Math.max(0, Math.floor(price * rewardPercent / 100))
+  return applyCoinRewardPercent(price, rewardPercent)
 }
 
 // 這筆訂單完成後回饋幾枚：有固定枚數的商品照件數送；其餘商品依全站比例，以實付商品金額計算
@@ -51,7 +69,7 @@ export function calculateOrderCoinReward(
     else base += paid[index]
   })
   const coinShare = paidTotal > 0 ? Math.min(coinUsed, paidTotal) * base / paidTotal : 0
-  return fixed + Math.max(0, Math.floor((base - coinShare) * rewardPercent / 100))
+  return fixed + applyCoinRewardPercent(base - coinShare, rewardPercent)
 }
 
 // 模幣折抵：只折優惠後的商品金額，最多折 maxUsePercent%、不折運費，付款後至少留 minPayable 元（0 元訂單無法走匯款流程）；結果是 0 以上的整數

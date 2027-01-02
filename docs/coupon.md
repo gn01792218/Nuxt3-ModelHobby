@@ -31,7 +31,7 @@
 ## 流程
 - 結帳試算 `POST /api/shop/coupon-quote`（登入者）：依購物車與取貨方式回傳可用的券、不能用的原因（只差最低消費時另帶 `ruleText` 與差多少的 `progress`）與優惠碼錯誤；價格以資料庫為準。查不到、停用或不在期間的優惠碼一律回同一句「無效或已過期」；不宣傳（`promote` 關閉）的優惠碼不能用時也回同一句、不列出券名與原因（下單時同樣只回「已失效」），前台宣傳中的代碼才說明具體原因。
 - 建立訂單時（[server/utils/order.ts](../server/utils/order.ts) 的 `createOrder`）在同一個交易內 `applyCouponInOrder`：`lockCoupon` 鎖住券的資料列再檢查期間、次數、優惠碼或發放對象並重算折抵，同時下單也不會超過上限；不能用回 409 讓買家回結帳頁重選；成功後 `recordCouponRedemption` 寫使用紀錄並加 `usedCount`。
-- 發會員專屬券（`grantCoupon`）：從 Supabase `auth.users` 依 id 或 Email 找帳號（只在 server 端查，只接受 Email 已驗證的帳號），已發過的略過，新發的寄 `buildCouponGrantedMail`（[utils/couponMail.ts](../utils/couponMail.ts)，經 `sendUserMails` 分批寄送，最多等幾秒就回應、其餘在背景寄完，寄信失敗不影響發放）；找不到或未驗證的 Email 只回給站長，勾選的會員裡帳號已刪除或未驗證的人數也一併回報（`formatGrantResultMessage`）；已停用、已過期或已用完的券不能發放（還沒開始的可以）。
+- 發會員專屬券（`grantCoupon`）：從 Supabase `auth.users` 依 id 或 Email 找帳號（只在 server 端查，只接受 Email 已驗證的帳號），已發過的略過，新發的寄 `buildCouponGrantedMail`（[utils/couponMail.ts](../utils/couponMail.ts)，經 `sendUserMails` 分批寄送，最多等幾秒就回應、其餘在背景寄完，寄信失敗不影響發放）；找不到或未驗證的 Email 只回給站長，勾選的會員裡帳號已刪除或未驗證的人數也一併回報（`formatGrantResultMessage`）；已停用、已過期或已用完的券不能發放；還沒開始的一般券可以先發，只送模幣的券發放時就入帳，要到開始日才能發（`getCouponGrantError`，站長發券、節慶禮、洞洞樂共用；優惠券「發放與紀錄」的發放按鈕不能發時停用並說明原因）。
 - 只送模幣的會員專屬券發出時，三個發券處（`grantCoupon`、節慶禮領取、洞洞樂發獎）都在發券的同一個交易內呼叫 `settleCoinCouponGrants`：每位新拿到券的會員記一筆沒有訂單的領取紀錄、累加 `usedCount`、`addCoins`（原因 `coupon-redeem`）；總數上限以「已用＋這次人數」檢查，不夠就整批擋下。通知信 `buildCouponGrantedMail` 對這類券改寫「已將 N 模幣存入您的帳戶」。
 - 領取只送模幣的優惠碼（`redeemCoinCode`）：`lockCoupon` 後確認是只送模幣的公開優惠碼、代碼相符、期間與次數可用，寫領取紀錄、累加 `usedCount` 並入帳；查不到、停用、不在期間內一律回「這個優惠碼無效或已過期」，已領過、已領完才說明原因。
 

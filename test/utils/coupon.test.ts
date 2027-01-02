@@ -6,7 +6,7 @@ import { formatCoins } from '~/utils/coin'
 import {
     formatGrantResultMessage,
   COUPON_GRANT_EMAILS_MAX, EMPTY_COUPON_SCOPE, allocateDiscount, buildSpendProgress, calculateCouponDiscount, getCouponSpendProgress, sortBySpendShortfall, describeCouponConditions, describeCouponRule,
-  formatNtd, formatPercentOff, formatPeriodText, fromCouponPeriod, getAdminCouponStatus, getCouponLimitError, getPurchasableCouponLines, toCouponPeriod, getCouponLineShares, getDiscountedUnitPrice, isLineInCouponScope, normalizeCouponCode,
+  formatNtd, formatPercentOff, formatPeriodText, fromCouponPeriod, getAdminCouponStatus, getCouponGrantError, getCouponLimitError, getPurchasableCouponLines, COIN_COUPON_NOT_STARTED_ERROR, toCouponPeriod, getCouponLineShares, getDiscountedUnitPrice, isLineInCouponScope, normalizeCouponCode,
   parseCouponInput, parseGrantEmails, countUsableMyCoupons, type CouponLine, type CouponListingRow,
 } from '~/utils/coupon'
 
@@ -112,6 +112,16 @@ describe('期間與次數', () => {
     expect(getCouponLimitError({ ...limits, endsAt: '2027-01-10T00:00:00Z' }, 0, now)).toBe('這張優惠券已過期')
     expect(getCouponLimitError({ ...limits, totalLimit: 5, usedCount: 5 }, 0, now)).toBe('這張優惠券已被領用完畢')
     expect(getCouponLimitError({ ...limits, perUserLimit: 1 }, 1, now)).toContain('每人限用 1 次')
+  })
+
+  it('發放：還沒開始的一般券可以先發，只送模幣的要到開始日；停用、過期、用完都不能發，每人次數不影響', () => {
+    const later = { ...limits, startsAt: '2027-01-11T00:00:00Z' }
+    expect(getCouponGrantError({ ...later, discountType: CouponDiscountType.折抵金額 }, now)).toBeNull()
+    expect(getCouponGrantError({ ...later, discountType: CouponDiscountType.只送模幣 }, now)).toBe(COIN_COUPON_NOT_STARTED_ERROR)
+    expect(getCouponGrantError({ ...limits, startsAt: '2027-01-09T00:00:00Z', discountType: CouponDiscountType.只送模幣 }, now)).toBeNull()
+    expect(getCouponGrantError({ ...later, isActive: false, discountType: CouponDiscountType.只送模幣 }, now)).toBe('這張優惠券已停用')
+    expect(getCouponGrantError({ ...limits, totalLimit: 5, usedCount: 5, discountType: CouponDiscountType.折抵金額 }, now)).toBe('這張優惠券已被領用完畢')
+    expect(getCouponGrantError({ ...limits, perUserLimit: 1, discountType: CouponDiscountType.折抵金額 }, now)).toBeNull()
   })
 })
 

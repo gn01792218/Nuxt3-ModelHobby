@@ -7,7 +7,13 @@
 - 洞洞樂不提供付錢加購次數，次數只從消費滿額送與站長發放來，見 [poke-game.md](poke-game.md)。
 
 ## 設定
-- 存在網站設定那一筆：`coinRewardPercent`（全站回饋比例，預設 `COIN_REWARD_PERCENT_DEFAULT`）、`coinMaxUsePercent`（每筆最多折商品金額的比例，預設 `COIN_MAX_USE_PERCENT_DEFAULT`）、`coinImageUrl`（模幣圖示），在後台「網站設定」改，見 [site-settings.md](site-settings.md)。
+- 存在網站設定那一筆，在後台「網站設定」改（見 [site-settings.md](site-settings.md)）：
+  - `coinRewardEnabled`：全站回饋開關，網站設定的模幣卡片上可直接切換。關閉時只停依比例的回饋，商品另外設定的固定枚數照送；已下單的訂單照下單時存好的 `coinReward` 入帳。
+  - `coinRewardPercent`：全站回饋比例，最多小數 `COIN_REWARD_PERCENT_DECIMALS` 位，預設 `COIN_REWARD_PERCENT_DEFAULT`（資料庫欄位 `coinRewardRate`）。
+  - `coinAnnouncementText`：回饋公告文字，留空用依比例產生的 `getDefaultCoinAnnouncementText`。
+  - `coinMaxUsePercent`：每筆最多折商品金額的比例（整數），預設 `COIN_MAX_USE_PERCENT_DEFAULT`。
+  - `coinImageUrl`：模幣圖示。
+- 算回饋一律用實際套用的比例（`getEffectiveCoinRewardPercent`，全站回饋關閉時是 0）：前端用 `useSiteSettings` 的 `coinRewardPercent`，不要直接讀 `siteSettings.coinRewardPercent`；比例乘金額用 `applyCoinRewardPercent`（換成萬分之幾的整數再算，避免浮點誤差），顯示比例用 `formatCoinRewardPercent`。
 - 圖示沒上傳時用 [public/coin.svg](../public/coin.svg)（`COIN_DEFAULT_IMAGE`，經 `useSiteSettings` 的 `siteImages.coin` 取得）。
 - 下單、結帳資料一律用 `loadCoinSettings` 讀最新設定，不走公開快取。
 
@@ -16,6 +22,7 @@
 - 訂單的回饋說明用 [components/Coin/RewardNote.vue](../components/Coin/RewardNote.vue)（結帳頁傳 `estimate` 顯示預計；訂單頁依狀態顯示已入帳或已作廢）。
 - 優惠券與模幣頁（`COIN_PAGE_PATH`）的模幣區 [components/Coin/Panel.vue](../components/Coin/Panel.vue)：餘額、規則說明、異動紀錄（[components/Coin/LogList.vue](../components/Coin/LogList.vue)，原因文字 `COIN_REASON_LABELS`）。
 - 頭像選單的「優惠券與模幣」下方顯示餘額（會員摘要的 `coins`，存在 `useCouponNotice`）。
+- 全站回饋開啟且比例大於 0 時，公告列跟站長公告輪播一則回饋公告（連到商店），規則見 [site-settings.md](site-settings.md)。
 
 ## 回饋
 - 商品可設定固定回饋枚數 `Listing.coinReward`（0 代表不回饋），沒設定就依全站比例以售價計算（`getListingCoinReward`），商品卡片、商品頁、購物車顯示；設定與批次編輯見 [shop.md](shop.md)。
@@ -37,7 +44,7 @@
 ## 資料
 - `CoinBalance`：每位會員的餘額；`CoinLog`：異動紀錄（原因 `CoinReason`，見 [types/coin.ts](../types/coin.ts)），同一筆訂單同一種原因只記一次（唯一鍵），重複觸發也只算一次。
 - 訂單記下 `coinUsed`、`coinReward`、`couponCoinReward`；金額明細 [components/Shop/Order/AmountSummary.vue](../components/Shop/Order/AmountSummary.vue) 列出模幣折抵。
-- SQL：[prisma/sql/coins.sql](../prisma/sql/coins.sql)（部署前執行）；移除舊購物金欄位與資料表的 [prisma/sql/coins-cleanup.sql](../prisma/sql/coins-cleanup.sql)（部署後執行，還有購物金餘額或舊訂單資料時會中止）。
+- SQL：[prisma/sql/coins.sql](../prisma/sql/coins.sql)、[prisma/sql/coin-reward-settings.sql](../prisma/sql/coin-reward-settings.sql)（部署前執行；後者部署後再執行 [coin-reward-settings-cleanup.sql](../prisma/sql/coin-reward-settings-cleanup.sql) 刪掉舊的整數比例欄位）；移除舊購物金欄位與資料表的 [prisma/sql/coins-cleanup.sql](../prisma/sql/coins-cleanup.sql)（部署後執行，還有購物金餘額或舊訂單資料時會中止）。
 
 ## API 與資安
 - 餘額只經 [server/utils/coin.ts](../server/utils/coin.ts) 在交易裡增減，扣款一律條件式更新。

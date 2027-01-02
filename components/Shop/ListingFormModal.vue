@@ -106,9 +106,9 @@ const shopeePricePlaceholder = computed(() => {
     return `留空為 NT$ ${getPlatformPrice({ price, shopeePrice: null }, SalesPlatform.蝦皮, priceRule.value).toLocaleString('en-US')}`
 })
 //回饋模幣：輸入框保留字串，留空代表依全站回饋比例；提示文字顯示依目前售價算出的枚數
-const { siteSettings } = useSiteSettings()
+const { coinRewardPercent } = useSiteSettings()
 const coinRewardInput = ref<number | string>('')
-const coinRewardPlaceholder = computed(() => getCoinRewardPlaceholder(form.value.price, siteSettings.value.coinRewardPercent))
+const coinRewardPlaceholder = computed(() => getCoinRewardPlaceholder(form.value.price, coinRewardPercent.value))
 //實拍照：可逐張加浮水印（既有的圖也能補加），送出時才上傳
 const imgList = useWatermarkImageList({ bucket: StorageBucket.model_finish_info_images, fileNameTitle: 'shop_listing_img' })
 const submitting = ref(false)

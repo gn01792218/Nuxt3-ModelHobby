@@ -20,6 +20,8 @@ const props = withDefaults(defineProps<{
     text: string
     pxPerSecond?: number
 }>(), { pxPerSecond: 60 })
+// cycle：跑完一輪要幾秒（放得下、沒在捲動時是 0），公告列輪播據此等長文字跑完再換下一則
+const emit = defineEmits<{ cycle: [seconds: number] }>()
 
 const GAP_PX = 64 // 對應 pr-16，兩份文字之間的間距
 
@@ -37,6 +39,7 @@ function updateScrolling() {
     const textWidth = measure.offsetWidth
     scrolling.value = !reducedMotion?.matches && textWidth > viewport.clientWidth
     duration.value = (textWidth + GAP_PX) / props.pxPerSecond
+    emit('cycle', scrolling.value ? duration.value : 0)
 }
 
 onMounted(() => {

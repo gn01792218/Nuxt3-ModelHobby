@@ -1,5 +1,5 @@
 import { DEFAULT_SITE_SETTINGS, type SiteSettings } from '~/utils/siteSetting'
-import { COIN_DEFAULT_IMAGE } from '~/utils/coin'
+import { COIN_DEFAULT_IMAGE, getEffectiveCoinRewardPercent } from '~/utils/coin'
 import useApiBase from './api/useApiBase'
 
 const SITE_SETTINGS_KEY = 'site-settings'
@@ -28,10 +28,13 @@ export default () => {
     coin: toSiteImageSrc(siteSettings.value.coinImageUrl) || COIN_DEFAULT_IMAGE, //模幣圖示一定有值：沒上傳用預設圖
   }))
 
+  // 實際套用的全站回饋比例（全站回饋關閉時是 0）：商品卡片、商品頁、購物車、上架表單算回饋都用這個，不要直接讀 coinRewardPercent
+  const coinRewardPercent = computed(() => getEffectiveCoinRewardPercent(siteSettings.value))
+
   // 後台儲存成功後直接換成新資料，全站立即套用
   function setSiteSettings(settings: SiteSettings) {
     data.value = settings
   }
 
-  return { siteSettings, siteImages, toSiteImageSrc, setSiteSettings }
+  return { siteSettings, siteImages, coinRewardPercent, toSiteImageSrc, setSiteSettings }
 }

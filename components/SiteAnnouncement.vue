@@ -1,44 +1,52 @@
 <template>
-    <div v-if="visible" role="region" aria-label="網站公告" class="relative h-9 overflow-hidden sm:h-10" :class="TONE_CLASSES[announcement.announcementTone]">
+    <!-- 滑鼠移入或鍵盤聚焦在公告列時暫停輪播 -->
+    <div v-if="current" role="region" aria-label="網站公告" class="relative h-9 overflow-hidden sm:h-10" :class="TONE_CLASSES[current.tone]"
+        @pointerenter="hovering = true" @pointerleave="hovering = false" @focusin="focused = true" @focusout="focused = false">
         <!-- 流光：斜向亮帶定時掃過（裝飾）；減少動態效果時不顯示 -->
         <span class="announcement-shine pointer-events-none absolute inset-y-0 -left-1/3 w-1/3" aria-hidden="true" />
-        <!-- 固定一行：圖示、文字、按鈕排成一組置中；文字放不下時文字區撐到最寬並改成跑馬燈（滑鼠移入或鍵盤聚焦時暫停）；右側留出關閉按鈕的位置 -->
-        <div class="relative flex h-full items-center justify-center gap-2 pl-4 pr-12 text-sm font-bold sm:px-14 sm:text-base">
-            <UIcon :name="TONE_ICONS[announcement.announcementTone]" class="announcement-icon h-5 w-5 shrink-0 sm:h-6 sm:w-6" aria-hidden="true" />
+        <!-- 固定一行：圖示、文字、按鈕排成一組置中；文字放不下時文字區撐到最寬並改成跑馬燈（滑鼠移入或鍵盤聚焦時暫停）；右側留出關閉（與下一則）按鈕的位置 -->
+        <div :key="`${current.key}-${index}`" class="relative flex h-full items-center justify-center gap-2 pl-4 text-sm font-bold sm:pl-14 sm:text-base" :class="multiple ? 'pr-20 sm:pr-24' : 'pr-12 sm:pr-14'">
+            <CoinIcon v-if="current.coinIcon" class="announcement-icon !h-5 !w-5 shrink-0 sm:!h-6 sm:!w-6" />
+            <UIcon v-else :name="TONE_ICONS[current.tone]" class="announcement-icon h-5 w-5 shrink-0 sm:h-6 sm:w-6" aria-hidden="true" />
             <!-- 有連結時文字與右側按鈕是同一個連結（鍵盤只停一次），按鈕固定不跟著跑馬燈移動 -->
             <component :is="safeLink ? linkTag : 'div'" v-bind="safeLink ? linkAttrs : {}"
                 class="group group/marquee flex min-w-0 items-center gap-2 focus-visible:outline-none">
                 <!-- 報讀只讀一次全文與按鈕文字；畫面上的文字（跑馬燈會有兩份）與按鈕不報讀 -->
-                <span class="sr-only">{{ announcement.announcementText }}<template v-if="safeLink">，{{ buttonText }}</template><template v-if="external">（在新分頁開啟）</template></span>
-                <MarqueeText :text="announcement.announcementText" />
+                <span class="sr-only">{{ current.text }}<template v-if="safeLink">，{{ current.buttonText }}</template><template v-if="external">（在新分頁開啟）</template></span>
+                <MarqueeText :text="current.text" @cycle="seconds => cycleSeconds = seconds" />
                 <span v-if="safeLink" aria-hidden="true"
                     class="inline-flex shrink-0 items-center gap-0.5 rounded-full px-3 py-1 text-xs shadow-md transition-transform group-hover:scale-105 group-focus-visible:ring-2 group-focus-visible:ring-current group-focus-visible:ring-offset-1 motion-reduce:transition-none sm:text-sm"
-                    :class="BUTTON_CLASSES[announcement.announcementTone]">
-                    {{ buttonText }}
+                    :class="BUTTON_CLASSES[current.tone]">
+                    {{ current.buttonText }}
                     <UIcon :name="external ? 'i-heroicons-arrow-top-right-on-square' : 'i-heroicons-arrow-right'" class="h-4 w-4" />
                 </span>
             </component>
-            <button v-if="dismissible" type="button" aria-label="關閉公告"
-                class="absolute right-2 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-full transition-colors hover:bg-black/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current motion-reduce:transition-none"
-                @click="dismiss(announcement)">
-                <UIcon name="i-heroicons-x-mark" class="h-5 w-5" aria-hidden="true" />
-            </button>
+            <div class="absolute right-2 top-1/2 flex -translate-y-1/2 items-center">
+                <!-- 兩則以上：手動換下一則（減少動態效果時不自動輪播，靠這個按鈕看下一則） -->
+                <button v-if="multiple" type="button" :aria-label="`下一則公告（共 ${visibleItems.length} 則）`" :class="ICON_BUTTON_CLASS" @click="next">
+                    <UIcon name="i-heroicons-chevron-right" class="h-5 w-5" aria-hidden="true" />
+                </button>
+                <button v-if="!preview" type="button" aria-label="關閉這則公告" :class="ICON_BUTTON_CLASS" @click="close">
+                    <UIcon name="i-heroicons-x-mark" class="h-5 w-5" aria-hidden="true" />
+                </button>
+            </div>
         </div>
     </div>
 </template>
 
 <script setup lang="ts">
-import { AnnouncementTone, getAnnouncementButtonText, isExternalLink, isSafeAnnouncementLink, type SiteSettings } from '~/utils/siteSetting'
+import { ANNOUNCEMENT_ROTATE_SECONDS, AnnouncementTone, isExternalLink, isSafeAnnouncementLink, type AnnouncementItem } from '~/utils/siteSetting'
 
-// 全站公告列（後台「網站設定」）：固定在頁首最上方，在顯示期間內才出現；訪客關閉後不再顯示，文字或連結改了會重新顯示（useAnnouncementDismissal）
-// 一行顯示：放不下時改成跑馬燈，減少動態效果時改成截斷；preview：後台預覽用，不看開關與期間、不能關閉
+// 全站公告列：固定在頁首最上方，輪播站長公告（後台「網站設定」）與全站回饋開啟時的回饋公告
+// items 由呼叫端給：頁首傳 useAnnouncementDismissal 的 getShownItems（該顯示且訪客沒關過），後台預覽傳要預覽的那一則並加 preview（不能關閉）
+// 一行顯示：放不下時改成跑馬燈，減少動態效果時改成截斷；兩則以上每 ANNOUNCEMENT_ROTATE_SECONDS 秒換下一則（長文字等跑馬燈跑完一輪），滑鼠移入、聚焦或減少動態效果時不自動換
 const props = withDefaults(defineProps<{
-    announcement: Pick<SiteSettings, 'announcementEnabled' | 'announcementText' | 'announcementLink' | 'announcementButtonText' | 'announcementTone' | 'announcementStartsAt' | 'announcementEndsAt'>
+    items: AnnouncementItem[]
     preview?: boolean
 }>(), { preview: false })
 
 const NuxtLink = resolveComponent('NuxtLink')
-//白字在 acent-700 上、疊上流光（白 15%）最亮處仍有約 5:1；警示用深字在黃底上
+//白字在 acent-700 上、疊上流光（白 15%）最亮處仍有約 5:1；警示與回饋公告用深字在黃底上
 const TONE_CLASSES: Record<AnnouncementTone, string> = {
     [AnnouncementTone.Info]: 'bg-gradient-to-r from-acent-800 via-acent-700 to-acent-800 text-acent-50',
     [AnnouncementTone.Warning]: 'bg-gradient-to-r from-ochre-300 via-ochre-200 to-ochre-300 text-ochre-950',
@@ -52,18 +60,56 @@ const TONE_ICONS: Record<AnnouncementTone, string> = {
     [AnnouncementTone.Info]: 'i-heroicons-megaphone',
     [AnnouncementTone.Warning]: 'i-heroicons-exclamation-triangle',
 }
-const { isShown, dismiss } = useAnnouncementDismissal()
-const dismissible = computed(() => !props.preview)
-const visible = computed(() => props.preview ? !!props.announcement.announcementText : isShown(props.announcement))
+const ICON_BUTTON_CLASS = 'grid h-8 w-8 place-items-center rounded-full transition-colors hover:bg-black/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current motion-reduce:transition-none'
+
+const { dismiss } = useAnnouncementDismissal()
+const visibleItems = computed(() => props.items.filter(item => !!item.text))
+const multiple = computed(() => visibleItems.value.length > 1)
+const index = ref(0)
+const current = computed(() => visibleItems.value.length ? visibleItems.value[index.value % visibleItems.value.length] : null)
 
 // 連結再檢查一次（後台預覽的是還沒送出的表單內容）
-const safeLink = computed(() => !!props.announcement.announcementLink && isSafeAnnouncementLink(props.announcement.announcementLink))
-const external = computed(() => isExternalLink(props.announcement.announcementLink))
-const buttonText = computed(() => getAnnouncementButtonText(props.announcement))
+const safeLink = computed(() => !!current.value?.link && isSafeAnnouncementLink(current.value.link))
+const external = computed(() => isExternalLink(current.value?.link ?? ''))
 const linkTag = computed(() => external.value ? 'a' : NuxtLink)
 const linkAttrs = computed(() => external.value
-    ? { href: props.announcement.announcementLink, target: '_blank', rel: 'noopener noreferrer' }
-    : { to: props.announcement.announcementLink })
+    ? { href: current.value?.link, target: '_blank', rel: 'noopener noreferrer' }
+    : { to: current.value?.link })
+
+function next() {
+    index.value = (index.value + 1) % Math.max(visibleItems.value.length, 1)
+}
+function close() {
+    if (!current.value) return
+    dismiss(current.value)
+    //關掉的那則會從 items 移除，同一個位置換成下一則；關掉最後一則時回到第一則
+    if (index.value >= visibleItems.value.length - 1) index.value = 0
+}
+
+// 自動輪播：只在瀏覽器端計時（SSR 固定顯示第一則）
+const hovering = ref(false)
+const focused = ref(false)
+const cycleSeconds = ref(0)
+const reducedMotion = ref(false)
+let timer: ReturnType<typeof setTimeout> | null = null
+let motionQuery: MediaQueryList | null = null
+const onMotionChange = (event: MediaQueryListEvent) => { reducedMotion.value = event.matches }
+function schedule() {
+    if (timer) clearTimeout(timer)
+    timer = null
+    if (!multiple.value || hovering.value || focused.value || reducedMotion.value) return
+    timer = setTimeout(next, Math.max(ANNOUNCEMENT_ROTATE_SECONDS, cycleSeconds.value) * 1000)
+}
+onMounted(() => {
+    motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
+    reducedMotion.value = motionQuery.matches
+    motionQuery.addEventListener('change', onMotionChange)
+    watch([index, multiple, hovering, focused, cycleSeconds, reducedMotion], schedule, { immediate: true })
+})
+onBeforeUnmount(() => {
+    if (timer) clearTimeout(timer)
+    motionQuery?.removeEventListener('change', onMotionChange)
+})
 </script>
 
 <style scoped>

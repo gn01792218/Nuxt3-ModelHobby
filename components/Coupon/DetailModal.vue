@@ -2,7 +2,7 @@
     <UModal v-model="isOpen" :prevent-close="busy" :ui="{ width: 'w-full sm:max-w-2xl' }" aria-label="優惠券使用紀錄">
         <ModalLayout :title="coupon.name" :subtitle="`買家看到：${coupon.title}`" icon="i-heroicons-ticket" :busy="busy" @close="isOpen = false">
             <template v-if="isMember" #actions>
-                <UButton icon="i-heroicons-gift" label="發放" color="primary" :disabled="!detail || busy" @click="showGrant = true" />
+                <UButton icon="i-heroicons-gift" label="發放" color="primary" :disabled="!detail || busy || !!grantError" :title="grantError ?? undefined" @click="showGrant = true" />
             </template>
 
             <p v-if="!detail" class="py-6 text-center text-sm text-steel-600 dark:text-steel-300">{{ loadFailed ? '載入失敗，請關閉後再試一次' : '載入中…' }}</p>
@@ -21,6 +21,7 @@
                     </ul>
                 </section>
                 <section>
+                    <p v-if="isMember && grantError" class="mb-2 text-xs text-ochre-700 dark:text-ochre-300">{{ grantError }}</p>
                     <p v-if="isCoinOnly" class="mb-2 text-xs text-steel-600 dark:text-steel-300">只送模幣的券{{ isMember ? '發放時' : '輸入代碼時' }}直接入帳，不能收回；要扣回請到會員詳細資料調整模幣。</p>
                     <h3 class="mb-2 font-bold text-steel-800 dark:text-steel-100">{{ isCoinOnly ? '領取紀錄' : '使用紀錄' }}（{{ detail.redemptions.length }} 筆<template v-if="releasedCount">，其中 {{ releasedCount }} 筆已退回</template>）</h3>
                     <p v-if="releasedCount" class="mb-2 text-xs text-steel-600 dark:text-steel-300">確認入帳前取消的訂單會退回優惠券，不算已使用次數。</p>
@@ -65,7 +66,7 @@
 import useCouponAPI from '~/composables/api/useCouponAPI'
 import { CouponDistribution, type AdminCoupon, type AdminCouponDetail, type AdminCouponGrant, type CouponGrantResult } from '~/types/coupon'
 import { formatOrderTime, getAdminOrderPath } from '~/utils/order'
-import { isCoinOnlyCoupon } from '~/utils/coupon'
+import { getCouponGrantError, isCoinOnlyCoupon } from '~/utils/coupon'
 
 // 站長看單張優惠券的發放名單（會員專屬券）與使用紀錄；發放、收回後通知父層更新列表的人數
 // 只送模幣的券：使用紀錄是沒有訂單的領取紀錄（顯示領取當下的 Email 與入帳枚數），發放後不能收回
@@ -79,6 +80,7 @@ const { sendToast } = useMyToast()
 
 const isMember = computed(() => props.coupon.distribution === CouponDistribution.會員專屬)
 const isCoinOnly = computed(() => isCoinOnlyCoupon(props.coupon))
+const grantError = computed(() => getCouponGrantError(props.coupon)) //不能發放時停用按鈕並說明原因
 const detail = ref<AdminCouponDetail | null>(null)
 const releasedCount = computed(() => detail.value?.redemptions.filter(redemption => redemption.releasedAt).length ?? 0)
 const loadFailed = ref(false)

@@ -9,7 +9,7 @@ import {
 } from '~/types/coupon'
 import type { CartItem } from '~/types/order'
 import {
-    calculateCouponDiscount, describeCouponRule, getCouponLimitError, getCouponLineShares, getCouponSpendProgress, getPurchasableCouponLines, isCouponScopeAll,
+    calculateCouponDiscount, describeCouponRule, getCouponGrantError, getCouponLimitError, getCouponLineShares, getCouponSpendProgress, getPurchasableCouponLines, isCouponScopeAll,
     isCoinOnlyCoupon, normalizeCouponCode, toCouponSummary, type CouponLine,
 } from '~/utils/coupon'
 import { MODEL_OPTION_KINDS, MODEL_OPTION_LABELS, isReservedModelOption, type ModelOptionKind } from '~/utils/modelOption'
@@ -23,11 +23,11 @@ import { withAddOnDiscounts } from '~/utils/addOn'
 
 type CouponDbClient = Prisma.TransactionClient | typeof prisma
 
-// 券能不能自動發給會員（節慶禮、洞洞樂）：要是會員專屬，且沒停用、沒過期、沒用完（還沒開始的可以，跟站長手動發券相同）
+// 券能不能自動發給會員（節慶禮、洞洞樂）：要是會員專屬，其餘規則跟站長手動發券相同（getCouponGrantError）
 export function getCouponGrantIssue(coupon: Coupon | null | undefined): string | null {
     if (!coupon) return '優惠券已刪除'
     if (coupon.distribution !== CouponDistribution.會員專屬) return '不是「指定會員專屬」的優惠券'
-    return getCouponLimitError({ ...coupon, startsAt: null, perUserLimit: null }, 0)
+    return getCouponGrantError(coupon)
 }
 
 export function toCouponRule(coupon: Coupon): CouponRule {

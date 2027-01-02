@@ -5,7 +5,7 @@ import { sendUserMails } from '@/server/utils/orderMail'
 import { getMailBrand } from '@/server/utils/siteSetting'
 import { lockCoupon, settleCoinCouponGrants, toAdminCoupon, toCouponRule } from '@/server/utils/coupon'
 import { CouponDistribution, type AdminCoupon, type AdminCouponDetail, type CouponBuyer, type CouponGrantResult } from '~/types/coupon'
-import { COUPON_GRANT_EMAILS_MAX, getCouponLimitError, toCouponSummary } from '~/utils/coupon'
+import { COIN_COUPON_NOT_STARTED_ERROR, COUPON_GRANT_EMAILS_MAX, getCouponGrantError, toCouponSummary } from '~/utils/coupon'
 import { buildCouponGrantedMail } from '~/utils/couponMail'
 import { parsePositiveInt } from '~/utils/parsePositiveInt'
 import { isUuid } from '~/utils/uuid'
@@ -61,9 +61,10 @@ export async function getCouponBuyers(): Promise<CouponBuyer[]> {
     return rows.map(row => ({ userId: row.userId, email: row.receiverEmail, name: row.receiverName }))
 }
 
-// 已停用、已過期或已用完的券不能發放，避免寄出「可以使用」的通知信後會員卻用不了；還沒開始的可以先發（信裡會寫期間）
+// 已停用、已過期或已用完的券不能發放，避免寄出「可以使用」的通知信後會員卻用不了；還沒開始的一般券可以先發（信裡會寫期間），只送模幣的要到開始日
 function requireGrantable(coupon: Coupon) {
-    const error = getCouponLimitError({ ...coupon, startsAt: null, perUserLimit: null }, 0)
+    const error = getCouponGrantError(coupon)
+    if (error === COIN_COUPON_NOT_STARTED_ERROR) throw createError({ statusCode: 409, message: error })
     if (error) throw createError({ statusCode: 409, message: `${error}，不能發放；請先編輯優惠券` })
 }
 

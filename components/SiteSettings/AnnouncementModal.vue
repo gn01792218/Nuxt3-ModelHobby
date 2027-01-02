@@ -12,7 +12,7 @@
     >
         <template v-if="base">
             <div v-if="form.text" class="overflow-hidden rounded-lg ring-1 ring-steel-300 dark:ring-steel-600" aria-label="公告預覽">
-                <SiteAnnouncement preview :announcement="previewAnnouncement" />
+                <SiteAnnouncement preview :items="[toSiteAnnouncementItem(previewAnnouncement)]" />
             </div>
             <FormSection title="公告內容" :columns="1">
                 <div class="flex items-center gap-3">
@@ -43,7 +43,7 @@
 
 <script setup lang="ts">
 import { fromCouponPeriod, toCouponPeriod } from '~/utils/coupon'
-import { ANNOUNCEMENT_BUTTON_TEXT_MAX_LENGTH, ANNOUNCEMENT_LINK_MAX_LENGTH, ANNOUNCEMENT_TEXT_MAX_LENGTH, AnnouncementTone, DEFAULT_ANNOUNCEMENT_BUTTON_TEXT, type SiteSettings } from '~/utils/siteSetting'
+import { ANNOUNCEMENT_BUTTON_TEXT_MAX_LENGTH, ANNOUNCEMENT_LINK_MAX_LENGTH, ANNOUNCEMENT_TEXT_MAX_LENGTH, AnnouncementTone, DEFAULT_ANNOUNCEMENT_BUTTON_TEXT, toSiteAnnouncementItem, type SiteSettings } from '~/utils/siteSetting'
 
 // 網站設定：全站公告的文字、連結、樣式與顯示期間
 const isOpen = defineModel<boolean>({ default: false })

@@ -185,6 +185,16 @@ export function getCouponLimitError(coupon: CouponLimits, userUsed: number, now 
     return null
 }
 
+// 會員專屬券能不能發放（站長發券、節慶禮、洞洞樂共用）：停用、過期、用完的不能發；還沒開始的一般券可以先發（到期間才能用），
+// 只送模幣的券發放時就入帳，要到開始日才能發，否則站長設的開始日沒有作用
+export const COIN_COUPON_NOT_STARTED_ERROR = '只送模幣的券發放時就會入帳，要到開始日才能發放'
+export function getCouponGrantError(coupon: CouponLimits & { discountType: CouponDiscountType | string }, now = new Date()): string | null {
+    const error = getCouponLimitError({ ...coupon, startsAt: null, perUserLimit: null }, 0, now)
+    if (error) return error
+    if (isCoinOnlyCoupon(coupon) && coupon.startsAt && new Date(coupon.startsAt).getTime() > now.getTime()) return COIN_COUPON_NOT_STARTED_ERROR
+    return null
+}
+
 // 湊單進度：還沒達最低消費時回傳差多少，已達到或沒有最低消費時回傳 null
 export function buildSpendProgress(minSpend: number, current: number, scopeAll: boolean): CouponSpendProgress | null {
     if (minSpend <= 0 || current >= minSpend) return null

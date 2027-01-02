@@ -99,7 +99,7 @@ const quantityLimitText = computed(() => getHeldQuantityLimitMessage(0, lines.va
 const { data: addOnOffers, status: addOnStatus } = useAddOnOffers()
 const { pricing, pricingOf, titleOf, itemsTotal } = useAddOnPricing(lines, computed(() => addOnOffers.value ?? []))
 //模幣回饋試算：以加購價後的金額計算，優惠券與模幣折抵到結帳頁才知道（結帳頁與下單時以最新設定為準）
-const { siteSettings } = useSiteSettings()
+const { coinRewardPercent } = useSiteSettings()
 const coinReward = computed(() => calculateOrderCoinReward(
     lines.value.map(line => ({
         amount: line.listing.price * line.quantity - pricingOf(line.listing.id).addOnDiscount,
@@ -108,7 +108,7 @@ const coinReward = computed(() => calculateOrderCoinReward(
         coinReward: line.listing.coinReward ?? null,
     })),
     0,
-    siteSettings.value.coinRewardPercent,
+    coinRewardPercent.value,
 ))
 //加購推薦與解鎖進度：購物車裡的活動商品還能用加購價帶走的商品
 const { groups: addOnGroups } = useCartAddOnGroups(pricing, computed(() => addOnOffers.value ?? []), computed(() => listings.value ?? []))

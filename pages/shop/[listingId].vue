@@ -159,8 +159,8 @@ const { forListing } = useKitGiftPromotions()
 // 頁面標題與分享文字：「名稱 by 創作者」，創作者只取這件商品對應的完成作品
 const { creators } = useCreators()
 //買一件回饋幾枚模幣：商品有設定用固定枚數，否則依全站比例；0 不顯示
-const { siteSettings } = useSiteSettings()
-const coinReward = computed(() => listing.value ? getListingCoinReward(listing.value.price, listing.value.coinReward, siteSettings.value.coinRewardPercent) : 0)
+const { coinRewardPercent } = useSiteSettings()
+const coinReward = computed(() => listing.value ? getListingCoinReward(listing.value.price, listing.value.coinReward, coinRewardPercent.value) : 0)
 const listingAuthors = computed(() => listing.value ? getListingAuthors(listing.value, creators.value) : [])
 const titleWithAuthors = computed(() => listing.value ? withAuthorNames(title.value, listingAuthors.value) : '')
 // 取貨方式只列站長啟用的；僅限面交的商品在面交關閉時暫時不能購買

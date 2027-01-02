@@ -1,6 +1,6 @@
 import type { InputResult } from './modelInput'
 import { isManagedImageUrl, MANAGED_IMAGE_URL_MAX_LENGTH, type ManagedImageSpec } from './managedImage'
-import { COIN_MAX_USE_PERCENT_DEFAULT, COIN_REWARD_PERCENT_DEFAULT, COIN_REWARD_PERCENT_MAX } from './coin'
+import { COIN_MAX_USE_PERCENT_DEFAULT, COIN_NAME, COIN_REWARD_PERCENT_DECIMALS, COIN_REWARD_PERCENT_DEFAULT, COIN_REWARD_PERCENT_MAX, formatCoinRewardPercent, getEffectiveCoinRewardPercent } from './coin'
 
 // 網站設定（後台「網站設定」）：欄位、預設值與檢查集中在這裡，前端表單與 server 共用
 
@@ -33,7 +33,9 @@ export interface SiteSettings {
   pokeGameEnabled: boolean //洞洞樂是否開放（後台「洞洞樂」頁設定，網站設定表單不改）
   pokeSpendPerChance: number | null //訂單商品金額每滿幾元送 1 次戳洞機會，null 代表不送
   coinImageUrl: string //模幣圖示，空字串用預設的 COIN_DEFAULT_IMAGE（見 utils/coin.ts）
-  coinRewardPercent: number //商品沒有另外設定回饋枚數時，依實付商品金額回饋的百分比（0 代表不回饋）
+  coinRewardEnabled: boolean //全站回饋開關：關閉時只停依比例的回饋（商品另外設定的固定枚數照送），公告列也不輪播回饋公告
+  coinRewardPercent: number //商品沒有另外設定回饋枚數時，依實付商品金額回饋的百分比（最多小數 2 位，0 代表不回饋）
+  coinAnnouncementText: string //全站回饋開啟時公告列輪播的文字，空字串用 getDefaultCoinAnnouncementText
   coinMaxUsePercent: number //一筆訂單最多用模幣折抵商品金額的百分比（0 代表不能折抵）
 }
 
@@ -87,7 +89,9 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   pokeGameEnabled: false,
   pokeSpendPerChance: null,
   coinImageUrl: '',
+  coinRewardEnabled: true,
   coinRewardPercent: COIN_REWARD_PERCENT_DEFAULT,
+  coinAnnouncementText: '',
   coinMaxUsePercent: COIN_MAX_USE_PERCENT_DEFAULT,
 }
 
@@ -143,7 +147,64 @@ export function getAnnouncementStatus(settings: Pick<SiteSettings, 'announcement
 
 // 公告內容的識別碼：訪客關閉公告時記下，文字或連結改了就不同，會重新顯示
 export function getAnnouncementSignature(settings: Pick<SiteSettings, 'announcementText' | 'announcementLink'>): string {
-  const source = `${settings.announcementText}\n${settings.announcementLink}`
+  return hashAnnouncement(settings.announcementText, settings.announcementLink)
+}
+
+// 公告列輪播的一則：站長公告（site）或全站回饋開啟時自動加上的回饋公告（coin）
+export type AnnouncementKey = 'site' | 'coin'
+export interface AnnouncementItem {
+  key: AnnouncementKey
+  text: string
+  link: string
+  buttonText: string
+  tone: AnnouncementTone
+  coinIcon: boolean //回饋公告用模幣圖示取代樣式圖示
+}
+export const COIN_ANNOUNCEMENT_LINK = '/shop'
+export const COIN_ANNOUNCEMENT_BUTTON_TEXT = '去逛逛'
+export const ANNOUNCEMENT_ROTATE_SECONDS = 6 //兩則以上時每幾秒換下一則
+
+type CoinAnnouncementFields = Pick<SiteSettings, 'coinRewardEnabled' | 'coinRewardPercent' | 'coinAnnouncementText'>
+
+// 回饋公告的預設文字：依目前比例產生，站長沒另外填時用
+export function getDefaultCoinAnnouncementText(rewardPercent: number): string {
+  return `全站消費回饋 ${formatCoinRewardPercent(rewardPercent)} ${COIN_NAME}，下次結帳可折抵現金！`
+}
+
+export function toSiteAnnouncementItem(settings: Pick<SiteSettings, 'announcementText' | 'announcementLink' | 'announcementButtonText' | 'announcementTone'>): AnnouncementItem {
+  return { key: 'site', text: settings.announcementText, link: settings.announcementLink, buttonText: getAnnouncementButtonText(settings), tone: settings.announcementTone, coinIcon: false }
+}
+
+export function toCoinAnnouncementItem(settings: CoinAnnouncementFields): AnnouncementItem {
+  return {
+    key: 'coin',
+    text: settings.coinAnnouncementText.trim() || getDefaultCoinAnnouncementText(settings.coinRewardPercent),
+    link: COIN_ANNOUNCEMENT_LINK,
+    buttonText: COIN_ANNOUNCEMENT_BUTTON_TEXT,
+    tone: AnnouncementTone.Warning,
+    coinIcon: true,
+  }
+}
+
+// 全站回饋開啟而且比例大於 0 時才輪播回饋公告
+export function isCoinAnnouncementActive(settings: Pick<SiteSettings, 'coinRewardEnabled' | 'coinRewardPercent'>): boolean {
+  return getEffectiveCoinRewardPercent(settings) > 0
+}
+
+// 目前該顯示的公告（站長公告在前），還沒扣掉訪客關過的
+export function getActiveAnnouncementItems(settings: SiteSettings, now = new Date()): AnnouncementItem[] {
+  return [
+    ...(isAnnouncementVisible(settings, now) ? [toSiteAnnouncementItem(settings)] : []),
+    ...(isCoinAnnouncementActive(settings) ? [toCoinAnnouncementItem(settings)] : []),
+  ]
+}
+
+export function getAnnouncementItemSignature(item: Pick<AnnouncementItem, 'text' | 'link'>): string {
+  return hashAnnouncement(item.text, item.link)
+}
+
+function hashAnnouncement(text: string, link: string): string {
+  const source = `${text}\n${link}`
   let hash = 5381
   for (let i = 0; i < source.length; i++) hash = ((hash * 33) ^ source.charCodeAt(i)) >>> 0
   return hash.toString(36)
@@ -165,11 +226,18 @@ function readImageUrl(value: unknown, kind: SiteImageKind): InputResult<string> 
 }
 
 // 百分比欄位：0～max 的整數，沒帶用預設值
-function readPercent(value: unknown, label: string, max: number, fallback: number): InputResult<number> {
+// decimals：最多幾位小數（0 代表只能填整數）
+function readPercent(value: unknown, label: string, max: number, fallback: number, decimals = 0): InputResult<number> {
   if (value === undefined || value === null || value === '') return { data: fallback }
   const number = Number(value)
-  if (!Number.isInteger(number) || number < 0 || number > max) return { error: `${label}必須是 0～${max} 的整數` }
-  return { data: number }
+  if (!isPercentValue(number, max, decimals)) return { error: decimals ? `${label}必須是 0～${max} 的數字，最多小數 ${decimals} 位` : `${label}必須是 0～${max} 的整數` }
+  return { data: Number(number.toFixed(decimals)) }
+}
+
+function isPercentValue(value: unknown, max: number, decimals: number): value is number {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > max) return false
+  const scaled = value * 10 ** decimals
+  return Math.abs(scaled - Math.round(scaled)) < 1e-6
 }
 
 function readDate(value: unknown, label: string): InputResult<string | null> {
@@ -204,8 +272,12 @@ export function parseSiteSettingsInput(body: unknown): InputResult<SiteSettingsI
   if (ogImageUrl.error !== undefined) return ogImageUrl
   const coinImageUrl = readImageUrl(source.coinImageUrl, 'coin')
   if (coinImageUrl.error !== undefined) return coinImageUrl
-  const coinRewardPercent = readPercent(source.coinRewardPercent, '全站回饋比例', COIN_REWARD_PERCENT_MAX, COIN_REWARD_PERCENT_DEFAULT)
+  if (source.coinRewardEnabled !== undefined && typeof source.coinRewardEnabled !== 'boolean') return { error: '全站回饋開關格式不正確' }
+  const coinRewardEnabled = typeof source.coinRewardEnabled === 'boolean' ? source.coinRewardEnabled : DEFAULT_SITE_SETTINGS.coinRewardEnabled
+  const coinRewardPercent = readPercent(source.coinRewardPercent, '全站回饋比例', COIN_REWARD_PERCENT_MAX, COIN_REWARD_PERCENT_DEFAULT, COIN_REWARD_PERCENT_DECIMALS)
   if (coinRewardPercent.error !== undefined) return coinRewardPercent
+  const coinAnnouncementText = readLine(source.coinAnnouncementText, '回饋公告文字', ANNOUNCEMENT_TEXT_MAX_LENGTH, false)
+  if (coinAnnouncementText.error !== undefined) return coinAnnouncementText
   const coinMaxUsePercent = readPercent(source.coinMaxUsePercent, '模幣折抵上限', 100, COIN_MAX_USE_PERCENT_DEFAULT)
   if (coinMaxUsePercent.error !== undefined) return coinMaxUsePercent
 
@@ -245,7 +317,9 @@ export function parseSiteSettingsInput(body: unknown): InputResult<SiteSettingsI
       announcementStartsAt: startsAt.data,
       announcementEndsAt: endsAt.data,
       coinImageUrl: coinImageUrl.data,
+      coinRewardEnabled,
       coinRewardPercent: coinRewardPercent.data,
+      coinAnnouncementText: coinAnnouncementText.data,
       coinMaxUsePercent: coinMaxUsePercent.data,
     },
   }
@@ -256,7 +330,7 @@ export function toSiteSettings(row: Record<string, unknown> | null): SiteSetting
   if (!row) return DEFAULT_SITE_SETTINGS
   const text = (value: unknown, fallback: string) => typeof value === 'string' ? value : fallback
   const date = (value: unknown) => value instanceof Date ? value.toISOString() : typeof value === 'string' ? value : null
-  const percent = (value: unknown, max: number, fallback: number) => typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= max ? value : fallback
+  const percent = (value: unknown, max: number, fallback: number, decimals = 0) => isPercentValue(value, max, decimals) ? Number(value.toFixed(decimals)) : fallback
   const tone = Object.values(AnnouncementTone).includes(row.announcementTone as AnnouncementTone) ? row.announcementTone as AnnouncementTone : AnnouncementTone.Info
   return {
     siteName: text(row.siteName, '') || DEFAULT_SITE_SETTINGS.siteName,
@@ -278,7 +352,9 @@ export function toSiteSettings(row: Record<string, unknown> | null): SiteSetting
     pokeGameEnabled: row.pokeGameEnabled === true,
     pokeSpendPerChance: typeof row.pokeSpendPerChance === 'number' && row.pokeSpendPerChance > 0 ? row.pokeSpendPerChance : null,
     coinImageUrl: text(row.coinImageUrl, ''),
-    coinRewardPercent: percent(row.coinRewardPercent, COIN_REWARD_PERCENT_MAX, COIN_REWARD_PERCENT_DEFAULT),
+    coinRewardEnabled: row.coinRewardEnabled !== false,
+    coinRewardPercent: percent(row.coinRewardPercent, COIN_REWARD_PERCENT_MAX, COIN_REWARD_PERCENT_DEFAULT, COIN_REWARD_PERCENT_DECIMALS),
+    coinAnnouncementText: text(row.coinAnnouncementText, ''),
     coinMaxUsePercent: percent(row.coinMaxUsePercent, 100, COIN_MAX_USE_PERCENT_DEFAULT),
   }
 }

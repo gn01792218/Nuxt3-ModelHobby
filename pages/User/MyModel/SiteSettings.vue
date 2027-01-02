@@ -54,7 +54,7 @@
                     </div>
                 </div>
                 <div v-if="siteSettings.announcementText" class="overflow-hidden rounded-lg">
-                    <SiteAnnouncement preview :announcement="siteSettings" />
+                    <SiteAnnouncement preview :items="[toSiteAnnouncementItem(siteSettings)]" />
                 </div>
                 <p v-else class="text-sm text-steel-300">還沒有公告內容，按「編輯」填寫。</p>
                 <dl v-if="siteSettings.announcementText" class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -64,9 +64,14 @@
             </PanelCard>
 
             <PanelCard class="lg:col-span-2">
-                <div class="mb-3 flex items-center gap-2">
+                <div class="mb-3 flex flex-wrap items-center gap-2">
                     <h3 class="font-bold text-steel-50">模幣</h3>
-                    <UButton class="ml-auto" icon="i-heroicons-pencil-square" label="編輯" size="sm" color="primary" variant="outline" @click="coinOpen = true" />
+                    <UBadge :label="siteSettings.coinRewardEnabled ? '全站回饋中' : '全站回饋已關閉'" :color="siteSettings.coinRewardEnabled ? 'green' : 'gray'" variant="subtle" />
+                    <div class="ml-auto flex items-center gap-3">
+                        <!-- 常用的開關直接放在卡片上，不用打開表單 -->
+                        <UToggle :model-value="siteSettings.coinRewardEnabled" :disabled="toggling" aria-label="全站回饋" @update:model-value="toggleCoinReward" />
+                        <UButton icon="i-heroicons-pencil-square" label="編輯" size="sm" color="primary" variant="outline" @click="coinOpen = true" />
+                    </div>
                 </div>
                 <dl class="grid grid-cols-1 gap-3 sm:grid-cols-3">
                     <InfoItem label="圖示">
@@ -75,10 +80,17 @@
                             {{ siteSettings.coinImageUrl ? '已上傳' : '預設圖示' }}
                         </span>
                     </InfoItem>
-                    <InfoItem label="全站回饋比例" :value="siteSettings.coinRewardPercent ? `${siteSettings.coinRewardPercent}%` : '不回饋'" />
+                    <InfoItem label="全站回饋比例" :value="siteSettings.coinRewardPercent ? formatCoinRewardPercent(siteSettings.coinRewardPercent) + (siteSettings.coinRewardEnabled ? '' : '（已關閉）') : '不回饋'" />
                     <InfoItem label="每筆最多折抵" :value="siteSettings.coinMaxUsePercent ? `商品金額的 ${siteSettings.coinMaxUsePercent}%` : '不能折抵'" />
                 </dl>
-                <p class="mt-3 text-xs text-steel-300">商品可在上架表單另外設定每件回饋枚數；1 模幣＝1 元。</p>
+                <p class="mt-3 text-xs text-steel-300">商品可在上架表單另外設定每件回饋枚數（關閉全站回饋時照送）；1 模幣＝1 元。</p>
+                <!-- 全站回饋開啟時公告列會輪播這則回饋公告 -->
+                <div v-if="isCoinAnnouncementActive(siteSettings)" class="mt-3 space-y-1">
+                    <p class="text-xs text-steel-300">公告列輪播中的回饋公告：</p>
+                    <div class="overflow-hidden rounded-lg">
+                        <SiteAnnouncement preview :items="[toCoinAnnouncementItem(siteSettings)]" />
+                    </div>
+                </div>
             </PanelCard>
         </div>
 
@@ -92,7 +104,8 @@
 <script setup lang="ts">
 import useSiteSettingsAPI from '~/composables/api/useSiteSettingsAPI'
 import { formatPeriodText } from '~/utils/coupon'
-import { getAnnouncementButtonText, getAnnouncementStatus } from '~/utils/siteSetting'
+import { getAnnouncementButtonText, getAnnouncementStatus, isCoinAnnouncementActive, toCoinAnnouncementItem, toSiteAnnouncementItem } from '~/utils/siteSetting'
+import { formatCoinRewardPercent } from '~/utils/coin'
 
 usePageSeo(() => ({ title: '網站設定' }))
 
@@ -117,6 +130,21 @@ const periodText = computed(() => formatPeriodText(siteSettings.value.announceme
 
 // 卡片上的公告開關：讀最新設定只改開關再存；還沒有內容時改開編輯彈窗
 const toggling = ref(false)
+// 全站回饋開關：以最新設定存檔，只改開關
+async function toggleCoinReward(enabled: boolean) {
+    if (toggling.value) return
+    toggling.value = true
+    try {
+        const latest = await getSiteSettings()
+        if (!latest) return
+        const saved = await saveSiteSettings({ ...latest, coinRewardEnabled: enabled })
+        if (!saved) return
+        setSiteSettings(saved)
+        sendToast({ title: enabled ? '已開啟全站回饋' : '已關閉全站回饋', color: 'green', icon: 'i-heroicons-information-circle' })
+    } finally {
+        toggling.value = false
+    }
+}
 async function toggleAnnouncement(enabled: boolean) {
     if (toggling.value) return
     if (enabled && !siteSettings.value.announcementText) {

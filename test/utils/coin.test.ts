@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import {
   COIN_AMOUNT_MAX,
+  applyCoinRewardPercent,
   calculateCoinUse,
   calculateOrderCoinReward,
+  formatCoinRewardPercent,
   formatCoins,
+  getEffectiveCoinRewardPercent,
   getListingCoinReward,
   parseCoinAdjustInput,
   readCoinAmount,
@@ -16,6 +19,25 @@ describe('formatCoins', () => {
   })
 })
 
+describe('回饋比例', () => {
+  it('小數比例換成萬分之幾計算，不會因浮點誤差少算', () => {
+    expect(applyCoinRewardPercent(10000, 0.57)).toBe(57)
+    expect(applyCoinRewardPercent(1500, 0.1)).toBe(1)
+    expect(applyCoinRewardPercent(999, 0.1)).toBe(0)
+    expect(applyCoinRewardPercent(1999, 1)).toBe(19)
+    expect(applyCoinRewardPercent(-100, 1)).toBe(0)
+  })
+  it('全站回饋關閉時實際比例是 0', () => {
+    expect(getEffectiveCoinRewardPercent({ coinRewardEnabled: true, coinRewardPercent: 0.5 })).toBe(0.5)
+    expect(getEffectiveCoinRewardPercent({ coinRewardEnabled: false, coinRewardPercent: 0.5 })).toBe(0)
+  })
+  it('顯示文字不補多餘的 0', () => {
+    expect(formatCoinRewardPercent(1)).toBe('1%')
+    expect(formatCoinRewardPercent(0.1)).toBe('0.1%')
+    expect(formatCoinRewardPercent(0.25)).toBe('0.25%')
+  })
+})
+
 describe('getListingCoinReward', () => {
   it('有固定枚數用固定枚數（0 代表不回饋），否則依比例無條件捨去', () => {
     expect(getListingCoinReward(1999, null, 1)).toBe(19)
@@ -23,6 +45,8 @@ describe('getListingCoinReward', () => {
     expect(getListingCoinReward(1999, 50, 1)).toBe(50)
     expect(getListingCoinReward(1999, 0, 1)).toBe(0)
     expect(getListingCoinReward(1999, null, 0)).toBe(0)
+    expect(getListingCoinReward(15000, null, 0.1)).toBe(15)
+    expect(getListingCoinReward(1999, 50, 0)).toBe(50) //全站回饋關閉時固定枚數照送
   })
 })
 

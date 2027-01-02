@@ -32,7 +32,7 @@
                 <UCheckbox :model-value="isAllChecked('meetupOnly')" :indeterminate="isPartlyChecked('meetupOnly')" label="全部僅限面交" @update:model-value="(value: boolean) => setAll('meetupOnly', value)" />
                 <UCheckbox :model-value="isAllChecked('alsoOnShopee')" :indeterminate="isPartlyChecked('alsoOnShopee')" label="全部同時掛蝦皮" @update:model-value="(value: boolean) => setAll('alsoOnShopee', value)" />
             </div>
-            <p class="text-xs text-steel-600 dark:text-steel-300">回饋模幣（每件）留空時依全站 {{ siteSettings.coinRewardPercent }}% 計算，填 0 不回饋。</p>
+            <p class="text-xs text-steel-600 dark:text-steel-300">回饋模幣（每件）{{ describeCoinRewardBlank(coinRewardPercent) }}，填 0 不回饋。</p>
             <p class="text-xs text-steel-600 dark:text-steel-300">蝦皮售價留空時依加價規則計算：{{ describePriceRule(shopeePriceRule) }}（在「賣場設定 → 蝦皮匯出設定」修改）。</p>
             <UCheckbox v-model="replaceDescription" label="取代全部商品描述" />
             <MyFormGroup v-if="replaceDescription" label="新的商品描述（全部共用，不開放插圖）">
@@ -64,7 +64,7 @@
                         <MyInput v-model="rows[listing.id].quantity" type="number" placeholder="數量" />
                     </MyFormGroup>
                     <MyFormGroup label="回饋模幣" class="w-32">
-                        <MyInput v-model="rows[listing.id].coinReward" type="number" :placeholder="getCoinRewardPlaceholder(rows[listing.id].price, siteSettings.coinRewardPercent, true)" />
+                        <MyInput v-model="rows[listing.id].coinReward" type="number" :placeholder="getCoinRewardPlaceholder(rows[listing.id].price, coinRewardPercent, true)" />
                     </MyFormGroup>
                     <MyFormGroup label="狀態" class="w-32">
                         <p v-if="listing.status === ListingStatus.已售完" class="py-1.5 text-sm text-steel-600 dark:text-steel-300">已售完（維持）</p>
@@ -104,7 +104,7 @@ const { updateListingsBatch } = useShopAPI()
 const { getPurchaseUnitPriceTWD: getUnitCost } = usePurchaseUnitPrice()
 const { processRemoveFinishInfoImgs } = useS3()
 const { sendToast } = useMyToast()
-const { siteSettings } = useSiteSettings()
+const { coinRewardPercent } = useSiteSettings()
 const { priceRule: shopeePriceRule, loadSetting: loadShopeeSetting } = useShopeeExportSetting()
 
 const statusOptions = [

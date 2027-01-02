@@ -31,10 +31,13 @@ async function findOrderLog(tx: Prisma.TransactionClient, orderId: number, reaso
     return await tx.coinLog.findUnique({ where: { orderId_reason: { orderId, reason } }, select: { userId: true, delta: true } })
 }
 
-// 全站回饋比例與折抵上限：下單、結帳資料都以資料庫最新設定為準（不走公開快取）
+// 全站回饋比例與折抵上限：下單、結帳資料都以資料庫最新設定為準（不走公開快取）；rewardPercent 是實際套用的比例，全站回饋關閉時為 0
 export async function loadCoinSettings(client: CoinDbClient = prisma): Promise<{ rewardPercent: number, maxUsePercent: number }> {
-    const row = await client.siteSetting.findUnique({ where: { id: 1 }, select: { coinRewardPercent: true, coinMaxUsePercent: true } })
-    return { rewardPercent: row?.coinRewardPercent ?? COIN_REWARD_PERCENT_DEFAULT, maxUsePercent: row?.coinMaxUsePercent ?? COIN_MAX_USE_PERCENT_DEFAULT }
+    const row = await client.siteSetting.findUnique({ where: { id: 1 }, select: { coinRewardEnabled: true, coinRewardPercent: true, coinMaxUsePercent: true } })
+    return {
+        rewardPercent: getEffectiveCoinRewardPercent({ coinRewardEnabled: row?.coinRewardEnabled ?? true, coinRewardPercent: row?.coinRewardPercent ?? COIN_REWARD_PERCENT_DEFAULT }),
+        maxUsePercent: row?.coinMaxUsePercent ?? COIN_MAX_USE_PERCENT_DEFAULT,
+    }
 }
 
 // 會員摘要（頭像選單）一起批次送出的餘額查詢

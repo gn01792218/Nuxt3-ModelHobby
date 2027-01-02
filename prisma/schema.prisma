@@ -567,7 +567,9 @@ model SiteSetting {
   pokeGameEnabled        Boolean   @default(false) // 洞洞樂是否對會員開放（後台「洞洞樂」頁設定，網站設定表單不改這兩欄）
   pokeSpendPerChance     Int? // 訂單商品金額每滿幾元送 1 次戳洞機會，空值代表不送
   coinImageUrl           String    @default("") // 模幣圖示，空字串用預設的 /coin.svg
-  coinRewardPercent      Int       @default(1) // 商品沒有另外設定回饋枚數時，依實付商品金額回饋的百分比（0 代表不回饋）
+  coinRewardEnabled      Boolean   @default(true) // 全站回饋開關：關閉時只停依比例的回饋，商品另外設定的固定枚數照送
+  coinRewardPercent      Float     @default(1) @map("coinRewardRate") // 商品沒有另外設定回饋枚數時，依實付商品金額回饋的百分比（最多小數 2 位，0 代表不回饋）
+  coinAnnouncementText   String    @default("") // 全站回饋開啟時公告列輪播的文字，空字串用依比例產生的預設文字
   coinMaxUsePercent      Int       @default(30) // 一筆訂單最多用模幣折抵商品金額的百分比
   updatedAt              DateTime  @updatedAt
 }

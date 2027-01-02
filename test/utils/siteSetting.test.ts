@@ -1,11 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import {
   AnnouncementTone,
+  COIN_ANNOUNCEMENT_BUTTON_TEXT,
+  COIN_ANNOUNCEMENT_LINK,
   DEFAULT_ANNOUNCEMENT_BUTTON_TEXT,
   DEFAULT_SITE_SETTINGS,
   omitPokeSettings,
+  getActiveAnnouncementItems,
   getAnnouncementButtonText,
+  getAnnouncementItemSignature,
   getAnnouncementSignature,
+  getDefaultCoinAnnouncementText,
+  toCoinAnnouncementItem,
   getAnnouncementStatus,
   getReplacedSiteImageUrls,
   isAnnouncementVisible,
@@ -68,14 +74,24 @@ describe('parseSiteSettingsInput', () => {
     expect(parseSiteSettingsInput(settings({ announcementStartsAt: '2026-02-02T00:00:00.000Z', announcementEndsAt: '2026-02-01T00:00:00.000Z' })).error).toBe('公告結束日不能早於開始日')
     expect(parseSiteSettingsInput(settings({ announcementStartsAt: 'abc' })).error).toBe('公告開始日格式不正確')
   })
-  it('模幣回饋與折抵比例：整數、有上限，留空用預設', () => {
+  it('模幣回饋比例最多小數 2 位、折抵比例整數，都有上限，留空用預設', () => {
     expect(parseSiteSettingsInput(settings({ coinRewardPercent: 5, coinMaxUsePercent: 100 })).data).toMatchObject({ coinRewardPercent: 5, coinMaxUsePercent: 100 })
     expect(parseSiteSettingsInput(settings({ coinRewardPercent: 0, coinMaxUsePercent: 0 })).data).toMatchObject({ coinRewardPercent: 0, coinMaxUsePercent: 0 })
     expect(parseSiteSettingsInput({ ...settings(), coinRewardPercent: '', coinMaxUsePercent: null }).data).toMatchObject({ coinRewardPercent: 1, coinMaxUsePercent: 30 })
     expect(parseSiteSettingsInput(settings({ coinRewardPercent: 51 })).error).toContain('全站回饋比例')
-    expect(parseSiteSettingsInput(settings({ coinRewardPercent: 1.5 })).error).toContain('全站回饋比例')
+    expect(parseSiteSettingsInput(settings({ coinRewardPercent: 0.1 })).data).toMatchObject({ coinRewardPercent: 0.1 })
+    expect(parseSiteSettingsInput({ ...settings(), coinRewardPercent: '0.25' }).data).toMatchObject({ coinRewardPercent: 0.25 })
+    expect(parseSiteSettingsInput(settings({ coinRewardPercent: 0.125 })).error).toContain('最多小數 2 位')
+    expect(parseSiteSettingsInput(settings({ coinMaxUsePercent: 1.5 })).error).toContain('模幣折抵上限')
     expect(parseSiteSettingsInput(settings({ coinMaxUsePercent: 101 })).error).toContain('模幣折抵上限')
     expect(parseSiteSettingsInput(settings({ coinMaxUsePercent: -1 })).error).toContain('模幣折抵上限')
+  })
+  it('全站回饋開關與回饋公告文字', () => {
+    expect(parseSiteSettingsInput(settings({ coinRewardEnabled: false })).data).toMatchObject({ coinRewardEnabled: false })
+    expect(parseSiteSettingsInput({ ...settings(), coinRewardEnabled: undefined }).data).toMatchObject({ coinRewardEnabled: true })
+    expect(parseSiteSettingsInput({ ...settings(), coinRewardEnabled: 'no' }).error).toBe('全站回饋開關格式不正確')
+    expect(parseSiteSettingsInput(settings({ coinAnnouncementText: ' 消費送模幣\n ' })).data).toMatchObject({ coinAnnouncementText: '消費送模幣' })
+    expect(parseSiteSettingsInput(settings({ coinAnnouncementText: '字'.repeat(101) })).error).toContain('回饋公告文字')
   })
   it('模幣圖示只接受網站設定自己上傳的網址', () => {
     expect(parseSiteSettingsInput(settings({ coinImageUrl: COIN })).data?.coinImageUrl).toBe(COIN)
@@ -126,6 +142,22 @@ describe('公告顯示', () => {
     expect(getAnnouncementStatus({ ...base, announcementEndsAt: '2026-01-01T00:00:00.000Z' }, now).label).toBe('已結束')
     expect(getAnnouncementStatus({ ...base, announcementStartsAt: '2026-02-01T00:00:00.000Z' }, now).label).toBe('尚未開始')
     expect(getAnnouncementStatus(base, now)).toEqual({ label: '顯示中', active: true })
+  })
+  it('輪播清單：站長公告在前，全站回饋開啟且比例大於 0 才加回饋公告', () => {
+    const coinOn = { ...base, coinRewardEnabled: true, coinRewardPercent: 0.5, coinAnnouncementText: '' }
+    expect(getActiveAnnouncementItems(coinOn, now).map(item => item.key)).toEqual(['site', 'coin'])
+    expect(getActiveAnnouncementItems({ ...coinOn, announcementEnabled: false }, now).map(item => item.key)).toEqual(['coin'])
+    expect(getActiveAnnouncementItems({ ...coinOn, coinRewardEnabled: false }, now).map(item => item.key)).toEqual(['site'])
+    expect(getActiveAnnouncementItems({ ...coinOn, coinRewardPercent: 0 }, now).map(item => item.key)).toEqual(['site'])
+  })
+  it('回饋公告：預設文字跟著比例，站長填了就用站長的，連到商店', () => {
+    const item = toCoinAnnouncementItem({ coinRewardEnabled: true, coinRewardPercent: 0.1, coinAnnouncementText: '' })
+    expect(item.text).toBe(getDefaultCoinAnnouncementText(0.1))
+    expect(item.text).toContain('0.1%')
+    expect(item).toMatchObject({ key: 'coin', link: COIN_ANNOUNCEMENT_LINK, buttonText: COIN_ANNOUNCEMENT_BUTTON_TEXT, coinIcon: true })
+    expect(toCoinAnnouncementItem({ coinRewardEnabled: true, coinRewardPercent: 1, coinAnnouncementText: '雙倍回饋中' }).text).toBe('雙倍回饋中')
+    //比例改了預設文字就不同，訪客關過也會重新顯示
+    expect(getAnnouncementItemSignature(toCoinAnnouncementItem({ coinRewardEnabled: true, coinRewardPercent: 2, coinAnnouncementText: '' }))).not.toBe(getAnnouncementItemSignature(item))
   })
   it('文字或連結改了識別碼就不同', () => {
     const signature = getAnnouncementSignature(base)
