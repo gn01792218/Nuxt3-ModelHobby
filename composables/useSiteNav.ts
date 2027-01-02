@@ -37,7 +37,7 @@ const MEMBER_LINKS: SiteNavItem[] = [
   { label: '會員資料', to: '/User/Profile', icon: 'i-heroicons-user-circle-solid', authority: Authority.MEMBER },
   { label: '我的收藏', to: '/User/WishList', icon: 'i-heroicons-heart-solid', authority: Authority.MEMBER },
   { label: '我的訂單', to: '/User/Orders', icon: 'i-heroicons-receipt-percent-solid', authority: Authority.MEMBER },
-  { label: '優惠券與購物金', to: '/User/Coupons', icon: 'i-heroicons-ticket-solid', authority: Authority.MEMBER },
+  { label: '優惠券與模幣', to: '/User/Coupons', icon: 'i-heroicons-ticket-solid', authority: Authority.MEMBER },
   { label: '我的禮物', to: '/User/Gifts', icon: 'i-heroicons-gift-solid', authority: Authority.MEMBER },
 ]
 

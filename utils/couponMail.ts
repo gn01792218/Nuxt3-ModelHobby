@@ -1,5 +1,6 @@
 import type { CouponSummary } from "~/types/coupon"
-import { COUPON_REFUND_NOTICE } from "./coupon"
+import { COUPON_REFUND_NOTICE, isCoinOnlyCoupon } from "./coupon"
+import { formatCoins } from "./coin"
 import { formatOrderTime } from "./order"
 import { mailBrand } from "./siteSetting"
 
@@ -11,8 +12,9 @@ function oneLine(text: string): string {
     return text.replace(/[\u0000-\u001F\u007F]+/g, ' ').trim()
 }
 
-// 收到會員專屬券的通知
+// 收到會員專屬券的通知；只送模幣的券發放時已入帳，改寄模幣入帳通知
 export function buildCouponGrantedMail(coupon: CouponSummary, context: { myCouponsUrl: string, shopUrl: string, brand?: string }): { subject: string, text: string } {
+    if (isCoinOnlyCoupon(coupon)) return buildCoinGrantedMail(coupon, context)
     const period = coupon.endsAt ? `使用期限：${formatOrderTime(coupon.endsAt)} 前` : '使用期限：不限'
     return {
         subject: oneLine(`【${mailBrand(context.brand)}】您收到一張專屬優惠券：${coupon.title}`),
@@ -29,7 +31,28 @@ export function buildCouponGrantedMail(coupon: CouponSummary, context: { myCoupo
             period,
             '',
             COUPON_REFUND_NOTICE,
-            `優惠券與購物金：${context.myCouponsUrl}`,
+            `優惠券與模幣：${context.myCouponsUrl}`,
+            `去逛逛：${context.shopUrl}`,
+            '',
+            '此信由系統自動寄出，請勿直接回覆。',
+        ].join('\n'),
+    }
+}
+
+// 只送模幣的會員專屬券：發放時已存入帳戶，信裡說明枚數與到哪裡查看
+function buildCoinGrantedMail(coupon: CouponSummary, context: { myCouponsUrl: string, shopUrl: string, brand?: string }): { subject: string, text: string } {
+    const coins = formatCoins(coupon.coinBonus)
+    return {
+        subject: oneLine(`【${mailBrand(context.brand)}】送您 ${coins}：${coupon.title}`),
+        text: [
+            '您好：',
+            '',
+            `感謝您的支持，已將 ${coins}存入您的帳戶，結帳時可以折抵，也能兌換數位套件。`,
+            '',
+            `活動：${oneLine(coupon.title)}`,
+            ...(coupon.description ? [`說明：${oneLine(coupon.description)}`] : []),
+            '',
+            `查看模幣餘額：${context.myCouponsUrl}`,
             `去逛逛：${context.shopUrl}`,
             '',
             '此信由系統自動寄出，請勿直接回覆。',

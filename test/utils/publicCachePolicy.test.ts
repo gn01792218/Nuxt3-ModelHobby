@@ -72,6 +72,8 @@ describe('getPublicCacheKeysToClear', () => {
     expect(getPublicCacheKeysToClear('PUT', '/api/admin/digital-kits/mini/sale')).toEqual(['kit-promotions', 'festival-gifts', 'shop-kits'])
     // 數位套件下單在 /api/shop 底下，會改到套件保留份數，全部清
     expect(getPublicCacheKeysToClear('POST', '/api/shop/kit-orders')).toBe('all')
+    expect(getPublicCacheKeysToClear('POST', '/api/shop/kits/mini/coin-redeem')).toEqual(['kit-promotions', 'festival-gifts', 'shop-kits'])
+    expect(getPublicCacheKeysToClear('POST', '/api/shop/kits/mini/coin-redeem/extra')).toBe('all')
     expect(getPublicCacheKeysToClear('GET', '/api/admin/digital-kits')).toBeNull()
   })
   it('節慶禮管理只清節慶禮橫幅的快取，會員領取不清', () => {

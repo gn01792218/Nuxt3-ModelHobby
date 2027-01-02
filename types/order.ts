@@ -1,7 +1,7 @@
 import type { PokeOrderPrize } from './pokeGame'
 import type { ShippingFeeTable, ShippingMethod } from "~/data/shop"
 import type { ShopVacation } from "~/utils/shopVacation"
-import type { PokeBuyOffer } from "~/utils/storeCredit"
+import type { CheckoutCoin } from "./coin"
 import type { CheckoutCoupon } from "./coupon"
 import type { AddOnOffer } from "./addOn"
 import type { PublicListingSummary } from "./shop"
@@ -108,9 +108,9 @@ export declare interface Order {
     note: string | null
     couponTitle: string | null //使用的優惠券名稱（下單當下的快照）
     discount: number //優惠折抵金額
-    creditUsed: number //購物金折抵金額
-    pokeBuyCount: number //洞洞樂金錢加購次數
-    pokeBuyAmount: number //洞洞樂金錢加購金額（併入應付總額，確認入帳後變成同額購物金）
+    coinUsed: number //模幣折抵金額（1 模幣 = 1 元）
+    coinReward: number //商品回饋的模幣（下單時算好，訂單完成時入帳）
+    couponCoinReward: number //優惠券另送的模幣（訂單完成時入帳）
     noRefundAgreedAt: string | null //數位套件訂單：買家勾選同意不可退款的時間
     createdAt: string
     items: OrderItem[]
@@ -175,8 +175,7 @@ export declare interface CheckoutRequest {
     meetupNote?: string | null
     note?: string | null
     coupon?: CheckoutCoupon | null //選用的優惠券（一筆最多一張）
-    pokeBuyCount?: number //洞洞樂金錢加購次數（每次付的錢確認入帳後變成同額購物金＋1 次）
-    useCredit?: boolean //用購物金折抵商品金額
+    useCoins?: boolean //用模幣折抵商品金額
     agreeTerms: boolean
     expectedTotal: number //結帳頁看到的應付總額，與 server 重新計算的不同時回 409，避免價格變動後照舊下單
 }
@@ -229,6 +228,5 @@ export declare interface CheckoutData {
     addOnOffers: AddOnOffer[]
     siteVacation: ShopVacation | null
     pokePrizes: PokeOrderPrize[] //洞洞樂等著寄的實體獎品，下單時一起附到這筆訂單
-    storeCredit: number //登入者可用的購物金餘額（負數當 0）
-    pokeBuy: PokeBuyOffer | null //洞洞樂金錢加購（最新設定，沒開放為 null）
+    coin: CheckoutCoin //登入者的模幣餘額與最新的回饋比例、折抵上限
 }

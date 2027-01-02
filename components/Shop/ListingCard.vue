@@ -26,7 +26,11 @@
                         <!-- 售價與剩餘數量靠左，右側留給加入購物車按鈕 -->
                         <div :class="{ 'pr-12': canAddToCart }">
                             <ShopPrice :price="listing.price" class="block" />
-                            <span class="text-xs text-olive-300">剩 {{ available }} 件</span>
+                            <!-- 剩餘件數與回饋模幣同一行，放不下時換行，不佔左上角標籤的位置 -->
+                            <span class="flex flex-wrap items-center gap-x-2 text-xs text-olive-300">
+                                <span>剩 {{ available }} 件</span>
+                                <CoinAmount v-if="coinReward > 0" :amount="coinReward" prefix="回饋 " class="text-ochre-200" />
+                            </span>
                         </div>
                     </div>
                 </div>
@@ -55,6 +59,9 @@ const hasKitGift = computed(() => forListing(props.listing.id).length > 0)
 //商店或賣家休假中：卡片標示，不用點進商品頁才發現（商品頁仍可加入購物車，恢復營業後才能結帳）
 const { getListingVacation } = useShopVacation()
 const vacation = computed(() => getListingVacation(props.listing))
+//買一件回饋幾枚模幣：商品有設定用固定枚數，否則依全站比例；0 不顯示
+const { siteSettings } = useSiteSettings()
+const coinReward = computed(() => getListingCoinReward(props.listing.price, props.listing.coinReward, siteSettings.value.coinRewardPercent))
 //卡片上直接加入購物車：已售完、面交暫停中（僅限面交）、休假中的商品不顯示按鈕
 const canAddToCart = computed(() => available.value > 0 && !(props.listing.meetupOnly && !meetupEnabled.value) && !vacation.value)
 </script>

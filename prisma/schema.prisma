@@ -164,6 +164,7 @@ model Listing {
   videos         String[]     @default([]) // YouTube 影片 ID
   meetupOnly     Boolean      @default(false)
   alsoOnShopee   Boolean      @default(false)
+  coinReward     Int? // 買一件回饋幾枚模幣（固定枚數）；null 依網站設定的全站回饋比例計算，0 代表不回饋；規則見 docs/coin.md
   status         Int          @default(0)
   createdAt      DateTime     @default(now())
   updatedAt      DateTime     @updatedAt
@@ -215,10 +216,10 @@ model Order {
   couponId           Int? // 使用的優惠券（一筆最多一張），券被刪除時清空，名稱與折抵金額另存快照
   coupon             Coupon?           @relation(fields: [couponId], references: [id], onDelete: SetNull)
   couponTitle        String? // 下單當下的優惠券名稱（買家看到的名稱）
-  discount           Int               @default(0) // 優惠折抵金額；total = itemsTotal + shippingFee - discount - creditUsed + pokeBuyAmount + extraShippingFee
-  creditUsed         Int               @default(0) // 用購物金折抵的金額（只折商品），入帳前取消或退款時退回
-  pokeBuyCount       Int               @default(0) // 金錢加購洞洞樂的次數：確認入帳時送同額購物金與次數，退款時收回
-  pokeBuyAmount      Int               @default(0) // 金錢加購的金額（併入應付總額）
+  discount           Int               @default(0) // 優惠折抵金額；total = itemsTotal + shippingFee - discount - coinUsed + extraShippingFee
+  coinUsed           Int               @default(0) // 用模幣折抵的金額（只折商品），入帳前取消或退款時退回
+  coinReward         Int               @default(0) // 下單時算好的商品回饋模幣，訂單完成時入帳
+  couponCoinReward   Int               @default(0) // 下單時所用優惠券另送的模幣，訂單完成時入帳
   items              OrderItem[]
   couponRedemption   CouponRedemption?
   createdAt          DateTime          @default(now())
@@ -449,6 +450,7 @@ model Coupon {
   discountType    String // types/coupon.ts 的 CouponDiscountType
   discountValue   Int                @default(0) // 折抵金額，或百分比折扣「折掉的百分比」（10 代表打 9 折）；免運為 0
   maxDiscount     Int? // 百分比折扣最多折抵多少元
+  coinBonus       Int                @default(0) // 另送幾枚模幣：一般券在用券的訂單完成時入帳；只送模幣的券（discountType = coin）在領取或發放時入帳
   minSpend        Int                @default(0) // 適用商品小計至少多少元
   startsAt        DateTime?
   endsAt          DateTime?
@@ -483,14 +485,15 @@ model CouponGrant {
   @@index([userId])
 }
 
-// 優惠券使用紀錄：每筆訂單最多一筆，下單時建立，之後訂單取消或退款也不刪除（不退還使用次數）
+// 優惠券使用紀錄：每筆訂單最多一筆，下單時建立；只送模幣的券在領取或發放時建立（沒有訂單）
 model CouponRedemption {
   id         Int       @id @default(autoincrement())
   couponId   Int
   coupon     Coupon    @relation(fields: [couponId], references: [id], onDelete: Cascade)
   userId     String    @db.Uuid
-  orderId    Int       @unique
-  order      Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  orderId    Int?      @unique // 只送模幣的優惠券（輸入代碼領取或發放即入帳）沒有訂單
+  order      Order?    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  email      String? // 沒有訂單時記下領取當下的登入 Email（給站長對帳）
   discount   Int
   createdAt  DateTime  @default(now())
   releasedAt DateTime? // 確認入帳前取消（買家、站長、逾期）時退回使用次數的時間；有值就不算已使用，紀錄保留給站長對帳
@@ -563,9 +566,9 @@ model SiteSetting {
   announcementEndsAt     DateTime?
   pokeGameEnabled        Boolean   @default(false) // 洞洞樂是否對會員開放（後台「洞洞樂」頁設定，網站設定表單不改這兩欄）
   pokeSpendPerChance     Int? // 訂單商品金額每滿幾元送 1 次戳洞機會，空值代表不送
-  pokeBuyEnabled         Boolean   @default(false) // 結帳時能不能金錢加購洞洞樂（付多少拿回同額購物金，再送 1 次）
-  pokeBuyPrice           Int? // 加購一次的價格（同額購物金），空值用預設
-  pokeBuyMaxPerOrder     Int       @default(3) // 一筆訂單最多加購幾次
+  coinImageUrl           String    @default("") // 模幣圖示，空字串用預設的 /coin.svg
+  coinRewardPercent      Int       @default(1) // 商品沒有另外設定回饋枚數時，依實付商品金額回饋的百分比（0 代表不回饋）
+  coinMaxUsePercent      Int       @default(30) // 一筆訂單最多用模幣折抵商品金額的百分比
   updatedAt              DateTime  @updatedAt
 }
 
@@ -587,6 +590,7 @@ model DigitalKitGift {
   campaignId     Int? // 活動送出的禮物：來源活動與訂單（站長手動送的是空的；不設外鍵，活動刪除後仍保留）
   orderId        Int?
   festivalGiftId Int? // 節慶禮領取的禮物：來源節慶禮（不設外鍵，活動刪除後仍保留）
+  coinSpent      Int? // 用模幣兌換的禮物：花了幾枚（其他來源是空的）
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
 
@@ -622,6 +626,7 @@ model DigitalKitSetting {
   price      Int? // 販售價格（新台幣），空值代表沒有設定售價
   onSale     Boolean  @default(false) // 上架販售中（要有售價才能上架）
   saleNote   String   @default("") // 商店商品頁的商品說明（純文字）
+  coinPrice  Int? // 模幣兌換價，空值代表不能用模幣兌換（跟現金販售 onSale 各自獨立）
   updatedAt  DateTime @updatedAt
 }
 
@@ -750,20 +755,24 @@ model PokeChanceLog {
   @@index([userId])
 }
 
-// 購物金：會員的餘額（可能是負數：退款收回加購的購物金時已經用掉，之後入帳的先抵扣）；只在訂單流程裡增減，規則見 docs/poke-game.md
-model StoreCredit {
+// 模幣：會員的餘額，只能靠回饋、優惠券與站長發放取得（不能用錢買）；讀寫只經 server API，規則見 docs/coin.md
+model CoinBalance {
   userId    String   @id @db.Uuid
   balance   Int      @default(0)
   updatedAt DateTime @updatedAt
 }
 
-// 購物金異動紀錄：reason 見 types/storeCredit.ts；同一筆訂單同一種原因只記一次
-model StoreCreditLog {
+// 模幣異動紀錄：reason 見 types/coin.ts；同一筆訂單同一種原因只記一次（唯一鍵）
+// couponId、kitSlug 記來源（優惠券、兌換的數位套件），note 是站長手動調整時填的原因（會員看得到）
+model CoinLog {
   id        Int      @id @default(autoincrement())
   userId    String   @db.Uuid
   delta     Int
   reason    String
   orderId   Int?
+  couponId  Int?
+  kitSlug   String?
+  note      String   @default("")
   createdAt DateTime @default(now())
 
   @@unique([orderId, reason])

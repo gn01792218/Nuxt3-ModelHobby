@@ -62,11 +62,30 @@
                     <InfoItem label="連結" :value="siteSettings.announcementLink ? `${siteSettings.announcementLink}（按鈕：${getAnnouncementButtonText(siteSettings)}）` : '無'" />
                 </dl>
             </PanelCard>
+
+            <PanelCard class="lg:col-span-2">
+                <div class="mb-3 flex items-center gap-2">
+                    <h3 class="font-bold text-steel-50">模幣</h3>
+                    <UButton class="ml-auto" icon="i-heroicons-pencil-square" label="編輯" size="sm" color="primary" variant="outline" @click="coinOpen = true" />
+                </div>
+                <dl class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                    <InfoItem label="圖示">
+                        <span class="flex items-center gap-2">
+                            <img :src="siteImages.coin" alt="" width="24" height="24" class="h-6 w-6 object-contain">
+                            {{ siteSettings.coinImageUrl ? '已上傳' : '預設圖示' }}
+                        </span>
+                    </InfoItem>
+                    <InfoItem label="全站回饋比例" :value="siteSettings.coinRewardPercent ? `${siteSettings.coinRewardPercent}%` : '不回饋'" />
+                    <InfoItem label="每筆最多折抵" :value="siteSettings.coinMaxUsePercent ? `商品金額的 ${siteSettings.coinMaxUsePercent}%` : '不能折抵'" />
+                </dl>
+                <p class="mt-3 text-xs text-steel-300">商品可在上架表單另外設定每件回饋枚數；1 模幣＝1 元。</p>
+            </PanelCard>
         </div>
 
         <SiteSettingsBrandModal v-model="brandOpen" />
         <SiteSettingsSeoModal v-model="seoOpen" />
         <SiteSettingsAnnouncementModal v-model="announcementOpen" />
+        <SiteSettingsCoinModal v-model="coinOpen" />
     </main>
 </template>
 
@@ -85,6 +104,7 @@ const { formatDateYYYYMMDD } = useDate()
 const brandOpen = ref(false)
 const seoOpen = ref(false)
 const announcementOpen = ref(false)
+const coinOpen = ref(false)
 
 // 換頁進來時沿用的可能是較早抓的資料，重新讀一次最新設定
 onMounted(async () => {

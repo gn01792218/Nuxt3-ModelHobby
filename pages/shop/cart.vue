@@ -55,6 +55,7 @@
                     <span class="text-olive-200">已含加購優惠，共省 NT$ {{ pricing.totalDiscount.toLocaleString('en-US') }}</span>
                     <ShopAddOnRulesButton />
                 </div>
+                <CoinRewardNote :reward="coinReward" estimate />
                 <p v-if="addOnStatus === 'error'" class="text-xs text-earth-200">加購優惠暫時無法載入，結帳時會重新計算。</p>
                 <p class="text-xs text-steel-300">{{ shippingFeeText }}</p>
                 <p v-if="meetupBlocked" class="text-xs font-bold text-acent-300" role="alert">{{ MEETUP_PAUSED_MESSAGE }}。</p>
@@ -97,6 +98,18 @@ const quantityLimitText = computed(() => getHeldQuantityLimitMessage(0, lines.va
 //加購價：購物車同時有活動商品與加購品時自動套用；載入失敗時照原價（結帳頁會重抓並以 server 計算為準）
 const { data: addOnOffers, status: addOnStatus } = useAddOnOffers()
 const { pricing, pricingOf, titleOf, itemsTotal } = useAddOnPricing(lines, computed(() => addOnOffers.value ?? []))
+//模幣回饋試算：以加購價後的金額計算，優惠券與模幣折抵到結帳頁才知道（結帳頁與下單時以最新設定為準）
+const { siteSettings } = useSiteSettings()
+const coinReward = computed(() => calculateOrderCoinReward(
+    lines.value.map(line => ({
+        amount: line.listing.price * line.quantity - pricingOf(line.listing.id).addOnDiscount,
+        discountShare: 0,
+        quantity: line.quantity,
+        coinReward: line.listing.coinReward ?? null,
+    })),
+    0,
+    siteSettings.value.coinRewardPercent,
+))
 //加購推薦與解鎖進度：購物車裡的活動商品還能用加購價帶走的商品
 const { groups: addOnGroups } = useCartAddOnGroups(pricing, computed(() => addOnOffers.value ?? []), computed(() => listings.value ?? []))
 // 改數量或移除後，失去加購價的商品（例如移除了活動商品）在上方提示恢復原價；每次變動重算，只顯示這次的變化

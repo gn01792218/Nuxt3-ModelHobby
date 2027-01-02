@@ -3,7 +3,7 @@ import type { Coupon } from '@prisma/client'
 import { prisma } from '@/server/utils/prisma'
 import { sendUserMails } from '@/server/utils/orderMail'
 import { getMailBrand } from '@/server/utils/siteSetting'
-import { lockCoupon, toAdminCoupon, toCouponRule } from '@/server/utils/coupon'
+import { lockCoupon, settleCoinCouponGrants, toAdminCoupon, toCouponRule } from '@/server/utils/coupon'
 import { CouponDistribution, type AdminCoupon, type AdminCouponDetail, type CouponBuyer, type CouponGrantResult } from '~/types/coupon'
 import { COUPON_GRANT_EMAILS_MAX, getCouponLimitError, toCouponSummary } from '~/utils/coupon'
 import { buildCouponGrantedMail } from '~/utils/couponMail'
@@ -26,7 +26,7 @@ export async function requireCoupon(event: H3Event) {
     return coupon
 }
 
-// 單張券的發放名單（含每人用了幾次，不算已退回的）與使用紀錄（訂單編號、下單者 Email；確認入帳前取消的標示退回時間）
+// 單張券的發放名單（含每人用了幾次，不算已退回的）與使用紀錄（訂單編號、下單者 Email；確認入帳前取消的標示退回時間；只送模幣的領取紀錄沒有訂單，改帶領取當下的 Email）
 export async function loadCouponDetail(couponId: number): Promise<AdminCouponDetail> {
     const [grants, redemptions] = await prisma.$transaction([
         prisma.couponGrant.findMany({ where: { couponId }, orderBy: { createdAt: 'desc' } }),
@@ -42,8 +42,8 @@ export async function loadCouponDetail(couponId: number): Promise<AdminCouponDet
         grants: grants.map(grant => ({ id: grant.id, userId: grant.userId, email: grant.email, createdAt: grant.createdAt.toISOString(), usedCount: usedBy.get(grant.userId) ?? 0 })),
         redemptions: redemptions.map(redemption => ({
             id: redemption.id,
-            orderNo: redemption.order.orderNo,
-            email: redemption.order.receiverEmail,
+            orderNo: redemption.order?.orderNo ?? null,
+            email: redemption.order?.receiverEmail ?? redemption.email ?? '',
             discount: redemption.discount,
             createdAt: redemption.createdAt.toISOString(),
             releasedAt: redemption.releasedAt?.toISOString() ?? null,
@@ -67,7 +67,7 @@ function requireGrantable(coupon: Coupon) {
     if (error) throw createError({ statusCode: 409, message: `${error}，不能發放；請先編輯優惠券` })
 }
 
-// 發會員專屬券：userIds 來自買家清單、emails 為站長輸入；已發過的略過，新發的寄信通知（寄信失敗不影響發券）
+// 發會員專屬券：userIds 來自買家清單、emails 為站長輸入；已發過的略過，新發的寄信通知（寄信失敗不影響發券）；只送模幣的券在同一個交易裡直接入帳
 export async function grantCoupon(couponId: number, rawUserIds: unknown, emails: string[]): Promise<CouponGrantResult> {
     const coupon = await prisma.coupon.findUnique({ where: { id: couponId } })
     if (!coupon) throw createError({ statusCode: 404, message: '找不到這張優惠券，可能已被刪除' })
@@ -85,7 +85,7 @@ export async function grantCoupon(couponId: number, rawUserIds: unknown, emails:
     const foundIds = new Set(users.map(user => user.id))
     const unavailableUsers = userIds.filter(id => !foundIds.has(id)).length
     //鎖住券再確認仍是會員專屬並寫入，跟改發放方式、刪除同一把鎖；只寄信給這次真的新增的會員
-    const newUsers = await prisma.$transaction(async (tx) => {
+    const { newUsers, latestCoupon } = await prisma.$transaction(async (tx) => {
         await lockCoupon(tx, couponId)
         const latest = await tx.coupon.findUnique({ where: { id: couponId } })
         if (!latest) throw createError({ statusCode: 404, message: '找不到這張優惠券，可能已被刪除' })
@@ -96,12 +96,14 @@ export async function grantCoupon(couponId: number, rawUserIds: unknown, emails:
         const created = users.filter(user => !existingIds.has(user.id))
         if (created.length) {
             await tx.couponGrant.createMany({ data: created.map(user => ({ couponId, userId: user.id, email: user.email })), skipDuplicates: true })
+            await settleCoinCouponGrants(tx, latest, created)
         }
-        return created
+        return { newUsers: created, latestCoupon: latest }
     })
 
     const { public: { siteUrl } } = useRuntimeConfig()
-    const summary = toCouponSummary({ ...coupon, ...toCouponRule(coupon), distribution: coupon.distribution as CouponDistribution })
+    //信裡的內容用交易內讀到的最新設定（贈送枚數跟實際入帳相同）
+    const summary = toCouponSummary({ ...latestCoupon, ...toCouponRule(latestCoupon), distribution: latestCoupon.distribution as CouponDistribution })
     const mail = buildCouponGrantedMail(summary, { myCouponsUrl: `${siteUrl}/User/Coupons`, shopUrl: `${siteUrl}/shop`, brand: await getMailBrand() })
     await sendUserMails(newUsers.map(user => user.email), mail)
 

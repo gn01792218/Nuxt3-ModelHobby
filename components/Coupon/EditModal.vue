@@ -35,7 +35,8 @@
             </FormSection>
 
             <FormSection title="折扣">
-                <URadioGroup v-model="form.discountType" :options="COUPON_DISCOUNT_TYPE_OPTIONS" class="sm:col-span-full" />
+                <URadioGroup v-model="form.discountType" :options="discountTypeOptions" class="sm:col-span-full" />
+                <p v-if="distributionLocked" class="text-xs text-steel-600 dark:text-steel-300 sm:col-span-full">已發放或已有人使用，不能改成或改掉「只送模幣」。</p>
                 <MyFormGroup v-if="form.discountType === CouponDiscountType.折抵金額" label="折抵金額（NT$）">
                     <MyInput v-model="form.discountValue" type="number" inputmode="numeric" min="1" />
                 </MyFormGroup>
@@ -47,24 +48,30 @@
                         <MyInput v-model="form.maxDiscount" type="number" inputmode="numeric" min="1" placeholder="不限" />
                     </MyFormGroup>
                 </template>
-                <p v-else class="text-xs text-steel-600 dark:text-steel-300 sm:col-span-full">折抵下單時的基本運費；面交或已達免運門檻時不能使用，事後追加的運費不折抵。</p>
-                <MyFormGroup label="最低消費（適用商品的小計，NT$，選填）">
+                <p v-else-if="form.discountType === CouponDiscountType.免運費" class="text-xs text-steel-600 dark:text-steel-300 sm:col-span-full">折抵下單時的基本運費；面交或已達免運門檻時不能使用，事後追加的運費不折抵。</p>
+                <MyFormGroup v-if="!isCoinOnly" label="最低消費（適用商品的小計，NT$，選填）">
                     <MyInput v-model="form.minSpend" type="number" inputmode="numeric" min="0" placeholder="不限" />
                 </MyFormGroup>
+                <MyFormGroup :label="isCoinOnly ? `送幾枚${COIN_NAME}` : `另送${COIN_NAME}（枚，選填，訂單完成後入帳）`">
+                    <MyInput v-model="form.coinBonus" type="number" inputmode="numeric" :min="isCoinOnly ? 1 : 0" :placeholder="isCoinOnly ? '' : '不送'" />
+                </MyFormGroup>
+                <p v-if="isCoinOnly" class="text-xs text-steel-600 dark:text-steel-300 sm:col-span-full">
+                    不折抵金額，每人限領一次：{{ form.distribution === CouponDistribution.會員專屬 ? '發給會員時直接存入模幣並寄信通知，發出後不能收回' : '會員在「優惠券與模幣」輸入代碼領取' }}。
+                </p>
             </FormSection>
 
             <FormSection title="期間與次數">
                 <DateField v-model="form.startDate" label="開始日（選填）" />
                 <DateField v-model="form.endDate" label="結束日（選填，用到當天結束）" />
-                <MyFormGroup label="總使用次數（選填）">
+                <MyFormGroup :label="isCoinOnly ? '總共可領幾人（選填）' : '總使用次數（選填）'">
                     <MyInput v-model="form.totalLimit" type="number" inputmode="numeric" min="1" placeholder="不限" />
                 </MyFormGroup>
-                <MyFormGroup label="每人可用次數（選填）">
+                <MyFormGroup v-if="!isCoinOnly" label="每人可用次數（選填）">
                     <MyInput v-model="form.perUserLimit" type="number" inputmode="numeric" min="1" placeholder="不限" />
                 </MyFormGroup>
             </FormSection>
 
-            <FormSection title="適用範圍" hint="都不選就是全店；不同欄位要全部符合，同一欄位符合任一個即可">
+            <FormSection v-if="!isCoinOnly" title="適用範圍" hint="都不選就是全店；不同欄位要全部符合，同一欄位符合任一個即可">
                 <MyFormGroup label="指定商品" class="sm:col-span-full">
                     <USelectMenu v-model="form.scope.listingIds" :options="listingOptions" value-attribute="value" option-attribute="label" multiple searchable searchable-placeholder="輸入商品名稱或編號" placeholder="不限" aria-label="指定商品" :loading="listingsLoading">
                         <template #label>{{ selectedLabel(form.scope.listingIds.length) }}</template>
@@ -100,6 +107,7 @@ import {
     COUPON_TITLE_MAX_LENGTH, COUPON_TYPE_OPTIONS, EMPTY_COUPON_SCOPE, formatPercentOff, fromCouponPeriod, parseCouponInput, toCouponPeriod,
 } from '~/utils/coupon'
 import { getListingTitle } from '~/utils/shopListing'
+import { COIN_NAME } from '~/utils/coin'
 
 // 新增／編輯優惠券：source 有值為編輯；編輯的是複本，儲存成功才交給父層更新列表
 const props = defineProps<{ source: AdminCoupon | null }>()
@@ -149,9 +157,10 @@ function createForm(source: AdminCoupon | null) {
         distribution: source?.distribution ?? CouponDistribution.優惠碼,
         code: source?.code ?? '',
         discountType: source?.discountType ?? CouponDiscountType.折抵金額,
-        discountValue: source && source.discountType !== CouponDiscountType.免運費 ? source.discountValue as number | null : null,
+        discountValue: source && (source.discountType === CouponDiscountType.折抵金額 || source.discountType === CouponDiscountType.百分比折扣) ? source.discountValue as number | null : null,
         maxDiscount: source?.maxDiscount ?? null,
         minSpend: source?.minSpend || null,
+        coinBonus: source?.coinBonus || null,
         startDate: period.startDate,
         endDate: period.endDate,
         totalLimit: source?.totalLimit ?? null,
@@ -165,7 +174,17 @@ const form = ref(createForm(null))
 const { isDirty, markClean } = useFormDirty(() => form.value)
 const formError = ref('')
 const distributionLocked = computed(() => !!props.source && (props.source.grantCount > 0 || props.source.usedCount > 0))
-const distributionOptions = COUPON_DISTRIBUTION_OPTIONS.map(option => ({ value: option.value, label: `${option.label}：${option.hint}` }))
+const isCoinOnly = computed(() => form.value.discountType === CouponDiscountType.只送模幣)
+// 只送模幣的券不能自動套用（要會員輸入代碼領取或站長發放）；已發放或已有人使用的券不能在只送模幣與其他折扣方式之間切換
+const distributionOptions = computed(() => COUPON_DISTRIBUTION_OPTIONS.map(option => ({
+    value: option.value,
+    label: `${option.label}：${option.hint}`,
+    disabled: isCoinOnly.value && option.value === CouponDistribution.自動套用,
+})))
+const discountTypeOptions = computed(() => COUPON_DISCOUNT_TYPE_OPTIONS.map(option => ({
+    ...option,
+    disabled: distributionLocked.value && (option.value === CouponDiscountType.只送模幣) !== (props.source?.discountType === CouponDiscountType.只送模幣),
+})))
 const percentLabel = computed(() => {
     const value = Number(form.value.discountValue)
     return `折掉的百分比（1～99${Number.isInteger(value) && value >= 1 && value <= 99 ? `，等於打 ${formatPercentOff(value)}` : ''}）`

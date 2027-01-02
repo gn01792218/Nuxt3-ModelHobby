@@ -5,8 +5,8 @@
             <ul class="list-disc space-y-1 pl-5 text-sm text-steel-300">
                 <li>買就送：在下方「買就送活動」設定套件、期間與活動商品；期間內成立、含活動商品的訂單，你按「確認入帳」時自動送出並寄通知信（盒數依活動設定，退款不收回），商品頁與購物車會顯示活動。</li>
                 <li>送禮：到<NuxtLink to="/User/MyModel/Members" class="text-main-300 underline">會員管理</NuxtLink>勾選會員後按「送數位套件」，可附一句祝福，收禮者會收到通知信；同一盒可以重複送給同一位會員（每份各自組裝、塗裝），送出前會列出每人已有幾盒。</li>
-                <li>販售：按「販售設定」填售價並上架，套件會出現在商店的「數位套件」分頁；買家只能匯款，你到<NuxtLink to="/User/MyModel/Orders" class="text-main-300 underline">訂單管理</NuxtLink>按「確認入帳」時自動派發到買家帳號並寄信通知，訂單直接完成（數位商品不可退款）。</li>
-                <li>限量：每盒可設限量總數（手動送、所有活動與販售合計），送完就不能再送、前台也不再宣傳買就送、商店標示售完；待付款的訂單先佔住名額，收回的禮物與取消、逾期的訂單會還回名額。</li>
+                <li>販售：按「販售設定」填售價並上架，套件會出現在商店的「數位套件」分頁；買家只能匯款，你到<NuxtLink to="/User/MyModel/Orders" class="text-main-300 underline">訂單管理</NuxtLink>按「確認入帳」時自動派發到買家帳號並寄信通知，訂單直接完成（數位商品不可退款）。另外可以設定模幣兌換價（不上架也能設），會員在商品頁用模幣全額兌換一盒，當下扣模幣並派發，兌換後不退回。</li>
+                <li>限量：每盒可設限量總數（手動送、所有活動、販售與模幣兌換合計），送完就不能再送、前台也不再宣傳買就送、商店標示售完；待付款的訂單先佔住名額，收回的禮物與取消、逾期的訂單會還回名額。</li>
                 <li>試玩不會留下進度；收回禮物會一併刪除收禮者的組裝進度與公開展示頁。</li>
                 <li>套件內容寫在程式裡（server/kits/），新增一盒的步驟見 docs/digital-kit.md。</li>
             </ul>
@@ -47,6 +47,10 @@
                     <p v-if="!kit.retired" class="text-xs font-bold" :class="kit.onSale ? 'text-olive-200' : 'text-steel-300'">
                         {{ kit.onSale && kit.price !== null ? `販售中・NT$ ${kit.price.toLocaleString('en-US')}` : kit.price !== null ? `未上架（售價 NT$ ${kit.price.toLocaleString('en-US')}）` : '未販售' }}
                     </p>
+                    <p v-if="!kit.retired" class="text-xs font-bold" :class="kit.coinPrice !== null ? 'text-ochre-200' : 'text-steel-300'">
+                        <template v-if="kit.coinPrice !== null">模幣兌換・<CoinAmount :amount="kit.coinPrice" /></template>
+                        <template v-else>不開放模幣兌換</template>
+                    </p>
                     <p class="text-sm text-steel-300">{{ kit.summary }}</p>
                 </div>
                 <div v-if="!kit.retired" class="flex flex-wrap gap-2">
@@ -76,6 +80,7 @@
                             購買：訂單 <NuxtLink :to="getAdminOrderPath(gift.orderNo)" class="text-main-300 underline">{{ gift.orderNo }}</NuxtLink>
                         </p>
                         <p v-if="gift.festivalName" class="mt-0.5 text-xs text-ochre-300">節慶禮領取：<NuxtLink to="/User/MyModel/FestivalGifts" class="text-main-300 underline">{{ gift.festivalName }}</NuxtLink></p>
+                        <p v-if="gift.coinSpent !== null" class="mt-0.5 flex items-center gap-1 text-xs text-ochre-300">會員兌換：<CoinAmount :amount="gift.coinSpent" /></p>
                         <p v-if="gift.message" class="mt-0.5 text-xs text-steel-300">祝福：{{ gift.message }}</p>
                     </div>
                     <DigitalKitGiftStatusBadge :gift="gift" />

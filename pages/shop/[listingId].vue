@@ -30,7 +30,12 @@
                     </div>
                 </div>
                 <ModelTagChips :model="listing.model" />
-                <ShopPrice :price="listing.price" size="lg" />
+                <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <ShopPrice :price="listing.price" size="lg" />
+                    <p v-if="coinReward > 0" class="text-sm text-ochre-200">
+                        <CoinAmount :amount="coinReward" prefix="回饋 " /><span class="text-steel-300">（訂單完成後入帳）</span>
+                    </p>
+                </div>
                 <ShopPlatformSaving variant="detail" :price="listing.price" :platform-prices="listing.platformPrices" />
                 <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
                     <dt class="text-steel-400">剩餘數量</dt>
@@ -153,6 +158,9 @@ const title = computed(() => listing.value ? getListingTitle(listing.value) : ''
 const { forListing } = useKitGiftPromotions()
 // 頁面標題與分享文字：「名稱 by 創作者」，創作者只取這件商品對應的完成作品
 const { creators } = useCreators()
+//買一件回饋幾枚模幣：商品有設定用固定枚數，否則依全站比例；0 不顯示
+const { siteSettings } = useSiteSettings()
+const coinReward = computed(() => listing.value ? getListingCoinReward(listing.value.price, listing.value.coinReward, siteSettings.value.coinRewardPercent) : 0)
 const listingAuthors = computed(() => listing.value ? getListingAuthors(listing.value, creators.value) : [])
 const titleWithAuthors = computed(() => listing.value ? withAuthorNames(title.value, listingAuthors.value) : '')
 // 取貨方式只列站長啟用的；僅限面交的商品在面交關閉時暫時不能購買

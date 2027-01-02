@@ -10,12 +10,13 @@ import { grantOrderCampaignKits } from '@/server/utils/kitCampaign'
 import { KIT_STOCK_LOCK_TRANSACTION } from '@/server/utils/digitalKit'
 import { dispatchOrderKits, sendKitDispatchMails } from '@/server/utils/kitShop'
 import {
-    attachPendingPokePrizes, awardOrderPokeChances, getOrderPokeChances, listOrderPokePrizes, loadPokeSettings, orderPokeHolesRelation, releaseOrderPokePrizes, revokeOrderPokeChances,
+    attachPendingPokePrizes, awardOrderPokeChances, getOrderPokeChances, listOrderPokePrizes, orderPokeHolesRelation, releaseOrderPokePrizes, revokeOrderPokeChances,
     shipOrderPokePrizes, toOrderPokePrizes,
 } from '@/server/utils/pokeGame'
 import { findActivePaymentInfo, lockPaymentAccountsShared } from '@/server/utils/paymentAccount'
 import { applyCouponInOrder, couponListingSelect, recordCouponRedemption, releaseCouponRedemption } from '@/server/utils/coupon'
-import { awardOrderPokeBuyCredit, getStoreCreditBalance, releaseOrderCredit, revokeOrderPokeBuyCredit, spendOrderCredit } from '@/server/utils/storeCredit'
+import { awardOrderCoins, getCoinBalance, loadCoinSettings, releaseOrderCoins, spendOrderCoins } from '@/server/utils/coin'
+import { calculateOrderCoinReward } from '~/utils/coin'
 import { loadShippingFeeTable } from '@/server/utils/shippingFee'
 import { findSellerVacation, loadVacations } from '@/server/utils/shopVacation'
 import { SITE_VACATION_SCOPE, getActiveVacation, getVacationOrderError } from '~/utils/shopVacation'
@@ -53,7 +54,7 @@ export const orderSelect = {
     extraTransferLast5: true, extraTransferAt: true, total: true, receiverName: true, receiverPhone: true, receiverEmail: true, shippingMethod: true,
     paymentMethod: true, cvsStoreId: true, cvsStoreName: true, meetupNote: true, meetupDate: true, meetupPlace: true, trackingNo: true, myshipUrl: true, transferLast5: true, transferAt: true,
     paidAt: true, expiresAt: true, shippedAt: true, arrivedAt: true, completedAt: true, cancelledAt: true, cancelReason: true, note: true, couponTitle: true, discount: true,
-    creditUsed: true, pokeBuyCount: true, pokeBuyAmount: true, noRefundAgreedAt: true, createdAt: true,
+    coinUsed: true, coinReward: true, couponCoinReward: true, noRefundAgreedAt: true, createdAt: true,
     items: { select: orderItemSelect, orderBy: { id: 'asc' } },
 } as const
 
@@ -196,7 +197,7 @@ async function cancelExpiredOrders(now: Date): Promise<{ count: number, mails: P
                 if (!count) return false
                 await releaseReservations(tx, order.items)
                 await releaseCouponRedemption(tx, order.id, now)
-                await releaseOrderCredit(tx, order.id)
+                await releaseOrderCoins(tx, order.id)
                 //匯款逾期未付款算買家放棄，附上的洞洞樂獎品作廢；賣貨便是站長沒開賣場，獎品退回等下一筆訂單
                 await releaseOrderPokePrizes(tx, order.id, myship ? 'return' : 'forfeit')
                 return true
@@ -293,19 +294,19 @@ export async function createOrder(user: { id: string, email?: string | null }, i
         const { shippingFee } = calculateOrderAmounts(lines, input.shippingMethod, feeTable)
         const couponLines = lines.map(({ listing, quantity, addOnDiscount }) => toCouponLine(listing, quantity, addOnDiscount))
         const applied = input.coupon ? await applyCouponInOrder(tx, user.id, input.coupon, couponLines, shippingFee) : null
-        //洞洞樂金錢加購：以最新設定檢查是否開放與每筆上限；購物金在交易裡重讀餘額（優惠門檻以折抵購物金前的金額判斷）
-        let pokeBuyAmount = 0
-        if (input.pokeBuyCount > 0) {
-            const pokeSettings = await loadPokeSettings(tx)
-            if (!pokeSettings.enabled || !pokeSettings.buyEnabled) throw createError({ statusCode: 409, message: '洞洞樂加購目前沒有開放，請回結帳頁重新確認' })
-            if (input.pokeBuyCount > pokeSettings.buyMaxPerOrder) throw createError({ statusCode: 409, message: `洞洞樂加購一筆最多 ${pokeSettings.buyMaxPerOrder} 次，請回結帳頁重新選擇` })
-            pokeBuyAmount = pokeSettings.buyPrice * input.pokeBuyCount
-        }
-        const credit = input.useCredit ? await getStoreCreditBalance(user.id, tx) : 0
-        const amounts = calculateOrderAmounts(lines, input.shippingMethod, feeTable, applied?.discount ?? 0, { credit, pokeBuyAmount })
+        //模幣以最新的折抵上限與交易裡重讀的餘額計算（優惠門檻以折抵模幣前的金額判斷）
+        const coinSettings = await loadCoinSettings(tx)
+        const coinBalance = input.useCoins ? await getCoinBalance(user.id, tx) : 0
+        const amounts = calculateOrderAmounts(lines, input.shippingMethod, feeTable, applied?.discount ?? 0, { balance: coinBalance, maxUsePercent: coinSettings.maxUsePercent })
         if (amounts.total !== input.expectedTotal) {
-            throw createError({ statusCode: 409, message: '商品價格、加購優惠、運費、優惠折抵、購物金或洞洞樂加購有變動，請回結帳頁重新確認金額' })
+            throw createError({ statusCode: 409, message: '商品價格、加購優惠、運費、優惠折抵或模幣折抵有變動，請回結帳頁重新確認金額' })
         }
+        //完成後回饋的模幣下單時就算好記在訂單上（之後改商品回饋或全站比例不影響這筆）
+        const coinReward = calculateOrderCoinReward(
+            lines.map((line, index) => ({ amount: line.unitPrice * line.quantity - line.addOnDiscount, discountShare: applied?.shares[index] ?? 0, quantity: line.quantity, coinReward: line.listing.coinReward })),
+            amounts.coinUsed,
+            coinSettings.rewardPercent,
+        )
         await lockUsedAddOnPromotions(tx, addOnPricing.lines.flatMap(line => line.parts.map(part => part.promotionId)))
 
         for (const { listing, quantity } of lines) {
@@ -328,7 +329,8 @@ export async function createOrder(user: { id: string, email?: string | null }, i
                 userId: user.id,
                 status: OrderStatus.待付款,
                 ...amounts,
-                pokeBuyCount: pokeBuyAmount > 0 ? input.pokeBuyCount : 0,
+                coinReward,
+                couponCoinReward: applied?.coupon.coinBonus ?? 0,
                 receiverName: input.receiverName,
                 receiverPhone: input.receiverPhone,
                 receiverEmail: user.email!,
@@ -363,7 +365,7 @@ export async function createOrder(user: { id: string, email?: string | null }, i
             select: mailOrderSelect,
         })
         if (applied) await recordCouponRedemption(tx, applied.coupon.id, user.id, order.id, applied.discount)
-        await spendOrderCredit(tx, user.id, order.id, amounts.creditUsed)
+        await spendOrderCoins(tx, user.id, order.id, amounts.coinUsed)
         //洞洞樂：等著寄的實體獎品附到這筆訂單一起寄出
         await attachPendingPokePrizes(tx, user.id, order.id, now)
         return order
@@ -554,11 +556,11 @@ export async function runOrderAction(orderNo: string, userId: string, actor: Ord
         const { count } = await tx.order.updateMany({ where: { id: order.id, status: order.status, updatedAt: order.updatedAt }, data })
         if (!count) throw createError({ statusCode: 409, message: '訂單剛被更新過，請重新整理後再試' })
 
-        //取消只會發生在確認入帳前（待付款、待確認入帳），商品保留、優惠券與折抵的購物金一起退回
+        //取消只會發生在確認入帳前（待付款、待確認入帳），商品保留、優惠券與折抵的模幣一起退回
         if (releasesReservation(action)) {
             await releaseReservations(tx, order.items)
             await releaseCouponRedemption(tx, order.id, now)
-            await releaseOrderCredit(tx, order.id)
+            await releaseOrderCoins(tx, order.id)
             //附上的洞洞樂獎品：買家自己取消就作廢（取消前已警告），站長取消退回等下一筆訂單
             await releaseOrderPokePrizes(tx, order.id, action === OrderAction.買家取消 ? 'forfeit' : 'return')
         }
@@ -566,18 +568,18 @@ export async function runOrderAction(orderNo: string, userId: string, actor: Ord
         if (action === OrderAction.確認入帳) {
             await confirmOrderPayment(tx, order.items, now)
             dispatched = await dispatchOrderKits(tx, order, order.items)
-            //洞洞樂：依商品金額送戳洞次數（功能開放且有設定滿額條件時）＋金錢加購的次數，加購金額轉成同額購物金
+            //洞洞樂：依商品金額送戳洞次數（功能開放且有設定滿額條件時）
             pokeChances = await awardOrderPokeChances(tx, order)
-            await awardOrderPokeBuyCredit(tx, order)
         }
+        //訂單完成（確認收貨、面交完成、標記完成；數位套件在確認入帳時完成）：入帳商品回饋與優惠券加碼的模幣，完成後不能退款所以不用收回
+        if (next.data === OrderStatus.已完成) await awardOrderCoins(tx, order)
         if (action === OrderAction.退款) {
             await refundOrderItems(tx, order.items)
             //收回這筆送的戳洞次數，已經用掉的扣成負數；還沒寄出的獎品退回等下一筆訂單
             await revokeOrderPokeChances(tx, order)
             await releaseOrderPokePrizes(tx, order.id, 'return')
-            //加購的錢退回、送的購物金收回（可能變負數）；這筆折抵的購物金退回
-            await revokeOrderPokeBuyCredit(tx, order.id)
-            await releaseOrderCredit(tx, order.id)
+            //這筆折抵的模幣退回（回饋要等訂單完成才入帳，退款時還沒送）
+            await releaseOrderCoins(tx, order.id)
         }
 
         return await tx.order.findUniqueOrThrow({ where: { id: order.id }, select: { ...adminOrderSelect } })

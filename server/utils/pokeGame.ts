@@ -7,7 +7,7 @@ import { broadcastPokeBoardChanged } from '@/server/utils/pokeRealtime'
 import { sendUserMails } from '@/server/utils/orderMail'
 import { getMailBrand } from '@/server/utils/siteSetting'
 import { findGrantableAuthUsers } from '@/server/utils/memberAdmin'
-import { getCouponGrantIssue, lockCoupon } from '@/server/utils/coupon'
+import { getCouponGrantIssue, lockCoupon, settleCoinCouponGrants } from '@/server/utils/coupon'
 import { KIT_STOCK_LOCK_TRANSACTION, kitStockQueries, lockKitStock, toKitStock } from '@/server/utils/digitalKit'
 import { assertOwnManagedImageUrl, deleteManagedImages, uploadManagedImage } from '@/server/utils/managedImage'
 import { SHOP_KITS_CACHE_KEY } from '@/server/utils/kitShop'
@@ -45,16 +45,10 @@ async function notifyPokeBoardChanged(extraCacheKeys: string[] = []) {
 export async function loadPokeSettings(client: Db = prisma): Promise<PokeSettingsInput> {
     const row = await client.siteSetting.findUnique({
         where: { id: SETTING_ID },
-        select: { pokeGameEnabled: true, pokeSpendPerChance: true, pokeBuyEnabled: true, pokeBuyPrice: true, pokeBuyMaxPerOrder: true },
+        select: { pokeGameEnabled: true, pokeSpendPerChance: true },
     })
     const settings = toSiteSettings(row)
-    return {
-        enabled: settings.pokeGameEnabled,
-        spendPerChance: settings.pokeSpendPerChance,
-        buyEnabled: settings.pokeBuyEnabled,
-        buyPrice: settings.pokeBuyPrice,
-        buyMaxPerOrder: settings.pokeBuyMaxPerOrder,
-    }
+    return { enabled: settings.pokeGameEnabled, spendPerChance: settings.pokeSpendPerChance }
 }
 
 // 只改洞洞樂的設定欄位，回傳整份網站設定讓前端直接換掉（全站立即套用主選單的入口）；清快取由 utils/publicCachePolicy.ts 依路徑處理
@@ -62,9 +56,6 @@ export async function savePokeSettings(input: PokeSettingsInput): Promise<SiteSe
     const data = {
         pokeGameEnabled: input.enabled,
         pokeSpendPerChance: input.spendPerChance,
-        pokeBuyEnabled: input.buyEnabled,
-        pokeBuyPrice: input.buyPrice,
-        pokeBuyMaxPerOrder: input.buyMaxPerOrder,
     }
     const { announcementStartsAt: _starts, announcementEndsAt: _ends, ...defaults } = omitPokeSettings(DEFAULT_SITE_SETTINGS)
     const saved = toSiteSettings(await prisma.siteSetting.upsert({ where: { id: SETTING_ID }, update: data, create: { id: SETTING_ID, ...defaults, ...data } }))
@@ -363,11 +354,11 @@ export async function grantPokeChances(input: PokeChanceGrantInput): Promise<Pok
 
 // ---------- 訂單送／收回次數（在訂單動作的交易裡呼叫） ----------
 
-// 確認入帳：功能開放、有設定滿額條件時，依商品金額（扣掉優惠、不含運費、不含加購金額）送次數，再加上金錢加購的次數（已付錢，功能關閉也照送、先存著）；
+// 確認入帳：功能開放、有設定滿額條件時，依商品金額（扣掉優惠與模幣折抵、不含運費）送次數；
 // 同一筆訂單只送一次（唯一鍵），退款時整筆收回；回傳這次送了幾次（寫進確認入帳通知信）
-export async function awardOrderPokeChances(tx: Prisma.TransactionClient, order: Pick<Order, 'id' | 'userId' | 'itemsTotal' | 'discount' | 'pokeBuyCount'>): Promise<number> {
+export async function awardOrderPokeChances(tx: Prisma.TransactionClient, order: Pick<Order, 'id' | 'userId' | 'itemsTotal' | 'discount' | 'coinUsed'>): Promise<number> {
     const settings = await loadPokeSettings(tx)
-    const chances = (settings.enabled ? countOrderPokeChances(getOrderPokeAmount(order), settings.spendPerChance) : 0) + order.pokeBuyCount
+    const chances = settings.enabled ? countOrderPokeChances(getOrderPokeAmount(order), settings.spendPerChance) : 0
     if (!chances) return 0
     const existing = await tx.pokeChanceLog.findUnique({ where: { orderId_reason: { orderId: order.id, reason: 'order' } }, select: { id: true } })
     if (existing) return 0
@@ -553,6 +544,7 @@ async function grantPrize(tx: Prisma.TransactionClient, prize: PokePrize, user: 
         const owned = await tx.couponGrant.count({ where: { couponId, userId: user.id } })
         if (owned) return { status: 'issue' as const, issue: '會員已經有這張券，請另外補償', kitGiftId: null, lastBox: false }
         await tx.couponGrant.create({ data: { couponId, userId: user.id, email: user.email } })
+        await settleCoinCouponGrants(tx, coupon!, [user]) //只送模幣的券直接入帳
         return { status: 'granted' as const, issue: null, kitGiftId: null, lastBox: false }
     }
     if (prize.type === 'kit') {

@@ -19,6 +19,8 @@ import {
   toBatchEditListingForm,
   getLowestPriceListingByModel,
   toBatchListingForm,
+  parseCoinRewardInput,
+  getCoinRewardPlaceholder,
 } from '@/utils/shopListing'
 import { ModelStatus, type Model } from '~/types/model'
 import { ListingSort, ListingStatus, PriceRuleMode, SalesPlatform } from '~/types/shop'
@@ -99,6 +101,16 @@ describe('shopListing', () => {
       expect(validateListingInput({ ...valid, shopeePrice: 500000 }, purchaseInfo)).toContain('蝦皮售價')
     })
 
+    it('should accept empty or non-negative integer coin reward', () => {
+      expect(validateListingInput({ ...valid, coinReward: null }, purchaseInfo)).toBeNull()
+      expect(validateListingInput({ ...valid, coinReward: 0 }, purchaseInfo)).toBeNull()
+      expect(validateListingInput({ ...valid, coinReward: 50 }, purchaseInfo)).toBeNull()
+      expect(validateListingInput({ ...valid, coinReward: -1 }, purchaseInfo)).toContain('回饋模幣')
+      expect(validateListingInput({ ...valid, coinReward: 1.5 }, purchaseInfo)).toContain('回饋模幣')
+      expect(validateListingInput({ ...valid, coinReward: NaN }, purchaseInfo)).toContain('回饋模幣')
+      expect(validateListingInput({ ...valid, coinReward: 100_001 }, purchaseInfo)).toContain('回饋模幣')
+    })
+
     it('should reject quantity out of range', () => {
       expect(validateListingInput({ ...valid, quantity: 0 }, purchaseInfo)).not.toBeNull()
       expect(validateListingInput({ ...valid, quantity: 4 }, purchaseInfo)).not.toBeNull()
@@ -158,13 +170,14 @@ describe('shopListing', () => {
 
   describe('toListingForm', () => {
     it('should keep editable fields and drop relations', () => {
-      const listing = buildListing({ title: '標題', imgs: ['a.webp'], videos: ['dQw4w9WgXcQ'], meetupOnly: true, shopeePrice: 1200 })
+      const listing = buildListing({ title: '標題', imgs: ['a.webp'], videos: ['dQw4w9WgXcQ'], meetupOnly: true, shopeePrice: 1200, coinReward: 20 })
       const form = toListingForm(listing)
       expect(form).toEqual({
         purchaseInfoId: listing.purchaseInfoId,
         title: '標題',
         price: listing.price,
         shopeePrice: 1200,
+        coinReward: 20,
         quantity: listing.quantity,
         description: null,
         imgs: ['a.webp'],
@@ -173,6 +186,31 @@ describe('shopListing', () => {
         alsoOnShopee: false,
         status: ListingStatus.上架中,
       })
+    })
+
+    it('should use null coin reward (site-wide percent) when not set', () => {
+      expect(toListingForm(buildListing()).coinReward).toBeNull()
+    })
+  })
+
+  describe('parseCoinRewardInput', () => {
+    it('should treat blank as site-wide percent and keep numbers for validation', () => {
+      expect(parseCoinRewardInput('')).toBeNull()
+      expect(parseCoinRewardInput('  ')).toBeNull()
+      expect(parseCoinRewardInput(null)).toBeNull()
+      expect(parseCoinRewardInput(0)).toBe(0)
+      expect(parseCoinRewardInput('15')).toBe(15)
+      expect(parseCoinRewardInput('abc')).toBeNaN()
+    })
+  })
+
+  describe('getCoinRewardPlaceholder', () => {
+    it('should show the estimated reward from current price and site-wide percent', () => {
+      expect(getCoinRewardPlaceholder(1500, 1)).toBe('留空依全站 1%，約 15 枚')
+      expect(getCoinRewardPlaceholder('999', 1)).toBe('留空依全站 1%，約 9 枚')
+      expect(getCoinRewardPlaceholder('', 2)).toBe('留空依全站 2%')
+      expect(getCoinRewardPlaceholder(1500, 1, true)).toBe('留空 15 枚')
+      expect(getCoinRewardPlaceholder(0, 1, true)).toBe('依全站比例')
     })
   })
 
@@ -297,7 +335,7 @@ describe('shopListing', () => {
     })
   })
   describe('toBatchEditListingForm', () => {
-    const item = { id: 1, price: 900, shopeePrice: null, quantity: 2, meetupOnly: true, alsoOnShopee: true, status: ListingStatus.已下架 }
+    const item = { id: 1, price: 900, shopeePrice: null, coinReward: 0, quantity: 2, meetupOnly: true, alsoOnShopee: true, status: ListingStatus.已下架 }
 
     it('should keep title, photos, videos and description when description is not replaced', () => {
       const listing = buildListing({ title: '標題', description: '<p>原描述</p>', imgs: ['a.webp'], videos: ['dQw4w9WgXcQ'] })
@@ -306,6 +344,7 @@ describe('shopListing', () => {
         title: '標題',
         price: 900,
         shopeePrice: null,
+        coinReward: 0,
         quantity: 2,
         description: '<p>原描述</p>',
         imgs: ['a.webp'],
@@ -330,12 +369,13 @@ describe('shopListing', () => {
 
   describe('toBatchListingForm', () => {
     it('should merge shared description and status without title or photos', () => {
-      const item = { purchaseInfoId: 7, price: 1500, shopeePrice: 1700, quantity: 2, meetupOnly: true, alsoOnShopee: true }
+      const item = { purchaseInfoId: 7, price: 1500, shopeePrice: 1700, coinReward: null, quantity: 2, meetupOnly: true, alsoOnShopee: true }
       expect(toBatchListingForm(item, { description: '<p>描述</p>', status: ListingStatus.已下架 })).toEqual({
         purchaseInfoId: 7,
         title: null,
         price: 1500,
         shopeePrice: 1700,
+        coinReward: null,
         quantity: 2,
         description: '<p>描述</p>',
         imgs: [],
@@ -347,7 +387,7 @@ describe('shopListing', () => {
     })
 
     it('should use null when description is empty', () => {
-      const item = { purchaseInfoId: 1, price: 100, shopeePrice: null, quantity: 1, meetupOnly: false, alsoOnShopee: false }
+      const item = { purchaseInfoId: 1, price: 100, shopeePrice: null, coinReward: null, quantity: 1, meetupOnly: false, alsoOnShopee: false }
       expect(toBatchListingForm(item, { description: undefined, status: ListingStatus.上架中 }).description).toBeNull()
     })
   })

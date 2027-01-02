@@ -2,7 +2,6 @@ import nodemailer from 'nodemailer'
 import type { Transporter } from 'nodemailer'
 import { buildOrderMail, OrderMailEvent, type OrderMailContext } from '~/utils/orderMail'
 import { POKE_PAGE_PATH } from '~/utils/pokeGame'
-import { STORE_CREDIT_PAGE_PATH } from '~/utils/storeCredit'
 import { getAdminOrderPath, isMyshipShipping } from '~/utils/order'
 import { getActivePaymentInfo } from '@/server/utils/paymentAccount'
 import { getMailBrand } from '@/server/utils/siteSetting'
@@ -75,7 +74,7 @@ async function deliver(mailer: Transporter, events: OrderMailEvent[], order: Mai
             const orderUrl = isOwner
                 ? `${siteUrl}${getAdminOrderPath(order.orderNo)}`
                 : `${siteUrl}/shop/order/${order.orderNo}`
-            const { subject, text } = buildOrderMail(event, order, { orderUrl, paymentInfo, brand, ...(isOwner ? {} : { pokeChances: extra.pokeChances, pokeUrl: `${siteUrl}${POKE_PAGE_PATH}`, creditUrl: `${siteUrl}${STORE_CREDIT_PAGE_PATH}` }) })
+            const { subject, text } = buildOrderMail(event, order, { orderUrl, paymentInfo, brand, ...(isOwner ? {} : { pokeChances: extra.pokeChances, pokeUrl: `${siteUrl}${POKE_PAGE_PATH}` }) })
             //站長的信設 Reply-To 為買家（下單帳號的 Email，取自登入 token），站長直接回覆就能聯絡買家；買家的信不設，不讓站長 Email 外流
             const replyTo = isOwner && order.receiverEmail ? order.receiverEmail : undefined
             await mailer.sendMail({ from: { name: brand, address: gmailUser as string }, to: to as string, subject, text, replyTo })

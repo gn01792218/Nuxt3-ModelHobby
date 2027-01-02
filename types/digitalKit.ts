@@ -208,6 +208,7 @@ export interface AdminKitGift {
     campaignId: number | null // 「買就送」活動送出的禮物；站長手動送的是 null
     orderNo: string | null // 活動送出的禮物對應的訂單（訂單已刪除時是 null）
     festivalName: string | null // 節慶禮領取的禮物：節慶禮的站長名稱（不是節慶禮領的是 null）
+    coinSpent: number | null // 會員用模幣兌換的禮物：花了幾枚（其他來源是 null）
 }
 
 export interface AdminDigitalKit extends DigitalKitSummary {
@@ -217,16 +218,26 @@ export interface AdminDigitalKit extends DigitalKitSummary {
     price: number | null // 販售價格，null 沒有設定
     onSale: boolean
     saleNote: string
+    coinPrice: number | null // 模幣兌換價，null 不能用模幣兌換
     gifts: AdminKitGift[]
 }
 
-// 商店販售的數位套件（公開）：只帶套件摘要、售價、說明與是否售完，不帶剩下幾盒與零件內容
+// 商店販售的數位套件（公開）：只帶套件摘要、售價、模幣兌換價、說明與是否售完，不帶剩下幾盒與零件內容
 export interface ShopKit extends DigitalKitSummary {
     movableParts: string[] // 可動部位名稱（例如「頭部旋轉」）
     decalCount: number
-    price: number
+    price: number | null // 現金售價，null 代表沒有上架販售（只能用模幣兌換）
+    coinPrice: number | null // 模幣兌換價，null 不能用模幣兌換
     saleNote: string
     soldOut: boolean
+}
+
+// 用模幣兌換數位套件的結果：派發的禮物與兌換後的模幣餘額
+export interface KitCoinRedeemResult {
+    giftId: number
+    title: string
+    coinPrice: number
+    balance: number
 }
 
 export interface KitGrantResult {

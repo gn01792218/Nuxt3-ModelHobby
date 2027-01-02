@@ -26,11 +26,13 @@
                 <UButton size="xs" label="全部設為上架中" color="primary" variant="soft" @click="setAllStatus(ListingStatus.上架中)" />
                 <UButton size="xs" label="全部設為已下架" color="primary" variant="soft" @click="setAllStatus(ListingStatus.已下架)" />
                 <UButton size="xs" label="蝦皮售價全部改依加價規則" color="primary" variant="soft" @click="clearAllShopeePrice" />
+                <UButton size="xs" label="回饋模幣全部清空＝依全站比例" color="primary" variant="soft" @click="clearAllCoinReward" />
             </div>
             <div class="flex flex-wrap gap-4">
                 <UCheckbox :model-value="isAllChecked('meetupOnly')" :indeterminate="isPartlyChecked('meetupOnly')" label="全部僅限面交" @update:model-value="(value: boolean) => setAll('meetupOnly', value)" />
                 <UCheckbox :model-value="isAllChecked('alsoOnShopee')" :indeterminate="isPartlyChecked('alsoOnShopee')" label="全部同時掛蝦皮" @update:model-value="(value: boolean) => setAll('alsoOnShopee', value)" />
             </div>
+            <p class="text-xs text-steel-600 dark:text-steel-300">回饋模幣（每件）留空時依全站 {{ siteSettings.coinRewardPercent }}% 計算，填 0 不回饋。</p>
             <p class="text-xs text-steel-600 dark:text-steel-300">蝦皮售價留空時依加價規則計算：{{ describePriceRule(shopeePriceRule) }}（在「賣場設定 → 蝦皮匯出設定」修改）。</p>
             <UCheckbox v-model="replaceDescription" label="取代全部商品描述" />
             <MyFormGroup v-if="replaceDescription" label="新的商品描述（全部共用，不開放插圖）">
@@ -60,6 +62,9 @@
                     </MyFormGroup>
                     <MyFormGroup :label="`數量（最多 ${listing.purchaseInfo.amount}）`" class="w-32">
                         <MyInput v-model="rows[listing.id].quantity" type="number" placeholder="數量" />
+                    </MyFormGroup>
+                    <MyFormGroup label="回饋模幣" class="w-32">
+                        <MyInput v-model="rows[listing.id].coinReward" type="number" :placeholder="getCoinRewardPlaceholder(rows[listing.id].price, siteSettings.coinRewardPercent, true)" />
                     </MyFormGroup>
                     <MyFormGroup label="狀態" class="w-32">
                         <p v-if="listing.status === ListingStatus.已售完" class="py-1.5 text-sm text-steel-600 dark:text-steel-300">已售完（維持）</p>
@@ -91,7 +96,7 @@ const emit = defineEmits<{
 }>()
 const isOpen = defineModel<boolean>({ default: false })
 
-type RowForm = { price: number | string, shopeePrice: number | string, quantity: number | string, meetupOnly: boolean, alsoOnShopee: boolean, status: ListingStatus }
+type RowForm = { price: number | string, shopeePrice: number | string, coinReward: number | string, quantity: number | string, meetupOnly: boolean, alsoOnShopee: boolean, status: ListingStatus }
 type RowFlag = 'meetupOnly' | 'alsoOnShopee'
 enum PriceBase { 購買成本 = 'purchase', 目前售價 = 'current' }
 
@@ -99,6 +104,7 @@ const { updateListingsBatch } = useShopAPI()
 const { getPurchaseUnitPriceTWD: getUnitCost } = usePurchaseUnitPrice()
 const { processRemoveFinishInfoImgs } = useS3()
 const { sendToast } = useMyToast()
+const { siteSettings } = useSiteSettings()
 const { priceRule: shopeePriceRule, loadSetting: loadShopeeSetting } = useShopeeExportSetting()
 
 const statusOptions = [
@@ -149,6 +155,7 @@ function syncRows() {
         rows.value[listing.id] ??= {
             price: listing.price,
             shopeePrice: listing.shopeePrice ?? '',
+            coinReward: listing.coinReward ?? '',
             quantity: listing.quantity,
             meetupOnly: listing.meetupOnly,
             alsoOnShopee: listing.alsoOnShopee,
@@ -194,6 +201,9 @@ function setAllStatus(status: ListingStatus) {
 function clearAllShopeePrice() {
     for (const listing of visibleListings.value) rows.value[listing.id].shopeePrice = ''
 }
+function clearAllCoinReward() {
+    for (const listing of visibleListings.value) rows.value[listing.id].coinReward = ''
+}
 function isAllChecked(flag: RowFlag) {
     return visibleListings.value.length > 0 && visibleListings.value.every(listing => rows.value[listing.id]?.[flag])
 }
@@ -215,6 +225,7 @@ async function submit() {
             id: listing.id,
             price: Number(row.price),
             shopeePrice: parsePlatformPriceInput(row.shopeePrice),
+            coinReward: parseCoinRewardInput(row.coinReward),
             quantity: Number(row.quantity),
             meetupOnly: row.meetupOnly,
             alsoOnShopee: row.alsoOnShopee,

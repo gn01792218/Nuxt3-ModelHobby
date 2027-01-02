@@ -20,6 +20,7 @@ const R2 = 'https://r2.example.com/images'
 const LOGO = `${R2}/site_logo_1700000000000_abcd1234.webp`
 const FAVICON = `${R2}/site_favicon_1700000000000_abcd1234.png`
 const OG = `${R2}/site_og_1700000000000_abcd1234.jpg`
+const COIN = `${R2}/site_coin_1700000000000_abcd1234.png`
 
 function settings(overrides: Partial<SiteSettings> = {}): SiteSettings {
   return { ...DEFAULT_SITE_SETTINGS, ...overrides }
@@ -28,8 +29,9 @@ function settings(overrides: Partial<SiteSettings> = {}): SiteSettings {
 describe('parseSiteSettingsInput', () => {
   it('預設值本身可以通過檢查，洞洞樂的設定欄位不在表單範圍內', () => {
     const input = omitPokeSettings(DEFAULT_SITE_SETTINGS)
-    expect(input).not.toHaveProperty('pokeBuyEnabled')
-    expect(parseSiteSettingsInput({ ...DEFAULT_SITE_SETTINGS, pokeGameEnabled: true, pokeSpendPerChance: 500, pokeBuyEnabled: true })).toEqual({ data: input })
+    expect(input).not.toHaveProperty('pokeGameEnabled')
+    expect(input).toHaveProperty('coinRewardPercent', 1)
+    expect(parseSiteSettingsInput({ ...DEFAULT_SITE_SETTINGS, pokeGameEnabled: true, pokeSpendPerChance: 500 })).toEqual({ data: input })
   })
   it('單行文字去掉換行與頭尾空白', () => {
     const result = parseSiteSettingsInput(settings({ siteName: '  我的\n網站  ' }))
@@ -65,6 +67,19 @@ describe('parseSiteSettingsInput', () => {
     expect(parseSiteSettingsInput({ ...settings(), announcementTone: 'red' }).error).toBe('公告樣式不正確')
     expect(parseSiteSettingsInput(settings({ announcementStartsAt: '2026-02-02T00:00:00.000Z', announcementEndsAt: '2026-02-01T00:00:00.000Z' })).error).toBe('公告結束日不能早於開始日')
     expect(parseSiteSettingsInput(settings({ announcementStartsAt: 'abc' })).error).toBe('公告開始日格式不正確')
+  })
+  it('模幣回饋與折抵比例：整數、有上限，留空用預設', () => {
+    expect(parseSiteSettingsInput(settings({ coinRewardPercent: 5, coinMaxUsePercent: 100 })).data).toMatchObject({ coinRewardPercent: 5, coinMaxUsePercent: 100 })
+    expect(parseSiteSettingsInput(settings({ coinRewardPercent: 0, coinMaxUsePercent: 0 })).data).toMatchObject({ coinRewardPercent: 0, coinMaxUsePercent: 0 })
+    expect(parseSiteSettingsInput({ ...settings(), coinRewardPercent: '', coinMaxUsePercent: null }).data).toMatchObject({ coinRewardPercent: 1, coinMaxUsePercent: 30 })
+    expect(parseSiteSettingsInput(settings({ coinRewardPercent: 51 })).error).toContain('全站回饋比例')
+    expect(parseSiteSettingsInput(settings({ coinRewardPercent: 1.5 })).error).toContain('全站回饋比例')
+    expect(parseSiteSettingsInput(settings({ coinMaxUsePercent: 101 })).error).toContain('模幣折抵上限')
+    expect(parseSiteSettingsInput(settings({ coinMaxUsePercent: -1 })).error).toContain('模幣折抵上限')
+  })
+  it('模幣圖示只接受網站設定自己上傳的網址', () => {
+    expect(parseSiteSettingsInput(settings({ coinImageUrl: COIN })).data?.coinImageUrl).toBe(COIN)
+    expect(parseSiteSettingsInput(settings({ coinImageUrl: LOGO })).error).toContain('模幣圖示')
   })
   it('簡稱必填', () => {
     expect(parseSiteSettingsInput(settings({ shortName: '' })).error).toBe('請填寫簡稱')
@@ -139,6 +154,10 @@ describe('getReplacedSiteImageUrls', () => {
     const before = settings({ logoUrl: LOGO, faviconUrl: FAVICON, ogImageUrl: OG })
     const after = settings({ logoUrl: LOGO.replace('abcd1234', 'ffff0000'), faviconUrl: FAVICON, ogImageUrl: '' })
     expect(getReplacedSiteImageUrls(before, after)).toEqual([LOGO, OG])
+  })
+  it('換掉或移除模幣圖示時刪舊圖', () => {
+    expect(getReplacedSiteImageUrls(settings({ coinImageUrl: COIN }), settings())).toEqual([COIN])
+    expect(getReplacedSiteImageUrls(settings({ coinImageUrl: COIN }), settings({ coinImageUrl: COIN }))).toEqual([])
   })
   it('不是網站設定上傳的網址不刪', () => {
     expect(getReplacedSiteImageUrls(settings({ logoUrl: `${R2}/model_main_img_1.webp` }), settings())).toEqual([])

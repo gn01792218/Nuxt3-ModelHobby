@@ -37,7 +37,7 @@ onMounted(async () => {
 
 // 會員看的狀態文字：自動發出的券與套件寫去哪裡看，待處理的說明站長會處理
 function statusText(win: MyPokeWin): string {
-    if (win.status === 'granted') return win.type === 'coupon' ? '已放進優惠券與購物金' : '已送到我的禮物'
+    if (win.status === 'granted') return win.type === 'coupon' ? '已放進優惠券與模幣' : '已送到我的禮物'
     if (win.status === 'issue') return '站長處理中'
     return POKE_WIN_STATUS_LABELS[win.status]
 }

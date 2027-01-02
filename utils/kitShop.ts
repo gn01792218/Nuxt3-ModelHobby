@@ -2,6 +2,7 @@ import type { DigitalKit, ShopKit } from "~/types/digitalKit"
 import type { InputResult } from "./modelInput"
 import { MAX_HELD_ITEM_QUANTITY, ORDER_NOTE_MAX_LENGTH, cleanOrderText } from "./order"
 import { getKitJointParts, toKitSummary } from "./digitalKit"
+import { readCoinAmount } from "./coin"
 
 // 數位套件販售的共用規則（商店商品頁、結帳、後台販售設定與 server 檢查共用）；規則見 docs/digital-kit.md「販售」
 
@@ -24,9 +25,11 @@ export interface KitSaleSettingInput {
     price: number | null
     onSale: boolean
     saleNote: string
+    coinPrice: number | null
 }
 
-// 後台販售設定：售價 1～KIT_PRICE_MAX 的整數（留空代表沒有售價），上架中一定要有售價；商品說明是純文字
+// 後台販售設定：售價 1～KIT_PRICE_MAX 的整數（留空代表沒有售價），上架中一定要有售價；
+// 模幣兌換價至少 1 模幣（留空代表不能用模幣兌換，跟上架與否無關）；商品說明是純文字
 export function parseKitSaleSetting(raw: unknown): InputResult<KitSaleSettingInput> {
     const source = (raw ?? {}) as Record<string, unknown>
     let price: number | null = null
@@ -37,21 +40,34 @@ export function parseKitSaleSetting(raw: unknown): InputResult<KitSaleSettingInp
     }
     if (typeof source.onSale !== 'boolean') return { error: '請選擇是否上架' }
     if (source.onSale && price === null) return { error: '上架前請先設定售價' }
+    const coinPrice = readCoinAmount(source.coinPrice, '模幣兌換價', 1)
+    if (coinPrice.error !== undefined) return { error: coinPrice.error }
     const note = cleanOrderText(source.saleNote, '商品說明', KIT_SALE_NOTE_MAX_LENGTH, { multiline: true })
     if (note.error !== undefined) return { error: note.error }
-    return { data: { price, onSale: source.onSale, saleNote: note.data ?? '' } }
+    return { data: { price, onSale: source.onSale, saleNote: note.data ?? '', coinPrice: coinPrice.data } }
 }
 
-// 商店的數位套件商品：套件摘要＋可動部位、水貼數＋售價與說明；soldOut 由呼叫端依限量算好傳入（公開資料不帶剩下幾盒）
-export function toShopKit(kit: DigitalKit, setting: { price: number, saleNote: string }, soldOut: boolean): ShopKit {
+// 商店列出的套件：現金上架中（有售價），或有模幣兌換價
+export function isKitListedInShop(setting: { price: number | null, onSale: boolean, coinPrice: number | null }): boolean {
+    return (setting.onSale && setting.price !== null) || setting.coinPrice !== null
+}
+
+// 商店的數位套件商品：套件摘要＋可動部位、水貼數＋現金售價（沒上架是 null，只能用模幣兌換）、模幣兌換價與說明；soldOut 由呼叫端依限量算好傳入（公開資料不帶剩下幾盒）
+export function toShopKit(kit: DigitalKit, setting: { price: number | null, onSale: boolean, coinPrice: number | null, saleNote: string }, soldOut: boolean): ShopKit {
     return {
         ...toKitSummary(kit),
         movableParts: getKitJointParts(kit).map(part => part.joint!.label),
         decalCount: kit.decals.length,
-        price: setting.price,
+        price: setting.onSale ? setting.price : null,
+        coinPrice: setting.coinPrice,
         saleNote: setting.saleNote,
         soldOut,
     }
+}
+
+// 用模幣兌換還差多少模幣（夠的話是 0）
+export function getKitCoinShortfall(balance: number, coinPrice: number): number {
+    return Math.max(0, coinPrice - Math.max(0, balance))
 }
 
 export interface KitCheckoutInput {

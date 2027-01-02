@@ -29,6 +29,10 @@
                 <UCheckbox :model-value="isAllChecked('meetupOnly')" :indeterminate="isPartlyChecked('meetupOnly')" label="全部僅限面交" @update:model-value="(value: boolean) => setAll('meetupOnly', value)" />
                 <UCheckbox :model-value="isAllChecked('alsoOnShopee')" :indeterminate="isPartlyChecked('alsoOnShopee')" label="全部同時掛蝦皮" @update:model-value="(value: boolean) => setAll('alsoOnShopee', value)" />
             </div>
+            <div class="flex flex-wrap items-center gap-2">
+                <p class="text-xs text-steel-600 dark:text-steel-300">回饋模幣（每件）留空時依全站 {{ siteSettings.coinRewardPercent }}% 計算，填 0 不回饋。</p>
+                <UButton label="全部清空＝依全站比例" size="xs" color="gray" variant="soft" @click="clearAllCoinReward" />
+            </div>
             <p class="text-xs text-steel-600 dark:text-steel-300">蝦皮售價留空時依加價規則計算：{{ describePriceRule(shopeePriceRule) }}（在「賣場設定 → 蝦皮匯出設定」修改）。</p>
             <MyFormGroup label="狀態">
                 <MySelect v-model="status" :options="statusOptions" option-attribute="label" value-attribute="value" />
@@ -55,6 +59,9 @@
                     </MyFormGroup>
                     <MyFormGroup :label="`數量（最多 ${purchaseInfo.amount}）`" class="w-32">
                         <MyInput v-model="rows[purchaseInfo.id].quantity" type="number" placeholder="數量" />
+                    </MyFormGroup>
+                    <MyFormGroup label="回饋模幣" class="w-32">
+                        <MyInput v-model="rows[purchaseInfo.id].coinReward" type="number" :placeholder="getCoinRewardPlaceholder(rows[purchaseInfo.id].price, siteSettings.coinRewardPercent, true)" />
                     </MyFormGroup>
                     <UCheckbox v-model="rows[purchaseInfo.id].meetupOnly" label="僅限面交" class="pb-2" />
                     <UCheckbox v-model="rows[purchaseInfo.id].alsoOnShopee" label="同時掛蝦皮" class="pb-2" />
@@ -85,12 +92,13 @@ const emit = defineEmits<{
 }>()
 const isOpen = defineModel<boolean>({ default: false })
 
-type RowForm = { price: number | string, shopeePrice: number | string, quantity: number | string, meetupOnly: boolean, alsoOnShopee: boolean }
+type RowForm = { price: number | string, shopeePrice: number | string, coinReward: number | string, quantity: number | string, meetupOnly: boolean, alsoOnShopee: boolean }
 type RowFlag = 'meetupOnly' | 'alsoOnShopee'
 
 const { addListingsBatch } = useShopAPI()
 const { getPurchaseUnitPriceTWD: getUnitCost } = usePurchaseUnitPrice()
 const { sendToast } = useMyToast()
+const { siteSettings } = useSiteSettings()
 const { priceRule: shopeePriceRule, loadSetting: loadShopeeSetting } = useShopeeExportSetting()
 
 const statusOptions = [
@@ -131,7 +139,7 @@ function syncRows() {
         return
     }
     for (const { purchaseInfo } of props.items) {
-        rows.value[purchaseInfo.id] ??= { price: '', shopeePrice: '', quantity: purchaseInfo.amount, meetupOnly: false, alsoOnShopee: false }
+        rows.value[purchaseInfo.id] ??= { price: '', shopeePrice: '', coinReward: '', quantity: purchaseInfo.amount, meetupOnly: false, alsoOnShopee: false }
     }
 }
 
@@ -152,6 +160,10 @@ function applyRuleToAll() {
     }
     if (skipped === props.items.length) return sendToast({ title: '無法套用售價規則', description: '請確認規則數值，且購買紀錄有購買成本', color: 'red' })
     if (skipped) sendToast({ title: `有 ${skipped} 筆沒有套用`, description: '沒有購買成本或算出來不是正數，請手填售價', color: 'ochre' })
+}
+
+function clearAllCoinReward() {
+    for (const { purchaseInfo } of props.items) rows.value[purchaseInfo.id].coinReward = ''
 }
 
 function isAllChecked(flag: RowFlag) {
@@ -175,6 +187,7 @@ async function submit() {
             purchaseInfoId: purchaseInfo.id,
             price: Number(row.price),
             shopeePrice: row.alsoOnShopee ? parsePlatformPriceInput(row.shopeePrice) : null,
+            coinReward: parseCoinRewardInput(row.coinReward),
             quantity: Number(row.quantity),
             meetupOnly: row.meetupOnly,
             alsoOnShopee: row.alsoOnShopee,

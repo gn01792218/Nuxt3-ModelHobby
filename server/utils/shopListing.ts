@@ -7,6 +7,14 @@ import { extractImageFileNamesFromHtml } from '~/utils/extractImageFileNamesFrom
 import { normalizePlatformPriceRule, parsePlatformPriceInput } from '~/utils/platformPrice'
 import { prisma } from '@/server/utils/prisma'
 import { toYouTubeVideoIds } from '~/utils/youtube'
+import { readCoinAmount } from '~/utils/coin'
+
+// 每件回饋幾枚模幣：空值＝依全站回饋比例，0＝不回饋；不合法回 400
+function readCoinRewardInput(value: unknown): number | null {
+    const result = readCoinAmount(value, '回饋模幣')
+    if (result.error !== undefined) throw createError({ statusCode: 400, message: result.error })
+    return result.data
+}
 
 // 商品 API 回傳的關聯資料：購買紀錄只給狀態與件數，不外流進價等成本資訊
 export const listingInclude = {
@@ -48,6 +56,7 @@ export const publicListingSummarySelect = {
     videos: true,
     meetupOnly: true,
     alsoOnShopee: true,
+    coinReward: true,
     status: true,
     createdAt: true,
     updatedAt: true,
@@ -72,6 +81,7 @@ export function parseListingBody(body: any): ListingFormRequest {
         title: typeof body?.title === 'string' && body.title.trim() ? body.title.trim() : null,
         price: Number(body?.price),
         shopeePrice: parsePlatformPriceInput(body?.shopeePrice),
+        coinReward: readCoinRewardInput(body?.coinReward),
         quantity: Number(body?.quantity),
         description: body?.description ? sanitizeDescriptionHtml(body.description) : null,
         imgs: Array.isArray(body?.imgs) ? body.imgs.filter((img: unknown) => typeof img === 'string') : [],
@@ -101,6 +111,7 @@ export function parseBatchListingBody(body: any): BatchListingRequest {
         purchaseInfoId: Number(item?.purchaseInfoId),
         price: Number(item?.price),
         shopeePrice: parsePlatformPriceInput(item?.shopeePrice),
+        coinReward: readCoinRewardInput(item?.coinReward),
         quantity: Number(item?.quantity),
         meetupOnly: Boolean(item?.meetupOnly),
         alsoOnShopee: Boolean(item?.alsoOnShopee),
@@ -132,6 +143,7 @@ export function parseBatchEditListingBody(body: any): BatchEditListingRequest {
         id: Number(item?.id),
         price: Number(item?.price),
         shopeePrice: parsePlatformPriceInput(item?.shopeePrice),
+        coinReward: readCoinRewardInput(item?.coinReward),
         quantity: Number(item?.quantity),
         meetupOnly: Boolean(item?.meetupOnly),
         alsoOnShopee: Boolean(item?.alsoOnShopee),

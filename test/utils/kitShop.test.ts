@@ -1,16 +1,42 @@
 import { describe, it, expect } from 'vitest'
 import { testKit } from '../fixtures/digitalKit'
-import { KIT_ORDER_MAX_QUANTITY, KIT_PRICE_MAX, getShopKitPath, parseKitCheckoutInput, parseKitSaleSetting, pickShopKitSuggestions, toShopKit } from '~/utils/kitShop'
+import { KIT_ORDER_MAX_QUANTITY, KIT_PRICE_MAX, getKitCoinShortfall, getShopKitPath, isKitListedInShop, parseKitCheckoutInput, parseKitSaleSetting, pickShopKitSuggestions, toShopKit } from '~/utils/kitShop'
+import { COIN_AMOUNT_MAX } from '~/utils/coin'
 
 describe('parseKitSaleSetting', () => {
     it('上架要有售價，售價是正整數，說明去頭尾空白', () => {
-        expect(parseKitSaleSetting({ price: '199', onSale: true, saleNote: '  好玩\n' })).toEqual({ data: { price: 199, onSale: true, saleNote: '好玩' } })
+        expect(parseKitSaleSetting({ price: '199', onSale: true, saleNote: '  好玩\n' })).toEqual({ data: { price: 199, onSale: true, saleNote: '好玩', coinPrice: null } })
         expect(parseKitSaleSetting({ price: '', onSale: true, saleNote: '' }).error).toContain('上架前請先設定售價')
-        expect(parseKitSaleSetting({ price: '', onSale: false, saleNote: '' })).toEqual({ data: { price: null, onSale: false, saleNote: '' } })
+        expect(parseKitSaleSetting({ price: '', onSale: false, saleNote: '' })).toEqual({ data: { price: null, onSale: false, saleNote: '', coinPrice: null } })
         expect(parseKitSaleSetting({ price: 0, onSale: false, saleNote: '' }).error).toBeDefined()
         expect(parseKitSaleSetting({ price: 1.5, onSale: false, saleNote: '' }).error).toBeDefined()
         expect(parseKitSaleSetting({ price: KIT_PRICE_MAX + 1, onSale: false, saleNote: '' }).error).toBeDefined()
         expect(parseKitSaleSetting({ price: 100, onSale: 'yes', saleNote: '' }).error).toBeDefined()
+    })
+    it('模幣兌換價：留空代表不能兌換，至少 1 模幣的整數，不用上架也能設', () => {
+        expect(parseKitSaleSetting({ price: '', onSale: false, coinPrice: '300', saleNote: '' })).toEqual({ data: { price: null, onSale: false, saleNote: '', coinPrice: 300 } })
+        expect(parseKitSaleSetting({ price: 199, onSale: true, coinPrice: '', saleNote: '' }).data?.coinPrice).toBeNull()
+        expect(parseKitSaleSetting({ price: '', onSale: false, coinPrice: 0, saleNote: '' }).error).toContain('模幣兌換價')
+        expect(parseKitSaleSetting({ price: '', onSale: false, coinPrice: 2.5, saleNote: '' }).error).toContain('模幣兌換價')
+        expect(parseKitSaleSetting({ price: '', onSale: false, coinPrice: COIN_AMOUNT_MAX + 1, saleNote: '' }).error).toContain('模幣兌換價')
+    })
+})
+
+describe('isKitListedInShop', () => {
+    it('現金上架中或有模幣兌換價才列在商店', () => {
+        expect(isKitListedInShop({ price: 199, onSale: true, coinPrice: null })).toBe(true)
+        expect(isKitListedInShop({ price: null, onSale: false, coinPrice: 300 })).toBe(true)
+        expect(isKitListedInShop({ price: 199, onSale: false, coinPrice: null })).toBe(false)
+        expect(isKitListedInShop({ price: null, onSale: true, coinPrice: null })).toBe(false)
+    })
+})
+
+describe('getKitCoinShortfall', () => {
+    it('餘額夠時是 0，不夠時是差額；負餘額當 0 算', () => {
+        expect(getKitCoinShortfall(500, 300)).toBe(0)
+        expect(getKitCoinShortfall(300, 300)).toBe(0)
+        expect(getKitCoinShortfall(120, 300)).toBe(180)
+        expect(getKitCoinShortfall(-50, 300)).toBe(300)
     })
 })
 
@@ -33,12 +59,15 @@ describe('parseKitCheckoutInput', () => {
 })
 
 describe('toShopKit', () => {
-    it('只帶套件摘要、可動部位、水貼數、售價與是否售完', () => {
-        const kit = toShopKit(testKit, { price: 150, saleNote: '說明' }, false)
-        expect(kit).toMatchObject({ slug: testKit.slug, price: 150, saleNote: '說明', soldOut: false, decalCount: testKit.decals.length, partCount: testKit.parts.length })
+    it('只帶套件摘要、可動部位、水貼數、售價、模幣兌換價與是否售完', () => {
+        const kit = toShopKit(testKit, { price: 150, onSale: true, coinPrice: 300, saleNote: '說明' }, false)
+        expect(kit).toMatchObject({ slug: testKit.slug, price: 150, coinPrice: 300, saleNote: '說明', soldOut: false, decalCount: testKit.decals.length, partCount: testKit.parts.length })
         expect(kit.movableParts).toEqual(testKit.parts.filter(part => part.joint).map(part => part.joint!.label))
         expect(kit).not.toHaveProperty('parts')
         expect(kit).not.toHaveProperty('runners')
+    })
+    it('沒有上架時不帶現金售價（只能用模幣兌換）', () => {
+        expect(toShopKit(testKit, { price: 150, onSale: false, coinPrice: 300, saleNote: '' }, false)).toMatchObject({ price: null, coinPrice: 300 })
     })
     it('商品頁網址會編碼', () => {
         expect(getShopKitPath('mini-robot-mk1')).toBe('/shop/kits/mini-robot-mk1')

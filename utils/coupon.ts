@@ -5,6 +5,7 @@ import {
 } from "~/types/coupon"
 import type { InputResult } from "./modelInput"
 import { LISTABLE_STATUSES, isListingPurchasable } from "./shopListing"
+import { formatCoins, readCoinAmount } from "./coin"
 
 // 優惠券共用邏輯：前端與 server 共用，計算與檢查一律以 server 為準；規則見 docs/coupon.md
 
@@ -35,7 +36,13 @@ export const COUPON_DISCOUNT_TYPE_OPTIONS = [
     { value: CouponDiscountType.折抵金額, label: '折抵固定金額' },
     { value: CouponDiscountType.百分比折扣, label: '百分比折扣' },
     { value: CouponDiscountType.免運費, label: '免運費' },
+    { value: CouponDiscountType.只送模幣, label: '只送模幣' },
 ]
+
+// 只送模幣的券：不折價，優惠碼在優惠券頁輸入領取、會員專屬券發放時就入帳；結帳試算與前台宣傳都不列
+export function isCoinOnlyCoupon(coupon: { discountType: CouponDiscountType | string }): boolean {
+    return coupon.discountType === CouponDiscountType.只送模幣
+}
 // 適用範圍可選的商品狀態（只有可上架的購買紀錄狀態）
 export const COUPON_STATUS_OPTIONS = LISTABLE_STATUSES.map(status => ({ value: status, label: ModelStatus[status] }))
 export const COUPON_TYPE_OPTIONS = Object.values(ModelType) as string[]
@@ -138,17 +145,18 @@ export function formatPercentOff(percentOff: number): string {
 }
 
 // 優惠內容（票根的大字，要短）：百分比折扣的折抵上限放在 describeCouponConditions
-export function describeCouponRule(rule: Pick<CouponRule, 'discountType' | 'discountValue'>): string {
+export function describeCouponRule(rule: Pick<CouponRule, 'discountType' | 'discountValue'> & { coinBonus?: number }): string {
     switch (rule.discountType) {
         case CouponDiscountType.折抵金額: return `折 ${formatNtd(rule.discountValue)}`
         case CouponDiscountType.百分比折扣: return `打 ${formatPercentOff(rule.discountValue)}`
         case CouponDiscountType.免運費: return '免運費'
+        case CouponDiscountType.只送模幣: return `送 ${formatCoins(rule.coinBonus ?? 0)}`
         default: return ''
     }
 }
 
 // 給買家看的使用條件（範圍裡的指定商品只說「限指定商品」，名稱由呼叫端另外處理）
-export function describeCouponConditions(coupon: CouponRule & Pick<CouponLimits, 'perUserLimit' | 'totalLimit'>): string[] {
+export function describeCouponConditions(coupon: CouponRule & Pick<CouponLimits, 'perUserLimit' | 'totalLimit'> & { distribution?: CouponDistribution }): string[] {
     const { scope } = coupon
     const conditions: string[] = []
     if (coupon.discountType === CouponDiscountType.百分比折扣 && coupon.maxDiscount) conditions.push(`最多折 ${formatNtd(coupon.maxDiscount)}`)
@@ -160,7 +168,9 @@ export function describeCouponConditions(coupon: CouponRule & Pick<CouponLimits,
     if (scope.themes.length) conditions.push(`限題材：${scope.themes.join('、')}`)
     if (scope.statuses.length) conditions.push(`限商品狀態：${scope.statuses.map(status => ModelStatus[status]).join('、')}`)
     if (coupon.discountType === CouponDiscountType.免運費) conditions.push('只折基本運費（不含追加運費）')
-    if (coupon.perUserLimit) conditions.push(`每人限用 ${coupon.perUserLimit} 次`)
+    if (isCoinOnlyCoupon(coupon)) conditions.push(coupon.distribution === CouponDistribution.會員專屬 ? '發放時直接存入模幣' : '在「優惠券與模幣」輸入代碼領取')
+    else if (coupon.coinBonus > 0) conditions.push(`另送 ${formatCoins(coupon.coinBonus)}（訂單完成後入帳）`)
+    if (coupon.perUserLimit && !isCoinOnlyCoupon(coupon)) conditions.push(`每人限用 ${coupon.perUserLimit} 次`)
     if (coupon.totalLimit) conditions.push(`限量 ${coupon.totalLimit} 張`)
     return conditions
 }
@@ -197,6 +207,7 @@ export function sortBySpendShortfall<T extends { progress?: CouponSpendProgress 
 
 // 這張券用在這些商品上折多少：只算適用範圍內的商品；免運折抵基本運費
 export function calculateCouponDiscount(rule: CouponRule, lines: CouponLine[], shippingFee: number): InputResult<{ discount: number, eligibleSubtotal: number }> {
+    if (isCoinOnlyCoupon(rule)) return { error: '只送模幣的優惠券請到「優惠券與模幣」領取，結帳時不能使用' }
     const eligible = lines.filter(line => isLineInCouponScope(line, rule.scope))
     if (!eligible.length) return { error: '購物車沒有適用這張優惠券的商品' }
     const eligibleSubtotal = eligible.reduce((sum, line) => sum + getLineAmount(line), 0)
@@ -268,6 +279,8 @@ export function toCouponSummary(coupon: SummarySource): CouponSummary {
         description: coupon.description,
         distribution: coupon.distribution,
         ruleText: describeCouponRule(coupon),
+        discountType: coupon.discountType,
+        coinBonus: coupon.coinBonus,
         conditions: describeCouponConditions(coupon),
         startsAt: toIso(coupon.startsAt),
         endsAt: toIso(coupon.endsAt),
@@ -363,7 +376,14 @@ export function parseCouponInput(body: unknown): InputResult<CouponInput> {
         maxDiscount = max.data
     }
 
-    const minSpend = readOptionalInt(source.minSpend, '最低消費', 0, COUPON_AMOUNT_MAX)
+    const coinOnly = discountType === CouponDiscountType.只送模幣
+    const coinBonus = readCoinAmount(source.coinBonus, '另送模幣', 0)
+    if (coinBonus.error !== undefined) return coinBonus
+    if (coinOnly) {
+        if (!coinBonus.data) return { error: '只送模幣的優惠券請填寫要送幾枚模幣' }
+        if (distribution === CouponDistribution.自動套用) return { error: '只送模幣的優惠券只能用公開優惠碼或指定會員專屬發放' }
+    }
+    const minSpend = coinOnly ? { data: 0 } : readOptionalInt(source.minSpend, '最低消費', 0, COUPON_AMOUNT_MAX)
     if (minSpend.error !== undefined) return minSpend
     const startsAt = readDate(source.startsAt, '開始時間')
     if (startsAt.error !== undefined) return startsAt
@@ -372,7 +392,8 @@ export function parseCouponInput(body: unknown): InputResult<CouponInput> {
     if (startsAt.data && endsAt.data && new Date(startsAt.data) >= new Date(endsAt.data)) return { error: '結束時間要晚於開始時間' }
     const totalLimit = readOptionalInt(source.totalLimit, '總使用次數', 1, COUPON_LIMIT_MAX)
     if (totalLimit.error !== undefined) return totalLimit
-    const perUserLimit = readOptionalInt(source.perUserLimit, '每人可用次數', 1, COUPON_LIMIT_MAX)
+    //只送模幣的券每人只能領一次
+    const perUserLimit = coinOnly ? { data: 1 } : readOptionalInt(source.perUserLimit, '每人可用次數', 1, COUPON_LIMIT_MAX)
     if (perUserLimit.error !== undefined) return perUserLimit
 
     const rawScope = (source.scope ?? {}) as Record<string, unknown>
@@ -404,7 +425,9 @@ export function parseCouponInput(body: unknown): InputResult<CouponInput> {
             endsAt: endsAt.data,
             totalLimit: totalLimit.data,
             perUserLimit: perUserLimit.data,
-            scope: { listingIds: listingIds.data, brands: brands.data, types: types.data, scales: scales.data, themes: themes.data, statuses: statuses.data },
+            //只送模幣的券不看購物車，範圍一律清空
+            scope: coinOnly ? { ...EMPTY_COUPON_SCOPE } : { listingIds: listingIds.data, brands: brands.data, types: types.data, scales: scales.data, themes: themes.data, statuses: statuses.data },
+            coinBonus: coinBonus.data ?? 0,
             //會員專屬券一律不宣傳
             promote: distribution !== CouponDistribution.會員專屬 && source.promote !== false,
             isActive: source.isActive !== false,

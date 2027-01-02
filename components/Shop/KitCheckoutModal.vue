@@ -20,7 +20,7 @@
                 <span class="text-xs text-steel-600 dark:text-steel-300">每份都是獨立的一盒，可以各自組裝、塗裝（最多 {{ KIT_ORDER_MAX_QUANTITY }} 份）</span>
             </div>
             <p class="text-sm text-steel-700 dark:text-steel-200">
-                NT$ {{ kit.price.toLocaleString('en-US') }} × {{ form.quantity }} ＝ <strong class="text-base text-acent-600 dark:text-acent-300">NT$ {{ total.toLocaleString('en-US') }}</strong>
+                NT$ {{ unitPrice.toLocaleString('en-US') }} × {{ form.quantity }} ＝ <strong class="text-base text-acent-600 dark:text-acent-300">NT$ {{ total.toLocaleString('en-US') }}</strong>
                 <span class="text-xs">（免運費，不適用優惠券與加購）</span>
             </p>
         </FormSection>
@@ -74,7 +74,9 @@ watch(isOpen, async (open) => {
     status.value = await getCheckoutStatus()
 })
 
-const total = computed(() => props.kit.price * form.value.quantity)
+//呼叫端只在有現金售價時開啟
+const unitPrice = computed(() => props.kit.price ?? 0)
+const total = computed(() => unitPrice.value * form.value.quantity)
 // 送出前就能判斷的原因：收款帳號未設定、待付款筆數或件數到上限
 const blockReason = computed(() => {
     if (!status.value) return ''

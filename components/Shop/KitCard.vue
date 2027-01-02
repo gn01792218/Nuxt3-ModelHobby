@@ -13,8 +13,8 @@
                 <DigitalKitDifficulty :value="kit.difficulty" class="mt-1" />
                 <p class="mt-1 text-xs text-olive-200">{{ kit.partCount }} 個零件<template v-if="kit.movableParts.length">・{{ kit.movableParts.length }} 處可動</template></p>
                 <div class="mt-auto pt-2">
-                    <ShopPrice :price="kit.price" class="block" />
-                    <span class="text-xs text-olive-300">線上組裝，付款後派發到帳號</span>
+                    <ShopKitPrice :kit="kit" class="flex" />
+                    <span class="block text-xs text-olive-300">{{ kit.price !== null ? '線上組裝，付款後派發到帳號' : '線上組裝，用模幣兌換' }}</span>
                 </div>
             </div>
         </ShowcaseCard>
@@ -25,6 +25,6 @@
 import type { ShopKit } from "~/types/digitalKit"
 import { getShopKitPath } from "~/utils/kitShop"
 
-// 商店「數位套件」分頁的商品卡片：封繪、名稱、難度、零件數與售價，點了到套件商品頁
+// 商店「數位套件」分頁的商品卡片：封繪、名稱、難度、零件數、售價與模幣兌換價，點了到套件商品頁
 defineProps<{ kit: ShopKit }>()
 </script>

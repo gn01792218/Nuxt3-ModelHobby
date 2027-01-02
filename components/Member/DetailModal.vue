@@ -48,9 +48,10 @@
                     </ul>
                 </section>
 
-                <section v-if="detail.storeCredit.balance !== 0 || detail.storeCredit.logs.length">
-                    <h3 class="mb-1 font-bold">購物金（餘額 <span class="tabular-nums" :class="detail.storeCredit.balance < 0 ? 'text-acent-700 dark:text-acent-300' : ''">{{ formatNtd(detail.storeCredit.balance) }}</span>）</h3>
-                    <StoreCreditLogList :logs="detail.storeCredit.logs" adaptive :order-link="getAdminOrderPath" />
+                <section>
+                    <h3 class="mb-1 font-bold">模幣（餘額 <CoinAmount :amount="detail.coins.balance" />）</h3>
+                    <CoinAdjustForm :user-id="detail.userId" :balance="detail.coins.balance" class="mb-2" @adjusted="summary => { if (detail) detail.coins = summary }" />
+                    <CoinLogList v-if="detail.coins.logs.length" :logs="detail.coins.logs" adaptive :order-link="getAdminOrderPath" />
                 </section>
 
                 <section v-if="detail.redemptions.length">
@@ -58,8 +59,9 @@
                     <ul class="divide-y divide-steel-200 text-sm dark:divide-steel-800">
                         <li v-for="redemption in detail.redemptions" :key="redemption.id" class="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
                             <span class="font-medium">{{ redemption.couponTitle }}</span>
-                            <NuxtLink :to="orderLink(redemption.orderNo)" class="font-mono text-main-700 underline underline-offset-2 dark:text-main-300">{{ redemption.orderNo }}</NuxtLink>
-                            <span class="ml-auto tabular-nums">折 {{ formatNtd(redemption.discount) }}</span>
+                            <NuxtLink v-if="redemption.orderNo" :to="orderLink(redemption.orderNo)" class="font-mono text-main-700 underline underline-offset-2 dark:text-main-300">{{ redemption.orderNo }}</NuxtLink>
+                            <span v-if="redemption.orderNo" class="ml-auto tabular-nums">折 {{ formatNtd(redemption.discount) }}</span>
+                            <span v-else class="ml-auto text-steel-600 dark:text-steel-300">領取模幣</span>
                         </li>
                     </ul>
                 </section>

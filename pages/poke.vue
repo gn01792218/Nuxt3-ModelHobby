@@ -26,7 +26,7 @@
                     <li>每戳一個洞用掉 1 次機會，戳開就知道中了什麼；所有人一起戳同一盤，獎品被戳走就沒了。</li>
                     <li v-if="pageData?.spendPerChance">訂單商品金額（扣掉優惠、不含運費）每滿 {{ pageData.spendPerChance.toLocaleString() }} 元，站長確認入帳後送 1 次機會，次數不會過期。</li>
                     <li v-if="board.perUserLimit">這一盤每人最多戳 {{ board.perUserLimit }} 洞，留點機會給大家。</li>
-                    <li>優惠券戳中就放進「優惠券與購物金」，下次結帳就能用；數位套件直接送到帳號。</li>
+                    <li>優惠券戳中就放進「優惠券與模幣」，下次結帳就能用；數位套件直接送到帳號。</li>
                     <li>實體獎品會自動附到你下一筆需要寄送或面交的訂單一起寄出（有兌換期限的要在期限內下單）；自己取消訂單或逾期未付款，附上的獎品會作廢。進度在<NuxtLink to="/User/Gifts" class="font-bold text-ochre-200 underline">我的禮物</NuxtLink>查看。</li>
                 </ul>
                 <div class="flex flex-wrap items-center gap-3 pt-1">

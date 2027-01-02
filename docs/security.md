@@ -24,7 +24,7 @@
 - 通知信用 Gmail SMTP 寄出，帳號與應用程式密碼只放 server 端 `runtimeConfig`（環境變數 `GMAIL_USER`、`GMAIL_APP_PASSWORD`）；買家通知只寄到下單時登入 token 的 Email，信件只用純文字、主旨去除換行，避免標頭注入。
 - 優惠券：公開宣傳 API 只回給買家看的欄位與公開優惠碼（不含站長名稱、使用次數、會員專屬券與發放對象）；會員專屬券的發放名單、使用紀錄與「下過單的會員」清單含 Email，只在限站長的 API 回傳；依 Email 找帳號只在 server 端查 Supabase `auth.users`，只發給 Email 已驗證的帳號（避免通知信寄到不屬於本人的信箱），找不到或未驗證的 Email 只回給站長。折抵金額與能不能用一律由 server 重算，下單時鎖住券的資料列檢查次數，優惠碼類型要帶相符的代碼、會員專屬要有發給本人，不能只帶 id 使用別人的券（見 [coupon.md](coupon.md)）。
 - 會員管理：會員清單與單一會員詳細資料（Email、登入時間、簡介、訂單、收藏）只在限站長的 `/api/admin/members` 回傳、不快取；`auth.users` 只在 server 端查且只取需要的欄位，`raw_user_meta_data` 只取出名稱、不整包回傳。會員簡介只給本人與站長看；暱稱屬於公開資訊，公開 API 只回暱稱，不回 Email 與登入帳號名稱；暱稱擋看不見的格式字元、冒充本站人員的保留字與網站名稱（見 [members.md](members.md)）。
-- 購物金是等同現金的餘額：只在訂單流程的交易裡增減（下單條件式扣款、依「訂單＋原因」唯一鍵記錄，重複觸發只算一次），沒有直接改餘額的 API；會員只能讀自己的餘額與異動（userId 取自 token）；洞洞樂金錢加購一律全額回饋同額購物金、次數是附贈，不要改成付錢只換抽獎機會（賭博風險），見 [store-credit.md](store-credit.md)。
+- 模幣等同折抵現金：只經 server 在交易裡增減（扣款一律條件式更新、依「訂單＋原因」唯一鍵記錄，重複觸發只算一次）；會員只能讀自己的餘額與異動（userId 取自 token），會員能觸發的入帳（領優惠碼、兌換套件）都有頻率限制；站長手動調整限 `requireOwner`、原因必填且不能扣到負數。不要新增付錢換模幣或洞洞樂次數的功能（禮券／儲值與付費抽獎的法律風險），見 [coin.md](coin.md)。
 - 加購活動：公開 API 只回買家看的欄位，只帶上架中的商品 id（已下架、刪除的不公開），不含站長名稱與使用次數；訂單明細的活動 id 快照不回給買家。加購價一律由 server 依資料庫重算，前端只送商品 id 與數量，不能自己宣稱用加購價（見 [add-on.md](add-on.md)）。
 - 第三方平台的範本或匯出檔（例如蝦皮批次上架範本，含賣場 ID）不放 R2（公開 bucket）、不 commit 進 repo；需要保存時存資料庫、讀寫限 owner、回應帶 `Cache-Control: no-store`（見 [shop.md](shop.md)）；匯出內容只用售價與公開圖片網址，不帶進價、購買商家。
 - 資料庫 `public` schema 的資料表一律開啟 RLS 且不建 policy：資料只經 server API 以 Prisma（資料表擁有者連線，不受 RLS 影響）存取，前端不直接用 Supabase client 查表，避免 anon key 透過 Supabase REST 繞過 `requireOwner`。新增資料表時在建表 SQL 加 `ENABLE ROW LEVEL SECURITY`，或執行 [prisma/sql/enable-rls-all-tables.sql](../prisma/sql/enable-rls-all-tables.sql)。

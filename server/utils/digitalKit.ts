@@ -30,7 +30,7 @@ export function requireKit(event: H3Event): DigitalKit {
 export async function listAdminKits(): Promise<AdminDigitalKit[]> {
     const gifts = await prisma.digitalKitGift.findMany({
         orderBy: { createdAt: 'desc' },
-        select: { id: true, kitSlug: true, userId: true, email: true, message: true, createdAt: true, openedAt: true, completedAt: true, shareToken: true, campaignId: true, orderId: true, festivalGiftId: true },
+        select: { id: true, kitSlug: true, userId: true, email: true, message: true, createdAt: true, openedAt: true, completedAt: true, shareToken: true, campaignId: true, orderId: true, festivalGiftId: true, coinSpent: true },
     })
     const userIds = [...new Set(gifts.map(gift => gift.userId))]
     const orderIds = [...new Set(gifts.flatMap(gift => gift.orderId ? [gift.orderId] : []))]
@@ -38,7 +38,7 @@ export async function listAdminKits(): Promise<AdminDigitalKit[]> {
     const [profiles, orders, settings, festivals, reserved] = await prisma.$transaction([
         prisma.profile.findMany({ where: { userId: { in: userIds } }, select: { userId: true, name: true } }),
         prisma.order.findMany({ where: { id: { in: orderIds } }, select: { id: true, orderNo: true } }),
-        prisma.digitalKitSetting.findMany({ select: { kitSlug: true, stockLimit: true, price: true, onSale: true, saleNote: true } }),
+        prisma.digitalKitSetting.findMany({ select: { kitSlug: true, stockLimit: true, price: true, onSale: true, saleNote: true, coinPrice: true } }),
         prisma.festivalGift.findMany({ where: { id: { in: festivalIds } }, select: { id: true, name: true } }),
         kitReservedQuery(),
     ])
@@ -61,6 +61,7 @@ export async function listAdminKits(): Promise<AdminDigitalKit[]> {
         price: settingBySlug.get(kit.slug)?.price ?? null,
         onSale: settingBySlug.get(kit.slug)?.onSale ?? false,
         saleNote: settingBySlug.get(kit.slug)?.saleNote ?? '',
+        coinPrice: settingBySlug.get(kit.slug)?.coinPrice ?? null,
         gifts: gifts.filter(gift => gift.kitSlug === kit.slug).map(gift => ({
             id: gift.id,
             userId: gift.userId,
@@ -74,6 +75,7 @@ export async function listAdminKits(): Promise<AdminDigitalKit[]> {
             campaignId: gift.campaignId,
             orderNo: gift.orderId ? orderNos.get(gift.orderId) ?? null : null,
             festivalName: gift.festivalGiftId ? festivalNames.get(gift.festivalGiftId) ?? '已刪除的節慶禮' : null,
+            coinSpent: gift.coinSpent,
         })),
     }))
 }

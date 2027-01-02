@@ -5,11 +5,10 @@ import { getCachedPublicListings } from '@/server/utils/publicListings'
 import { getPublicShippingFeeTable } from '@/server/utils/shippingFee'
 import { getPublicAddOnOffers } from '@/server/utils/addOn'
 import { getPublicSiteVacation } from '@/server/utils/shopVacation'
-import { listPendingPokePrizes, loadPokeSettings } from '@/server/utils/pokeGame'
-import { getStoreCreditBalance } from '@/server/utils/storeCredit'
+import { listPendingPokePrizes } from '@/server/utils/pokeGame'
+import { getCoinBalance, loadCoinSettings } from '@/server/utils/coin'
 import { buildCheckoutStatus, toUserHoldStatus } from '~/utils/order'
 import { isPaymentInfoConfigured } from '~/utils/shopPaymentInfo'
-import { getPokeBuyOffer } from '~/utils/storeCredit'
 import type { CheckoutData, CheckoutStatus } from '~/types/order'
 import type { PublicListingSummary } from '~/types/shop'
 
@@ -25,7 +24,7 @@ export async function getCheckoutStatus(userId: string): Promise<CheckoutStatus>
 // 公開資料走 getCachedPublicData，快取未命中才查資料庫，沒辦法併進同一個 $transaction，改用 Promise.all 同時進行
 export async function getCheckoutData(userId: string): Promise<CheckoutData> {
     await releaseExpiredOrders({ throttle: true })
-    const [listings, status, feeTable, addOnOffers, vacation, pokePrizes, storeCredit, pokeSettings] = await Promise.all([
+    const [listings, status, feeTable, addOnOffers, vacation, pokePrizes, coinBalance, coinSettings] = await Promise.all([
         getCachedPublicListings(),
         getCheckoutStatus(userId),
         getPublicShippingFeeTable(),
@@ -37,12 +36,11 @@ export async function getCheckoutData(userId: string): Promise<CheckoutData> {
         }),
         //洞洞樂等著寄的實體獎品：下單時會附到這筆訂單，結帳頁先列出來
         listPendingPokePrizes(userId),
-        //購物金餘額：只讀登入者自己的
-        getStoreCreditBalance(userId),
-        //洞洞樂金錢加購以最新設定為準（不沿用頁面載入時的網站設定），站長剛改過價格或上限時結帳頁也會跟著更新
-        loadPokeSettings(),
+        //模幣餘額：只讀登入者自己的
+        getCoinBalance(userId),
+        //回饋比例與折抵上限以最新設定為準（不沿用頁面載入時的網站設定），跟下單時 server 的計算一致
+        loadCoinSettings(),
     ])
-    const pokeBuy = getPokeBuyOffer({ pokeGameEnabled: pokeSettings.enabled, pokeBuyEnabled: pokeSettings.buyEnabled, pokeBuyPrice: pokeSettings.buyPrice, pokeBuyMaxPerOrder: pokeSettings.buyMaxPerOrder })
     //公開商品已經過 toPublicListing 過濾（拿掉建立者 userId），只是 Prisma 推導的型別跟前端型別寫法不同
-    return { listings: listings as unknown as PublicListingSummary[], status, feeTable, addOnOffers, siteVacation: vacation.site, pokePrizes, storeCredit, pokeBuy }
+    return { listings: listings as unknown as PublicListingSummary[], status, feeTable, addOnOffers, siteVacation: vacation.site, pokePrizes, coin: { balance: coinBalance, ...coinSettings } }
 }

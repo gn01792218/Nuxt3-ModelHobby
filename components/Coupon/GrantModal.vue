@@ -5,7 +5,7 @@
         :subtitle="coupon.name"
         icon="i-heroicons-gift"
         submit-label="發放並寄信通知"
-        :description="`勾選下過單的會員或輸入 Email（一次最多 ${COUPON_GRANT_EMAILS_MAX} 位），新發放的會員會收到通知信，可在「優惠券與購物金」查看。`"
+        :description="`勾選下過單的會員或輸入 Email（一次最多 ${COUPON_GRANT_EMAILS_MAX} 位），新發放的會員會收到通知信，可在「優惠券與模幣」查看。`"
         :error="formError"
         :dirty="isDirty"
         :busy="submitting"

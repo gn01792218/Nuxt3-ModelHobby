@@ -32,7 +32,7 @@
                         <span class="min-w-0 flex-1">
                             <TruncateText :text="kit.title" class="text-sm font-bold" :class="colors.heading" :touch-lines="1" />
                             <DigitalKitDifficulty :value="kit.difficulty" :tone="tone" class="mt-0.5" />
-                            <ShopPrice :price="kit.price" class="block !text-sm" :class="colors.price" />
+                            <ShopKitPrice :kit="kit" :tone="tone" size="xs" class="flex" />
                         </span>
                         <UIcon name="i-heroicons-chevron-right" class="h-5 w-5 shrink-0" :class="colors.muted" aria-hidden="true" />
                     </NuxtLink>
@@ -76,7 +76,6 @@ const TONES = {
         icon: 'text-ochre-300',
         link: 'text-main-300 hover:text-main-200',
         row: 'bg-white/5 ring-white/10 hover:bg-white/10',
-        price: '',
     },
     adaptive: {
         heading: 'text-steel-900 dark:text-steel-50',
@@ -84,7 +83,6 @@ const TONES = {
         icon: 'text-ochre-600 dark:text-ochre-300',
         link: 'text-main-700 hover:text-main-800 dark:text-main-300 dark:hover:text-main-200',
         row: 'bg-steel-50 ring-steel-200 hover:bg-steel-100 dark:bg-white/5 dark:ring-white/10 dark:hover:bg-white/10',
-        price: '!text-acent-700 dark:!text-acent-300',
     },
 }
 const colors = computed(() => TONES[props.tone])

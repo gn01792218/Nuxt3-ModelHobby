@@ -5,7 +5,7 @@
         :subtitle="kit?.title"
         icon="i-heroicons-archive-box"
         size="sm"
-        description="限量是這盒套件總共能送出幾盒（站長手動送、所有活動與販售合計），送完就不能再送，前台也不再宣傳買就送。留空代表不限量；收回的禮物、取消或逾期的訂單會還回名額。"
+        description="限量是這盒套件總共能送出幾盒（站長手動送、所有活動、販售與模幣兌換合計），送完就不能再送，前台也不再宣傳買就送。留空代表不限量；收回的禮物、取消或逾期的訂單會還回名額。"
         :error="formError"
         :dirty="isDirty"
         :busy="submitting"

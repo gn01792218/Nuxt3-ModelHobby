@@ -3,7 +3,7 @@ import type { Coupon, FestivalGift } from '@prisma/client'
 import { prisma } from '@/server/utils/prisma'
 import { getCachedPublicData, clearPublicCacheKeys } from '@/server/utils/publicCache'
 import { findGrantableAuthUsers } from '@/server/utils/memberAdmin'
-import { getCouponGrantIssue, lockCoupon, toCouponRule } from '@/server/utils/coupon'
+import { getCouponGrantIssue, lockCoupon, settleCoinCouponGrants, toCouponRule } from '@/server/utils/coupon'
 import { KIT_STOCK_LOCK_TRANSACTION, kitStockQueries, lockKitStock, toKitStock, type KitStock } from '@/server/utils/digitalKit'
 import { findKit, listKits } from '@/server/kits'
 import { SHOP_KITS_CACHE_KEY } from '@/server/utils/kitShop'
@@ -333,9 +333,11 @@ export async function claimFestivalGift(event: H3Event, user: { id: string }, re
             if (remaining === 1) lastBox.add(slug)
         }
         const couponIds = candidates.filter(key => key.startsWith('coupon:')).map(key => Number(key.slice(7))).sort((a, b) => a - b)
+        const lockedCoupons: Coupon[] = []
         for (const id of couponIds) {
             await lockCoupon(tx, id)
             const coupon = await tx.coupon.findUnique({ where: { id } }) ?? undefined
+            if (coupon) lockedCoupons.push(coupon)
             const owned = await tx.couponGrant.count({ where: { couponId: id, userId: user.id } })
             if (!getCouponGrantIssue(coupon) && !owned) available.add(toCouponOptionKey(id))
         }
@@ -351,6 +353,8 @@ export async function claimFestivalGift(event: H3Event, user: { id: string }, re
             kitGiftIds.push(created.id)
         }
         if (grantedCoupons.length) await tx.couponGrant.createMany({ data: grantedCoupons.map(couponId => ({ couponId, userId: user.id, email })), skipDuplicates: true })
+        //只送模幣的券領到就入帳（券已在上面鎖住並確認可發）
+        for (const coupon of lockedCoupons) if (grantedCoupons.includes(coupon.id)) await settleCoinCouponGrants(tx, coupon, [{ id: user.id, email }])
         await tx.festivalGiftClaim.create({ data: { festivalGiftId: gift.id, userId: user.id, email, kitSlugs: grantedKits, couponIds: grantedCoupons } })
         const coupons = grantedCoupons.length ? await tx.coupon.findMany({ where: { id: { in: grantedCoupons } }, select: { id: true, title: true } }) : []
         return { kitGiftIds, couponIds: grantedCoupons, items: describeClaimItems(grantedKits, coupons, grantedCoupons), grantedKits, soldOut: grantedKits.some(slug => lastBox.has(slug)) }

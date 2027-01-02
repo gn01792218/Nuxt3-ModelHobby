@@ -33,4 +33,9 @@ describe('buildKitGiftMail', () => {
         expect(mail.text).toContain('訂單 270101-ABCDEFGH')
         expect(mail.text).toContain('2 盒')
     })
+    it('模幣兌換：主旨與內文說明是兌換的套件', () => {
+        const mail = buildKitGiftMail('小鋼丸', '', { giftsUrl: 'https://example.com/User/Gifts', brand: '模型店', coinRedeemed: true })
+        expect(mail.subject).toContain('您兌換的數位組裝模型已派發')
+        expect(mail.text).toContain('您用模幣兌換的一盒數位組裝模型「小鋼丸」已派發到您的帳號')
+    })
 })

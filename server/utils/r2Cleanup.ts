@@ -48,7 +48,7 @@ async function loadReferenceMatcher() {
         prisma.listingTemplate.findMany({ select: { content: true } }),
         prisma.listingConditionText.findMany({ select: { content: true } }),
         prisma.watermark.findMany({ select: { logoUrl: true } }),
-        prisma.siteSetting.findMany({ select: { logoUrl: true, faviconUrl: true, ogImageUrl: true } }),
+        prisma.siteSetting.findMany({ select: { logoUrl: true, faviconUrl: true, ogImageUrl: true, coinImageUrl: true } }),
         prisma.creator.findMany({ select: { avatarUrl: true, bannerUrl: true, bio: true } }),
         prisma.pokeBoard.findMany({ select: { posterUrl: true } }),
     ])
@@ -59,7 +59,7 @@ async function loadReferenceMatcher() {
         ...templates.map(template => template.content),
         ...conditionTexts.map(text => text.content),
         ...watermarks.map(watermark => watermark.logoUrl),
-        ...siteSettings.flatMap(setting => [setting.logoUrl, setting.faviconUrl, setting.ogImageUrl]),
+        ...siteSettings.flatMap(setting => [setting.logoUrl, setting.faviconUrl, setting.ogImageUrl, setting.coinImageUrl]),
         ...creators.flatMap(creator => [creator.avatarUrl, creator.bannerUrl, creator.bio]),
         ...pokeBoards.map(board => board.posterUrl),
     ])

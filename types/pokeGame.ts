@@ -52,9 +52,6 @@ export type PokeBoardOpenEditableInput = Pick<PokeBoardInput, 'name' | 'title' |
 export interface PokeSettingsInput {
   enabled: boolean
   spendPerChance: number | null
-  buyEnabled: boolean //金錢加購（付多少拿回同額購物金＋1 次）
-  buyPrice: number
-  buyMaxPerOrder: number
 }
 
 // 站長手動發次數

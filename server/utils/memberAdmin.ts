@@ -1,5 +1,5 @@
 import { prisma } from '@/server/utils/prisma'
-import { getStoreCreditSummary } from '@/server/utils/storeCredit'
+import { getCoinSummary } from '@/server/utils/coin'
 import type { AdminMember, AdminMemberDetail } from '~/types/member'
 import type { OrderStatus } from '~/types/order'
 import { mergeMemberStats, type MemberAuthRow } from '~/utils/member'
@@ -56,9 +56,9 @@ export async function listAdminMembers(): Promise<AdminMember[]> {
     return toMembers(await prisma.$transaction([...memberQueries()]))
 }
 
-// 單一會員：清單欄位＋簡介、全部訂單、拿到的專屬券、用券紀錄、收藏的作品一批送出，購物金同時另外查；帳號不存在回 null
+// 單一會員：清單欄位＋簡介、全部訂單、拿到的專屬券、用券紀錄、收藏的作品一批送出，模幣同時另外查；帳號不存在回 null
 export async function getAdminMemberDetail(userId: string): Promise<AdminMemberDetail | null> {
-    const [results, storeCredit] = await Promise.all([prisma.$transaction([
+    const [results, coins] = await Promise.all([prisma.$transaction([
         ...memberQueries(userId),
         prisma.profile.findUnique({ where: { userId }, select: { bio: true } }),
         prisma.order.findMany({ where: { userId }, select: { orderNo: true, status: true, total: true, createdAt: true }, orderBy: { createdAt: 'desc' } }),
@@ -73,14 +73,14 @@ export async function getAdminMemberDetail(userId: string): Promise<AdminMemberD
             select: { model: { select: { id: true, name_zh: true, display_name: true, main_img: true, finish_infos: { select: { gallery: true } } } } },
             orderBy: { createdAt: 'desc' },
         }),
-    ]), getStoreCreditSummary(userId)])
+    ]), getCoinSummary(userId)])
     const [member] = toMembers(results.slice(0, MEMBER_QUERY_COUNT))
     if (!member) return null
     const [profile, orders, grants, redemptions, favorites] = results.slice(MEMBER_QUERY_COUNT) as [
         { bio: string } | null,
         { orderNo: string, status: number, total: number, createdAt: Date }[],
         { createdAt: Date, coupon: { id: number, name: string, title: string } }[],
-        { id: number, couponId: number, discount: number, createdAt: Date, coupon: { title: string }, order: { orderNo: string } }[],
+        { id: number, couponId: number, discount: number, createdAt: Date, coupon: { title: string }, order: { orderNo: string } | null }[],
         { model: AdminMemberDetail['favorites'][number] }[],
     ]
     const usedByCoupon = new Map<number, number>()
@@ -99,12 +99,12 @@ export async function getAdminMemberDetail(userId: string): Promise<AdminMemberD
         redemptions: redemptions.map(redemption => ({
             id: redemption.id,
             couponTitle: redemption.coupon.title,
-            orderNo: redemption.order.orderNo,
+            orderNo: redemption.order?.orderNo ?? null,
             discount: redemption.discount,
             createdAt: redemption.createdAt.toISOString(),
         })),
         favorites: favorites.map(favorite => favorite.model),
-        storeCredit,
+        coins,
     }
 }
 

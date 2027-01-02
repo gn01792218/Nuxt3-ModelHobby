@@ -12,6 +12,7 @@ export enum CouponDiscountType {
     折抵金額 = 'amount',
     百分比折扣 = 'percent', //discountValue 是折掉的百分比，10 代表打 9 折
     免運費 = 'free-shipping', //折抵基本運費（不含站長事後追加的運費）
+    只送模幣 = 'coin', //不折價、只送 coinBonus 枚模幣：優惠碼在優惠券頁輸入領取、會員專屬券發放時就入帳，結帳不能用
 }
 
 // 適用範圍：全部空陣列代表全店；不同欄位之間要全部符合、同一欄位內符合任一個即可
@@ -31,6 +32,7 @@ export declare interface CouponRule {
     maxDiscount: number | null
     minSpend: number
     scope: CouponScope
+    coinBonus: number //另送幾枚模幣：一般券在用券的訂單完成時入帳，只送模幣的券在領取或發放時入帳
 }
 
 // 判斷能不能用（期間、次數）用到的欄位
@@ -78,7 +80,7 @@ export declare interface AdminCouponGrant {
 }
 export declare interface AdminCouponRedemption {
     id: number
-    orderNo: string
+    orderNo: string | null //只送模幣的券領取或發放時沒有訂單
     email: string
     discount: number
     createdAt: string
@@ -110,7 +112,9 @@ export declare interface CouponSummary {
     title: string
     description: string
     distribution: CouponDistribution
-    ruleText: string //例如「折 NT$100」「打 9 折」「免運費」（折抵上限列在 conditions）
+    ruleText: string //例如「折 NT$100」「打 9 折」「免運費」「送 50 模幣」（折抵上限列在 conditions）
+    discountType: CouponDiscountType
+    coinBonus: number //送的模幣（只送模幣的券是全部內容，一般券是另外加碼）
     conditions: string[] //例如「最多折 NT$200」「適用商品滿 NT$1,000」「限品牌：萬代」「每人限用 1 次」
     startsAt: string | null
     endsAt: string | null
@@ -120,6 +124,7 @@ export declare interface CouponSummary {
 export declare interface CouponOption extends CouponSummary {
     code: string | null
     discount: number
+    shares: { listingId: number, share: number }[] //折抵分攤到各商品的金額（免運為 0），結帳頁試算模幣回饋用
 }
 export declare interface CouponQuoteResponse {
     options: CouponOption[] //可用的券，折抵多到少

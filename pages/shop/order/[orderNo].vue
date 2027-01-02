@@ -53,8 +53,9 @@
                 <h2 class="font-bold text-steel-50">訂購商品</h2>
                 <ShopOrderItemList :items="order!.items" />
                 <ShopOrderAmountSummary :items-total="order!.itemsTotal" :add-on-saving="getOrderAddOnSaving(order!.items)" :shipping-fee="order!.shippingFee" :shipping-method="order!.shippingMethod"
-                    :discount="order!.discount" :coupon-title="order!.couponTitle" :credit-used="order!.creditUsed" :poke-buy-count="order!.pokeBuyCount" :poke-buy-amount="order!.pokeBuyAmount" :extra-shipping-fee="order!.extraShippingFee" :extra-fee-note="order!.extraFeeNote" :total="order!.total" />
-                <PokeOrderChanceHint :amount="order!.itemsTotal - order!.discount" :paid="!!order!.paidAt || order!.status === OrderStatus.已取消" :awarded="detail?.pokeChances" :bought="order!.pokeBuyCount" />
+                    :discount="order!.discount" :coupon-title="order!.couponTitle" :coin-used="order!.coinUsed" :extra-shipping-fee="order!.extraShippingFee" :extra-fee-note="order!.extraFeeNote" :total="order!.total" />
+                <CoinRewardNote :reward="order!.coinReward" :coupon-reward="order!.couponCoinReward" :awarded="order!.status === OrderStatus.已完成" :voided="order!.status === OrderStatus.已取消 || order!.status === OrderStatus.已退款" />
+                <PokeOrderChanceHint :amount="getOrderPokeAmount(order!)" :paid="!!order!.paidAt || order!.status === OrderStatus.已取消" :awarded="detail?.pokeChances" />
                 <PokeOrderPrizeList :prizes="detail?.pokePrizes ?? []" :title="pokePrizeTitle" />
             </PanelCard>
 
@@ -77,7 +78,7 @@
 import useOrderAPI from "~/composables/api/useOrderAPI"
 import { OrderAction, OrderStatus, type OrderActionRequest, type OrderDetailResponse } from "~/types/order"
 import { KIT_NO_REFUND_NOTICE } from "~/utils/kitShop"
-import { describeOrderPokePrizes } from "~/utils/pokeGame"
+import { describeOrderPokePrizes, getOrderPokeAmount } from "~/utils/pokeGame"
 
 // 買家的訂單明細（限下單者本人）：待匯款時顯示收款帳號、賣貨便待付款時顯示賣場連結，可回報匯款、取消待付款訂單、確認收貨
 const orderNo = String(useRoute().params.orderNo)

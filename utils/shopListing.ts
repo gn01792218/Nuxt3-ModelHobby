@@ -4,6 +4,7 @@ import { ListingSort, ListingStatus, SalesPlatform, type BatchEditListingItem, t
 import { getModelDisplayName, type ModelNameSource } from "./modelShowcase"
 import { resolveFinishInfoAuthor, type CreatorSummary, type ResolvedAuthor } from "./creator"
 import { getPlatformComparePrices, validatePlatformPriceInput } from "./platformPrice"
+import { getListingCoinReward, readCoinAmount } from "./coin"
 
 // 可上架的購買紀錄狀態（未入庫、已賣出不能上架）；不能用 isInStatus，它的未組裝分類包含未入庫
 export const LISTABLE_STATUSES: ModelStatus[] = [ModelStatus.未組裝, ModelStatus.已組裝, ModelStatus.完成品]
@@ -48,7 +49,7 @@ export function isListingPurchasable(listing: AvailabilitySource & Pick<Listing,
 
 // 上架/編輯商品的檢查，回傳錯誤訊息，合法時回傳 null
 export function validateListingInput(
-  input: Pick<ListingFormRequest, 'price' | 'shopeePrice' | 'quantity' | 'status'>,
+  input: Pick<ListingFormRequest, 'price' | 'shopeePrice' | 'quantity' | 'status'> & { coinReward?: number | null },
   purchaseInfo: Pick<PurchaseInfo, 'status' | 'amount'>,
   reserved = 0
 ): string | null {
@@ -56,6 +57,8 @@ export function validateListingInput(
   if (!Number.isInteger(input.price) || input.price <= 0) return '售價必須是大於 0 的整數'
   const shopeePriceError = validatePlatformPriceInput(input.shopeePrice, SalesPlatform.蝦皮)
   if (shopeePriceError) return shopeePriceError
+  const coinRewardError = readCoinAmount(input.coinReward, '回饋模幣').error
+  if (coinRewardError) return coinRewardError
   if (!Number.isInteger(input.quantity) || input.quantity <= 0) return '數量必須是大於 0 的整數'
   //購買紀錄拆分/減少件數後商品數量可能超過件數，只有要上架中才擋，讓下架等操作不被卡住（剩餘可買數量本來就以件數為上限）
   if (input.status === ListingStatus.上架中 && input.quantity > purchaseInfo.amount) return `數量不能超過購買紀錄的件數（${purchaseInfo.amount}）`
@@ -85,6 +88,7 @@ export function toListingForm(listing: Listing): ListingFormRequest {
     title: listing.title ?? null,
     price: listing.price,
     shopeePrice: listing.shopeePrice ?? null,
+    coinReward: listing.coinReward ?? null,
     quantity: listing.quantity,
     description: listing.description ?? null,
     imgs: listing.imgs,
@@ -152,6 +156,22 @@ export function sortListings<T extends Pick<Listing, 'price' | 'createdAt'>>(lis
 }
 
 // 批次上架一次最多幾筆：前端彈窗與 server API 共用
+// 回饋模幣輸入框（空字串、數字、數字字串）轉成表單值：留空代表依全站比例（null），其餘交給 validateListingInput 檢查
+export function parseCoinRewardInput(value: unknown): number | null {
+  if (value === null || value === undefined) return null
+  if (typeof value === 'string' && value.trim() === '') return null
+  return Number(value)
+}
+
+// 回饋模幣留空時的提示：依目前售價與全站比例算出約幾枚；short 給批次表單的窄欄位用
+export function getCoinRewardPlaceholder(priceInput: unknown, rewardPercent: number, short = false): string {
+  const price = Number(priceInput)
+  const valid = Number.isInteger(price) && price > 0
+  if (short) return valid ? `留空 ${getListingCoinReward(price, null, rewardPercent)} 枚` : '依全站比例'
+  const base = `留空依全站 ${rewardPercent}%`
+  return valid ? `${base}，約 ${getListingCoinReward(price, null, rewardPercent)} 枚` : base
+}
+
 export const MAX_BATCH_LISTINGS = 50
 
 // 批次編輯的單筆轉成完整的上架表單格式（沿用單筆的 validateListingInput 檢查）：標題、實拍照、影片沿用商品原值；
@@ -166,6 +186,7 @@ export function toBatchEditListingForm(
     title: listing.title ?? null,
     price: item.price,
     shopeePrice: item.shopeePrice,
+    coinReward: item.coinReward,
     quantity: item.quantity,
     description: description === undefined ? listing.description ?? null : description,
     imgs: listing.imgs,
@@ -186,6 +207,7 @@ export function toBatchListingForm(
     title: null,
     price: item.price,
     shopeePrice: item.shopeePrice,
+    coinReward: item.coinReward,
     quantity: item.quantity,
     description: shared.description ?? null,
     imgs: [],

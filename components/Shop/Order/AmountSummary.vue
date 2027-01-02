@@ -10,13 +10,9 @@
             <dt class="text-steel-300">優惠折抵<span v-if="couponTitle">（{{ couponTitle }}）</span></dt>
             <dd class="shrink-0 text-olive-200">−NT$ {{ discount.toLocaleString('en-US') }}</dd>
         </div>
-        <div v-if="creditUsed" class="flex justify-between gap-3">
-            <dt class="text-steel-300">購物金折抵</dt>
-            <dd class="shrink-0 text-olive-200">−NT$ {{ creditUsed.toLocaleString('en-US') }}</dd>
-        </div>
-        <div v-if="pokeBuyAmount" class="flex justify-between gap-3">
-            <dt class="text-steel-300">洞洞樂加購 ×{{ pokeBuyCount }}<span class="text-xs">（入帳後回饋同額購物金）</span></dt>
-            <dd class="shrink-0 text-steel-50">NT$ {{ pokeBuyAmount.toLocaleString('en-US') }}</dd>
+        <div v-if="coinUsed" class="flex justify-between gap-3">
+            <dt class="text-steel-300">模幣折抵（<CoinAmount :amount="coinUsed" />）</dt>
+            <dd class="shrink-0 text-olive-200">−NT$ {{ coinUsed.toLocaleString('en-US') }}</dd>
         </div>
         <div v-if="extraShippingFee" class="flex justify-between gap-3">
             <dt class="text-steel-300">追加運費<span v-if="extraFeeNote">（{{ extraFeeNote }}）</span></dt>
@@ -39,11 +35,9 @@ withDefaults(defineProps<{
     shippingMethod: string
     discount?: number //優惠折抵金額
     couponTitle?: string | null
-    creditUsed?: number //購物金折抵金額
-    pokeBuyCount?: number //洞洞樂金錢加購次數
-    pokeBuyAmount?: number //洞洞樂金錢加購金額
+    coinUsed?: number //模幣折抵金額（1 模幣 = 1 元）
     extraShippingFee?: number
     extraFeeNote?: string | null
     total: number
-}>(), { addOnSaving: 0, discount: 0, couponTitle: null, creditUsed: 0, pokeBuyCount: 0, pokeBuyAmount: 0, extraShippingFee: 0, extraFeeNote: null })
+}>(), { addOnSaving: 0, discount: 0, couponTitle: null, coinUsed: 0, extraShippingFee: 0, extraFeeNote: null })
 </script>

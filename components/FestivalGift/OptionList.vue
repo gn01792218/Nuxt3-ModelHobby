@@ -57,7 +57,7 @@
                 <div v-else class="h-full rounded-2xl peer-focus-visible:ring-2 peer-focus-visible:ring-acent-300">
                     <CouponSummaryCard :summary="option.coupon" :muted="!!blockerOf(option)" :glow="false">
                         <span v-if="blockerOf(option)" class="text-sm font-bold text-ochre-300">{{ blockerOf(option) }}</span>
-                        <span v-else class="text-xs text-earth-200">領取後放進「優惠券與購物金」，結帳時符合條件自動列出</span>
+                        <span v-else class="text-xs text-earth-200">領取後放進「優惠券與模幣」，結帳時符合條件自動列出</span>
                     </CouponSummaryCard>
                 </div>
             </component>

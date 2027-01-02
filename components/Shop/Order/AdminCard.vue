@@ -19,7 +19,7 @@
             </template>
         </ShopOrderItemList>
         <ShopOrderAmountSummary :items-total="order.itemsTotal" :add-on-saving="getOrderAddOnSaving(order.items)" :shipping-fee="order.shippingFee" :shipping-method="order.shippingMethod"
-            :discount="order.discount" :coupon-title="order.couponTitle" :credit-used="order.creditUsed" :poke-buy-count="order.pokeBuyCount" :poke-buy-amount="order.pokeBuyAmount" :extra-shipping-fee="order.extraShippingFee" :extra-fee-note="order.extraFeeNote" :total="order.total" />
+            :discount="order.discount" :coupon-title="order.couponTitle" :coin-used="order.coinUsed" :extra-shipping-fee="order.extraShippingFee" :extra-fee-note="order.extraFeeNote" :total="order.total" />
 
         <PokeOrderPrizeList :prizes="order.pokePrizes" :title="describeOrderPokePrizes(order.status, true)" />
 

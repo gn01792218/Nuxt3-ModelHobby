@@ -13,7 +13,7 @@
 - 登入者自己的名稱讀 [composables/useMyProfile.ts](../composables/useMyProfile.ts)（全站共用一份，存檔後頁首立刻更新，換帳號或登出時清空），不要直接讀 `user_metadata`。
 
 ## 頭像選單會員摘要
-- 頁首頭像選單開頁只送一個請求 `GET /api/me/summary`（[server/api/me/summary.get.ts](../server/api/me/summary.get.ts)）：暱稱與簡介、未拆封禮物數、可用優惠券張數、節慶禮提示、洞洞樂剩餘次數與待寄實體獎品（功能沒開放時為 null）；限登入、userId 只取自 token、回應 `private, no-store`。
+- 頁首頭像選單開頁只送一個請求 `GET /api/me/summary`（[server/api/me/summary.get.ts](../server/api/me/summary.get.ts)）：暱稱與簡介、未拆封禮物數、可用優惠券張數、節慶禮提示、洞洞樂剩餘次數與待寄實體獎品（功能沒開放時為 null）、模幣餘額；限登入、userId 只取自 token、回應 `private, no-store`。
 - 會員自己的讀取全部併進同一個 `prisma.$transaction`（一趟資料庫往返）；各欄位的查詢與組回應跟原本的 API 共用（`myProfileQuery`＋`toMyProfile`、`unopenedGiftCountQuery`、`myCouponsQueries`＋`toMyCouponsResponse`、`myFestivalGiftNoticeQueries`＋`toMyFestivalGiftNotice`），要加欄位時同樣把查詢拆成可併入的形式，不要多一輪。
 - 前端 [composables/useMemberSummary.ts](../composables/useMemberSummary.ts) 讀到後寫進各自的共用狀態（`useMyProfile`、`useGiftNotice`、`useCouponNotice`、`useFestivalGiftNotice`、`usePokeNotice`），其他元件照舊讀那些狀態；換頁時距離上次讀取超過 `MEMBER_SUMMARY_REFRESH_MS` 才重讀整份摘要（`shouldRefreshMemberSummary`）。
 
@@ -26,6 +26,7 @@
   - 最近下單不分訂單狀態。
   - 專屬券是拿到的會員專屬券張數；用券次數包含優惠碼與自動套用等所有券，不算確認入帳前取消而退回的紀錄。
 - 詳細彈窗 [components/Member/DetailModal.vue](../components/Member/DetailModal.vue)：訂單與收藏用 `useIncrementalList` 每批 10 筆分批顯示；單筆訂單連到訂單管理的「全部」分頁並以訂單編號搜尋；「在訂單管理查看」帶 `?member=會員 id`，訂單管理只列這位會員的訂單並顯示可清除的篩選標籤（網址值不是 UUID 就忽略）。
+- 詳細彈窗也顯示模幣餘額與異動，站長可以手動加減（`POST /api/admin/members/[userId]/coins`，規則見 [coin.md](coin.md)）。
 - 送數位套件：勾選會員後按「送數位套件」，規則見 [digital-kit.md](digital-kit.md)，勾選限制與發券相同。
 - 發券：勾選會員（或在詳細彈窗按「發優惠券」）後用 [components/Member/GrantCouponModal.vue](../components/Member/GrantCouponModal.vue) 選一張可發放的會員專屬券，沿用優惠券的發券 API 與通知信（規則見 [coupon.md](coupon.md)），一次最多 `COUPON_GRANT_EMAILS_MAX` 位。
 - 發券會寄通知信、發了收不回，所以只能勾選畫面上看得到的會員（「勾選畫面上的 N 位」只勾已顯示的，換搜尋關鍵字或分頁會清掉勾選）；Email 未驗證的帳號（`auth.users.email_confirmed_at` 為空）標示「Email 未驗證」，不能勾選也不能發券，發券 API 在 server 端也只接受已驗證的帳號，略過的人數會回報在發券完成的提示（`formatGrantResultMessage`）。

@@ -10,7 +10,7 @@ const NOW = new Date('2027-01-10T00:00:00.000Z')
 function coupon(overrides: Partial<Coupon> = {}): Coupon {
     return {
         id: 1, name: '內部名稱', title: '新年券', description: '', distribution: CouponDistribution.會員專屬, code: null,
-        discountType: CouponDiscountType.折抵金額, discountValue: 100, maxDiscount: null, minSpend: 0,
+        discountType: CouponDiscountType.折抵金額, discountValue: 100, maxDiscount: null, minSpend: 0, coinBonus: 0,
         startsAt: null, endsAt: null, totalLimit: null, perUserLimit: null, usedCount: 0,
         scopeListingIds: [], scopeBrands: [], scopeTypes: [], scopeScales: [], scopeThemes: [], scopeStatuses: [],
         promote: false, isActive: true, createdAt: NOW, updatedAt: NOW,
@@ -36,5 +36,13 @@ describe('toMyCouponsResponse', () => {
         const result = toMyCouponsResponse([], [code, auto, soldOut], [], NOW)
         expect(result.sitewide.map(item => [item.id, item.code])).toEqual([[3, 'HELLO'], [4, null]])
         expect(JSON.stringify(result)).not.toContain('內部名稱')
+    })
+
+    it('只送模幣的優惠碼帶枚數，領過後標「已領取」', () => {
+        const coin = coupon({ id: 6, distribution: CouponDistribution.優惠碼, code: 'COIN50', promote: true, discountType: CouponDiscountType.只送模幣, discountValue: 0, coinBonus: 50, perUserLimit: 1 })
+        const fresh = toMyCouponsResponse([], [coin], [], NOW).sitewide[0]
+        expect(fresh).toMatchObject({ usable: true, code: 'COIN50', coinBonus: 50, discountType: CouponDiscountType.只送模幣 })
+        const redeemed = toMyCouponsResponse([], [coin], [{ couponId: 6 }], NOW).sitewide[0]
+        expect(redeemed).toMatchObject({ usable: false, statusText: '已領取' })
     })
 })

@@ -7,7 +7,7 @@
                 <li>開盤前可以無限次「試玩」看看效果（不寫資料庫、不發獎）；功能還沒開放時，只有你看得到這一頁與試玩。</li>
                 <li>每個獎項可以勾「大獎」：大獎還在、剩下的洞又不多時，主選單的洞洞樂才亮紅點；大獎都被戳走時這裡會提醒你加碼（新獎品隨機放進還沒戳開的銘謝惠顧洞）或結束這一盤。也可以設「最後一洞獎」，讓大家有理由把整盤戳完。</li>
                 <li>優惠券與數位套件戳中就自動發出；實體獎品會自動附到得主下一筆需要寄送或面交的訂單，訂單管理會標「附洞洞樂獎品」提醒一起包，訂單出貨就自動標成已寄出。另外寄出時才到「中獎名單」按「另外寄出了」。</li>
-                <li>次數：訂單確認入帳時依商品金額（扣掉優惠、不含運費與加購金額）送，打開金錢加購時再加上加購的次數，退款時收回（已用掉的扣成負數）；也可以在<NuxtLink to="/User/MyModel/Members" class="text-main-300 underline">會員管理</NuxtLink>勾選會員手動發。</li>
+                <li>次數：訂單確認入帳時依商品金額（扣掉優惠與模幣折抵、不含運費）送，退款時收回（已用掉的扣成負數）；也可以在<NuxtLink to="/User/MyModel/Members" class="text-main-300 underline">會員管理</NuxtLink>勾選會員手動發。</li>
             </ul>
         </section>
 
@@ -22,19 +22,6 @@
                 <MyFormGroup label="訂單商品金額每滿幾元送 1 次（留空不送）" class="w-64">
                     <MyInput v-model="settingsForm.spendPerChance" type="number" inputmode="numeric" min="1" placeholder="例如 1000" />
                 </MyFormGroup>
-                <fieldset class="basis-full space-y-2 rounded border border-white/10 p-3">
-                    <legend class="px-1 text-sm font-bold text-steel-100">金錢加購</legend>
-                    <UCheckbox v-model="settingsForm.buyEnabled" label="結帳時可以加購洞洞樂（付多少，確認入帳後拿回同額購物金，再送 1 次）" />
-                    <div class="flex flex-wrap gap-3">
-                        <MyFormGroup label="加購一次的價格（元）" class="w-44">
-                            <MyInput v-model="settingsForm.buyPrice" type="number" inputmode="numeric" min="1" :disabled="!settingsForm.buyEnabled" />
-                        </MyFormGroup>
-                        <MyFormGroup label="每筆訂單最多加購幾次" class="w-44">
-                            <MyInput v-model="settingsForm.buyMaxPerOrder" type="number" inputmode="numeric" min="1" :disabled="!settingsForm.buyEnabled" />
-                        </MyFormGroup>
-                    </div>
-                    <p class="text-xs text-steel-300">購物金下次結帳自動折抵商品金額（不折運費、不能再拿來加購、不過期）；退款時加購的錢退回、送的購物金與次數一起收回。</p>
-                </fieldset>
                 <UButton type="submit" color="primary" label="儲存設定" :loading="savingSettings" :disabled="!settingsDirty" />
                 <p v-if="settingsError" class="basis-full text-sm font-bold text-acent-300" role="alert">{{ settingsError }}</p>
                 <p v-else-if="settingsForm.enabled && !openBoard" class="basis-full text-sm font-bold text-ochre-300" role="note">目前沒有開放中的盤面，會員進洞洞樂頁會看到上一盤的結果（或「目前沒有開放」），記得開盤。</p>
@@ -158,9 +145,6 @@ function toSettingsForm(settings: SiteSettings) {
     return {
         enabled: settings.pokeGameEnabled,
         spendPerChance: settings.pokeSpendPerChance as NumberField,
-        buyEnabled: settings.pokeBuyEnabled,
-        buyPrice: settings.pokeBuyPrice as NumberField,
-        buyMaxPerOrder: settings.pokeBuyMaxPerOrder as NumberField,
     }
 }
 const toNumber = (value: NumberField) => value === null || value === '' ? null : Number(value)
@@ -168,13 +152,12 @@ const settingsForm = ref(toSettingsForm(siteSettings.value))
 watch(siteSettings, settings => { settingsForm.value = toSettingsForm(settings) })
 function toSettingsPayload() {
     const form = settingsForm.value
-    return { enabled: form.enabled, spendPerChance: toNumber(form.spendPerChance), buyEnabled: form.buyEnabled, buyPrice: toNumber(form.buyPrice), buyMaxPerOrder: toNumber(form.buyMaxPerOrder) }
+    return { enabled: form.enabled, spendPerChance: toNumber(form.spendPerChance) }
 }
 const settingsDirty = computed(() => {
     const saved = siteSettings.value
     const payload = toSettingsPayload()
-    return payload.enabled !== saved.pokeGameEnabled || payload.spendPerChance !== saved.pokeSpendPerChance || payload.buyEnabled !== saved.pokeBuyEnabled
-        || payload.buyPrice !== saved.pokeBuyPrice || payload.buyMaxPerOrder !== saved.pokeBuyMaxPerOrder
+    return payload.enabled !== saved.pokeGameEnabled || payload.spendPerChance !== saved.pokeSpendPerChance
 })
 const settingsError = ref('')
 const savingSettings = ref(false)

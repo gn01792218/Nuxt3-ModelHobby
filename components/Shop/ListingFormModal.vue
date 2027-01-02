@@ -22,6 +22,10 @@
             <MyFormGroup :label="`數量（最多 ${source.purchaseInfo.amount}）`">
                 <MyInput v-model="form.quantity" type="number" placeholder="數量" />
             </MyFormGroup>
+            <MyFormGroup label="回饋模幣（每件）">
+                <MyInput v-model="coinRewardInput" type="number" :placeholder="coinRewardPlaceholder" />
+                <p class="mt-1 text-xs text-steel-600 dark:text-steel-300">填 0 不回饋；訂單完成後入帳</p>
+            </MyFormGroup>
             <MyFormGroup label="狀態">
                 <MySelect v-model="form.status" :options="statusOptions" option-attribute="label" value-attribute="value" />
             </MyFormGroup>
@@ -101,6 +105,10 @@ const shopeePricePlaceholder = computed(() => {
     if (!Number.isInteger(price) || price <= 0) return '留空依加價規則計算'
     return `留空為 NT$ ${getPlatformPrice({ price, shopeePrice: null }, SalesPlatform.蝦皮, priceRule.value).toLocaleString('en-US')}`
 })
+//回饋模幣：輸入框保留字串，留空代表依全站回饋比例；提示文字顯示依目前售價算出的枚數
+const { siteSettings } = useSiteSettings()
+const coinRewardInput = ref<number | string>('')
+const coinRewardPlaceholder = computed(() => getCoinRewardPlaceholder(form.value.price, siteSettings.value.coinRewardPercent))
 //實拍照：可逐張加浮水印（既有的圖也能補加），送出時才上傳
 const imgList = useWatermarkImageList({ bucket: StorageBucket.model_finish_info_images, fileNameTitle: 'shop_listing_img' })
 const submitting = ref(false)
@@ -120,7 +128,7 @@ const { loadConditionTexts, getConditionText } = useListingConditionTexts()
 const conditionText = computed(() => getConditionText(props.source.purchaseInfo.status))
 
 //有修改時點外面不會關閉，改為確認是否放棄（FormModal）
-const { isDirty, markClean } = useFormDirty(() => [form.value, shopeePriceInput.value, imgList.dirtyState.value])
+const { isDirty, markClean } = useFormDirty(() => [form.value, shopeePriceInput.value, coinRewardInput.value, imgList.dirtyState.value])
 
 //描述插圖的孤兒檔清理：關閉時保留的描述＝取消/失敗時原描述、儲存成功時新描述
 const { reset: resetDescriptionImgs, onImageUploaded: onDescriptionImageUploaded, cleanup: cleanupDescriptionImgs } = useDescriptionImageCleanup()
@@ -131,6 +139,7 @@ watch(() => [props.source, isOpen.value], () => {
     if (!isOpen.value) return cleanupDescriptionImgs(keptDescription)
     form.value = buildForm()
     shopeePriceInput.value = props.source.listing?.shopeePrice ?? ''
+    coinRewardInput.value = props.source.listing?.coinReward ?? ''
     keptDescription = props.source.listing?.description
     resetDescriptionImgs(keptDescription)
     imgList.setExisting(props.source.listing?.imgs)
@@ -144,6 +153,7 @@ function buildForm(): ListingFormRequest {
         title: listing?.title ?? '',
         price: listing?.price ?? 0,
         shopeePrice: listing?.shopeePrice ?? null,
+        coinReward: listing?.coinReward ?? null,
         quantity: listing?.quantity ?? props.source.purchaseInfo.amount,
         description: listing?.description ?? '',
         imgs: listing?.imgs ?? [],
@@ -161,6 +171,7 @@ async function submit() {
         //沒勾同時掛蝦皮時保留原本手填的蝦皮售價，之後重新勾選不用再填
         shopeePrice: form.value.alsoOnShopee ? parsePlatformPriceInput(shopeePriceInput.value) : form.value.shopeePrice,
         quantity: Number(form.value.quantity),
+        coinReward: parseCoinRewardInput(coinRewardInput.value),
     }
     const error = validateListingInput(payload, props.source.purchaseInfo, props.source.listing?.reserved ?? 0)
     if (error) return sendToast({ title: '無法儲存', description: error, color: 'red' })

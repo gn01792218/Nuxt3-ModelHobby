@@ -40,6 +40,7 @@ export async function saveSiteSettings(input: SiteSettingsInput): Promise<SiteSe
     assertOwnManagedImageUrl(input.logoUrl)
     assertOwnManagedImageUrl(input.faviconUrl)
     assertOwnManagedImageUrl(input.ogImageUrl)
+    assertOwnManagedImageUrl(input.coinImageUrl)
     const before = await loadSiteSettings()
     const data = {
         ...input,

@@ -1,5 +1,5 @@
 import type { AdminCoupon, AdminCouponDetail, CouponBuyer, CouponGrantResult, CouponInput, CouponQuoteResponse, MyCouponsResponse, PublicPromotion } from "~/types/coupon";
-import type { StoreCreditSummary } from "~/types/storeCredit";
+import type { CoinSummary } from "~/types/coin";
 import type { CartItem } from "~/types/order";
 import type { ShippingMethod } from "~/data/shop";
 import useApiBase from "./useApiBase";
@@ -25,9 +25,13 @@ export default () => {
   async function getMyCoupons() {
     return await fetchApiBase(`/api/shop/my-coupons`, "get") as MyCouponsResponse | null
   }
-  //會員：自己的購物金餘額與異動（洞洞樂金錢加購回饋），背景讀取
-  async function getMyStoreCredit() {
-    return await fetchApiBase(`/api/me/store-credit`, "get", undefined, undefined, { silentError: true }) as StoreCreditSummary | null
+  //會員：自己的模幣餘額與異動，背景讀取
+  async function getMyCoins() {
+    return await fetchApiBase(`/api/me/coins`, "get", undefined, undefined, { silentError: true }) as CoinSummary | null
+  }
+  //會員：輸入只送模幣的優惠碼領取模幣，回傳入帳枚數與最新的模幣摘要；錯誤（無效、已領過、太頻繁）跳通知
+  async function redeemCoinCode(code: string) {
+    return await fetchApiBase(`/api/me/coin-redeem`, "post", { code }) as { coins: number, summary: CoinSummary } | null
   }
   //owner：優惠券管理
   async function getAdminCoupons() {
@@ -59,7 +63,8 @@ export default () => {
     usePromotions,
     quoteCoupons,
     getMyCoupons,
-    getMyStoreCredit,
+    getMyCoins,
+    redeemCoinCode,
     getAdminCoupons,
     createCoupon,
     updateCoupon,

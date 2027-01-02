@@ -4,6 +4,7 @@ import { formatOrderTime, getMapSearchUrl, getOrderStatusLabel, getShippingMetho
 import { KIT_NO_REFUND_NOTICE } from "./kitShop"
 import { isPaymentInfoConfigured, maskAccountNo } from "./shopPaymentInfo"
 import { mailBrand } from "./siteSetting"
+import { formatCoins } from "./coin"
 
 // 訂單通知信的內容（純文字，不輸出 HTML，避免買家填的文字被當成 HTML）；寄送在 server/utils/orderMail.ts
 export enum OrderMailEvent {
@@ -28,7 +29,7 @@ export enum OrderMailEvent {
 
 type MailOrder = Pick<Order, 'orderNo' | 'status' | 'itemsTotal' | 'shippingFee' | 'extraShippingFee' | 'extraFeeNote' | 'total' | 'receiverName'
   | 'shippingMethod' | 'cvsStoreId' | 'cvsStoreName' | 'meetupNote' | 'meetupDate' | 'meetupPlace' | 'trackingNo' | 'transferLast5' | 'transferAt'
-  | 'expiresAt' | 'cancelReason' | 'note'> & Partial<Pick<Order, 'discount' | 'couponTitle' | 'creditUsed' | 'pokeBuyCount' | 'pokeBuyAmount' | 'myshipUrl' | 'receiverEmail'>>
+  | 'expiresAt' | 'cancelReason' | 'note'> & Partial<Pick<Order, 'discount' | 'couponTitle' | 'coinUsed' | 'coinReward' | 'couponCoinReward' | 'myshipUrl' | 'receiverEmail'>>
   & { items: (Pick<Order['items'][number], 'title' | 'unitPrice' | 'quantity'> & Partial<Pick<Order['items'][number], 'addOnQuantity' | 'addOnDiscount' | 'addOnTitle'>>)[] }
 
 export type OrderMailContext = {
@@ -37,7 +38,6 @@ export type OrderMailContext = {
   brand?: string //主旨開頭用的網站簡稱（網站設定），沒給用預設
   pokeChances?: number //確認入帳時送的洞洞樂次數（0 或沒給就不提）
   pokeUrl?: string //洞洞樂頁網址
-  creditUrl?: string //優惠券與購物金頁網址（確認入帳回饋購物金時附上）
 }
 
 const money = (value: number) => `NT$ ${value.toLocaleString('en-US')}`
@@ -47,6 +47,12 @@ const formatTime = formatOrderTime
 function oneLine(text: string): string {
   // eslint-disable-next-line no-control-regex
   return text.replace(/[\u0000-\u001F\u007F]+/g, ' ').trim()
+}
+
+// 訂單完成後回饋的模幣（商品回饋＋優惠券加碼）：出貨、到店、確認入帳的信提醒買家收到後按「確認收貨」，模幣就會入帳
+function coinRewardLines(order: MailOrder): string[] {
+  const total = (order.coinReward ?? 0) + (order.couponCoinReward ?? 0)
+  return total > 0 ? [`訂單完成（確認收貨）後會回饋 ${formatCoins(total)}，可在下次結帳折抵商品金額。`] : []
 }
 
 // 確認收款前取消的訂單會退回優惠券（server/utils/coupon.ts 的 releaseCouponRedemption），取消通知信告訴買家可以再用
@@ -63,8 +69,7 @@ function itemsBlock(order: MailOrder): string[] {
     `商品總額：${money(order.itemsTotal)}`,
     ...(isDigitalOrder(order) ? [] : [`運費：${money(order.shippingFee)}`]),
     ...(order.discount ? [`優惠折抵${order.couponTitle ? `（${oneLine(order.couponTitle)}）` : ''}：-${money(order.discount)}`] : []),
-    ...(order.creditUsed ? [`購物金折抵：-${money(order.creditUsed)}`] : []),
-    ...(order.pokeBuyAmount ? [`洞洞樂加購 ×${order.pokeBuyCount ?? 0}（入帳後回饋同額購物金）：${money(order.pokeBuyAmount)}`] : []),
+    ...(order.coinUsed ? [`模幣折抵（${formatCoins(order.coinUsed)}）：-${money(order.coinUsed)}`] : []),
     ...(order.extraShippingFee ? [`追加運費：${money(order.extraShippingFee)}${order.extraFeeNote ? `（${oneLine(order.extraFeeNote)}）` : ''}`] : []),
     `應付總額：${money(order.total)}`,
   ]
@@ -184,8 +189,8 @@ export function buildOrderMail(event: OrderMailEvent, order: MailOrder, context:
       return body(`已確認收到您的${paidBy}`, [
         `已確認收到您的${paidBy}，商品會盡快為您安排。`,
         order.shippingMethod === ShippingMethod.面交 ? '賣家會與您聯繫約定面交時間地點。' : '出貨後會再寄信通知。',
+        ...coinRewardLines(order),
         ...(context.pokeChances ? ['', `這筆訂單另外送您 ${context.pokeChances} 次洞洞樂機會，快去戳戳看：${context.pokeUrl ?? ''}`] : []),
-        ...(order.pokeBuyAmount ? [`洞洞樂加購回饋的 ${money(order.pokeBuyAmount)} 購物金已入帳，下次結帳自動折抵商品金額：${context.creditUrl ?? ''}`] : []),
         '',
         ...itemsBlock(order),
       ])
@@ -197,6 +202,7 @@ export function buildOrderMail(event: OrderMailEvent, order: MailOrder, context:
           ? [`配送進度可用寄件單號在 ${CVS_TRACKING_LINKS[order.shippingMethod as CvsShippingMethod].label} 查詢：${CVS_TRACKING_LINKS[order.shippingMethod as CvsShippingMethod].url}`, '商品到店後賣家會再寄信通知您。']
           : []),
         `請於到店後 ${SHOP_RULES.cvsPickupDays} 天內取貨，取貨後請到訂單頁按「確認收貨」。`,
+        ...coinRewardLines(order),
         '',
         ...shippingBlock(order),
       ])
@@ -205,6 +211,7 @@ export function buildOrderMail(event: OrderMailEvent, order: MailOrder, context:
         `商品已送達取件門市，請於 ${SHOP_RULES.cvsPickupDays} 天內攜帶證件取貨（實際期限以超商簡訊為準），逾期未取會退回。`,
         ...(order.trackingNo ? [`寄件單號：${order.trackingNo}`] : []),
         '取貨後請到訂單頁按「確認收貨」。',
+        ...coinRewardLines(order),
         '',
         ...shippingBlock(order),
       ])

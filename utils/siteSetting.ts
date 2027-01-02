@@ -1,6 +1,6 @@
 import type { InputResult } from './modelInput'
 import { isManagedImageUrl, MANAGED_IMAGE_URL_MAX_LENGTH, type ManagedImageSpec } from './managedImage'
-import { POKE_BUY_DEFAULT_PRICE, POKE_BUY_MAX_PER_ORDER_DEFAULT } from './storeCredit'
+import { COIN_MAX_USE_PERCENT_DEFAULT, COIN_REWARD_PERCENT_DEFAULT, COIN_REWARD_PERCENT_MAX } from './coin'
 
 // 網站設定（後台「網站設定」）：欄位、預設值與檢查集中在這裡，前端表單與 server 共用
 
@@ -9,7 +9,7 @@ export enum AnnouncementTone {
   Warning = 'warning',
 }
 
-export const SITE_IMAGE_KINDS = ['logo', 'favicon', 'og'] as const
+export const SITE_IMAGE_KINDS = ['logo', 'favicon', 'og', 'coin'] as const
 export type SiteImageKind = typeof SITE_IMAGE_KINDS[number]
 
 // 全部是公開資料（前台每一頁都會用到），不要在這裡加只給站長看的欄位
@@ -32,13 +32,13 @@ export interface SiteSettings {
   announcementEndsAt: string | null //結束日隔天 00:00（ISO，不含），null 代表不限
   pokeGameEnabled: boolean //洞洞樂是否開放（後台「洞洞樂」頁設定，網站設定表單不改）
   pokeSpendPerChance: number | null //訂單商品金額每滿幾元送 1 次戳洞機會，null 代表不送
-  pokeBuyEnabled: boolean //結帳時能不能金錢加購洞洞樂（付多少拿回同額購物金＋1 次），見 utils/storeCredit.ts
-  pokeBuyPrice: number //加購一次的價格（同額購物金）
-  pokeBuyMaxPerOrder: number //一筆訂單最多加購幾次
+  coinImageUrl: string //模幣圖示，空字串用預設的 COIN_DEFAULT_IMAGE（見 utils/coin.ts）
+  coinRewardPercent: number //商品沒有另外設定回饋枚數時，依實付商品金額回饋的百分比（0 代表不回饋）
+  coinMaxUsePercent: number //一筆訂單最多用模幣折抵商品金額的百分比（0 代表不能折抵）
 }
 
 // 洞洞樂的設定欄位：在「洞洞樂」頁另外改，網站設定表單不改
-export const POKE_SETTING_KEYS = ['pokeGameEnabled', 'pokeSpendPerChance', 'pokeBuyEnabled', 'pokeBuyPrice', 'pokeBuyMaxPerOrder'] as const
+export const POKE_SETTING_KEYS = ['pokeGameEnabled', 'pokeSpendPerChance'] as const
 export type PokeSettingKey = typeof POKE_SETTING_KEYS[number]
 
 // 網站設定表單能改的欄位
@@ -64,6 +64,7 @@ export const SITE_IMAGE_SPECS: Record<SiteImageKind, ManagedImageSpec> = {
   logo: { label: '網站 Logo', hint: '顯示在頁首站名左邊，建議正方形、透明底，至少 256×256', width: 256, height: 256, fit: 'inside', format: 'webp' },
   favicon: { label: '分頁圖示', hint: '瀏覽器分頁與手機主畫面捷徑的小圖示，建議正方形，至少 192×192', width: 192, height: 192, fit: 'contain', format: 'png' },
   og: { label: '分享預覽圖', hint: '分享到 LINE、Facebook 時顯示，會裁成 1200×630（橫式 1.91:1）', width: 1200, height: 630, fit: 'cover', format: 'jpeg' },
+  coin: { label: '模幣圖示', hint: '顯示在金額旁邊的小圖示，建議正方形、透明底，至少 128×128；縮到文字大小也要認得出來', width: 128, height: 128, fit: 'contain', format: 'png' },
 }
 
 export const DEFAULT_SITE_SETTINGS: SiteSettings = {
@@ -85,9 +86,9 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   announcementEndsAt: null,
   pokeGameEnabled: false,
   pokeSpendPerChance: null,
-  pokeBuyEnabled: false,
-  pokeBuyPrice: POKE_BUY_DEFAULT_PRICE,
-  pokeBuyMaxPerOrder: POKE_BUY_MAX_PER_ORDER_DEFAULT,
+  coinImageUrl: '',
+  coinRewardPercent: COIN_REWARD_PERCENT_DEFAULT,
+  coinMaxUsePercent: COIN_MAX_USE_PERCENT_DEFAULT,
 }
 
 // 公告右側按鈕的文字：沒填用預設「前往」
@@ -163,6 +164,14 @@ function readImageUrl(value: unknown, kind: SiteImageKind): InputResult<string> 
   return { data: value }
 }
 
+// 百分比欄位：0～max 的整數，沒帶用預設值
+function readPercent(value: unknown, label: string, max: number, fallback: number): InputResult<number> {
+  if (value === undefined || value === null || value === '') return { data: fallback }
+  const number = Number(value)
+  if (!Number.isInteger(number) || number < 0 || number > max) return { error: `${label}必須是 0～${max} 的整數` }
+  return { data: number }
+}
+
 function readDate(value: unknown, label: string): InputResult<string | null> {
   if (value === null || value === undefined || value === '') return { data: null }
   const date = new Date(typeof value === 'string' ? value : NaN)
@@ -193,6 +202,12 @@ export function parseSiteSettingsInput(body: unknown): InputResult<SiteSettingsI
   if (faviconUrl.error !== undefined) return faviconUrl
   const ogImageUrl = readImageUrl(source.ogImageUrl, 'og')
   if (ogImageUrl.error !== undefined) return ogImageUrl
+  const coinImageUrl = readImageUrl(source.coinImageUrl, 'coin')
+  if (coinImageUrl.error !== undefined) return coinImageUrl
+  const coinRewardPercent = readPercent(source.coinRewardPercent, '全站回饋比例', COIN_REWARD_PERCENT_MAX, COIN_REWARD_PERCENT_DEFAULT)
+  if (coinRewardPercent.error !== undefined) return coinRewardPercent
+  const coinMaxUsePercent = readPercent(source.coinMaxUsePercent, '模幣折抵上限', 100, COIN_MAX_USE_PERCENT_DEFAULT)
+  if (coinMaxUsePercent.error !== undefined) return coinMaxUsePercent
 
   if (source.announcementEnabled !== undefined && typeof source.announcementEnabled !== 'boolean') return { error: '公告開關格式不正確' }
   const announcementEnabled = source.announcementEnabled === true
@@ -229,6 +244,9 @@ export function parseSiteSettingsInput(body: unknown): InputResult<SiteSettingsI
       announcementTone: tone as AnnouncementTone,
       announcementStartsAt: startsAt.data,
       announcementEndsAt: endsAt.data,
+      coinImageUrl: coinImageUrl.data,
+      coinRewardPercent: coinRewardPercent.data,
+      coinMaxUsePercent: coinMaxUsePercent.data,
     },
   }
 }
@@ -238,6 +256,7 @@ export function toSiteSettings(row: Record<string, unknown> | null): SiteSetting
   if (!row) return DEFAULT_SITE_SETTINGS
   const text = (value: unknown, fallback: string) => typeof value === 'string' ? value : fallback
   const date = (value: unknown) => value instanceof Date ? value.toISOString() : typeof value === 'string' ? value : null
+  const percent = (value: unknown, max: number, fallback: number) => typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= max ? value : fallback
   const tone = Object.values(AnnouncementTone).includes(row.announcementTone as AnnouncementTone) ? row.announcementTone as AnnouncementTone : AnnouncementTone.Info
   return {
     siteName: text(row.siteName, '') || DEFAULT_SITE_SETTINGS.siteName,
@@ -258,9 +277,9 @@ export function toSiteSettings(row: Record<string, unknown> | null): SiteSetting
     announcementEndsAt: date(row.announcementEndsAt),
     pokeGameEnabled: row.pokeGameEnabled === true,
     pokeSpendPerChance: typeof row.pokeSpendPerChance === 'number' && row.pokeSpendPerChance > 0 ? row.pokeSpendPerChance : null,
-    pokeBuyEnabled: row.pokeBuyEnabled === true,
-    pokeBuyPrice: typeof row.pokeBuyPrice === 'number' && row.pokeBuyPrice > 0 ? row.pokeBuyPrice : POKE_BUY_DEFAULT_PRICE,
-    pokeBuyMaxPerOrder: typeof row.pokeBuyMaxPerOrder === 'number' && row.pokeBuyMaxPerOrder > 0 ? row.pokeBuyMaxPerOrder : POKE_BUY_MAX_PER_ORDER_DEFAULT,
+    coinImageUrl: text(row.coinImageUrl, ''),
+    coinRewardPercent: percent(row.coinRewardPercent, COIN_REWARD_PERCENT_MAX, COIN_REWARD_PERCENT_DEFAULT),
+    coinMaxUsePercent: percent(row.coinMaxUsePercent, 100, COIN_MAX_USE_PERCENT_DEFAULT),
   }
 }
 
@@ -270,6 +289,7 @@ export function getReplacedSiteImageUrls(before: SiteSettings, after: SiteSettin
     ['logo', before.logoUrl, after.logoUrl],
     ['favicon', before.faviconUrl, after.faviconUrl],
     ['og', before.ogImageUrl, after.ogImageUrl],
+    ['coin', before.coinImageUrl, after.coinImageUrl],
   ]
   return pairs.filter(([kind, oldUrl, newUrl]) => oldUrl && oldUrl !== newUrl && isSiteImageUrl(kind, oldUrl)).map(([, oldUrl]) => oldUrl)
 }

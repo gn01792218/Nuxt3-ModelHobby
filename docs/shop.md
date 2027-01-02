@@ -8,6 +8,7 @@
 - 狀態為未組裝、已組裝、完成品的購買紀錄能上架（未入庫、已賣出不行），清單是 [utils/shopListing.ts](../utils/shopListing.ts) 的 `LISTABLE_STATUSES`，判斷一律呼叫 `canListPurchaseInfo`，不要用 `isInStatus`（它的未組裝分類包含未入庫）。
 - 剩餘可買數量一律呼叫 `getListingAvailable`：以購買紀錄目前件數為上限、扣掉 `reserved`，購買紀錄變成不可上架的狀態時為 0；是否可購買用 `isListingPurchasable`。
 - 上架/編輯的欄位檢查（售價正整數、數量不低於 `reserved`；狀態為上架中時數量不超過購買紀錄件數且購買紀錄狀態必須可上架）寫在 `validateListingInput`，前端表單與 server API 共用；非上架中不檢查件數上限，購買紀錄拆分後仍能下架。
+- 回饋模幣（`Listing.coinReward`，每件）：空白（null）依全站回饋比例、0 不回饋、其他為固定枚數；上架彈窗、批次上架、批次編輯都有這個欄位，留空時的提示用 `getCoinRewardPlaceholder`（依目前售價試算枚數），輸入框轉值用 `parseCoinRewardInput`，檢查併在 `validateListingInput`（0～`COIN_AMOUNT_MAX` 的整數），server 的三個解析函式另外用 `readCoinAmount` 擋不合法輸入。`coinReward` 是公開欄位（前台要算回饋），全站比例與訂單回饋規則見 [coin.md](coin.md)。
 - 上架彈窗編輯既有商品時保留原狀態（已售完的商品選單多一個已售完），不要把狀態預設回上架中。
 - 商品標題用 `getListingTitle`（自訂標題 → `getModelDisplayName`）。
 - 商品狀況文字（`ListingConditionText`）依購買紀錄狀態各設一段（富文本、不開放插圖），同狀態的商品共用；在賣場管理的「賣場設定 → 商品狀況文字」設定（[components/Shop/ConditionTextModal.vue](../components/Shop/ConditionTextModal.vue)），存檔內容空白即刪除該狀態設定。沒設定的狀態在商品頁不顯示「商品狀況」。公開明細 API 依購買紀錄**目前**狀態帶出 `conditionText`；後台共用 [composables/useListingConditionTexts.ts](../composables/useListingConditionTexts.ts)，API 在 `/api/shop/conditions`，限 owner。
@@ -16,13 +17,13 @@
 - 賣場管理的列表多選（可上架的批次上架、已上架的批次編輯與匯出蝦皮 Excel）共用 [composables/useTabSelection.ts](../composables/useTabSelection.ts)（勾選跨子分頁累積，「全選此分頁」只選目前子分頁篩選後的項目；點整張卡片/整列也能切換勾選，用 `toggleByClick`，點到卡片內的按鈕、連結或選取文字時不切換）與工具列 [components/Shop/SelectionToolbar.vue](../components/Shop/SelectionToolbar.vue)，新增多選動作時沿用。
 - 批次上架：賣場管理「可上架」勾選後按「批次上架」開 [components/Shop/BatchListingModal.vue](../components/Shop/BatchListingModal.vue)。
   - 描述與狀態（上架中／已下架）整批共用；描述不開放插圖，避免刪除其中一個商品時清掉其他商品共用的描述圖。
-  - 售價、數量（預設帶滿件數）、僅限面交、同時掛蝦皮逐筆設定；上方的僅限面交／同時掛蝦皮勾選會套用到全部。
+  - 售價、數量（預設帶滿件數）、回饋模幣（預設空白＝依全站比例）、僅限面交、同時掛蝦皮逐筆設定；上方的僅限面交／同時掛蝦皮勾選會套用到全部，「全部清空＝依全站比例」清掉各筆的回饋模幣。
   - 售價可用規則一鍵帶入：購買成本 × 倍率或 + 固定金額、四捨五入，計算用 [utils/priceRule.ts](../utils/priceRule.ts) 的 `applyPriceRule`；沒有購買成本的那筆手填。
   - 勾「同時掛蝦皮」的那筆可填蝦皮售價，留空依加價規則計算（見下方「外部平台售價」）。
   - 不帶標題與實拍照（標題顯示展示名稱、商品圖照 `getListingImages` 規則退回），要補請上架後逐筆編輯。
   - 能建的先建：前端與 server 都逐筆用 `validateListingInput` 檢查（單筆轉換用 `toBatchListingForm`），合法的建立、不合法的留在彈窗顯示原因。一次最多 `MAX_BATCH_LISTINGS` 筆。
 - 批次編輯：賣場管理「已上架」勾選後按「批次編輯」開 [components/Shop/BatchEditListingModal.vue](../components/Shop/BatchEditListingModal.vue)。
-  - 售價、蝦皮售價、數量、狀態、僅限面交、同時掛蝦皮逐筆設定，各筆帶入目前的值；上方共用設定可一鍵套用到全部。標題、實拍照、影片不在批次範圍。
+  - 售價、蝦皮售價、數量、回饋模幣、狀態、僅限面交、同時掛蝦皮逐筆設定，各筆帶入目前的值；上方共用設定可一鍵套用到全部（含「回饋模幣全部清空＝依全站比例」）。標題、實拍照、影片不在批次範圍。
   - 售價規則可選依購買成本或依目前售價（儲存前的售價），共用 `applyPriceRule`；依目前售價的固定金額可輸入負數。
   - 已售完的商品狀態維持已售完（`toBatchEditListingForm`），其他欄位照改。
   - 勾「取代全部商品描述」才會改描述，整段換成同一段（不開放插圖）；儲存成功後，舊描述中編輯器上傳、且沒被任何商品／完成資訊描述、常用上架訊息、商品狀況文字引用的插圖從 R2 刪除（server 用 `findUnreferencedDescriptionImages` 判斷後回傳，前端刪檔）。
@@ -84,6 +85,7 @@
 - 展示頁的販售中按鈕用 [components/Shop/SaleButton.vue](../components/Shop/SaleButton.vue)。
 - 商品卡片 [components/Shop/ListingCard.vue](../components/Shop/ListingCard.vue) 用於 `/shop` 列表；列表篩選沿用 `useModelFilter`（先篩模型再保留對應商品，選項只列目前分頁上架商品實際有的值），排序用 `sortListings`；完全沒有商品時隱藏篩選區，只顯示「目前沒有商品」。
 - `/shop` 列表分成全部、組裝模型、完成品模型/公仔、場景與配件四個分頁（`CountTabs`，放在商品框內篩選區上方，只切換商品卡片），分類一律用 [utils/shopCategory.ts](../utils/shopCategory.ts) 的 `getListingCategory`：模型類型是場景與配件／工具／顏料一律歸場景與配件；其餘購買紀錄狀態是已組裝／完成品、或類型是成品模型／公仔手辦歸完成品；剩下的是組裝模型。分頁數量依目前篩選條件計算（`countShopTabs`），分頁記在網址 `tab`（英文代碼 `kit`／`finished`／`accessory`，全部不寫進網址）。完成品分頁在篩選區有「只看公仔手辦」快速篩選，直接套用類型篩選（分頁裡沒有公仔手辦時不顯示），切到其他分頁時自動取消。
+- 前台的模幣回饋一律用 `getListingCoinReward`（商品設定與全站比例取自 `useSiteSettings`）計算，0 枚不顯示，圖示與數字用 `CoinAmount`：商品卡片在售價下方與剩餘件數同一行（不佔左上角標籤位置，放不下換行）、商品頁在售價旁標「回饋 N 模幣（訂單完成後入帳）」；購物車用 `calculateOrderCoinReward` 以加購後金額試算（優惠券與模幣折抵當 0），用 `CoinRewardNote` 的 `estimate` 顯示，結帳頁與下單時以最新設定為準。
 - 商店頁（`/shop` 開頭）不顯示頁首的「藝廊搜尋」，商品搜尋只用篩選區的關鍵字，見 [components/MyHeader/index.vue](../components/MyHeader/index.vue)。
 - 實拍照上傳到 `StorageBucket.model_finish_info_images`（檔名前綴 `shop_listing_img`），顯示用 `getModelFinishImagePublicUrl`。刪除商品或移除照片時一併清 R2（含描述內嵌圖）。
 - 商品圖片一律用 [utils/shopListing.ts](../utils/shopListing.ts) 的 `getListingImages`：實拍照 → 購買紀錄對應的完成資訊照片；都沒有時代表圖退回模型主圖 → 佔位圖（`ModelCoverImage` 傳 `finish-fallback="false"`），不准用模型的其他完成作品（`finish_infos[0]`），避免未組裝或別台的完成照被當成這件商品。商品 API 與對應 API（`PUT /api/myModels/PurchaseInfo/{id}/finish-info`）回傳的對應完成資訊都是 `LinkedFinishInfo`（[types/shop.ts](../types/shop.ts)）：id、照片、影片，以及給標題與分享文字用的作者（`creatorId`、`authorName`，規則見 [creators.md](creators.md)）；後台對應成功後用回傳值整筆換掉本地商品的 `finishInfo`。
@@ -118,7 +120,7 @@
 - 頁首有購物車圖示（[components/MyHeader/CartButton.vue](../components/MyHeader/CartButton.vue)，件數用 `ClientOnly` 顯示），商品頁主按鈕 [components/Shop/AddToCartButton.vue](../components/Shop/AddToCartButton.vue)（可選數量）；商品卡片（`ListingCard`，商店列表與更多商品）右下角有圖示按鈕 [components/Shop/CardCartButton.vue](../components/Shop/CardCartButton.vue)，每按一次加 1 件、標出購物車已有件數，已售完或面交暫停中的商品不顯示；按鈕疊在連結外面（互動元素不能放進連結）。兩者的加入、已滿與提示邏輯共用 [composables/useAddToCart.ts](../composables/useAddToCart.ts)，新增其他加入購物車的入口也用它。
 - 頁面：`/shop/cart` 購物車（任何人）、`/shop/checkout` 結帳、`/shop/order/[orderNo]` 訂單明細、`/User/Orders` 我的訂單（限登入，見 [utils/restrictedRoutes.ts](../utils/restrictedRoutes.ts)）、`/User/MyModel/Orders` 站長訂單管理；這些頁面不給搜尋引擎收錄。訂單含個資，一律在瀏覽器端抓（[composables/api/useOrderAPI.ts](../composables/api/useOrderAPI.ts)），不走 SSR。
 - 共用計算與檢查在 [utils/order.ts](../utils/order.ts)（前端與 server 共用，有測試）：
-  - 金額用 `calculateOrderAmounts`（商品總額扣掉加購少收的金額，見 [add-on.md](add-on.md)；運費沿用 `getShippingFee`，以加購後、優惠折抵前的商品總額計算；優惠折抵另外扣，規則見 [coupon.md](coupon.md)；購物金折抵與洞洞樂金錢加購見 [store-credit.md](store-credit.md)），能選的取貨方式見「取貨方式的啟用」。
+  - 金額用 `calculateOrderAmounts`（商品總額扣掉加購少收的金額，見 [add-on.md](add-on.md)；運費沿用 `getShippingFee`，以加購後、優惠折抵前的商品總額計算；優惠折抵另外扣，規則見 [coupon.md](coupon.md)；模幣折抵與訂單完成後的回饋見 [coin.md](coin.md)），能選的取貨方式見「取貨方式的啟用」。
   - 結帳欄位白名單用 `parseCheckoutInput`：超商必填門市店號與名稱，面交必填希望的區域／時段，手機只收台灣手機（`normalizeMobilePhone`），一律要勾同意條款；一筆最多 `MAX_ORDER_ITEMS` 種、單一商品最多 `MAX_ITEM_QUANTITY` 件。
   - 狀態流程與誰能做什麼集中在 `ORDER_ACTION_RULES`，判斷一律用 `resolveOrderAction`／`getAvailableOrderActions`，畫面依它決定顯示哪些按鈕，不要各自寫狀態判斷。
     - 超商：待付款 →（買家回報匯款）待確認入帳 →（站長確認入帳）待出貨 →（填寄件單號）已出貨 →（站長看到到店通知後按標記到店，可略過）已到店 →（買家確認收貨或站長標記）已完成。

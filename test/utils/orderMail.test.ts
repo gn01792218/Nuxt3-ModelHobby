@@ -39,13 +39,12 @@ describe('buildOrderMail', () => {
     expect(withChances).toContain('https://example.com/poke')
     expect(buildOrderMail(OrderMailEvent.確認入帳, buildOrder(), { orderUrl: '', pokeChances: 0 }).text).not.toContain('洞洞樂')
   })
-  it('有金錢加購與購物金折抵時列在金額裡，確認入帳另外說明回饋的購物金', () => {
-    const order = buildOrder({ creditUsed: 50, pokeBuyCount: 2, pokeBuyAmount: 60 })
-    expect(buildOrderMail(OrderMailEvent.下單, order, { orderUrl: '', paymentInfo }).text).toContain('購物金折抵：-NT$ 50')
-    const { text } = buildOrderMail(OrderMailEvent.確認入帳, order, { orderUrl: '', pokeChances: 2, creditUrl: 'https://example.com/User/Coupons' })
-    expect(text).toContain('洞洞樂加購 ×2（入帳後回饋同額購物金）：NT$ 60')
-    expect(text).toContain('回饋的 NT$ 60 購物金已入帳')
-    expect(text).toContain('https://example.com/User/Coupons')
+  it('模幣折抵列在金額裡；確認入帳、出貨、到店的信提醒完成後回饋的模幣', () => {
+    const order = buildOrder({ coinUsed: 50, coinReward: 12, couponCoinReward: 30 })
+    expect(buildOrderMail(OrderMailEvent.下單, order, { orderUrl: '', paymentInfo }).text).toContain('模幣折抵（50 模幣）：-NT$ 50')
+    expect(buildOrderMail(OrderMailEvent.確認入帳, order, { orderUrl: '' }).text).toContain('訂單完成（確認收貨）後會回饋 42 模幣')
+    expect(buildOrderMail(OrderMailEvent.已到店, order, { orderUrl: '' }).text).toContain('回饋 42 模幣')
+    expect(buildOrderMail(OrderMailEvent.確認入帳, buildOrder(), { orderUrl: '' }).text).not.toContain('模幣')
   })
   it('已付款後追加運費只要求補匯追加的金額', () => {
     const order = buildOrder({ status: OrderStatus.待出貨, extraShippingFee: 60, extraFeeNote: '需分 2 箱', extraFeePaid: false, total: 1120 })

@@ -61,7 +61,7 @@ const won = computed(() => wins.value.length > 0)
 function describeWin(win: RevealWin): string {
     if (props.test) return win.prize.type === 'physical' ? `試玩中：正式開盤時，${describePokePhysicalRedeem(win.prize.redeemBy)}` : '試玩中：正式開盤時，這個獎品會自動發出。'
     if (win.status === 'issue') return '獎品暫時無法自動發出，站長會盡快幫你處理，可以在「我的禮物」查看進度。'
-    if (win.prize.type === 'coupon') return '優惠券已經放進「優惠券與購物金」，下次結帳就能用。'
+    if (win.prize.type === 'coupon') return '優惠券已經放進「優惠券與模幣」，下次結帳就能用。'
     if (win.prize.type === 'kit') return '數位套件已經送到「我的禮物」，現在就能拆開來組裝。'
     return describePokePhysicalRedeem(win.prize.redeemBy)
 }

@@ -1,7 +1,7 @@
 import type { OrderStatus } from './order'
 import type { MyFestivalGiftNotice } from './festivalGift'
 import type { PokePendingPrizes } from './pokeGame'
-import type { StoreCreditSummary } from './storeCredit'
+import type { CoinSummary } from './coin'
 
 // 會員自己的暱稱與簡介（會員資料頁）
 export declare interface MemberProfileInput {
@@ -13,8 +13,8 @@ export declare interface MemberProfileInput {
 export declare interface MemberSummary {
     profile: MemberProfileInput
     unopenedGifts: number
-    usableCoupons: number //優惠券與購物金頁裡目前可以用的張數（countUsableMyCoupons）
-    storeCredit: number //購物金餘額（可能是負數）
+    usableCoupons: number //優惠券與模幣頁裡目前可以用的張數（countUsableMyCoupons）
+    coins: number //模幣餘額
     festivalGifts: MyFestivalGiftNotice
     pokeChances: number | null //洞洞樂剩餘次數（可能是負數），功能沒開放時為 null
     pokePendingPrizes: PokePendingPrizes | null //等著跟下一筆訂單一起寄的洞洞樂實體獎品，功能沒開放時為 null
@@ -53,7 +53,7 @@ export declare interface AdminMemberCoupon {
 export declare interface AdminMemberRedemption {
     id: number
     couponTitle: string
-    orderNo: string
+    orderNo: string | null //只送模幣的券沒有訂單
     discount: number
     createdAt: string
 }
@@ -72,5 +72,5 @@ export declare interface AdminMemberDetail extends AdminMember {
     coupons: AdminMemberCoupon[]
     redemptions: AdminMemberRedemption[]
     favorites: AdminMemberFavorite[]
-    storeCredit: StoreCreditSummary //購物金餘額與最近異動（洞洞樂金錢加購回饋）
+    coins: CoinSummary //模幣餘額與最近異動
 }

@@ -37,6 +37,7 @@ export declare interface Listing {
     videos?: string[] //YouTube 影片 ID
     meetupOnly: boolean
     alsoOnShopee: boolean
+    coinReward?: number | null //買一件回饋幾枚模幣（固定枚數，公開）；null 依全站回饋比例計算，0 代表不回饋；顯示用 getListingCoinReward
     status: ListingStatus
     createdAt: string | Date
     updatedAt: string | Date
@@ -100,6 +101,7 @@ export declare interface ListingFormRequest {
     title?: string | null
     price: number
     shopeePrice: number | null
+    coinReward: number | null //每件回饋幾枚模幣，null 依全站回饋比例，0 不回饋
     quantity: number
     description?: string | null
     imgs: string[]
@@ -114,6 +116,7 @@ export declare interface BatchListingItem {
     purchaseInfoId: number
     price: number
     shopeePrice: number | null
+    coinReward: number | null
     quantity: number
     meetupOnly: boolean
     alsoOnShopee: boolean
@@ -135,6 +138,7 @@ export declare interface BatchEditListingItem {
     id: number
     price: number
     shopeePrice: number | null
+    coinReward: number | null
     quantity: number
     meetupOnly: boolean
     alsoOnShopee: boolean

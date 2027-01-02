@@ -1,4 +1,5 @@
 import type { AdminMember, AdminMemberDetail, MemberProfileInput, MemberSummary } from "~/types/member";
+import type { CoinSummary } from "~/types/coin";
 import useApiBase from "./useApiBase";
 
 export default () => {
@@ -23,11 +24,17 @@ export default () => {
     return await fetchApiBase(`/api/admin/members/${encodeURIComponent(userId)}`, "get") as AdminMemberDetail | null
   }
 
+  //owner：手動加減會員的模幣（delta 負數是扣除），回傳最新餘額與異動
+  async function adjustMemberCoins(userId: string, delta: number, note: string) {
+    return await fetchApiBase(`/api/admin/members/${encodeURIComponent(userId)}/coins`, "post", { delta, note }) as CoinSummary | null
+  }
+
   return {
     getMyProfile,
     getMySummary,
     updateMyProfile,
     getAdminMembers,
     getAdminMemberDetail,
+    adjustMemberCoins,
   }
 }

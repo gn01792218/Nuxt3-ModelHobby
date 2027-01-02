@@ -1,15 +1,16 @@
 import type { Coupon, Prisma } from '@prisma/client'
 import { prisma } from '@/server/utils/prisma'
 import { rethrowTransactionBusy } from '@/server/utils/modelOption'
+import { addCoins } from '@/server/utils/coin'
 import type { ShippingMethod } from '~/data/shop'
 import {
-    CouponDistribution, type AdminCoupon, type CheckoutCoupon, type CouponDiscountType, type CouponInput, type CouponOption,
+    CouponDiscountType, CouponDistribution, type AdminCoupon, type CheckoutCoupon, type CouponInput, type CouponOption,
     type CouponQuoteResponse, type CouponRule, type MyCoupon, type MyCouponsResponse, type PublicPromotion,
 } from '~/types/coupon'
 import type { CartItem } from '~/types/order'
 import {
     calculateCouponDiscount, describeCouponRule, getCouponLimitError, getCouponLineShares, getCouponSpendProgress, getPurchasableCouponLines, isCouponScopeAll,
-    normalizeCouponCode, toCouponSummary, type CouponLine,
+    isCoinOnlyCoupon, normalizeCouponCode, toCouponSummary, type CouponLine,
 } from '~/utils/coupon'
 import { MODEL_OPTION_KINDS, MODEL_OPTION_LABELS, isReservedModelOption, type ModelOptionKind } from '~/utils/modelOption'
 import { calculateOrderAmounts } from '~/utils/order'
@@ -35,6 +36,7 @@ export function toCouponRule(coupon: Coupon): CouponRule {
         discountValue: coupon.discountValue,
         maxDiscount: coupon.maxDiscount,
         minSpend: coupon.minSpend,
+        coinBonus: coupon.coinBonus,
         scope: {
             listingIds: coupon.scopeListingIds,
             brands: coupon.scopeBrands,
@@ -56,10 +58,11 @@ export const couponListingSelect = {
     purchaseInfo: { select: { status: true, amount: true } },
 } as const
 
-// 目前可能用得到的券：啟用中、在期間內，且是自動套用、發給這位會員的專屬券，或買家輸入的優惠碼
+// 目前可能用得到的券：啟用中、在期間內，且是自動套用、發給這位會員的專屬券，或買家輸入的優惠碼；只送模幣的券不在結帳使用
 function candidateWhere(userId: string, code: string | null, now: Date): Prisma.CouponWhereInput {
     return {
         isActive: true,
+        discountType: { not: CouponDiscountType.只送模幣 },
         AND: [
             { OR: [{ startsAt: null }, { startsAt: { lte: now } }] },
             { OR: [{ endsAt: null }, { endsAt: { gt: now } }] },
@@ -117,9 +120,11 @@ export async function quoteCoupons(userId: string, items: CartItem[], shippingMe
             if (isEntered) codeError = result.error
             continue
         }
-        options.push({ ...toCouponSummary(toSummarySource(coupon)), code: isEntered ? coupon.code : null, discount: result.data.discount })
+        const shares = getCouponLineShares(toCouponRule(coupon), lines, result.data.discount)
+        options.push({ ...toCouponSummary(toSummarySource(coupon)), code: isEntered ? coupon.code : null, discount: result.data.discount, shares: lines.map((line, index) => ({ listingId: line.listingId, share: shares[index] })) })
     }
     if (code && !coupons.some(coupon => coupon.distribution === CouponDistribution.優惠碼)) {
+        //只送模幣的優惠碼不在結帳用，跟查不到一樣回覆（要到優惠券與模幣頁領取）
         //查不到、已停用或不在期間內一律同一句，不透露代碼是否存在
         codeError = INVALID_CODE_MESSAGE
     }
@@ -174,6 +179,45 @@ export async function releaseCouponRedemption(tx: Prisma.TransactionClient, orde
     if (count) await tx.coupon.updateMany({ where: { id: redemption.couponId, usedCount: { gt: 0 } }, data: { usedCount: { decrement: 1 } } })
 }
 
+// 只送模幣的會員專屬券發給會員時（站長發券、節慶禮、洞洞樂）直接入帳：跟發券同一個交易、呼叫前要先 lockCoupon，users 是這次新拿到券的會員
+// 每人記一筆沒有訂單的使用紀錄（帶當下 Email）並累加使用次數；總數上限以「已用＋這次人數」檢查，超過整批擋下；不是只送模幣的券不做事
+export async function settleCoinCouponGrants(tx: Prisma.TransactionClient, coupon: Coupon, users: { id: string, email: string }[]) {
+    if (!isCoinOnlyCoupon(coupon) || !users.length) return
+    if (coupon.totalLimit !== null && coupon.usedCount + users.length > coupon.totalLimit) {
+        throw createError({ statusCode: 409, message: `這張優惠券只剩 ${Math.max(coupon.totalLimit - coupon.usedCount, 0)} 份，不夠發給這次的 ${users.length} 位會員` })
+    }
+    await tx.couponRedemption.createMany({ data: users.map(user => ({ couponId: coupon.id, userId: user.id, email: user.email, discount: 0 })) })
+    await tx.coupon.update({ where: { id: coupon.id }, data: { usedCount: { increment: users.length } } })
+    for (const user of users) await addCoins(tx, user.id, coupon.coinBonus, 'coupon-redeem', { couponId: coupon.id })
+}
+
+// 會員輸入只送模幣的優惠碼領取：鎖住券再檢查（同時領取不會超過總數，每人限領一次），記一筆沒有訂單的使用紀錄並入帳；回傳入帳枚數
+// 查不到、不是只送模幣、停用、不在期間內一律回同一句，不透露代碼是否存在；user 的 Email 要是已驗證的（呼叫端查好）
+export async function redeemCoinCode(user: { id: string, email: string }, rawCode: unknown): Promise<number> {
+    const invalid = () => createError({ statusCode: 400, message: '這個優惠碼無效或已過期' })
+    const code = normalizeCouponCode(rawCode)
+    if (!code) throw invalid()
+    const found = await prisma.coupon.findUnique({ where: { code }, select: { id: true } })
+    if (!found) throw invalid()
+    return await prisma.$transaction(async (tx) => {
+        await lockCoupon(tx, found.id)
+        const coupon = await tx.coupon.findUnique({ where: { id: found.id } })
+        if (!coupon || !isCoinOnlyCoupon(coupon) || coupon.distribution !== CouponDistribution.優惠碼 || coupon.code !== code) throw invalid()
+        const userUsed = await tx.couponRedemption.count({ where: { couponId: coupon.id, userId: user.id, releasedAt: null } })
+        if (getCouponLimitError(coupon, userUsed)) {
+            //已領過、已領完只在代碼本來就能用時說明（停用、不在期間內仍回同一句）
+            const otherwiseUsable = !getCouponLimitError({ ...coupon, totalLimit: null, perUserLimit: null }, 0)
+            if (otherwiseUsable && coupon.perUserLimit !== null && userUsed >= coupon.perUserLimit) throw createError({ statusCode: 409, message: '你已經領過這個優惠碼的模幣了' })
+            if (otherwiseUsable && coupon.totalLimit !== null && coupon.usedCount >= coupon.totalLimit) throw createError({ statusCode: 409, message: '這個優惠碼的模幣已經領完了' })
+            throw invalid()
+        }
+        await tx.couponRedemption.create({ data: { couponId: coupon.id, userId: user.id, email: user.email, discount: 0 } })
+        await tx.coupon.update({ where: { id: coupon.id }, data: { usedCount: { increment: 1 } } })
+        await addCoins(tx, user.id, coupon.coinBonus, 'coupon-redeem', { couponId: coupon.id })
+        return coupon.coinBonus
+    }).catch(rethrowTransactionBusy)
+}
+
 // 我的優惠券：發給這位會員的專屬券，加上全站優惠（跟前台宣傳同一批：宣傳中、已開始、未結束、未發完的公開優惠碼與自動套用活動），都帶這位會員自己的可用狀態
 // 不宣傳的優惠碼是站長私下給的代碼，不列出；不含站長名稱與發放名單；三個查詢彼此不相依，同一個 $transaction 送出
 // 分成查詢（myCouponsQueries）與組回應（toMyCouponsResponse）兩段，會員摘要（server/api/me/summary.get.ts）把查詢併進自己的 $transaction 算可用張數
@@ -225,7 +269,7 @@ export function toMyCouponsResponse(grants: readonly { coupon: Coupon }[], sitew
 }
 
 function getMyCouponStatusText(coupon: Coupon, userUsed: number, now: Date): string {
-    if (coupon.perUserLimit !== null && userUsed >= coupon.perUserLimit) return '已使用'
+    if (coupon.perUserLimit !== null && userUsed >= coupon.perUserLimit) return isCoinOnlyCoupon(coupon) ? '已領取' : '已使用'
     if (coupon.endsAt && coupon.endsAt.getTime() <= now.getTime()) return '已過期'
     if (coupon.startsAt && coupon.startsAt.getTime() > now.getTime()) return '尚未開始'
     if (coupon.totalLimit !== null && coupon.usedCount >= coupon.totalLimit) return '已發放完畢'
@@ -249,6 +293,7 @@ async function loadPromotions(): Promise<PublicPromotion[]> {
             isActive: true,
             promote: true,
             distribution: { in: [CouponDistribution.優惠碼, CouponDistribution.自動套用] },
+            discountType: { not: CouponDiscountType.只送模幣 }, //只送模幣的代碼不在結帳用，商店與購物車不宣傳（優惠券與模幣頁照列）
             OR: [{ endsAt: null }, { endsAt: { gt: now } }],
         },
         orderBy: { id: 'desc' },
@@ -295,6 +340,7 @@ export function toCouponData(input: CouponInput) {
         discountValue: input.discountValue,
         maxDiscount: input.maxDiscount,
         minSpend: input.minSpend,
+        coinBonus: input.coinBonus,
         startsAt: input.startsAt ? new Date(input.startsAt) : null,
         endsAt: input.endsAt ? new Date(input.endsAt) : null,
         totalLimit: input.totalLimit,

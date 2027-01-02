@@ -2,10 +2,11 @@ import type { Ref } from 'vue'
 import useSiteSettingsAPI from './api/useSiteSettingsAPI'
 import { parseSiteSettingsInput, type SiteImageKind, type SiteSettings } from '~/utils/siteSetting'
 
-export const SITE_IMAGE_FIELDS: Record<SiteImageKind, 'logoUrl' | 'faviconUrl' | 'ogImageUrl'> = {
+export const SITE_IMAGE_FIELDS: Record<SiteImageKind, 'logoUrl' | 'faviconUrl' | 'ogImageUrl' | 'coinImageUrl'> = {
   logo: 'logoUrl',
   favicon: 'faviconUrl',
   og: 'ogImageUrl',
+  coin: 'coinImageUrl',
 }
 
 export interface PendingSiteImage {

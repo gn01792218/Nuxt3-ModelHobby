@@ -11,10 +11,10 @@
 - 型別在 [types/pokeGame.ts](../types/pokeGame.ts)，規則在 [utils/pokeGame.ts](../utils/pokeGame.ts)（前端與 server 共用，有測試），server 流程在 [server/utils/pokeGame.ts](../server/utils/pokeGame.ts)。建表 SQL：[prisma/sql/poke-game.sql](../prisma/sql/poke-game.sql)（部署前執行）。
 
 ## 次數
-- 確認入帳時送：商品金額扣掉優惠（不含運費，`getOrderPokeAmount`）每滿 `pokeSpendPerChance` 元送 1 次；功能沒開放或沒設定滿額條件就不送。
+- 確認入帳時送：商品金額扣掉優惠與模幣折抵（不含運費，`getOrderPokeAmount`）每滿 `pokeSpendPerChance` 元送 1 次；功能沒開放或沒設定滿額條件就不送。
 - 退款時收回同一筆訂單送的次數，已經用掉的讓餘額變負數，之後送的先抵扣；已經戳中的獎品不自動收回。
 - 次數不會過期、不分盤，一直累積。
-- 站長打開金錢加購時，結帳可以付錢加購次數，回饋同額購物金，規則見 [store-credit.md](store-credit.md)。
+- 次數不能用錢買（付費抽獎有賭博風險），也不能用模幣換，見 [coin.md](coin.md)。
 - 站長可以在會員管理勾選會員手動發次數（[components/Member/GrantPokeModal.vue](../components/Member/GrantPokeModal.vue)），只發給 Email 已驗證的帳號。
 - 確認入帳通知信寫上這筆送了幾次與洞洞樂網址（`buildOrderMail` 的 `pokeChances`；數位套件訂單不寄確認入帳信，不提）。
 - 結帳頁與買家訂單頁用 [components/Poke/OrderChanceHint.vue](../components/Poke/OrderChanceHint.vue) 提示這筆會送幾次、再買多少多一次（`describeOrderPokeChances`）；頭像選單的洞洞樂連結顯示剩餘次數（會員摘要的 `pokeChances`，負數顯示 0）。
@@ -49,7 +49,7 @@
 - 結帳頁、買家訂單頁、站長訂單管理用 [components/Poke/OrderPrizeList.vue](../components/Poke/OrderPrizeList.vue) 列出這筆附上的獎品（標題依訂單狀態 `describeOrderPokePrizes`）；站長訂單卡片還沒寄出時另外標「附洞洞樂獎品」。
 
 ## 後台
-- 頁面 [pages/User/MyModel/PokeGame.vue](../pages/User/MyModel/PokeGame.vue)（後台選單「會員」分組）：開關、滿額條件、金錢加購、盤面列表（試玩、中獎名單、編輯、開盤、結束、刪除）。
+- 頁面 [pages/User/MyModel/PokeGame.vue](../pages/User/MyModel/PokeGame.vue)（後台選單「會員」分組）：開關、滿額條件、盤面列表（試玩、中獎名單、編輯、開盤、結束、刪除）。
 - 試玩（[components/Poke/TestPlayModal.vue](../components/Poke/TestPlayModal.vue)）完全在瀏覽器裡用同一套洗牌模擬，不打 API、不發獎、不影響正式盤，準備中的盤也能玩。
 - 中獎名單（[components/Poke/WinsModal.vue](../components/Poke/WinsModal.vue)）列出戳中的會員暱稱與 Email、附在哪筆訂單、兌換期限；實體獎品平常隨訂單出貨自動標成已寄出，另外寄出時才手動標記（`canResolvePokeWin`），自動發獎失敗的標記已處理；列表上顯示待處理（只算發獎失敗）筆數。
 - 主選單的「洞洞樂」與頭像選單的入口只在開放時出現（[composables/useSiteNav.ts](../composables/useSiteNav.ts)）；宣傳用全站公告。

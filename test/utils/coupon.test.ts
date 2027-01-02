@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { CouponDiscountType, CouponDistribution, type CouponRule } from '~/types/coupon'
 import { ModelStatus } from '~/types/model'
 import { ListingStatus } from '~/types/shop'
+import { formatCoins } from '~/utils/coin'
 import {
     formatGrantResultMessage,
   COUPON_GRANT_EMAILS_MAX, EMPTY_COUPON_SCOPE, allocateDiscount, buildSpendProgress, calculateCouponDiscount, getCouponSpendProgress, sortBySpendShortfall, describeCouponConditions, describeCouponRule,
@@ -13,7 +14,7 @@ function line(overrides: Partial<CouponLine> = {}): CouponLine {
   return { listingId: 1, unitPrice: 1000, quantity: 1, brand: '萬代_BANDAI', type: '科幻', scale: '1:144', theme: '鋼彈', status: ModelStatus.未組裝, ...overrides }
 }
 function rule(overrides: Partial<CouponRule> = {}): CouponRule {
-  return { discountType: CouponDiscountType.折抵金額, discountValue: 100, maxDiscount: null, minSpend: 0, scope: { ...EMPTY_COUPON_SCOPE }, ...overrides }
+  return { discountType: CouponDiscountType.折抵金額, discountValue: 100, maxDiscount: null, minSpend: 0, coinBonus: 0, scope: { ...EMPTY_COUPON_SCOPE }, ...overrides }
 }
 const limits = { isActive: true, startsAt: null, endsAt: null, totalLimit: null, perUserLimit: null, usedCount: 0 }
 
@@ -120,6 +121,13 @@ describe('顯示文字', () => {
     expect(describeCouponRule(rule({ discountType: CouponDiscountType.百分比折扣, discountValue: 10, maxDiscount: 300 }))).toBe('打 9 折')
     expect(describeCouponRule(rule({ discountType: CouponDiscountType.免運費 }))).toBe('免運費')
     expect(formatPercentOff(15)).toBe('85 折')
+    expect(describeCouponRule(rule({ discountType: CouponDiscountType.只送模幣, discountValue: 0, coinBonus: 50 }))).toBe(`送 ${formatCoins(50)}`)
+  })
+  it('加碼送模幣列在條件裡，只送模幣的券說明怎麼領、不列每人限用', () => {
+    expect(describeCouponConditions({ ...rule({ coinBonus: 20 }), perUserLimit: null, totalLimit: null })).toEqual([`另送 ${formatCoins(20)}（訂單完成後入帳）`])
+    const coinOnly = { ...rule({ discountType: CouponDiscountType.只送模幣, discountValue: 0, coinBonus: 50 }), perUserLimit: 1, totalLimit: 100 }
+    expect(describeCouponConditions({ ...coinOnly, distribution: CouponDistribution.優惠碼 })).toEqual(['在「優惠券與模幣」輸入代碼領取', '限量 100 張'])
+    expect(describeCouponConditions({ ...coinOnly, distribution: CouponDistribution.會員專屬 })).toEqual(['發放時直接存入模幣', '限量 100 張'])
   })
   it('使用條件', () => {
     const conditions = describeCouponConditions({ ...rule({ minSpend: 1000, scope: { ...EMPTY_COUPON_SCOPE, brands: ['萬代_BANDAI'] } }), perUserLimit: 1, totalLimit: 20 })
@@ -157,6 +165,21 @@ describe('站長新增優惠券的欄位檢查', () => {
     expect(parseCouponInput({ ...valid, scope: { types: ['不存在的類型'] } }).error).toBeDefined()
     expect(parseCouponInput({ ...valid, scope: { statuses: [ModelStatus.已賣出] } }).error).toBeDefined()
     expect(parseCouponInput({ ...valid, name: '' }).error).toBeDefined()
+  })
+  it('加碼送模幣：空白為 0，不能是負數或小數', () => {
+    expect(parseCouponInput(valid).data?.coinBonus).toBe(0)
+    expect(parseCouponInput({ ...valid, coinBonus: '30' }).data?.coinBonus).toBe(30)
+    expect(parseCouponInput({ ...valid, coinBonus: -1 }).error).toBeDefined()
+    expect(parseCouponInput({ ...valid, coinBonus: 1.5 }).error).toBeDefined()
+  })
+  it('只送模幣：要填枚數、不能自動套用，清掉折扣數值、最低消費與範圍，每人限領一次', () => {
+    const coinOnly = { ...valid, discountType: CouponDiscountType.只送模幣, discountValue: '', minSpend: 500, perUserLimit: 3, coinBonus: 50 }
+    const result = parseCouponInput(coinOnly)
+    expect(result.error).toBeUndefined()
+    expect(result.data).toMatchObject({ discountValue: 0, minSpend: 0, perUserLimit: 1, coinBonus: 50, scope: EMPTY_COUPON_SCOPE })
+    expect(parseCouponInput({ ...coinOnly, distribution: CouponDistribution.會員專屬 }).error).toBeUndefined()
+    expect(parseCouponInput({ ...coinOnly, coinBonus: '' }).error).toBeDefined()
+    expect(parseCouponInput({ ...coinOnly, distribution: CouponDistribution.自動套用 }).error).toBeDefined()
   })
   it('免運費不需要折扣數值', () => {
     expect(parseCouponInput({ ...valid, discountType: CouponDiscountType.免運費, discountValue: '' }).data?.discountValue).toBe(0)
