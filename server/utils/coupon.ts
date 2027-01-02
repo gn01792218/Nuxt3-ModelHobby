@@ -208,7 +208,8 @@ export async function redeemCoinCode(user: { id: string, email: string }, rawCod
             //已領過、已領完只在代碼本來就能用時說明（停用、不在期間內仍回同一句）
             const otherwiseUsable = !getCouponLimitError({ ...coupon, totalLimit: null, perUserLimit: null }, 0)
             if (otherwiseUsable && coupon.perUserLimit !== null && userUsed >= coupon.perUserLimit) throw createError({ statusCode: 409, message: '你已經領過這個優惠碼的模幣了' })
-            if (otherwiseUsable && coupon.totalLimit !== null && coupon.usedCount >= coupon.totalLimit) throw createError({ statusCode: 409, message: '這個優惠碼的模幣已經領完了' })
+            //不宣傳的代碼是站長私下給的，領完時回同一句，不讓猜碼的人確認代碼存在
+            if (otherwiseUsable && coupon.promote && coupon.totalLimit !== null && coupon.usedCount >= coupon.totalLimit) throw createError({ statusCode: 409, message: '這個優惠碼的模幣已經領完了' })
             throw invalid()
         }
         await tx.couponRedemption.create({ data: { couponId: coupon.id, userId: user.id, email: user.email, discount: 0 } })

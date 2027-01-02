@@ -11,7 +11,7 @@ import {
 
 describe('formatCoins', () => {
   it('加上千分位與單位', () => {
-    expect(formatCoins(1234)).toBe('1,234 模幣')
+    expect(formatCoins(1234)).toBe(`${(1234).toLocaleString('en-US')} 模幣`)
     expect(formatCoins(0)).toBe('0 模幣')
   })
 })

@@ -206,10 +206,10 @@ describe('shopListing', () => {
 
   describe('getCoinRewardPlaceholder', () => {
     it('should show the estimated reward from current price and site-wide percent', () => {
-      expect(getCoinRewardPlaceholder(1500, 1)).toBe('留空依全站 1%，約 15 枚')
-      expect(getCoinRewardPlaceholder('999', 1)).toBe('留空依全站 1%，約 9 枚')
+      expect(getCoinRewardPlaceholder(1500, 1)).toBe('留空依全站 1%，約 15 模幣')
+      expect(getCoinRewardPlaceholder('999', 1)).toBe('留空依全站 1%，約 9 模幣')
       expect(getCoinRewardPlaceholder('', 2)).toBe('留空依全站 2%')
-      expect(getCoinRewardPlaceholder(1500, 1, true)).toBe('留空 15 枚')
+      expect(getCoinRewardPlaceholder(1500, 1, true)).toBe('留空 15 模幣')
       expect(getCoinRewardPlaceholder(0, 1, true)).toBe('依全站比例')
     })
   })

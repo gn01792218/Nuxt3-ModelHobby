@@ -45,6 +45,7 @@ describe('buildOrderMail', () => {
     expect(buildOrderMail(OrderMailEvent.確認入帳, order, { orderUrl: '' }).text).toContain('訂單完成（確認收貨）後會回饋 42 模幣')
     expect(buildOrderMail(OrderMailEvent.已到店, order, { orderUrl: '' }).text).toContain('回饋 42 模幣')
     expect(buildOrderMail(OrderMailEvent.確認入帳, buildOrder(), { orderUrl: '' }).text).not.toContain('模幣')
+    expect(buildOrderMail(OrderMailEvent.確認入帳, buildOrder({ coinReward: 12, shippingMethod: ShippingMethod.面交 }), { orderUrl: '' }).text).toContain('面交完成後會回饋 12 模幣')
   })
   it('已付款後追加運費只要求補匯追加的金額', () => {
     const order = buildOrder({ status: OrderStatus.待出貨, extraShippingFee: 60, extraFeeNote: '需分 2 箱', extraFeePaid: false, total: 1120 })

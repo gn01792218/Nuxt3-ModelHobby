@@ -40,7 +40,7 @@
 
 <script setup lang="ts">
 import { SITE_IMAGE_SPECS } from '~/utils/siteSetting'
-import { COIN_DEFAULT_IMAGE, COIN_MAX_USE_PERCENT_DEFAULT, COIN_REWARD_PERCENT_DEFAULT, COIN_REWARD_PERCENT_MAX } from '~/utils/coin'
+import { formatCoins, COIN_DEFAULT_IMAGE, COIN_MAX_USE_PERCENT_DEFAULT, COIN_REWARD_PERCENT_DEFAULT, COIN_REWARD_PERCENT_MAX } from '~/utils/coin'
 
 // 網站設定：模幣圖示、全站回饋比例、每筆最多折抵比例
 const isOpen = defineModel<boolean>({ default: false })
@@ -64,7 +64,7 @@ const exampleText = computed(() => {
     const reward = readPercentInput(form.value.coinRewardPercent, COIN_REWARD_PERCENT_DEFAULT)
     const maxUse = readPercentInput(form.value.coinMaxUsePercent, COIN_MAX_USE_PERCENT_DEFAULT)
     if (reward === null || maxUse === null) return '比例請填 0 以上的整數'
-    const rewardText = reward > 0 ? `售價 1,500 元的商品回饋 ${getListingCoinReward(1500, null, reward).toLocaleString('en-US')} 枚` : '商品預設不回饋（可在商品個別設定）'
+    const rewardText = reward > 0 ? `售價 1,500 元的商品回饋 ${formatCoins(getListingCoinReward(1500, null, reward))}` : '商品預設不回饋（可在商品個別設定）'
     const useText = maxUse > 0 ? `1,000 元的訂單最多折 ${Math.floor(1000 * Math.min(maxUse, 100) / 100).toLocaleString('en-US')} 元` : '結帳不能用模幣折抵'
     return `${rewardText}；${useText}。`
 })

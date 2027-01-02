@@ -21,7 +21,7 @@ function memberQueries(userId?: string) {
         prisma.order.groupBy({ by: ['userId'], where: { ...userFilter, status: { in: PAID_ORDER_STATUSES } }, _count: { _all: true }, _sum: { total: true }, orderBy: statsOrderBy }),
         prisma.order.groupBy({ by: ['userId'], where: userFilter, _max: { createdAt: true }, orderBy: statsOrderBy }),
         prisma.couponGrant.groupBy({ by: ['userId'], where: userFilter, _count: { _all: true }, orderBy: statsOrderBy }),
-        prisma.couponRedemption.groupBy({ by: ['userId'], where: { ...userFilter, releasedAt: null }, _count: { _all: true }, orderBy: statsOrderBy }),
+        prisma.couponRedemption.groupBy({ by: ['userId'], where: { ...userFilter, releasedAt: null, orderId: { not: null } }, _count: { _all: true }, orderBy: statsOrderBy }),
         prisma.favorite.groupBy({ by: ['userId'], where: userFilter, _count: { _all: true }, orderBy: statsOrderBy }),
     ] as const
 }

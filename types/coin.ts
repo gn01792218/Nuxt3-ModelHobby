@@ -2,8 +2,8 @@
 
 // 異動原因：
 // order-reward 訂單完成時入帳的商品回饋、coupon-reward 訂單完成時入帳的優惠券加碼、coupon-redeem 領取或被發放「只送模幣」的優惠券、
-// order-use 下單折抵、order-release 訂單取消或退款退回折抵、kit-redeem 兌換數位套件、admin 站長手動調整（note 是原因）
-export type CoinReason = 'order-reward' | 'coupon-reward' | 'coupon-redeem' | 'order-use' | 'order-release' | 'kit-redeem' | 'admin'
+// order-use 下單折抵、order-release 訂單取消或退款退回折抵、kit-redeem 兌換數位套件、kit-revoke 站長收回兌換的套件退回、admin 站長手動調整（note 是原因）
+export type CoinReason = 'order-reward' | 'coupon-reward' | 'coupon-redeem' | 'order-use' | 'order-release' | 'kit-redeem' | 'kit-revoke' | 'admin'
 
 export interface CoinLogItem {
   id: number

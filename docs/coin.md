@@ -22,14 +22,14 @@
 - 訂單的回饋在下單時算好存進 `Order.coinReward`（`calculateOrderCoinReward`）：固定枚數照件數送；其餘以實付商品金額（扣加購少收、優惠折抵、依比例分攤的模幣折抵，不含運費）乘全站比例後無條件捨去。用模幣折的部分不回饋。
 - 用了有「送模幣」的優惠券，贈送枚數存在 `Order.couponCoinReward`，規則見 [coupon.md](coupon.md)。
 - 訂單變成「已完成」時兩者一起入帳（`awardOrderCoins`）；已完成的訂單不能退款，不用收回。取消、退款的訂單不會入帳。
-- 確認入帳、已出貨、已到店的通知信提醒完成後會回饋幾枚（`coinRewardLines`）。
+- 確認入帳、已出貨、已到店的通知信提醒完成後會回饋幾枚（`coinRewardLines`，面交訂單寫面交完成後入帳）。
 
 ## 折抵
 - 結帳頁預設勾選使用，可取消；只折優惠後的商品金額，最多 `coinMaxUsePercent`%、不折運費，付款後至少留 `COUPON_MIN_PAYABLE` 元（`calculateCoinUse`，經 `calculateOrderAmounts`）。
 - 下單時 server 在交易裡重讀餘額、重算金額，跟結帳頁不同回 409；扣款用條件式更新（`spendOrderCoins`），餘額不足回 409。
 - 確認入帳前取消（買家、站長、逾期）或退款：退回這筆折抵的模幣（`releaseOrderCoins`）。
 - 模幣折抵不算進洞洞樂滿額送的金額（`getOrderPokeAmount`）；確認入帳記錄的賣出價不扣模幣折抵。
-- 數位套件的獨立結帳不能用模幣折抵，另外用模幣價全額兌換，見 [digital-kit.md](digital-kit.md)。
+- 數位套件的獨立結帳不能用模幣折抵，另外用模幣價全額兌換（站長收回兌換的禮物會退回），見 [digital-kit.md](digital-kit.md)。
 
 ## 站長調整
 - 會員詳細資料可以手動加減（[components/Coin/AdjustForm.vue](../components/Coin/AdjustForm.vue)，`parseCoinAdjustInput`）：原因必填、會員在異動紀錄看得到；扣除不能扣到負數（前端先擋，server 用條件式更新再擋一次）。

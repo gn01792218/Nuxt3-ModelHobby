@@ -41,6 +41,7 @@ import useMemberSummary from '~/composables/useMemberSummary'
 import useCouponNotice from '~/composables/useCouponNotice'
 import usePokeNotice from '~/composables/usePokeNotice'
 import { POKE_PAGE_PATH } from '~/utils/pokeGame'
+import { formatCoins } from '~/utils/coin'
 
 const { user } = useUser()
 const { logout } = useAuth()
@@ -69,7 +70,7 @@ function linkBadge(to: string): { count: number, label: string } {
 }
 //「我的禮物」下方提醒洞洞樂實體獎品等著跟下一筆訂單一起寄，促進下一次購買；「優惠券與模幣」下方顯示模幣餘額（有才顯示）
 function linkNote(to: string): string {
-    if (to === COUPONS_PATH) return coins.value > 0 ? `模幣 ${coins.value.toLocaleString('en-US')} 枚` : ''
+    if (to === COUPONS_PATH) return coins.value > 0 ? formatCoins(coins.value) : ''
     const count = pokePendingPrizes.value?.count ?? 0
     return to === GIFTS_PATH && count > 0 ? `${count} 個洞洞樂獎品待寄` : ''
 }

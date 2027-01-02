@@ -49,10 +49,12 @@ function oneLine(text: string): string {
   return text.replace(/[\u0000-\u001F\u007F]+/g, ' ').trim()
 }
 
-// 訂單完成後回饋的模幣（商品回饋＋優惠券加碼）：出貨、到店、確認入帳的信提醒買家收到後按「確認收貨」，模幣就會入帳
+// 訂單完成後回饋的模幣（商品回饋＋優惠券加碼）：出貨、到店、確認入帳的信提醒買家何時入帳（寄送的按「確認收貨」，面交由站長完成面交）
 function coinRewardLines(order: MailOrder): string[] {
   const total = (order.coinReward ?? 0) + (order.couponCoinReward ?? 0)
-  return total > 0 ? [`訂單完成（確認收貨）後會回饋 ${formatCoins(total)}，可在下次結帳折抵商品金額。`] : []
+  if (total <= 0) return []
+  const when = order.shippingMethod === ShippingMethod.面交 ? '面交完成' : '訂單完成（確認收貨）'
+  return [`${when}後會回饋 ${formatCoins(total)}，可在下次結帳折抵商品金額。`]
 }
 
 // 確認收款前取消的訂單會退回優惠券（server/utils/coupon.ts 的 releaseCouponRedemption），取消通知信告訴買家可以再用

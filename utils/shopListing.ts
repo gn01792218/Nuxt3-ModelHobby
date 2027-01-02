@@ -4,7 +4,7 @@ import { ListingSort, ListingStatus, SalesPlatform, type BatchEditListingItem, t
 import { getModelDisplayName, type ModelNameSource } from "./modelShowcase"
 import { resolveFinishInfoAuthor, type CreatorSummary, type ResolvedAuthor } from "./creator"
 import { getPlatformComparePrices, validatePlatformPriceInput } from "./platformPrice"
-import { getListingCoinReward, readCoinAmount } from "./coin"
+import { formatCoins, getListingCoinReward, readCoinAmount } from "./coin"
 
 // 可上架的購買紀錄狀態（未入庫、已賣出不能上架）；不能用 isInStatus，它的未組裝分類包含未入庫
 export const LISTABLE_STATUSES: ModelStatus[] = [ModelStatus.未組裝, ModelStatus.已組裝, ModelStatus.完成品]
@@ -167,9 +167,9 @@ export function parseCoinRewardInput(value: unknown): number | null {
 export function getCoinRewardPlaceholder(priceInput: unknown, rewardPercent: number, short = false): string {
   const price = Number(priceInput)
   const valid = Number.isInteger(price) && price > 0
-  if (short) return valid ? `留空 ${getListingCoinReward(price, null, rewardPercent)} 枚` : '依全站比例'
+  if (short) return valid ? `留空 ${formatCoins(getListingCoinReward(price, null, rewardPercent))}` : '依全站比例'
   const base = `留空依全站 ${rewardPercent}%`
-  return valid ? `${base}，約 ${getListingCoinReward(price, null, rewardPercent)} 枚` : base
+  return valid ? `${base}，約 ${formatCoins(getListingCoinReward(price, null, rewardPercent))}` : base
 }
 
 export const MAX_BATCH_LISTINGS = 50

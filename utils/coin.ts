@@ -21,6 +21,7 @@ export const COIN_REASON_LABELS: Record<CoinReason, string> = {
   'order-use': '訂單折抵',
   'order-release': '訂單取消／退款退回',
   'kit-redeem': '兌換數位套件',
+  'kit-revoke': '站長收回套件退回',
   'admin': '站長調整',
 }
 

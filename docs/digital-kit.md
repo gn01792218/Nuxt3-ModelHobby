@@ -79,7 +79,7 @@
 - 建立訂單（`createKitOrder`）：價格、上架、全站休假、收款帳號、限量都以資料庫最新狀態為準，跟前端送來的 `expectedTotal` 不同回 409；在同一盒的送禮鎖裡檢查剩下的盒數，待付款、待確認入帳的訂單就佔住名額，取消或逾期（訂單狀態改變）自動還回。
 - 站長確認入帳時在同一個交易裡派發（`dispatchOrderKits`，每份一盒，記下 `orderId`，同一張訂單不重複派發），訂單直接完成，不寄確認入帳信，改寄附封繪與拆禮物連結的派發通知（`buildKitGiftMail` 帶 `orderNo`）；頭像紅點照未拆封禮物顯示。數位訂單不能退款、追加運費或出貨。
 - 模幣兌換（`redeemKitWithCoins`，全額兌換、一次一盒）：商品頁按鈕 [components/Shop/KitCoinRedeem.vue](../components/Shop/KitCoinRedeem.vue)，進頁面先讀最新餘額（`GET /api/me/coins`），餘額不足時按鈕直接寫還差多少（`getKitCoinShortfall`）並停用；按下用 `ConfirmModal` 列目前餘額、扣除與兌換後餘額，並說明兌換後不退回模幣；成功後更新 `useCouponNotice` 的 `coins`、跳提示並導到「我的禮物」。未登入導去登入，Email 未驗證提示先驗證。
-- 兌換的 server 流程：Email 要已驗證；在同一盒的送禮鎖（`lockKitStock`）交易裡依序檢查最新的模幣兌換價（沒設定回 409）、前端帶來的 `expectedCoinPrice` 是否相同（不同回 409）、全站休假、剩下的盒數，再用 `trySpendCoins`（原因 `kit-redeem`，記下 `kitSlug`）條件式扣款，不足回 409「模幣餘額不足」，成功才建立禮物（不帶 `orderId`／`campaignId`，`coinSpent` 記下花了幾枚，後台送禮紀錄據此標「會員兌換」；同一盒多份照樣自動編號），算進限量；交易成功後寄派發通知（`buildKitGiftMail` 帶 `coinRedeemed`），回傳禮物 id、套件名稱、兌換價與最新餘額。兌換後不退回模幣，站長收回禮物也不會退。
+- 兌換的 server 流程：Email 要已驗證；在同一盒的送禮鎖（`lockKitStock`）交易裡依序檢查最新的模幣兌換價（沒設定回 409）、前端帶來的 `expectedCoinPrice` 是否相同（不同回 409）、全站休假、剩下的盒數，再用 `trySpendCoins`（原因 `kit-redeem`，記下 `kitSlug`）條件式扣款，不足回 409「模幣餘額不足」，成功才建立禮物（不帶 `orderId`／`campaignId`，`coinSpent` 記下花了幾枚，後台送禮紀錄據此標「會員兌換」；同一盒多份照樣自動編號），算進限量；交易成功後寄派發通知（`buildKitGiftMail` 帶 `coinRedeemed`），回傳禮物 id、套件名稱、兌換價與最新餘額。會員兌換後不能退；站長收回兌換來的禮物時，同一個交易裡依 `coinSpent` 退回模幣（原因 `kit-revoke`）。
 - 後台送禮紀錄標「購買：訂單編號」，我的訂單、訂單明細與站長訂單管理用 [components/Shop/Order/DigitalBadge.vue](../components/Shop/Order/DigitalBadge.vue) 標「數位」。
 
 ## 公開展示頁
